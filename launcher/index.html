@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Game</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1216);--card:light-dark(#fff,#171c23);--ink:light-dark(#15171a,#e7e9ec);--mute:light-dark(#5d636b,#9aa1aa);--line:light-dark(#dde1e6,#2a313a)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:28px 16px}
+h1{margin:0 0 4px;font-size:32px}
+p.sous{margin:0 0 24px;color:var(--mute)}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+a.jeu{display:block;padding:18px;border-radius:14px;background:var(--card);border:1.5px solid var(--line);border-top:5px solid var(--accent);color:inherit;text-decoration:none}
+a.jeu:hover{border-color:var(--accent)}
+a.jeu:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+a.jeu h2{margin:0 0 6px;font-size:20px}
+a.jeu p{margin:0;color:var(--mute);font-size:15px}
+.vide{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Web Game</h1>
+  <p class="sous">Choisir un jeu</p>
+  <div class="grille" id="jeux"><p class="vide">Chargement…</p></div>
+</main>
+<script>
+const echap = (t) => String(t).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// chemins relatifs : la page marche aussi derrière le relais du launcher (/o/web_game/)
+fetch("../api/jeux").then((r) => r.json()).then(({jeux}) => {
+  document.getElementById("jeux").innerHTML = jeux.length
+    ? jeux.map((j) => `<a class="jeu" href="../${encodeURIComponent(j.dossier)}/" style="--accent:${/^#[0-9a-f]{3,8}$/i.test(j.accent) ? j.accent : "#6366f1"}">
+        <h2>${echap(j.nom)}</h2><p>${echap(j.description)}</p></a>`).join("")
+    : '<p class="vide">Aucun jeu pour l\'instant : ajouter un dossier avec un index.html à la racine du dépôt.</p>';
+}).catch(() => { document.getElementById("jeux").innerHTML = '<p class="vide">Liste des jeux indisponible.</p>'; });
+</script>
+</body>
+</html>
