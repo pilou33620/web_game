@@ -1,0 +1,191 @@
+// L'interface dans Chromium : difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
+// ferry, météo, trois emplacements de sauvegarde, puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
+//   node tests/ui.mjs [dossier des captures]
+import { createRequire } from 'module';
+import { createServer } from 'http';
+import { readFile } from 'fs/promises';
+import { extname, join, normalize } from 'path';
+import { fileURLToPath } from 'url';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
+await new Promise(ok => srv.listen(0, ok));
+const URL_JEU = `http://localhost:${srv.address().port}/index.html`;
+const b = await chromium.launch();
+const errs = [], ok = (cond, texte) => { if (!cond) errs.push(texte); };
+const ouvrir = async (options) => {
+  const ctx = await b.newContext(options), p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(String(e.stack || e)));
+  p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  p.on('dialog', d => d.accept());
+  await p.goto(URL_JEU); await p.waitForSelector('#choixIles button', { timeout: 120000 });
+  return p;
+};
+// un toucher (ou un clic) simulé sur la case c : l'événement 'tap' du moteur, aux coordonnées de la case à l'écran
+const OUTILS = () => {
+  window.taper = (c, pointerType = 'mouse') => {
+    const cell = hexa.grid.cells[c], v = hexa.camera.position.clone().set(cell.x, Math.max(cell.h, 0), cell.z).project(hexa.camera);
+    const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight; hexa.emit('tap', { x, y, pointerType }); return { x, y };
+  };
+  window.libre = (ile, filtre = () => true) => { const { monde: m, S } = window.cites, C = m.carte.cases; for (const q of [...ile.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === ile.id && C[n].sol && !S.quartierEn(m, n) && filtre(C[n])) return n; };
+};
+
+// ── Bureau ───────────────────────────────────────────────────
+const p = await ouvrir({ viewport: { width: 1440, height: 860 } });
+await p.evaluate(OUTILS);
+await p.evaluate(() => { localStorage.removeItem('web_cites:conseiller'); document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aGraine').value = '12345'; document.querySelector('#choixIles button:nth-child(9)').click(); });
+await p.waitForTimeout(1500);
+const debut = await p.evaluate(() => { const m = window.cites.monde, j = m.iles[m.joueur]; return { diff: m.difficulte, graine: m.graine, tresor: j.tresor, conseil: document.querySelector('#conseil.on #conseilTxt')?.textContent || '' }; });
+ok(debut.diff === 'difficile' && debut.graine === 12345 && debut.tresor === 15000, 'accueil : difficulté et graine ' + JSON.stringify(debut));
+ok(/électricité/.test(debut.conseil), 'conseiller : premier pas (électricité) : ' + debut.conseil);
+await p.screenshot({ path: `${out}/ui-debut.png` });
+
+// construire au toucher de la carte, annuler, refaire ; le conseiller passe à l'étape suivante
+const annul = await p.evaluate(async () => {
+  const { monde: m } = window.cites, j = m.iles[m.joueur], r = {};
+  document.querySelector('#conseil [data-c="compris"]').click(); r.apresCompris = document.querySelector('#conseilTxt').textContent;
+  document.querySelector('#palette [data-type="energie"]').click();
+  const c = libre(j), t0 = j.tresor; taper(c);
+  r.pose = !!window.cites.monde.iles[m.joueur].quartiers.find(q => q.c === c); r.moteur = !!hexa.grid.cells[c].building; r.conseil = document.querySelector('#conseilTxt').textContent;
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+  const j2 = window.cites.monde.iles[m.joueur];
+  r.annule = !j2.quartiers.find(q => q.c === c) && j2.tresor === t0 && !hexa.grid.cells[c].building;
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }));
+  r.refait = !!window.cites.monde.iles[m.joueur].quartiers.find(q => q.c === c) && !!hexa.grid.cells[c].building;
+  document.querySelector('#bAnnuler').click(); document.querySelector('#bRefaire').click();
+  r.boutons = !!window.cites.monde.iles[m.joueur].quartiers.find(q => q.c === c);
+  window.cites.moisSuivant(); r.vide = window.cites.annulables === 0 && document.querySelector('#bAnnuler').disabled;
+  return r;
+});
+ok(annul.pose && annul.moteur && annul.annule && annul.refait && annul.boutons && annul.vide, 'annuler/refaire : ' + JSON.stringify(annul));
+ok(/eau/.test(annul.apresCompris) && /eau/.test(annul.conseil), 'conseiller : étape suivante ' + JSON.stringify(annul));
+
+// la base de la ville, puis budget, emprunt, réparation, dépollution, calques, ferry, météo
+const gestion = await p.evaluate(async () => {
+  const { monde: m, S } = window.cites, j = () => window.cites.monde.iles[window.cites.monde.joueur], r = {}, $ = (s) => document.querySelector(s);
+  j().tresor = 200000;
+  for (const t of ['aqueduc', 'dechets', 'residentiel', 'residentiel', 'commerce', 'industrie']) S.construire(window.cites.monde, j(), t, libre(j()));
+  for (let k = 0; k < 3; k++) window.cites.moisSuivant();
+  const M = () => window.cites.monde;
+  // budget
+  $('#onglets [data-onglet="budget"]').click();
+  const sante = $('#b_sante'); sante.value = 0.5; sante.dispatchEvent(new Event('input', { bubbles: true }));
+  r.budget = j().budget.sante === 0.5 && /50 %/.test(sante.previousElementSibling.textContent);
+  // emprunt : simulateur, emprunter, la ligne des finances, rembourser
+  const mt = $('#eMontant'); mt.value = 10000; mt.dispatchEvent(new Event('input', { bubbles: true }));
+  const du = $('#eDuree'); du.value = '24'; du.dispatchEvent(new Event('change', { bubbles: true }));
+  r.offre = $('#offre').textContent;
+  const t0 = j().tresor; $('#eEmprunter').click();
+  r.emprunt = j().prets.length === 1 && j().tresor === t0 + 10000;
+  window.cites.moisSuivant(); r.ligne = /Emprunts/.test($('#contenu').textContent) && j().finances.emprunts < 0;
+  $('[data-rembourser]').click(); r.rembourse = j().prets.length === 0;
+  // réparation : un quartier endommagé, inspecté puis réparé
+  const q = j().quartiers.find(x => x.type === 'commerce'); q.etat = 'actif'; q.degats = 3; window.cites.S.calculer(M(), j());
+  $('#palette [data-outil="inspecter"]').click(); taper(q.c);
+  r.ficheDegats = /Endommagé/.test($('#fiche').textContent);
+  $('#fiche [data-f="reparer"]').click(); r.repare = !(j().quartiers.find(x => x.c === q.c).degats > 0);
+  // dépollution : un sol pollué, la fiche de la case, le bouton
+  const c = libre(j()); S.environnement(M()).sol[c] = 0.5; taper(c);
+  r.ficheSol = /Sol 50 %/.test($('#fiche').textContent) && !!$('#fiche [data-f="depolluer"]');
+  $('#fiche [data-f="depolluer"]').click(); r.depollution = S.environnementEn(M(), c).depollution > 0 && /Dépollution en cours/.test($('#fiche').textContent);
+  // calques eau et sol
+  const sc = $('#sCalque'); sc.value = 'eau'; sc.dispatchEvent(new Event('change')); r.eau = window.cites.calque === 'eau';
+  sc.value = 'sol'; sc.dispatchEvent(new Event('change')); r.sol = window.cites.calque === 'sol';
+  // météo : celle de la simulation, chaque mois
+  r.meteo = [];
+  for (let k = 0; k < 4; k++) { window.cites.moisSuivant(); r.meteo.push(hexa.weather.current === M().meteo); }
+  r.meteo = r.meteo.every(Boolean) && $('#meteoTxt').textContent.length > 0;
+  return r;
+});
+for (const [k, v] of Object.entries(gestion)) if (k !== 'offre') ok(v, `gestion : ${k} (${JSON.stringify(gestion)})`);
+ok(/Taux/.test(gestion.offre), 'simulateur d’emprunt : ' + gestion.offre);
+await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-sol-depollution.png` });
+
+const ferry = await p.evaluate(() => {
+  const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s);
+  const port = (ile) => { ile.tresor += 6000; const ok = (x) => !S.peutConstruire(M(), ile, 'port', x.i), c = libre(ile, ok) ?? M().carte.cases.find(x => x.ile === ile.id && x.sol && !S.quartierEn(M(), x.i) && ok(x)).i; S.construire(M(), ile, 'port', c); ile.quartiers.at(-1).etat = 'actif'; S.calculer(M(), ile); };
+  const autre = M().iles.find(i => i.ia && !S.lignes(M(), i.id).length && S.relation(M(), i.id, j().id) > -30 && !S.embargo(M(), i.id, j().id));
+  port(j()); port(autre);
+  $('#onglets [data-onglet="commerce"]').click();
+  const s = $('#fIle'); s.value = autre.id; s.dispatchEvent(new Event('change', { bubbles: true }));
+  $('#fFerry').click();
+  const a = hexa.grid.cells[j().quartiers.at(-1).c], z = hexa.grid.cells[autre.quartiers.at(-1).c];
+  hexa.rig.focus((a.x + z.x) / 2, (a.z + z.z) / 2, Math.max(60, Math.hypot(a.x - z.x, a.z - z.z) * 1.1));
+  const raison = [...document.querySelectorAll('.toast')].map(x => x.textContent).join(' / ');
+  return { raison, ligne: M().ferries.includes([j().id, autre.id].sort((x, y) => x - y).join('|')), poses: hexa.ferries.liste.length, texte: $('#contenu').textContent.includes('en service') };
+});
+ok(ferry.ligne && ferry.poses >= 1 && ferry.texte, 'ferry : ' + JSON.stringify(ferry));
+await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/ui-ferry.png` });
+
+// les panneaux budget et la fiche avec dégâts, pour les yeux
+await p.evaluate(() => {
+  const { S } = window.cites, M = window.cites.monde, j = M.iles[M.joueur], c = hexa.grid.cells[j.quartiers[0].c];
+  hexa.rig.focus(c.x, c.z + 2, 30); document.querySelector('#onglets [data-onglet="budget"]').click();
+  S.emprunter(M, j, 15000, 60); const q = j.quartiers.find(x => x.type === 'residentiel'); q.degats = 2; S.calculer(M, j);
+  taper(q.c); document.querySelector('#onglets [data-onglet="budget"]').click();
+});
+await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/ui-budget-fiche.png` });
+
+// trois emplacements : sauver, supprimer ; couper le conseiller ; recharger la page, charger
+const avant = await p.evaluate(() => {
+  const $ = (s) => document.querySelector(s), m = window.cites.monde;
+  $('#fiche [data-f="fermer"]')?.click(); $('#bMenu').click();
+  const info = $('#mInfo').textContent;
+  $('[data-sauver="web_cites:emplacement2"]').click(); $('[data-sauver="web_cites:emplacement3"]').click(); $('#mSauvegardes [data-supprimer="web_cites:emplacement3"]').click();
+  $('#mReprendre').click();
+  $('#conseil [data-c="couper"]')?.click();
+  return { mois: m.mois, quartiers: m.iles[m.joueur].quartiers.length, info, e2: !!localStorage.getItem('web_cites:emplacement2'), e3: !!localStorage.getItem('web_cites:emplacement3'), conseil: document.querySelector('#conseil').classList.contains('on') || localStorage.getItem('web_cites:conseiller') !== 'non' };
+});
+ok(/12345/.test(avant.info) && /Difficile/.test(avant.info), 'menu : graine et difficulté ' + avant.info);
+ok(avant.e2 && !avant.e3, 'emplacements : sauver et supprimer');
+ok(!avant.conseil, 'conseiller coupé');
+await p.evaluate(() => window.cites.moisSuivant()); // (la sauvegarde automatique, elle, aura un mois de plus)
+await p.reload(); await p.waitForSelector('#aSauvegardes [data-charger="web_cites:emplacement2"]:not([disabled])', { state: 'attached', timeout: 120000 });
+const liste = await p.evaluate(() => document.querySelector('#aSauvegardes').textContent);
+ok(/Emplacement 2.*Bordeaux.*Difficile/s.test(liste) && /Emplacement 1\s*vide/.test(liste), 'accueil : liste des emplacements ' + liste);
+await p.evaluate(() => { document.querySelector('#aSauvegardes').closest('details').open = true; });
+await p.screenshot({ path: `${out}/ui-accueil-sauvegardes.png` });
+await p.evaluate(() => document.querySelector('[data-charger="web_cites:emplacement2"]').click()); await p.waitForTimeout(1500);
+const apres = await p.evaluate(() => { const m = window.cites.monde; return { mois: m.mois, quartiers: m.iles[m.joueur].quartiers.length, graine: m.graine, diff: m.difficulte, conseil: document.querySelector('#conseil').classList.contains('on'), case: document.querySelector('#mConseiller').checked }; });
+ok(apres.mois === avant.mois && apres.quartiers === avant.quartiers && apres.graine === 12345 && apres.diff === 'difficile', `chargement de l’emplacement 2 : ${JSON.stringify(apres)} (attendu ${JSON.stringify(avant)})`);
+ok(!apres.conseil && !apres.case, 'conseiller toujours coupé après rechargement');
+await p.context().close();
+
+// ── Tablette : portrait puis paysage, au doigt ───────────────
+for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage', { ...devices['iPad (gen 7)'], viewport: { width: 1180, height: 820 } }]]) {
+  const t = await ouvrir(options);
+  await t.evaluate(OUTILS);
+  await t.evaluate(() => document.querySelector('#choixIles button:nth-child(9)').click()); await t.waitForTimeout(1500);
+  const r = await t.evaluate(async () => {
+    const $ = (s) => document.querySelector(s), r = {}, vu = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).display !== 'none'; };
+    const m = window.cites.monde, j = m.iles[m.joueur];
+    r.grosBoutons = Math.min(...[...document.querySelectorAll('#palette button, #barre button')].filter(vu).map(x => x.getBoundingClientRect().height)) >= 40;
+    r.coarse = matchMedia('(pointer: coarse)').matches;
+    r.panneaux = innerWidth < 900 ? vu($('#palette')) && !vu($('#cote')) : vu($('#palette')) && vu($('#cote'));
+    if (innerWidth < 900) { $('#bCote').click(); r.bascule = vu($('#cote')) && !vu($('#palette')); $('#bPalette').click(); r.bascule &&= vu($('#palette')) && !vu($('#cote')); }
+    // toucher = l'outil : une route au doigt
+    $('#palette [data-outil="route"]').click();
+    const c = libre(j); taper(c, 'touch'); r.route = window.cites.monde.iles[m.joueur].routes.includes(c); r.bulle = getComputedStyle($('#bulle')).display === 'block';
+    // appui long = inspecter (la fiche s'ouvre, rien n'est bâti)
+    $('#palette [data-type="residentiel"]').click();
+    const q = j.quartiers[0], cell = hexa.grid.cells[q.c], v = hexa.camera.position.clone().set(cell.x, cell.h, cell.z).project(hexa.camera);
+    const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, toile = hexa.renderer.domElement, n = window.cites.monde.iles[m.joueur].quartiers.length;
+    const ev = (type) => toile.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, bubbles: true }));
+    ev('pointerdown'); await new Promise(f => setTimeout(f, 1200)); ev('pointerup');
+    r.appuiLong = $('#fiche').classList.contains('on') && window.cites.monde.iles[m.joueur].quartiers.length === n;
+    // la bulle de caméra reste accessible (rien par-dessus)
+    const bc = $('.bulle-cam').getBoundingClientRect(), dessus = document.elementFromPoint(bc.x + bc.width / 2, bc.y + bc.height / 2);
+    r.bulleCam = !!dessus?.closest('.bulle-cam');
+    return r;
+  });
+  for (const [k, v] of Object.entries(r)) ok(v, `tablette ${nom} : ${k} (${JSON.stringify(r)})`);
+  await t.waitForTimeout(1000); await t.screenshot({ path: `${out}/ui-tablette-${nom}.png` });
+  await t.evaluate(() => { document.querySelector('#fiche [data-f="fermer"]').click(); document.querySelector('#bCote')?.click(); document.querySelector('#onglets [data-onglet="budget"]').click(); });
+  await t.waitForTimeout(800); await t.screenshot({ path: `${out}/ui-tablette-${nom}-budget.png` });
+  await t.context().close();
+}
+
+console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, apres }), '\n' + errs.slice(0, 8).join('\n'));
+await b.close(); srv.close();
+process.exit(errs.length ? 1 : 0);

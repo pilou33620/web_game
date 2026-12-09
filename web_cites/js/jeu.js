@@ -18,6 +18,8 @@ import { Ambient } from '../graphismes/engine/Ambient.js';
 import { Liaisons } from '../graphismes/engine/Liaisons.js';
 import { QuartiersVie, ICONES } from '../graphismes/engine/QuartiersVie.js';
 import { Rivers } from '../graphismes/engine/Rivers.js';
+import { Pollution } from '../graphismes/engine/Pollution.js';
+import { Ferries } from '../graphismes/engine/Ferries.js';
 import { STYLE } from '../graphismes/engine/models.js';
 import { CORNERS } from '../graphismes/engine/hex.js';
 import { makeRng } from '../graphismes/engine/noise.js';
@@ -29,11 +31,16 @@ import { specialitesDe } from './specialites/index.js';
 import * as S from './simulation.js';
 
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('fr-FR'), signe = (n) => (n > 0 ? '+' : '') + fmt(n);
-const CLE = 'web_cites:partie', MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller';
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const DUREE_MOIS = 8; // secondes par mois à la vitesse 1
+const ANNULATIONS = 10; // niveaux d'annulation
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const icone = (type) => ICONES[type] || '◆';
 const qualite = localStorage.getItem('web_cites:qualite') || 'haute';
+const METEO = { clair: '☀️ Clair', nuageux: '☁️ Nuageux', pluie: '🌧️ Pluie', brume: '🌫️ Brume', neige: '🌨️ Neige', gel: '❄️ Gel', canicule: '🥵 Canicule', orage: '⛈️ Orage', tempete: '🌪️ Tempête' };
+const VENTS = ['du nord', 'du nord-est', 'd’est', 'du sud-est', 'du sud', 'du sud-ouest', 'd’ouest', 'du nord-ouest'];
+const dateTxt = (mois) => `${MOIS[mois % 12]} ${2030 + Math.floor(mois / 12)}`;
 
 // ── Le moteur ────────────────────────────────────────────────
 const e = new Engine($('#app'), { quality: qualite, contenu: 'quartiers' });
@@ -55,6 +62,8 @@ e.ambient = e.add(new Ambient(e));
 e.liaisons = e.add(new Liaisons(e));
 e.quartiersVie = e.add(new QuartiersVie(e));
 e.rivers = e.add(new Rivers(e));
+e.pollution = e.add(new Pollution(e)); // (après Vegetation et Rivers : il salit leur feuillage et leurs rubans)
+e.ferries = e.add(new Ferries(e));
 e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');
 STYLE.roads = 'goudron';
 e.rig.maxDist = 520;
@@ -66,7 +75,7 @@ e.vegetation.populate(grid, 'archipel'); e.clouds.layout(grid, 'archipel'); e.ho
 e.roads.rebuild(); e.rig.bounds = grid.extent * 0.85;
 const carte = S.carteDepuisGrille(grid, ILES);
 e.ambiance.setHour(10); e.ambiance.speed = 0;
-document.documentElement.style.setProperty('--sr', '366px'); e.rig.bulle(); // bulle d'orientation à gauche du panneau : glisser pour incliner, toucher pour la vue de dessus
+e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
 e.start();
 
 // le curseur : le contour de la case visée
@@ -77,21 +86,36 @@ const curseur = new THREE.Group(); curseur.add(anneau, remplissage); curseur.vis
 const couleurCurseur = (c) => { anneau.material.color.setHex(c); remplissage.material.color.setHex(c); };
 // la carte du voisinage : un hexagone coloré par case de l'île
 const hexGeo = new THREE.CircleGeometry(0.9, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6);
-let calque = null, genreCalque = null;
+let calque = null, modeCalque = '';
 
 // ── L'état ───────────────────────────────────────────────────
-let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false;
+let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false, ferriesPoses = '';
 const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
 const appliques = new Map(); // case → { type, etat } posé dans le moteur
-const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12 };
+const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
+const pile = [], refaits = []; // instantanés (S.sauver) pour annuler et refaire ; vidés quand un mois passe
 
 function message(texte, genre = '') {
   const d = document.createElement('div'); d.className = 'toast ' + genre; d.textContent = texte; $('#messages').appendChild(d);
   setTimeout(() => d.remove(), 4600); while ($('#messages').children.length > 4) $('#messages').firstChild.remove();
 }
-const agir = (raison, ok) => { if (raison) message(raison, 'mal'); else { ok && message(ok, 'bon'); synchroniser(); majTout(); } return !raison; };
+/** Une action du joueur : f() la fait et rend '' ou la raison du refus. Réussie, elle peut s'annuler. */
+function agir(f, ok) {
+  const avant = S.sauver(m), raison = f();
+  if (raison) { message(raison, 'mal'); return false; }
+  pile.push(avant); if (pile.length > ANNULATIONS) pile.shift(); refaits.length = 0;
+  if (ok) message(ok, 'bon');
+  synchroniser(); majTout(); return true;
+}
+function revenir(de, vers, texte) {
+  if (!m || !de.length) return;
+  vers.push(S.sauver(m)); m = S.charger(de.pop(), carte); j = m.iles[m.joueur];
+  synchroniser(); majTout(); message(texte);
+}
+const annuler = () => revenir(pile, refaits, 'Action annulée'), refaire = () => revenir(refaits, pile, 'Action refaite');
 
 // ── Le moteur suit la simulation ─────────────────────────────
+const portDe = (ile) => ile.quartiers.find(q => q.type === 'port' && q.etat === 'actif').c;
 function synchroniser() {
   const B = e.buildings, V = e.vegetation, vus = new Set(); let routes = false, arbres = false;
   const defricher = (cell) => { if (V.items.some(it => it.cell === cell)) { V.clearCell(cell); arbres = true; } };
@@ -118,32 +142,36 @@ function synchroniser() {
   e.liaisons.dirty = true;
   const voulues = Math.round(grid.cells.filter(c => c.road).length / 4) + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6;
   if ((e.vehicles.cars?.length ?? voulues) < voulues - 4) e.vehicles.addCars(Math.round(voulues - (e.vehicles.cars?.length || 0)), rngVue);
+  // la météo, la pollution et le vent, les ferries : l'état du mois (pas à chaque image)
+  if (e.weather.current !== m.meteo) e.weather.set(m.meteo);
+  e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
+  const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b])]), k = JSON.stringify(f);
+  if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
   if (calque) dessinerCalque();
 }
 
 // ── La partie ────────────────────────────────────────────────
 function demarrer(monde) {
-  m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id;
-  synchroniser(); charge = true;
+  m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; compris.clear();
+  charge = false; synchroniser(); charge = true;
   const c = grid.cells[j.quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
-  $('#accueil').classList.remove('on'); creerNoms(); majTout(); vitesse = 1; majVitesse();
+  for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
+  document.body.classList.add('enjeu'); disposer();
+  creerNoms(); majTout(); vitesse = 1; majVitesse();
 }
 function sauvegarder() { if (m) try { localStorage.setItem(CLE, S.sauver(m)); } catch { /* stockage plein ou interdit */ } }
 addEventListener('beforeunload', sauvegarder);
 
 function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null;
-  S.avancer(m); synchroniser(); majTout();
+  S.avancer(m); pile.length = refaits.length = 0; synchroniser(); majTout();
   for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) message(x.texte, x.genre);
   if (m.mois % 3 === 0) sauvegarder();
-  if (m.mois % 4 === 0) meteo();
-  if (Math.random() < 0.3) e.quartiersVie.evenement(Math.random() < 0.6 ? 'match' : 'cortege');
+  const gouv = j.quartiers.find(q => q.type === 'gouvernement' && q.etat === 'actif'); // (le cortège part de la place du gouvernement)
+  if ((j.evts.greve || j.evts.manif) && gouv) e.quartiersVie.evenement('cortege', grid.cells[gouv.c]);
+  else if (Math.random() < 0.2) e.quartiersVie.evenement('match');
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>La dette de ${esc(j.nom)} dépasse 30 000 €. Les créanciers prennent le pouvoir… Vous pouvez continuer pour tenter de redresser l'île, ou recommencer.</p>`); }
-}
-function meteo() {
-  const s = m.mois % 12, l = s < 2 || s === 11 ? ['clair', 'nuageux', 'neige', 'gel', 'brume', 'pluie'] : s >= 5 && s <= 7 ? ['clair', 'clair', 'canicule', 'orage', 'nuageux'] : ['clair', 'nuageux', 'pluie', 'brume', 'tempete', 'clair'];
-  e.weather.set(l[Math.floor(Math.random() * l.length)]);
 }
 function fin(html) { $('#finTexte').innerHTML = html; $('#fin').classList.add('on'); vitesse = 0; majVitesse(); }
 
@@ -170,6 +198,7 @@ function majNoms() {
   }
 }
 const P3 = new THREE.Vector3();
+let ventVu = '';
 e.on('frame', () => {
   const k = Math.max(0.75, Math.min(1.2, 160 / e.rig.dist)), loin = e.rig.dist > 28;
   for (const n of noms) {
@@ -178,43 +207,74 @@ e.on('frame', () => {
     n.el.style.display = vue ? '' : 'none';
     if (vue) n.el.style.transform = `translate(-50%,0) translate(${(P3.x * 0.5 + 0.5) * innerWidth}px,${(-P3.y * 0.5 + 0.5) * innerHeight}px) scale(${k})`;
   }
+  // la flèche du vent, tournée comme la caméra (comme la rose de la bulle d'orientation)
+  const a = m?.vent ? ((m.vent.angle + e.rig.yaw) * 180 / Math.PI).toFixed(0) : '';
+  if (a !== ventVu) { ventVu = a; $('#flecheVent').style.transform = `rotate(${a}deg)`; }
 });
 const relationTxt = (i) => { const r = Math.round(S.relation(m, i.id, j.id)); return `<span class="${r >= 20 ? 'bon' : r <= -20 ? 'mal' : ''}">${r >= 20 ? '🙂' : r <= -20 ? '😠' : '😐'} ${r}</span>`; };
 
-// ── Survol et clics sur la carte ─────────────────────────────
-e.on('hover', (p) => {
+// ── Survol, toucher et clics sur la carte ────────────────────
+const niveau = (x) => (x < 0.05 ? 'sain' : x < 0.3 ? 'faible' : x < 0.6 ? 'moyen' : 'fort');
+const classeNiveau = (x) => (x < 0.05 ? 'bon' : x < 0.3 ? '' : 'mal');
+const envTxt = (env) => `<span class="voisin ${classeNiveau(env.air / 6)}" title="Pollution de l’air (stock)">🌫️ Air ${niveau(env.air / 6)}</span><span class="voisin ${classeNiveau(env.eau / 6)}" title="Pollution de l’eau au bord de la case">💧 Eau ${niveau(env.eau / 6)}</span><span class="voisin ${classeNiveau(env.sol)}" title="Pollution du sol">🟫 Sol ${Math.round(env.sol * 100)} %</span>`;
+let tBulle = 0;
+function survol(p, mode = outil.mode) {
   const cell = m && e.pickCell(p.x, p.y), b = $('#bulle');
   if (!cell || $('.ecran.on')) { curseur.visible = false; b.style.display = 'none'; return; }
   curseur.position.set(cell.x, Math.max(cell.h, 0) + 0.03, cell.z); curseur.visible = true;
   const C = carte.cases[cell.i], chez = C.ile === j.id, o = S.quartierEn(m, cell.i);
   let html = '', raison = '';
-  if (outil.mode === 'construire') {
+  if (mode === 'construire') {
     raison = S.peutConstruire(m, j, outil.type, cell.i);
     const v = chez ? S.voisinageEn(m, j, cell.i) : {}, cadre = chez ? S.cadreEn(m, j, cell.i, outil.type) : 0;
-    html = `<b>${icone(outil.type)} ${esc(TYPES[outil.type].nom)}</b> · ${fmt(TYPES[outil.type].cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : '<span class="bon">Cliquer pour bâtir</span>'}`
+    html = `<b>${icone(outil.type)} ${esc(TYPES[outil.type].nom)}</b> · ${fmt(TYPES[outil.type].cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : '<span class="bon">Toucher pour bâtir</span>'}`
       + (chez && !raison ? `<br>${voisinsTxt(v)}<br>Cadre de vie ici : <b class="${cadre >= 0 ? 'bon' : 'mal'}">${signe(cadre)}</b>` : '');
-  } else if (outil.mode === 'route') {
+  } else if (mode === 'route') {
     raison = C.ile !== j.id ? 'Hors de votre île' : o ? 'Case occupée' : !(C.sol || C.fleuve) ? 'Impraticable' : '';
     html = `🛣️ Route · ${C.fleuve ? ROUTE.cout * 4 + ' € (pont)' : ROUTE.cout + ' €'}<br>${raison ? `<span class="mal">${raison}</span>` : ''}`;
-  } else if (outil.mode === 'demolir') {
+  } else if (mode === 'demolir') {
     raison = o?.ile === j && o.q !== j.quartiers[0] ? '' : 'Rien à démolir chez vous';
     html = raison ? `<span class="mal">${raison}</span>` : `🧨 Démolir ${o.q ? esc(TYPES[o.q.type].nom) : 'la route'}`;
   } else if (o?.q) {
     const ile = o.ile;
-    html = `<b>${icone(o.q.type)} ${esc(TYPES[o.q.type].nom)}</b>${o.q.specs.length ? ' · ' + o.q.specs.map(id => specialitesDe(o.q.type).find(s => s.id === id)?.icone || '').join('') : ''}<br>${esc(ile.nom)} · ${etatTxt(o.q)}`;
-  } else if (chez) html = `${C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit'}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}`;
-  couleurCurseur(outil.mode === 'inspecter' ? 0xffffff : raison ? 0xff6655 : outil.mode === 'demolir' ? 0xffa040 : 0x66ff99);
+    html = `<b>${icone(o.q.type)} ${esc(TYPES[o.q.type].nom)}</b>${o.q.specs.length ? ' · ' + o.q.specs.map(id => specialitesDe(o.q.type).find(s => s.id === id)?.icone || '').join('') : ''}<br>${esc(ile.nom)} · ${etatTxt(o.q)}${o.q.degats > 0 ? ' · <span class="mal">endommagé</span>' : ''}`;
+  } else if (chez) {
+    const env = S.environnementEn(m, cell.i);
+    html = `${C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit'}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}${env.air + env.eau + env.sol > 0.1 ? '<br>' + envTxt(env) : ''}`;
+  }
+  couleurCurseur(mode === 'inspecter' ? 0xffffff : raison ? 0xff6655 : mode === 'demolir' ? 0xffa040 : 0x66ff99);
   b.innerHTML = html; b.style.display = html ? 'block' : 'none';
-  b.style.left = Math.min(p.x + 16, innerWidth - 290) + 'px'; b.style.top = Math.min(p.y + 16, innerHeight - 120) + 'px';
-});
-e.on('tap', (p) => {
+  b.style.left = Math.max(8, Math.min(p.x + 16, innerWidth - 290)) + 'px'; b.style.top = Math.max(8, Math.min(p.y + 16, innerHeight - 140)) + 'px';
+}
+/** Au doigt, pas de survol : la bulle s'affiche au toucher, quelques secondes. */
+function bulleBreve(p, mode) { survol(p, mode); clearTimeout(tBulle); tBulle = setTimeout(() => { $('#bulle').style.display = 'none'; }, 3500); }
+function inspecter(p) {
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
-  if (outil.mode === 'construire') { const t = outil.type; if (agir(S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`) && TYPES[t].unique) choisirOutil('inspecter'); }
-  else if (outil.mode === 'route') agir(S.poserRoute(m, j, cell.i));
-  else if (outil.mode === 'demolir') agir(S.demolir(m, j, cell.i));
-  else { sel = S.quartierEn(m, cell.i)?.q ? cell.i : null; majFiche(); }
+  sel = carte.cases[cell.i].ile >= 0 ? cell.i : null; majFiche();
+}
+e.on('hover', (p) => survol(p));
+e.on('tap', (p) => {
+  if (appuiLong) return; // (l'appui long a déjà inspecté)
+  const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
+  if (outil.mode === 'construire') { const t = outil.type; if (agir(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`) && TYPES[t].unique) choisirOutil('inspecter'); }
+  else if (outil.mode === 'route') agir(() => S.poserRoute(m, j, cell.i));
+  else if (outil.mode === 'demolir') agir(() => S.demolir(m, j, cell.i));
+  else inspecter(p);
+  if (p.pointerType !== 'mouse') bulleBreve(p, 'inspecter'); // (au doigt : ce qui est maintenant sur la case)
 });
 e.on('rightclick', () => choisirOutil('inspecter'));
+// l'appui long (doigt ou stylet) : inspecter la case, quel que soit l'outil
+let appui = null, appuiLong = false;
+const toile = e.renderer.domElement;
+toile.addEventListener('pointerdown', (ev) => {
+  appuiLong = false; clearTimeout(appui?.t); appui = null;
+  if (ev.pointerType === 'mouse' || !ev.isPrimary) return;
+  const p = { x: ev.clientX, y: ev.clientY };
+  appui = { ...p, t: setTimeout(() => { appuiLong = true; appui = null; inspecter(p); bulleBreve(p); /* la fiche, et la bulle de l'outil (aperçu sans bâtir) */ navigator.vibrate?.(15); }, 550) };
+});
+toile.addEventListener('pointermove', (ev) => { if (appui && Math.hypot(ev.clientX - appui.x, ev.clientY - appui.y) > 10) { clearTimeout(appui.t); appui = null; } });
+for (const t of ['pointerup', 'pointercancel']) toile.addEventListener(t, () => { clearTimeout(appui?.t); appui = null; });
+
 const etatTxt = (q) => q.etat === 'actif' ? `niveau ${q.niveau}` : q.etat === 'chantier' ? `🏗️ chantier (${q.mois} mois)` : q.etat === 'friche' ? '<span class="mal">à l’abandon</span>' : '<span class="mal">en ruine</span>';
 const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0.3).sort((a, b) => b[1] - a[1]); return l.length ? l.map(([g, x]) => `<span class="voisin ${VOISINAGE[g].mal ? 'mal' : 'bon'}" title="${VOISINAGE[g].desc}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${x.toFixed(1)}</span>`).join('') : '<small>Voisinage neutre</small>'; };
 
@@ -229,6 +289,7 @@ function majPalette() {
       const verrou = T.tech && !j.techs.includes(T.tech), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
       const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
       h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${verrou || fait ? 'disabled' : ''} title="${esc(titreB)}"><i>${verrou ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${trop ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
+      if (outil.type === k) h += `<small class="desc">${esc(titreB)}</small>`; // (la description sans survol : sous l'outil choisi)
     }
   }
   $('#palette').innerHTML = h;
@@ -240,56 +301,89 @@ function majBarre() {
   const r = j.ratio, t = j._t, F = j.finances, solde = Object.values(F).reduce((s, x) => s + (x || 0), 0);
   const pill = (id, html, mal, moyen) => { const el = $(id); el.innerHTML = html; el.className = 'pill' + (mal ? ' mal' : moyen ? ' moyen' : ''); };
   pill('#pIle', `🏝️ ${esc(j.nom)}`);
-  pill('#pDate', `📅 ${MOIS[m.mois % 12]} ${2030 + Math.floor(m.mois / 12)}`);
+  pill('#pDate', `📅 ${dateTxt(m.mois)}`);
   pill('#pTresor', `💰 ${fmt(j.tresor)} € <small>${signe(solde)}</small>`, j.tresor < 0, solde < 0);
   pill('#pPop', `👥 ${fmt(j.pop)}`);
   pill('#pBonheur', `${j.bonheur >= 70 ? '😄' : j.bonheur >= 45 ? '🙂' : j.bonheur >= 25 ? '😟' : '😡'} ${Math.round(j.bonheur)}`, j.bonheur < 30, j.bonheur < 50);
   for (const [id, res] of [['#pElec', 'elec'], ['#pEau', 'eau'], ['#pDechets', 'dechets']]) { const b = j.bilan[res]; pill(id, `${RES[res].icone} ${fmt(b.prod + b.imp)}/${fmt(b.conso + b.exp)}`, r[res] < 1, r[res] < 1.1); }
   pill('#pTrafic', `🚗 ${Math.round(t.congestion * 100)} %`, t.congestion > 1.1, t.congestion > 0.9);
   pill('#pTour', `🧳 ${fmt(j.touristes)}/${fmt(t.hotel)}`);
+  // la météo et le vent (la flèche tourne avec la caméra, voir la boucle des noms)
+  const v = m.vent || { angle: 0, force: 0 }, d = VENTS[Math.round(((v.angle + Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8];
+  $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air`;
+  $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
+  // les alertes et les événements en cours
+  const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation' };
+  $('#pAlertes').innerHTML = m.alertes.filter(a => a.iles.includes(j.id)).map(a => `<span class="pill mal" title="${a.type === 'tempete' ? 'Des garde-côtes (spécialité du port) protègent la côte' : 'Un parc ou une réserve au bord du fleuve protège les quartiers'}">⚠️ ${a.type === 'tempete' ? 'Tempête' : 'Crue'} dans ${a.mois - m.mois} mois</span>`).join('')
+    + Object.entries(j.evts).map(([k, n]) => `<span class="pill moyen">${EV[k] || k} · ${n} mois</span>`).join('');
+  $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
 
 // ── Le panneau de droite ─────────────────────────────────────
-const ONGLETS = { ville: '🏙️ Ville', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal' };
+const ONGLETS = { ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal' };
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
-  const f = { ville, commerce, recherche, archipel, objectifs, journal }[onglet];
+  const f = { ville, budget, commerce, recherche, archipel, objectifs, journal }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 function ville() {
-  const t = j._t, F = j.finances, b = j.bonus || {};
-  const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
-  return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" style="width:100%" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
-  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}</table>
-  <h3>Ressources (par mois)</h3><table><tr><th></th><th>Prod.</th><th>Besoin</th><th>Imp.</th><th>Exp.</th><th>Solde</th></tr>${Object.entries(RES).map(([k, R]) => { const x = j.bilan[k]; return `<tr><td title="${R.nom}">${R.icone} ${R.nom.split(' ')[0]}</td><td>${fmt(x.prod)}</td><td>${fmt(x.conso)}</td><td>${fmt(x.imp)}</td><td>${fmt(x.exp)}</td><td class="${x.solde < 0 ? 'mal' : x.solde > 0 ? 'bon' : ''}">${signe(x.solde)}</td></tr>`; }).join('')}</table>
+  const t = j._t, b = j.bonus || {}, traite = j.traite ?? 1;
+  return `<h3>Ressources (par mois)</h3><table><tr><th></th><th>Prod.</th><th>Besoin</th><th>Imp.</th><th>Exp.</th><th>Solde</th></tr>${Object.entries(RES).map(([k, R]) => { const x = j.bilan[k]; return `<tr><td title="${R.nom}">${R.icone} ${R.nom.split(' ')[0]}</td><td>${fmt(x.prod)}</td><td>${fmt(x.conso)}</td><td>${fmt(x.imp)}</td><td>${fmt(x.exp)}</td><td class="${x.solde < 0 ? 'mal' : x.solde > 0 ? 'bon' : ''}">${signe(x.solde)}</td></tr>`; }).join('')}</table>
   <small>Les produits en surplus se vendent au marché libre (40 % du prix avec un port, 15 % sans) ; les contrats rapportent le prix plein.</small>
   <h3>La ville</h3><table>
   <tr><td>Logements</td><td>${fmt(t.logement)}</td></tr><tr><td>Emplois</td><td>${fmt(t.emplois)} <small>(${fmt(t.actifsPop)} actifs)</small></td></tr>
   <tr><td>Chômage</td><td class="${t.chomage > 0.1 ? 'mal' : ''}">${Math.round(t.chomage * 100)} %</td></tr><tr><td>Transports</td><td class="${t.congestion > 1 ? 'mal' : ''}">${fmt(j.pop + t.trafic * 250)} / ${fmt(t.transport)}</td></tr>
   <tr><td>Cadre de vie des logements</td><td class="${t.cadreHabitat < 0 ? 'mal' : 'bon'}">${signe(t.cadreHabitat)}</td></tr><tr><td>Produits disponibles</td><td>${Math.round(t.satisf * 100)} %</td></tr>
   <tr><td>Quartiers non desservis</td><td class="${j.quartiers.length - t.serv.size > 0 ? 'mal' : ''}">${j.quartiers.filter(q => !t.serv.has(q.c)).length}</td></tr></table>
+  <h3>Environnement et santé</h3><table>
+  <tr><td>CO₂ ce mois-ci</td><td class="${j.malVue ? 'mal' : ''}">${(j.co2 || 0).toLocaleString('fr-FR')} kt${j.malVue ? ' · 😠 mal vue' : ''}</td></tr>
+  <tr><td>CO₂ cumulé</td><td>${fmt(j.co2Cumul || 0)} kt</td></tr>
+  <tr><td>Malades</td><td class="${(j.malades || 0) > j.pop * 0.02 ? 'mal' : ''}">${fmt(j.malades || 0)}</td></tr>
+  <tr><td>Égouts traités</td><td class="${traite < 0.8 ? 'mal' : 'bon'}">${Math.round(traite * 100)} %</td></tr></table>
+  ${traite < 1 ? `<small${traite < 0.8 ? ' class="mal"' : ''}>Une station d’épuration traite les égouts de 12 000 habitants par niveau ; le reste salit fleuves, plages et pêche${traite < 0.8 ? ' : bâtissez-en une ou améliorez-la' : ''}.</small>` : ''}
+  ${j.malVue ? '<p><small class="mal">Vos émissions dépassent 1,5 fois la moyenne de l’archipel : les autres îles vous en veulent. Énergies propres, pôle de transports, moins d’industrie lourde.</small></p>' : ''}
   ${Object.keys(b).length ? `<h3>Bonus de l'île</h3>${Object.entries(b).map(([k, v]) => `<div>${BONUS_ILE[k]} : <b>${k === 'bonheur' ? signe(v) : signe(v * 100) + ' %'}</b></div>`).join('')}` : ''}`;
 }
+const offreTxt = (o) => o.raison ? `<span class="mal">${esc(o.raison)}</span>` : `Taux <b>${o.taux.toLocaleString('fr-FR')} %</b> · <b>${fmt(o.mensualite)} €</b>/mois · total ${fmt(o.total)} €<br><small>Plafond de la banque : ${fmt(o.plafond)} €, dette comprise</small>`;
+function budget() {
+  const F = j.finances, o = S.offreEmprunt(m, j, form.montant, form.duree);
+  const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
+  return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
+  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}</table>
+  <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
+  ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
+  <h3>Emprunter</h3><div class="carte">
+  <label for="eMontant">Montant <b id="eMontantV">${fmt(form.montant)} €</b></label><input id="eMontant" type="range" min="5000" max="50000" step="1000" value="${form.montant}">
+  <div class="ligne"><label>Durée <select id="eDuree">${[12, 24, 36, 60, 120].map(x => `<option value="${x}" ${x === form.duree ? 'selected' : ''}>${x} mois</option>`).join('')}</select></label><button id="eEmprunter" ${o.raison ? 'disabled' : ''}>🏦 Emprunter</button></div>
+  <p id="offre">${offreTxt(o)}</p></div>
+  <h3>Vos prêts</h3>${j.prets.length ? j.prets.map(p => `<div class="carte ligne"><span>${fmt(p.montant)} € à ${p.taux.toLocaleString('fr-FR')} %<br><small>reste ${fmt(p.reste)} € · ${fmt(p.mensualite)} €/mois · ${p.mois} mois</small></span><button data-rembourser="${p.id}" ${j.tresor < S.coutRemboursement(p) ? 'disabled' : ''} title="Le capital restant, plus 2 %">Rembourser ${fmt(S.coutRemboursement(p))} €</button></div>`).join('') : '<small>Aucun prêt.</small>'}`;
+}
 function commerce() {
-  const ia = m.iles.filter(i => i.ia), cible = m.iles[form.ile], P = S.prixIA(m, cible, j, form.res), sol = (i) => i.bilan[form.res].solde;
+  const ia = m.iles.filter(i => i.ia), cible = m.iles[form.ile], sol = (i) => i.bilan[form.res].solde;
   const de = form.sens === 'acheter' ? cible.id : j.id, vers = form.sens === 'acheter' ? j.id : cible.id, tr = S.transport(m, de, vers, form.res);
   const prop = m.propositions.map(p => { const vend = p.de === p.auteur, tr2 = S.transport(m, p.de, p.vers, p.res);
     return `<div class="carte"><b>${esc(m.iles[p.auteur].nom)}</b> ${vend ? 'vous vend' : 'vous achète'} <b>${p.qte} ${RES[p.res].icone}</b>/mois à <b>${p.prix} €</b> pendant ${p.mois} mois<br><small>${RES[p.res].nom} · expire dans ${p.expire - m.mois} mois${tr2.cout ? ` · ${esc(m.iles[p.auteur].nom)} pose le câble` : ''}</small><div class="ligne"><span></span><span><button data-accepter="${p.id}">Accepter</button> <button data-refuser="${p.id}">Refuser</button></span></div></div>`; }).join('');
   const mes = m.contrats.filter(c => c.de === j.id || c.vers === j.id).map(c => { const vend = c.de === j.id, a = m.iles[vend ? c.vers : c.de];
     return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois)</small></span><button data-rompre="${c.id}" title="Rompre (relations −10)">✖</button></div>`; }).join('');
+  const ferries = S.lignes(m, j.id).map(([a, b]) => { const x = m.iles[a === j.id ? b : a];
+    return `<div class="carte ligne"><span>⛴️ <b>${esc(x.nom)}</b><br><small>${S.ferry(m, a, b) ? 'en service' : '<span class="mal">à l’arrêt : un port est hors service</span>'} · entretien ${fmt(S.entretienFerry(m, a, b))} €/mois</small></span><button data-fermer-ferry="${x.id}">Fermer</button></div>`; }).join('');
+  const dejaF = S.lignes(m, j.id).some(l => l.includes(cible.id));
   return `<h3>Propositions des autres îles</h3>${prop || '<small>Aucune pour l’instant.</small>'}
   <h3>Vos contrats</h3>${mes || '<small>Aucun contrat.</small>'}
   <h3>Proposer un contrat</h3><div class="carte">
-  <div class="ligne"><select id="fIle">${ia.map(i => `<option value="${i.id}" ${i.id === form.ile ? 'selected' : ''}>${esc(i.nom)}</option>`).join('')}</select>
-  <select id="fSens"><option value="acheter" ${form.sens === 'acheter' ? 'selected' : ''}>J’achète</option><option value="vendre" ${form.sens === 'vendre' ? 'selected' : ''}>Je vends</option></select>
-  <select id="fRes">${Object.entries(RES).map(([k, R]) => `<option value="${k}" ${k === form.res ? 'selected' : ''}>${R.icone} ${R.nom}</option>`).join('')}</select></div>
+  <div class="ligne"><select id="fIle" aria-label="Île">${ia.map(i => `<option value="${i.id}" ${i.id === form.ile ? 'selected' : ''}>${esc(i.nom)}</option>`).join('')}</select>
+  <select id="fSens" aria-label="Sens"><option value="acheter" ${form.sens === 'acheter' ? 'selected' : ''}>J’achète</option><option value="vendre" ${form.sens === 'vendre' ? 'selected' : ''}>Je vends</option></select>
+  <select id="fRes" aria-label="Ressource">${Object.entries(RES).map(([k, R]) => `<option value="${k}" ${k === form.res ? 'selected' : ''}>${R.icone} ${R.nom}</option>`).join('')}</select></div>
   <div class="ligne" style="margin-top:6px"><label>Quantité/mois <input id="fQte" type="number" min="1" value="${form.qte}" style="width:64px"></label><label>Prix € <input id="fPrix" type="number" min="0.1" step="0.5" value="${form.prix}" style="width:64px"></label>
   <label>Durée <select id="fMois">${[6, 12, 24].map(x => `<option ${x === form.mois ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
   <p><small>${esc(cible.nom)} : solde ${signe(sol(cible))} ${RES[form.res].icone} · vous : ${signe(sol(j))} · prix de référence ${RES[form.res].prix} € · relations ${relationTxt(cible)}${S.embargo(m, cible.id, j.id) ? ' · <span class="mal">embargo</span>' : ''}<br>
   ${tr.raison ? `<span class="mal">${tr.raison}</span>` : tr.cout ? `Il faut poser un ${form.res === 'eau' ? 'aqueduc sous-marin' : 'câble sous-marin'} : ${fmt(tr.cout)} €, payés par vous.` : RES[form.res].reseau ? 'Le câble existe déjà.' : 'Livraison par cargo.'}</small></p>
   <div class="ligne"><span class="doux">Total : ${fmt(form.qte * form.prix)} €/mois</span><button id="fProposer">Proposer</button></div></div>
+  <h3>Lignes de ferry</h3><small>Entre deux ports en service : les touristes de chaque île viennent deux fois plus volontiers chez l’autre, et la ligne entretient les relations. Chaque île paie son entretien.</small>
+  ${ferries}
+  <div class="carte ligne"><span>Vers <b>${esc(cible.nom)}</b><br><small>${fmt(S.coutFerry(m, j.id, cible.id))} €, puis ${fmt(S.entretienFerry(m, j.id, cible.id))} €/mois</small></span><button id="fFerry" ${dejaF ? 'disabled' : ''}>⛴️ ${dejaF ? 'Ligne ouverte' : 'Ouvrir la ligne'}</button></div>
   <h3>Marché de ${esc(cible.nom)} <small>(${PROFILS[cible.profil]?.nom || ''})</small></h3><table><tr><th></th><th>Solde</th><th>Vend dès</th><th>Achète jusqu’à</th></tr>
   ${Object.entries(RES).map(([k, R]) => { const s = cible.bilan[k].solde, p = S.prixIA(m, cible, j, k); return `<tr><td>${R.icone} ${R.nom.split(' ')[0]}</td><td class="${s < 0 ? 'mal' : s > 0 ? 'bon' : ''}">${signe(s)}</td><td>${s > 0 ? '~' + Math.round(p.vend) + ' €' : '—'}</td><td>${s < 0 ? '~' + Math.round(p.achete) + ' €' : '—'}</td></tr>`; }).join('')}</table><small>Estimations : la rivalité et les relations les font varier.</small>`;
 }
@@ -305,42 +399,49 @@ function recherche() {
 }
 function archipel() {
   return `<h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th>☺</th><th>Rel.</th></tr>${S.classement(m).map((i, k) => `<tr${i === j ? ' style="color:var(--or)"' : ''}><td>${k + 1}. ${esc(i.nom)}</td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.bonheur)}</td><td>${i.ia ? relationTxt(i) : '—'}</td></tr>`).join('')}</table>
-  <h3>Les îles rivales</h3>${m.iles.filter(i => i.ia).map(i => `<div class="carte"><div class="ligne"><b>${esc(i.nom)}</b><span>${relationTxt(i)}${S.embargo(m, i.id, j.id) ? ' <span class="mal">⛔ embargo</span>' : ''}</span></div><small>${PROFILS[i.profil]?.nom} · ${i.quartiers.length} quartiers · ${fmt(i.touristes)} touristes · ${i.techs.length} découvertes · ${i.rivalite > 0.6 ? 'très rivale' : i.rivalite > 0.4 ? 'rivale' : 'conciliante'}</small></div>`).join('')}
-  <small>Les relations montent avec les contrats et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
+  <h3>Les îles rivales</h3>${m.iles.filter(i => i.ia).map(i => `<div class="carte"><div class="ligne"><b>${esc(i.nom)}</b><span>${relationTxt(i)}${S.embargo(m, i.id, j.id) ? ' <span class="mal">⛔ embargo</span>' : ''}</span></div><small>${PROFILS[i.profil]?.nom} · ${i.quartiers.length} quartiers · ${fmt(i.touristes)} touristes · ${i.techs.length} découvertes · ${i.rivalite > 0.6 ? 'très rivale' : i.rivalite > 0.4 ? 'rivale' : 'conciliante'}<br>CO₂ ${(i.co2 || 0).toLocaleString('fr-FR')} kt/mois${i.malVue ? ' · <span class="mal">mal vue</span>' : ''} · égouts traités ${Math.round((i.traite ?? 1) * 100)} %${S.lignes(m, i.id).length ? ` · ⛴️ ${S.lignes(m, i.id).map(l => esc(m.iles[l[0] === i.id ? l[1] : l[0]].nom)).join(', ')}` : ''}</small></div>`).join('')}
+  <small>Les relations montent avec les contrats, les ferries et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent, polluez leurs côtes ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
 }
 function objectifs() { return `<h3>Objectifs</h3>${OBJECTIFS.map(o => `<div class="carte">${m.objectifs.includes(o.id) ? '✅' : '⬜'} ${o.nom}</div>`).join('')}${m.victoire ? '<p class="bon">🏆 Victoire ! Continuez à bâtir librement.</p>' : ''}`; }
 function journal() { return `<h3>Journal</h3>${m.journal.map(x => `<div class="${x.genre}"><small>${MOIS[(x.mois - 1 + 12) % 12].slice(0, 4)}. ${2030 + Math.floor(Math.max(0, x.mois - 1) / 12)}</small> ${esc(x.texte)}</div>`).join('') || '<small>Rien encore.</small>'}`; }
+function majOffre() { const o = S.offreEmprunt(m, j, form.montant, form.duree); $('#offre').innerHTML = offreTxt(o); $('#eEmprunter').disabled = !!o.raison; $('#eMontantV').textContent = fmt(form.montant) + ' €'; }
 $('#contenu').oninput = (ev) => {
-  const id = ev.target.id;
-  if (id === 'taux') { S.fixerImpots(j, ev.target.value); ev.target.previousElementSibling.textContent = `Impôts : ${j.taux} %`; majBarre(); return; }
-  if (id === 'fQte') form.qte = Math.max(1, Number(ev.target.value) || 1); if (id === 'fPrix') form.prix = Math.max(0.1, Number(ev.target.value) || 0.1);
+  const el = ev.target, id = el.id;
+  if (id === 'taux') { S.fixerImpots(j, el.value); el.previousElementSibling.textContent = `Impôts : ${j.taux} %`; majBarre(); return; }
+  if (el.dataset.budget) { S.fixerBudget(j, el.dataset.budget, Number(el.value)); S.calculer(m, j); el.previousElementSibling.querySelector('b').textContent = Math.round(j.budget[el.dataset.budget] * 100) + ' %'; majBarre(); return; }
+  if (id === 'eMontant') { form.montant = Number(el.value); majOffre(); return; }
+  if (id === 'fQte') form.qte = Math.max(1, Number(el.value) || 1); if (id === 'fPrix') form.prix = Math.max(0.1, Number(el.value) || 0.1);
 };
 $('#contenu').onchange = (ev) => {
   const id = ev.target.id;
+  if (id === 'eDuree') { form.duree = Number(ev.target.value); majOffre(); return; }
   if (id === 'fIle') form.ile = Number(ev.target.value); if (id === 'fSens') form.sens = ev.target.value; if (id === 'fMois') form.mois = Number(ev.target.value);
   if (id === 'fRes') { form.res = ev.target.value; form.prix = RES[form.res].prix; }
   if (['fIle', 'fSens', 'fRes', 'fMois', 'fQte', 'fPrix'].includes(id)) majCote();
 };
 $('#contenu').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.id === 'fProposer') { const de = form.sens === 'acheter' ? form.ile : j.id, vers = form.sens === 'acheter' ? j.id : form.ile; const r = S.proposer(m, { de, vers, res: form.res, qte: form.qte, prix: form.prix, mois: form.mois }); message(r.ok ? 'Contrat accepté !' : r.raison, r.ok ? 'bon' : 'mal'); majTout(); }
-  else if (b.dataset.accepter) agir(S.accepterProposition(m, Number(b.dataset.accepter)), 'Contrat signé');
+  if (b.id === 'fProposer') { const de = form.sens === 'acheter' ? form.ile : j.id, vers = form.sens === 'acheter' ? j.id : form.ile; agir(() => { const r = S.proposer(m, { de, vers, res: form.res, qte: form.qte, prix: form.prix, mois: form.mois }); return r.ok ? '' : r.raison; }, 'Contrat accepté !'); }
+  else if (b.id === 'fFerry') agir(() => S.ouvrirFerry(m, j, form.ile), 'Ligne de ferry ouverte');
+  else if (b.dataset.fermerFerry) { if (confirm('Fermer cette ligne de ferry ? Rien n’est remboursé.')) agir(() => S.fermerFerry(m, j, Number(b.dataset.fermerFerry)), 'Ligne fermée'); }
+  else if (b.id === 'eEmprunter') agir(() => S.emprunter(m, j, form.montant, form.duree), `Prêt accordé : ${fmt(form.montant)} €`);
+  else if (b.dataset.rembourser) agir(() => S.rembourser(m, j, Number(b.dataset.rembourser)), 'Prêt remboursé');
+  else if (b.dataset.accepter) agir(() => S.accepterProposition(m, Number(b.dataset.accepter)), 'Contrat signé');
   else if (b.dataset.refuser) { S.refuserProposition(m, Number(b.dataset.refuser)); majTout(); }
-  else if (b.dataset.rompre) { if (confirm('Rompre ce contrat ? Vos relations avec cette île baisseront.')) { S.annulerContrat(m, Number(b.dataset.rompre)); majTout(); } }
+  else if (b.dataset.rompre) { if (confirm('Rompre ce contrat ? Vos relations avec cette île baisseront.')) agir(() => { S.annulerContrat(m, Number(b.dataset.rompre)); return ''; }); }
   else if (b.dataset.tech) { S.choisirRecherche(j, b.dataset.tech); majCote(); }
 };
 
-// ── La fiche du quartier choisi ──────────────────────────────
-function majFiche() {
-  const f = $('#fiche'), o = sel != null && S.quartierEn(m, sel);
-  if (!o?.q) { f.classList.remove('on'); return; }
-  const { q, ile } = o, T = TYPES[q.type], v = S.valeurs(q), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
+// ── La fiche de la case choisie (quartier, route ou terrain) ──
+function ficheQuartier({ q, ile }) {
+  const T = TYPES[q.type], v = S.valeurs(q, ile), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
   const ress = (obj, s = '') => Object.entries(obj).filter(([, x]) => x).map(([r, x]) => `${RES[r].icone} ${s}${fmt(x)}`).join(' ');
-  let h = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button><h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}</small></h2>
+  let h = `<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}</small></h2>
+  ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
-  <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div>
-  ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${I} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
+  <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
+  ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${Math.round(I * 10) / 10} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
   if (specs.length) {
     h += `<h3>Spécialités</h3>`;
     const choix = moi ? S.choixSpecialites(m, j, q.c) : [];
@@ -357,73 +458,190 @@ function majFiche() {
     if (q.etat === 'ruine') h += `<button data-f="reconstruire">🏗️ Reconstruire (${fmt(T.cout * 0.4)} €)</button> `;
     h += `<button data-f="demolir">🧨 Démolir</button></span></div>`;
   }
-  f.innerHTML = h; f.classList.add('on');
+  return h;
+}
+function ficheCase(c, o) {
+  const C = carte.cases[c], ile = m.iles[C.ile], moi = ile === j, env = S.environnementEn(m, c), dp = S.coutDepollution(m, j, c);
+  let h = `<h2>${o?.route ? '🛣️ Route' : C.sol ? '🟩 Terrain' : C.fleuve ? '🌊 Fleuve' : '⛰️ Relief'} <small>${esc(ile.nom)}${C.cote ? ' · sur la côte' : ''}${C.bordFleuve ? ' · au bord du fleuve' : ''}</small></h2>
+  <div>${envTxt(env)}</div>${moi ? `<div>${voisinsTxt(S.voisinageEn(m, j, c))}</div>` : ''}`;
+  if (env.sol > 0.3) h += `<p class="mal"><small>Sol trop pollué pour des logements, des écoles ou des hôpitaux.</small></p>`;
+  if (moi && env.depollution) h += `<p>🚧 Dépollution en cours : encore ${env.depollution} mois.</p>`;
+  else if (moi && dp.cout) h += `<div class="ligne"><small>${o ? 'Démolissez d’abord ce qui est bâti.' : 'Le terrain sera inconstructible pendant les travaux.'}</small><button data-f="depolluer" ${o || j.tresor < dp.cout ? 'disabled' : ''}>🧽 Dépolluer (${fmt(dp.cout)} €, ${dp.mois} mois)</button></div>`;
+  if (moi && o?.route) h += `<div class="ligne" style="margin-top:8px"><span></span><button data-f="demolir">🧨 Démolir la route</button></div>`;
+  return h;
+}
+function majFiche() {
+  const f = $('#fiche'), o = sel != null && m && S.quartierEn(m, sel);
+  if (sel == null || !m) { f.classList.remove('on'); disposer(); return; }
+  f.innerHTML = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button>` + (o?.q ? ficheQuartier(o) : ficheCase(sel, o)); f.classList.add('on'); disposer();
 }
 $('#fiche').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const a = b.dataset.f;
   if (a === 'fermer') { sel = null; majFiche(); }
-  else if (a === 'ameliorer') agir(S.ameliorer(m, j, sel), 'Amélioration lancée');
-  else if (a === 'reconstruire') agir(S.reconstruire(m, j, sel), 'Reconstruction lancée');
-  else if (a === 'specialiser') agir(S.specialiser(m, j, sel, b.dataset.id), 'Spécialité en travaux');
-  else if (a === 'retirer') agir(S.despecialiser(m, j, sel, b.dataset.id));
-  else if (a === 'demolir' && confirm('Démolir ce quartier ? Rien n’est remboursé.')) { agir(S.demolir(m, j, sel)); sel = null; majFiche(); }
+  else if (a === 'ameliorer') agir(() => S.ameliorer(m, j, sel), 'Amélioration lancée');
+  else if (a === 'reconstruire') agir(() => S.reconstruire(m, j, sel), 'Reconstruction lancée');
+  else if (a === 'reparer') agir(() => S.reparer(m, j, sel), 'Quartier réparé');
+  else if (a === 'depolluer') agir(() => S.depolluer(m, j, sel), 'Dépollution lancée');
+  else if (a === 'specialiser') agir(() => S.specialiser(m, j, sel, b.dataset.id), 'Spécialité en travaux');
+  else if (a === 'retirer') agir(() => S.despecialiser(m, j, sel, b.dataset.id));
+  else if (a === 'demolir' && confirm('Démolir ? Rien n’est remboursé (Ctrl+Z pour annuler).')) agir(() => S.demolir(m, j, sel));
 };
 
-// ── La carte du voisinage ────────────────────────────────────
+// ── La carte du voisinage (et de l'environnement) ────────────
+const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
+$('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
-  const cases = carte.iles[j.id].cases, mal = VOISINAGE[genreCalque]?.mal;
+  const cases = carte.iles[j.id].cases, mal = modeCalque === 'eau' || modeCalque === 'sol' || VOISINAGE[modeCalque]?.mal;
   calque = new THREE.InstancedMesh(hexGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), cases.length);
   const M4 = new THREE.Matrix4(), col = new THREE.Color();
   cases.forEach((c, k) => {
-    const cell = grid.cells[c], v = genreCalque ? S.voisinageEn(m, j, c)[genreCalque] || 0 : S.cadreEn(m, j, c, 'residentiel');
+    const cell = grid.cells[c];
     M4.makeTranslation(cell.x, Math.max(cell.h, 0) + 0.05, cell.z); calque.setMatrixAt(k, M4);
-    const x = genreCalque ? Math.min(1, v / 4) : Math.max(-1, Math.min(1, v / 10));
-    if (genreCalque) col.setRGB(...(mal ? [1, 1 - x * 0.8, 1 - x] : [1 - x, 1, 1 - x * 0.6])); else col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5);
-    calque.setColorAt(k, carte.cases[c].sol ? col : col.setRGB(0.4, 0.4, 0.45));
+    if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
+    else {
+      const env = (modeCalque === 'eau' || modeCalque === 'sol') && S.environnementEn(m, c);
+      const x = env ? Math.min(1, modeCalque === 'eau' ? env.eau / 6 : env.sol) : Math.min(1, (S.voisinageEn(m, j, c)[modeCalque] || 0) / 4);
+      col.setRGB(...(mal ? [1, 1 - x * 0.8, 1 - x] : [1 - x, 1, 1 - x * 0.6]));
+    }
+    calque.setColorAt(k, carte.cases[c].sol || modeCalque === 'eau' ? col : col.setRGB(0.4, 0.4, 0.45));
   });
   calque.renderOrder = 15; e.scene.add(calque);
 }
-function basculerCalque() {
-  const ordre = [undefined, null, ...Object.keys(VOISINAGE)], k = ordre.indexOf(calque ? genreCalque : undefined), suivant = ordre[(k + 1) % ordre.length];
-  if (suivant === undefined) { if (calque) { e.scene.remove(calque); calque = null; } message('Carte du voisinage masquée'); }
-  else { genreCalque = suivant; dessinerCalque(); message(suivant ? `Carte : ${VOISINAGE[suivant].icone} ${VOISINAGE[suivant].nom} (V : suivant)` : 'Carte : cadre de vie pour des logements (vert : bon, rouge : mauvais ; V : suivant)'); }
-  $('#bVoisinage').classList.toggle('on', !!calque);
+/** Montre le calque mode ('' : aucun) ; sans argument, le suivant. */
+function basculerCalque(mode) {
+  const l = Object.keys(CALQUES); modeCalque = mode ?? l[(l.indexOf(modeCalque) + 1) % l.length]; $('#sCalque').value = modeCalque;
+  if (!modeCalque) { if (calque) { e.scene.remove(calque); calque = null; } }
+  else dessinerCalque();
+  $('#sCalque').classList.toggle('on', !!calque);
 }
-$('#bVoisinage').onclick = basculerCalque;
+$('#sCalque').onchange = (ev) => { basculerCalque(ev.target.value); ev.target.blur(); };
+
+// ── Le conseiller ────────────────────────────────────────────
+// Les premiers pas, puis la situation ; « Compris » cache un conseil jusqu'à ce que la situation change. Coupé : mémorisé (localStorage).
+const compris = new Set();
+let conseiller = localStorage.getItem(CLE_CONSEIL) !== 'non';
+function conseils() {
+  const t = j._t, r = j.ratio, a = (...types) => j.quartiers.some(q => types.includes(q.type)), solde = Object.values(j.finances).reduce((s, x) => s + (x || 0), 0);
+  const alerte = m.alertes.find(x => x.iles.includes(j.id)), E = S.environnement(m);
+  return [
+    ['energie', !a('energie'), 'Commencez par l’électricité : choisissez « Zone énergétique » dans la palette, puis une case tout près du centre-ville.'],
+    ['eau', !a('aqueduc', 'dessalement'), 'Il faut de l’eau : un « Château d’eau et réseau », ou une usine de dessalement sur la côte.'],
+    ['dechets', !a('dechets'), 'Les déchets s’entassent : un « Pôle déchets », un peu à l’écart des futurs logements (odeurs, camions).'],
+    ['logements', !a('residentiel'), 'Des habitants : posez des quartiers résidentiels, loin des usines et des déchets.'],
+    ['emplois', !a('commerce', 'industrie'), 'Des emplois : une zone commerciale (propre) ou industrielle (plus d’emplois, mais polluante).'],
+    ['route', j.quartiers.some(q => !t.serv.has(q.c)), 'Un quartier n’est pas relié au centre-ville : prenez l’outil Route (R) et touchez les cases qui les séparent.'],
+    ['alerte', !!alerte, alerte && `${alerte.type === 'tempete' ? 'Une tempête arrive' : 'Une crue arrive'} dans ${alerte.mois - m.mois} mois : ${alerte.type === 'tempete' ? 'un port spécialisé « garde-côtes » protège la côte' : 'un parc ou une réserve au bord du fleuve protège les quartiers'}. Les dégâts se réparent depuis la fiche du quartier.`],
+    ['elec', r.elec < 1, 'Pénurie d’électricité : améliorez et spécialisez la zone énergétique, ou achetez du courant (onglet Commerce).'],
+    ['eauP', r.eau < 1, 'Pénurie d’eau : un second château d’eau, du dessalement, ou un contrat avec une île voisine.'],
+    ['dechetsP', r.dechets < 1, 'Les déchets débordent : un pôle déchets de plus, ou achetez du traitement à une autre île.'],
+    ['deficit', solde < 0 && j.tresor < 15000, 'Vous perdez de l’argent chaque mois : relevez un peu les impôts, baissez des budgets (onglet Budget), ou empruntez pour passer le cap.'],
+    ['chomage', t.chomage > 0.12, `Chômage à ${Math.round(t.chomage * 100)} % : des zones commerciales ou industrielles créeront des emplois.`],
+    ['egouts', j.pop > 2000 && (j.traite ?? 1) < 0.8, `Seuls ${Math.round((j.traite ?? 1) * 100)} % des égouts sont traités : une station d’épuration protège les fleuves, les plages et la santé.`],
+    ['sol', Object.keys(E.sol).some(c => carte.cases[c].ile === j.id && E.sol[c] > 0.3 && !E.depol[c]), 'Un terrain pollué interdit logements, écoles et hôpitaux : inspectez-le (calque « Sol pollué ») puis « Dépolluer ».'],
+    ['malades', j.pop > 1000 && (j.malades || 0) > j.pop * 0.02, `${fmt(j.malades || 0)} malades : un centre hospitalier, de la nature près des logements, moins de fumées.`],
+    ['malVue', !!j.malVue, 'Vos émissions de CO₂ indignent l’archipel : énergies propres, pôle de transports, moins d’industrie lourde.'],
+    ['bonheur', j.bonheur < 45, 'Les habitants sont mécontents : parcs et loisirs, impôts plus doux, moins de nuisances près des logements.'],
+    ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port ou des routes en plus.'],
+  ];
+}
+function majConseil() {
+  const l = conseils(); for (const [id, ok] of l) if (!ok) compris.delete(id);
+  const c = conseiller && l.find(([id, ok]) => ok && !compris.has(id)), el = $('#conseil');
+  el.classList.toggle('on', !!c); if (c) { el.dataset.id = c[0]; $('#conseilTxt').textContent = c[2]; }
+}
+$('#conseil').onclick = (ev) => {
+  const a = ev.target.closest('button')?.dataset.c; if (!a) return;
+  if (a === 'compris') compris.add($('#conseil').dataset.id);
+  else { conseiller = false; localStorage.setItem(CLE_CONSEIL, 'non'); $('#mConseiller').checked = false; message('Conseiller coupé (il se rallume dans le menu)'); }
+  majConseil();
+};
+$('#mConseiller').checked = conseiller;
+$('#mConseiller').onchange = (ev) => { conseiller = ev.target.checked; localStorage.setItem(CLE_CONSEIL, conseiller ? 'oui' : 'non'); compris.clear(); if (m) majConseil(); };
 
 // ── Tout rafraîchir ──────────────────────────────────────────
-function majTout() { majBarre(); majPalette(); majCote(); majFiche(); majNoms(); }
+function majTout() { majBarre(); majPalette(); majCote(); majFiche(); majNoms(); majConseil(); }
+
+// ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
+function disposer() {
+  const r = document.documentElement.style, b = document.body.classList;
+  r.setProperty('--haut', $('#barre').offsetHeight + 16 + 'px');
+  r.setProperty('--sr', (b.contains('sans-cote') ? 0 : $('#cote').offsetWidth + 16) + 'px'); // (la bulle de caméra reste à gauche du panneau)
+  r.setProperty('--sl', (b.contains('sans-palette') ? 8 : $('#palette').offsetWidth + 16) + 'px');
+  const f = $('#fiche'), fb = f.getBoundingClientRect(); // (une fiche ouverte sous la bulle de caméra la fait monter au-dessus)
+  r.setProperty('--sb', (f.classList.contains('on') && fb.right > innerWidth - $('#cote').offsetWidth - 120 ? Math.max(0, innerHeight - fb.top - 142) : 0) + 'px');
+}
+/** Replie ou déplie un panneau ; sur écran étroit, en ouvrir un replie l'autre. */
+function basculer(c, replier) {
+  const b = document.body.classList; b.toggle(c, replier);
+  if (innerWidth < 900 && !b.contains(c)) b.add(c === 'sans-cote' ? 'sans-palette' : 'sans-cote');
+  disposer();
+}
+if (innerWidth < 900) document.body.classList.add('sans-cote');
+$('#bPalette').onclick = () => basculer('sans-palette'); $('#bCote').onclick = () => basculer('sans-cote');
+new ResizeObserver(disposer).observe($('#barre')); addEventListener('resize', disposer); disposer();
 
 // ── Clavier, menu, écrans ────────────────────────────────────
 addEventListener('keydown', (ev) => {
   if (!m || ev.target.matches('input, select')) return;
+  const k = ev.key.toLowerCase();
+  if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) refaire(); else annuler(); return; }
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (ev.key === ' ') { ev.preventDefault(); vitesse = vitesse ? 0 : 1; majVitesse(); }
   else if (ev.key === '1' || ev.key === '2' || ev.key === '3') { vitesse = [1, 2, 4][ev.key - 1]; majVitesse(); }
   else if (ev.key === 'Escape') { choisirOutil('inspecter'); sel = null; majFiche(); }
-  else if (ev.key.toLowerCase() === 'v') basculerCalque();
-  else if (ev.key.toLowerCase() === 'r') choisirOutil('route');
-  else if (ev.key.toLowerCase() === 'i') choisirOutil('inspecter');
+  else if (k === 'v') basculerCalque();
+  else if (k === 'r') choisirOutil('route');
+  else if (k === 'i') choisirOutil('inspecter');
 });
-$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); };
+$('#bAnnuler').onclick = annuler; $('#bRefaire').onclick = refaire;
+$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${esc(j.nom)} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
 $('#mReprendre').onclick = () => $('#menu').classList.remove('on');
 $('#mQualite').value = qualite; $('#mQualite').onchange = (ev) => localStorage.setItem('web_cites:qualite', ev.target.value);
-const nouvelle = () => { if (confirm('Abandonner la partie en cours ?')) { localStorage.removeItem(CLE); m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
+const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { localStorage.removeItem(CLE); m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
 $('#mNouvelle').onclick = nouvelle; $('#fRecommencer').onclick = nouvelle;
 $('#fContinuer').onclick = () => { $('#fin').classList.remove('on'); vitesse = 1; majVitesse(); };
 
-// l'accueil : reprendre, ou choisir son île
+// ── Les sauvegardes : l'automatique (CLE, l'ancienne clé) et trois emplacements ─
+function resume(cle) {
+  try { const x = JSON.parse(localStorage.getItem(cle)); return x ? `${x.iles[x.joueur].nom}, ${dateTxt(x.mois)} · ${S.DIFFICULTES[x.difficulte]?.nom || 'Normal'}` : ''; }
+  catch { return ''; }
+}
+function sauvegardesHtml(enJeu) {
+  return [[CLE, 'Sauvegarde automatique'], ...EMPLACEMENTS.map((k, n) => [k, `Emplacement ${n + 1}`])].map(([k, nom]) => {
+    const r = resume(k);
+    return `<div class="carte ligne"><span><b>${nom}</b><br><small>${r ? esc(r) : 'vide'}</small></span><span>${enJeu && k !== CLE ? `<button data-sauver="${k}">💾 Sauver</button> ` : ''}<button data-charger="${k}" ${r ? '' : 'disabled'}>📂 Charger</button> <button data-supprimer="${k}" ${r ? '' : 'disabled'} aria-label="Supprimer">🗑️</button></span></div>`;
+  }).join('');
+}
+function majSauvegardes() { $('#mSauvegardes').innerHTML = sauvegardesHtml(true); $('#aSauvegardes').innerHTML = sauvegardesHtml(false); }
+function clicSauvegarde(ev) {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.sauver) { try { localStorage.setItem(b.dataset.sauver, S.sauver(m)); message('Partie sauvegardée', 'bon'); } catch { message('Stockage plein : supprimez une sauvegarde', 'mal'); } }
+  else if (b.dataset.charger) { const x = localStorage.getItem(b.dataset.charger); if (x && (!m || confirm('Charger cette sauvegarde ? Ce qui n’est pas sauvegardé sera perdu.'))) demarrer(S.charger(x, carte)); return; }
+  else if (b.dataset.supprimer && confirm('Supprimer cette sauvegarde ?')) localStorage.removeItem(b.dataset.supprimer);
+  majSauvegardes();
+}
+$('#mSauvegardes').onclick = clicSauvegarde; $('#aSauvegardes').onclick = clicSauvegarde;
+
+// l'accueil : reprendre, ou choisir la difficulté, la graine et son île
+const graineDe = (v) => (!v ? (Math.random() * 2 ** 31) | 0 : /^\d+$/.test(v) ? Number(v) % 2 ** 31 : [...v].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) % 2 ** 31); // (un mot donne aussi une graine)
 function accueil() {
   const sauve = localStorage.getItem(CLE);
-  if (sauve) try { const x = JSON.parse(sauve); $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(x.iles[x.joueur].nom)}, ${MOIS[x.mois % 12]} ${2030 + Math.floor(x.mois / 12)}</button></p><h3>Ou une nouvelle partie :</h3>`; $('#bReprendre').onclick = () => demarrer(S.charger(sauve, carte)); } catch { localStorage.removeItem(CLE); }
+  if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => demarrer(S.charger(sauve, carte)); } else localStorage.removeItem(CLE);
+  majSauvegardes();
+  $('#aDifficulte').innerHTML = Object.entries(S.DIFFICULTES).map(([k, D]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${D.nom} (${fmt(D.tresor)} € au départ)</option>`).join('');
   $('#choixIles').innerHTML = carte.iles.map((v, k) => {
     const cases = v.cases.map(c => carte.cases[c]), sol = cases.filter(c => c.sol).length, cote = cases.filter(c => c.sol && c.cote).length, fleuve = cases.some(c => c.bordFleuve);
     return `<button data-ile="${k}"><b>${esc(v.nom)}</b><br><small>${sol} cases constructibles · ${cote} sur la côte${fleuve ? ' · un fleuve (barrage possible… et des ponts)' : ''}${sol < 150 ? ' · petite île' : sol > 220 ? ' · grande île' : ''}</small></button>`;
   }).join('');
-  $('#choixIles').onclick = (ev) => { const b = ev.target.closest('button'); if (b) demarrer(S.creerMonde(carte, Number(b.dataset.ile), (Math.random() * 2 ** 31) | 0)); };
+  $('#choixIles').onclick = (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value });
+    monde.graine = graine; demarrer(monde);
+  };
   $('#accueil').classList.add('on');
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }
 $('#chargement').remove();
 creerNoms(); accueil();
-window.cites = { get monde() { return m; }, S, moisSuivant };
+window.cites = { get monde() { return m; }, S, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };

@@ -51,6 +51,22 @@ const vin = (avecChimie) => {
   jv.pop = 20000; S.calculer(mv, jv); return jv._t.prod.vin; // (non arrondi)
 };
 assert.ok(vin(true) < vin(false), 'la pollution fait baisser le vin du chai');
+// les ferries : deux ports, une ligne payée une fois, l'entretien de chaque côté, deux fois plus de touristes de l'une vers l'autre
+const touristes = (avecFerry) => {
+  const mf = S.creerMonde(carte, 0, 5), a = mf.iles[0], b = mf.iles[1]; a.tresor = b.tresor = 1e6;
+  if (avecFerry) assert.match(S.ouvrirFerry(mf, a, 1), /port/, 'pas de ferry sans ports');
+  for (const ile of [a, b]) { const c = C.find(x => x.ile === ile.id && x.sol && x.cote && !S.quartierEn(mf, x.i)).i; assert.equal(S.construire(mf, ile, 'port', c), ''); ile.quartiers.at(-1).etat = 'actif'; S.calculer(mf, ile); }
+  if (avecFerry) {
+    const t0 = a.tresor, e0 = a._t.entretien;
+    assert.equal(S.ouvrirFerry(mf, a, 1), ''); assert.equal(a.tresor, t0 - S.coutFerry(mf, 0, 1), 'ligne payée');
+    assert.equal(a._t.entretien, e0 + S.entretienFerry(mf, 0, 1), 'entretien');
+    assert.match(S.ouvrirFerry(mf, b, 0), /existe/); assert.ok(S.ferry(mf, 1, 0));
+    assert.deepEqual(S.charger(S.sauver(mf), carte).ferries, ['0|1'], 'ligne sauvegardée');
+  }
+  a.pop = 50000; S.avancer(mf); return b.touristes;
+};
+const sans = touristes(false), avec = touristes(true);
+assert.ok(avec > sans * 1.4, `le ferry amène des touristes (${sans} → ${avec})`);
 const m2 = S.charger(S.sauver(m), carte); assert.equal(S.sauver(m2), S.sauver(m), 'sauvegarde relue à l’identique');
 S.avancer(m); S.avancer(m2); assert.equal(S.sauver(m2), S.sauver(m), 'même suite après relecture');
 console.log('OK  simulation');

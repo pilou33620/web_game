@@ -30,7 +30,7 @@ export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
 // ── Le monde ─────────────────────────────────────────────────
 /** options.difficulte : 'facile', 'normal' (défaut) ou 'difficile' (gestion.js, DIFFICULTES). */
 export function creerMonde(carte, joueur, graine = 1, options = {}) {
-  const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte };
+  const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], ferries: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte };
   const D = G.difficulte(m);
   Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false });
   carte.iles.forEach((v, id) => {
@@ -46,7 +46,7 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
 }
 /** La sauvegarde (sans la carte, refaite depuis le moteur au chargement). */
 export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') ? undefined : v));
-export function charger(texte, carte) { const m = JSON.parse(texte); Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m); for (const ile of m.iles) calculer(m, ile); return m; }
+export function charger(texte, carte) { const m = JSON.parse(texte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m); for (const ile of m.iles) calculer(m, ile); return m; }
 
 export const relation = (m, a, b) => m.rel[cle(a, b)] ?? 0;
 const modRel = (m, a, b, d) => { const k = cle(a, b); m.rel[k] = clamp((m.rel[k] ?? 0) + d, -100, 100); };
@@ -114,6 +114,7 @@ export function calculer(m, ile) {
   const t = { logement: 0, emplois: 0, transport: ROUTE.transport * ile.routes.length * G.efficacite(G.budgetDe(ile, 'transports')), hotel: 0, attrait: 0, loisir: 0, recherche: 0, entretien: ROUTE.entretien * ile.routes.length * G.budgetDe(ile, 'transports'), prod: {}, conso: {}, besoin: {}, impotsEnt: 0, trafic: 0 };
   for (const r in RES) { t.prod[r] = 0; t.conso[r] = 0; t.besoin[r] = 0; }
   for (const q of ile.quartiers) if (q.etat !== 'ruine') t.entretien += V.get(q).entretien;
+  for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b); // (chaque bout paie l'entretien de la ligne)
   const actifsPop = ile.pop * 0.55;
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
@@ -297,6 +298,31 @@ export function accepterProposition(m, id) {
   const k = signer(m, p, p.auteur);
   noter(m, `Contrat signé avec ${nom(m, p.auteur)} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} €`, 'bon'); return '';
 }
+// ── Les ferries ──────────────────────────────────────────────
+// Une ligne de ferry (m.ferries : clés 'a|b') relie deux îles qui ont chacune un port en service. Elle se paie une fois (coutFerry, par
+// celle qui l'ouvre), puis chaque bout paie son entretien ; tant que les deux ports marchent, les touristes de chaque île choisissent
+// l'autre deux fois plus volontiers, et la ligne entretient les relations comme un contrat. Les IA en ouvrent entre elles.
+export const coutFerry = (m, a, b) => coutLien(m, a, b) * 2;
+export const entretienFerry = (m, a, b) => Math.round(coutLien(m, a, b) / 50);
+/** Les lignes de l'île id (ou toutes) : [[a, b]…]. */
+export const lignes = (m, id) => m.ferries.map(k => k.split('|').map(Number)).filter(l => id == null || l.includes(id));
+/** La ligne a–b existe et ses deux ports sont en service. */
+export const ferry = (m, a, b) => m.ferries.includes(cle(a, b)) && port(m.iles[a]) && port(m.iles[b]);
+export function ouvrirFerry(m, ile, autre) {
+  const b = m.iles[autre]; if (!b || b === ile) return 'Île inconnue';
+  if (m.ferries.includes(cle(ile.id, autre))) return 'La ligne existe déjà';
+  if (!port(ile) || !port(b)) return 'Il faut un port en service sur les deux îles';
+  if (embargo(m, ile.id, autre) || relation(m, ile.id, autre) < -30) return `${b.nom} refuse la ligne`;
+  const cout = coutFerry(m, ile.id, autre); if (ile.tresor < cout) return `Pas assez d’argent (${cout} €)`;
+  ile.tresor -= cout; m.ferries.push(cle(ile.id, autre)); modRel(m, ile.id, autre, 3);
+  noter(m, `Ligne de ferry ouverte entre ${ile.nom} et ${b.nom}`, 'bon', [ile.id, autre].includes(m.joueur) ? m.joueur : -1);
+  calculer(m, ile); calculer(m, b); return '';
+}
+export function fermerFerry(m, ile, autre) {
+  const k = cle(ile.id, autre); if (!m.ferries.includes(k)) return 'Pas de ligne';
+  m.ferries = m.ferries.filter(x => x !== k); calculer(m, ile); calculer(m, m.iles[autre]); return '';
+}
+
 export function refuserProposition(m, id) { const p = m.propositions.find(x => x.id === id); if (!p) return; m.propositions = m.propositions.filter(x => x !== p); modRel(m, p.auteur, m.joueur, -2); }
 export function annulerContrat(m, id, par = m.joueur) {
   const c = m.contrats.find(x => x.id === id); if (!c) return;
@@ -337,8 +363,9 @@ function tourisme(m) {
   const attr = m.iles.map(i => i._t.attrait * (0.5 + i.bonheur / 100) * (1 + (i.bonus.tourisme || 0)) * (i.quartiers.some(q => q.type === 'aerodrome' && q.etat === 'actif') ? 1.5 : 1));
   for (const i of m.iles) i.touristes = 0;
   for (const j of m.iles) {
-    const dest = m.iles.filter(i => i !== j && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), tot = dest.reduce((s, i) => s + attr[i.id] ** 0.8, 0); // (rendement décroissant : la plus attirante ne prend pas tout)
-    if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * attr[i.id] ** 0.8 / tot;
+    const dest = m.iles.filter(i => i !== j && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), w = (i) => attr[i.id] ** 0.8 * (ferry(m, i.id, j.id) ? 2 : 1); // (rendement décroissant : la plus attirante ne prend pas tout ; un ferry double l'envie)
+    const tot = dest.reduce((s, i) => s + w(i), 0);
+    if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * w(i) / tot;
   }
   for (const i of m.iles) { i.touristes = Math.round(Math.min(i.touristes, i._t.hotel)); i.finances.tourisme = i.touristes * 6; }
 }
@@ -477,6 +504,12 @@ function commerceIA(m) {
       signer(m, { de: v.id, vers: ach.id, res, qte: Math.max(1, Math.round(Math.min(v.bilan[res].solde, -ach.bilan[res].solde))), prix: RES[res].prix, mois: 12 }, ach.id); n++;
     }
   }
+  // les lignes de ferry : une IA riche, avec un port, relie l'île amie la plus proche qui en a un (deux lignes au plus)
+  for (const i of ia) {
+    if (!port(i) || i.tresor < 20000 || lignes(m, i.id).length >= 2 || alea(m) > 0.06) continue;
+    const b = ia.filter(x => x !== i && port(x) && !m.ferries.includes(cle(i.id, x.id)) && relation(m, i.id, x.id) > 0).sort((x, y) => distIles(m, i.id, x.id) - distIles(m, i.id, y.id))[0];
+    if (b && i.tresor > coutFerry(m, i.id, b.id) * 3) ouvrirFerry(m, i, b.id);
+  }
   // les propositions au joueur
   for (const i of ia) {
     const rel = relation(m, i.id, j.id);
@@ -502,7 +535,7 @@ function relations(m) {
   for (const a of m.iles) for (const b of m.iles) {
     if (a.id >= b.id) continue;
     const k = cle(a.id, b.id); m.rel[k] = (m.rel[k] ?? 0) * 0.98;
-    if (m.contrats.some(c => cle(c.de, c.vers) === k)) modRel(m, a.id, b.id, 1);
+    if (m.contrats.some(c => cle(c.de, c.vers) === k) || m.ferries.includes(k)) modRel(m, a.id, b.id, 1);
     const ia = a === j ? b : b === j ? a : null;
     if (!ia) continue;
     if (dipJ) modRel(m, a.id, b.id, 1);
@@ -511,7 +544,8 @@ function relations(m) {
     if (m.rel[k] < -50 && !embargo(m, a.id, b.id) && alea(m) < 0.12) {
       m.embargos[k] = 6;
       for (const c of m.contrats.filter(c => cle(c.de, c.vers) === k)) m.contrats = m.contrats.filter(x => x !== c);
-      noter(m, `${ia.nom} décrète un embargo contre vous pour 6 mois : vos contrats avec elle sont rompus`, 'mal');
+      const ligne = m.ferries.includes(k); m.ferries = m.ferries.filter(x => x !== k);
+      noter(m, `${ia.nom} décrète un embargo contre vous pour 6 mois : vos contrats avec elle sont rompus${ligne ? ', la ligne de ferry fermée' : ''}`, 'mal');
     }
   }
 }

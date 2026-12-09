@@ -6,17 +6,26 @@ Vous choisissez une île de départ ; les onze autres sont tenues par des IA qui
 ## Jouer
 
 Ouvrir `index.html` par un serveur web (le launcher de web_game, ou `python3 -m http.server` dans ce dossier).
-La partie est sauvegardée dans le navigateur tous les trois mois et à la fermeture.
+À l'accueil : la difficulté (facile, normal, difficile) et une graine facultative (vide : au hasard ; la même graine, la même difficulté et la même île redonnent la même partie ; elle est rappelée dans le menu).
+La partie est sauvegardée automatiquement tous les trois mois et à la fermeture ; le menu offre en plus trois emplacements (sauver, charger, supprimer), aussi chargeables depuis l'accueil.
 
 - **Construire** : choisir un quartier dans la palette, puis une case de votre île. Une route relie chaque quartier au centre-ville.
 - **Gérer** : impôts, électricité, eau, déchets, transports, santé, sécurité, éducation. Les déficits pèsent sur le bonheur, et le bonheur sur la population.
+- **Budget** (onglet 💶) : impôts, finances du mois (mensualités comprises), budget de six services (50 à 150 %), emprunts (simulateur : taux, mensualité, total, plafond), liste des prêts et remboursement anticipé.
+- **Météo et événements** : la météo vient de la simulation ; tempêtes et crues sont annoncées dans la barre du haut avec leur délai, comme la grève, la canicule ou la manifestation en cours. Un quartier endommagé se répare depuis sa fiche.
+- **Environnement** : air poussé par le vent (flèche 💨 dans la barre, tournée comme la caméra), eau, sols pollués (fiche de la case : Dépolluer), CO₂, malades et égouts traités (onglet Ville).
+- **Ferries** (onglet Commerce) : une ligne entre votre port et celui d'une autre île (payée une fois, puis un entretien de chaque côté) double l'envie des touristes de chaque île d'aller chez l'autre et entretient les relations. Les IA en ouvrent entre elles.
+- **Conseiller** : guide les premiers pas, puis conseille selon la situation ; « Compris » cache un conseil, « Couper » l'éteint (se rallume dans le menu).
+- **Annuler** : ↶ / Ctrl+Z annule la dernière action (dix niveaux), ↷ / Ctrl+Y ou Maj+Ctrl+Z la refait ; un passage de mois vide l'historique.
 - **Améliorer** un quartier ouvre des emplacements de spécialité (1 au niveau 2, 2 au niveau 3). Chaque type de quartier a 3 ou 4 spécialités, avec leurs avantages et leurs inconvénients ; certaines demandent une recherche.
-- **Voisinage** : les quartiers émettent pollution, bruit, odeurs, trafic et risque, ou sécurité, santé, éducation, nature et prestige, selon leur type et leurs spécialités. Chaque genre de quartier y est plus ou moins sensible. Le bouton 🗺️ (touche V) colore la carte genre par genre.
+- **Voisinage** : les quartiers émettent pollution, bruit, odeurs, trafic et risque, ou sécurité, santé, éducation, nature et prestige, selon leur type et leurs spécialités. Chaque genre de quartier y est plus ou moins sensible. Le sélecteur « Calques » (touche V : le suivant) colore la carte genre par genre, ou selon l'eau et le sol pollués.
 - **Recherche** : les campus produisent des points. Les technologies débloquent des quartiers et des spécialités, et donnent des bonus permanents. Les brevets se vendent.
 - **Commerce** : contrats avec les autres îles (électricité, eau, traitement des déchets, produits). Il faut un câble ou une conduite pour les réseaux, un port de chaque côté pour les produits. Les relations, la rivalité et les embargos font varier les prix.
 - **Fin** : atteindre les objectifs, ou continuer en bac à sable. Au-delà de 30 000 € de dette, c'est la faillite.
 
-Raccourcis : espace (pause), 1, 2, 3 (vitesses), V (voisinage), R (route), I (inspecter), Échap.
+Raccourcis : espace (pause), 1, 2, 3 (vitesses), V (calque suivant), R (route), I (inspecter), Échap, Ctrl+Z (annuler), Ctrl+Y ou Maj+Ctrl+Z (refaire).
+
+Sur tablette : un toucher fait l'action de l'outil (puis montre la case), un appui long inspecte (fiche, et aperçu de l'outil comme au survol) ; deux doigts zooment et tournent, la bulle d'orientation incline la vue. Sur écran étroit, 🧰 et 📋 replient la palette et le panneau.
 
 ## Organisation
 
@@ -49,5 +58,8 @@ Le workflow `.github/workflows/graphismes-web_cites.yml` le fait chaque lundi et
 ```bash
 node tests/specialites.mjs        # règles des spécialités, et accord avec le moteur
 node tests/simulation.test.mjs    # dix ans de simulation sur la vraie carte
+node tests/gestion.test.mjs       # budget, emprunts, météo et événements, difficulté
+node tests/environnement.test.mjs # air, eau, sols, santé, CO₂
 node tests/jeu.mjs <dossier>      # le jeu dans Chromium, avec des captures
+node tests/ui.mjs <dossier>       # l'interface : accueil, budget, emprunt, réparation, dépollution, calques, ferry, sauvegardes, annuler, tablette
 ```
