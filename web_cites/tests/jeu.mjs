@@ -28,14 +28,16 @@ const bilan = await p.evaluate(() => {
   const e = j.quartiers.find(q => q.type === 'energie'); S.ameliorer(m, j, e.c); window.cites.moisSuivant(); window.cites.moisSuivant();
   const ch = S.choixSpecialites(m, j, e.c).find(x => !x.raison); if (ch) faits.push('spe:' + (S.specialiser(m, j, e.c, ch.s.id) || ch.s.id));
   for (let k = 0; k < 3; k++) window.cites.moisSuivant();
-  const c = hexa.grid.cells[j.quartiers[0].c]; hexa.rig.focus(c.x, c.z + 1, 26);
-  return { faits, pop: j.pop, tresor: Math.round(j.tresor), quartiers: j.quartiers.length, poses: hexa.buildings.items.size };
+  const c = hexa.grid.cells[j.quartiers[0].c]; hexa.rig.focus(c.x, c.z, 22); hexa.rig.apply = () => {}; hexa.camera.position.set(c.x + 2, 14, c.z + 9); hexa.camera.lookAt(c.x, 0, c.z); // vue plongeante (la caméra du moteur est rasante de près)
+  const bati = new Set(j.quartiers.map(q => hexa.grid.cells[q.c])), arbres = hexa.vegetation.items.filter(it => bati.has(it.cell)).length;
+  return { faits, pop: j.pop, tresor: Math.round(j.tresor), quartiers: j.quartiers.length, poses: hexa.buildings.items.size, arbres };
 });
 await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/jeu-ville.png` });
 await p.evaluate(() => { const j = window.cites.monde.iles[window.cites.monde.joueur]; document.querySelector('#onglets [data-onglet="commerce"]').click(); });
 await p.keyboard.press('v'); await p.waitForTimeout(800); await p.screenshot({ path: `${out}/jeu-voisinage.png` });
-await p.evaluate(() => { const c = hexa.grid.cells[Math.floor(hexa.grid.cells.length / 2)]; hexa.rig.focus(c.x, c.z, 260); });
+await p.evaluate(() => { delete hexa.rig.apply; const c = hexa.grid.cells[Math.floor(hexa.grid.cells.length / 2)]; hexa.rig.focus(c.x, c.z, 260); });
 await p.keyboard.press('v'); await p.waitForTimeout(2000); await p.screenshot({ path: `${out}/jeu-archipel.png` });
+if (bilan.arbres) errs.push(`${bilan.arbres} arbres sur des cases bâties`);
 console.log(errs.length ? 'ÉCHEC jeu' : 'OK  jeu', JSON.stringify(bilan), errs.slice(0, 4).join('\n'));
 await b.close(); srv.close();
 process.exit(errs.length ? 1 : 0);

@@ -90,7 +90,8 @@ const agir = (raison, ok) => { if (raison) message(raison, 'mal'); else { ok && 
 
 // ── Le moteur suit la simulation ─────────────────────────────
 function synchroniser() {
-  const B = e.buildings, vus = new Set(); let routes = false;
+  const B = e.buildings, V = e.vegetation, vus = new Set(); let routes = false, arbres = false;
+  const defricher = (cell) => { if (V.items.some(it => it.cell === cell)) { V.clearCell(cell); arbres = true; } };
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c);
@@ -99,15 +100,16 @@ function synchroniser() {
       if (!a || a.type !== type) {
         if (cell.building) B.remove(cell);
         if (cell.road) { cell.road = false; routes = true; }
-        B.add(cell, type, { force: true, variant: ETATS.indexOf(etat), animate: charge });
+        defricher(cell); B.add(cell, type, { force: true, variant: ETATS.indexOf(etat), animate: charge });
         appliques.set(q.c, { type, etat });
       } else if (a.etat !== etat) { e.quartiersVie.etat(cell, etat); a.etat = etat; }
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => e.quartiersVie.evenement('lancement', cell), 1500); }
     }
-    for (const r of ile.routes) { vus.add(r); if (!grid.cells[r].road) { grid.cells[r].road = true; routes = true; } }
+    for (const r of ile.routes) { vus.add(r); if (!grid.cells[r].road) { grid.cells[r].road = true; routes = true; defricher(grid.cells[r]); } }
   }
   for (const c of [...appliques.keys()]) if (!vus.has(c)) { B.remove(grid.cells[c]); appliques.delete(c); }
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) { c.road = false; routes = true; }
+  if (arbres) V.rebuild();
   if (routes) { e.roads.rebuild(); e.emit('roads'); }
   e.liaisons.dirty = true;
   const voulues = Math.round(grid.cells.filter(c => c.road).length / 4) + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6;
