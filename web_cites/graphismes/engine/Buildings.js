@@ -55,10 +55,12 @@ class Lot {
   /** Une géométrie du lot, avec l'interface de l'InstancedMesh qu'elle remplace : setMatrixAt(i, m) et count. */
   add(geo) {
     const L = this, n = geo.attributes.position.count, ids = [];
+    if (L.nV + n > L.maxV && L.libre) { L.mesh.optimize(); L.nV = L.maxV - L.mesh.unusedVertexCount; L.libre = false; } // (la place des géométries libérées)
     if (L.nV + n > L.maxV) L.mesh.setGeometrySize(L.maxV = Math.max(L.maxV * 2, L.nV + n), 0);
     L.nV += n;
     const g = L.mesh.addGeometry(geo);
     return {
+      liberer() { this.count = 0; L.mesh.deleteGeometry(g); L.libre = true; },
       instanceMatrix: {},
       get count() { return ids.length; },
       set count(k) {
@@ -71,6 +73,8 @@ class Lot {
 }
 
 const UPV = new THREE.Vector3(0, 1, 0);
+/** L'indice du modèle d'un élément dans meshes[type] : sa variante ; en mode dense, au-delà des variantes, selon ses liens (Buildings.liensDe). */
+const cle = it => it.liens == null ? it.variant : it.variant + (CATALOG[it.type].variants || 1) * (1 + it.liens);
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 /** Ce qu'un type est : 'quartier' (Quartiers.js : une case de ville entière), 'unite' (armée, agent, défense : pas un bâtiment)
@@ -98,9 +102,35 @@ export class Buildings {
     this.buildModels();
     this.rocketGeo = vehicleGeo('fusee');
     this.rocketGeo.body.scale(1.5, 1.5, 1.5); // fusée imposante, comme sur les captures
+    engine.on?.('roads', () => this.relier()); engine.on?.('buildings', () => this.relier()); // (mode dense : un voisin a changé)
+  }
+
+  /** Mode dense (STYLE.quartiers) : les côtés du quartier it reliés à une route ou à un quartier traversable de plain-pied, dans le repère
+   *  de son modèle (bit k : le côté k, où va sa chaussée) ; le même choix de côté que Vehicles.rueVers. */
+  liensDe(it) {
+    const c = it.cell, co = Math.cos(it.rot), si = Math.sin(it.rot);
+    let l = 0;
+    for (const nb of c.n) {
+      if (!nb || !(voie(c, nb) || (Math.abs(nb.h - c.h) < 0.05 && (nb.road || !!CATALOG[nb.building?.type]?.traverse)))) continue;
+      let best = 0, bd = -Infinity;
+      for (let k = 0; k < 6; k++) {
+        const a = (k + 0.5) * Math.PI / 3, x = Math.sin(a) * 0.866, z = Math.cos(a) * 0.866;
+        const d = (x * co + z * si) * (nb.x - c.x) + (-x * si + z * co) * (nb.z - c.z);
+        if (d > bd) { bd = d; best = k; }
+      }
+      l |= 1 << best;
+    }
+    return l;
+  }
+
+  /** Mode dense : refait les quartiers dont les côtés reliés ont changé (une route ou un quartier voisin posé ou enlevé). */
+  relier() {
+    if (STYLE.quartiers !== 'dense') return;
+    for (const it of this.items.values()) if (CATALOG[it.type]?.liens) { const l = this.liensDe(it); if (l !== it.liens) { it.liens = l; this.dirty.add(it.type); } }
   }
 
   buildModels() {
+    this.modelsL = {};            // mode dense : type → 'variante:liens' → modèle
     for (const id of Object.keys(CATALOG)) {
       const def = CATALOG[id];
       this.models[id] = new Array(def.variants || 1); // assemblés à la demande : voir model()
@@ -126,7 +156,11 @@ export class Buildings {
     for (const t of Object.keys(CATALOG)) this.dirty.add(t);
   }
 
-  model(type, variant = 0) { const arr = this.models[type], v = variant % arr.length; return arr[v] ||= MODELS[type](makeRng(type + v), v); }
+  /** liens : mode dense, les côtés reliés du quartier (liensDe) ; un modèle par variante et par liens. */
+  model(type, variant = 0, liens) {
+    const arr = this.models[type], v = variant % arr.length;
+    return liens == null ? arr[v] ||= MODELS[type](makeRng(type + v), v) : (this.modelsL[type] ||= {})[`${v}:${liens}`] ||= MODELS[type](makeRng(type + v), v, liens);
+  }
 
   canPlace(cell, type) {
     if (!cell || cell.h < 0 || cell.lava || cell.building || cell.road || cell.rail || cell.reserve) return false; // reserve : un ouvrage d'Anciens.js
@@ -205,18 +239,18 @@ export class Buildings {
 
   baseMatrix(it, out = new THREE.Matrix4(), grow = 1) {
     _q.setFromAxisAngle(UPV, it.rot);
-    const sink = STYLE.plots === 'herbe' && this.model(it.type, it.variant).usesPlot ? 0.035 : 0; // pas de socle : on pose au sol
+    const sink = STYLE.plots === 'herbe' && this.model(it.type, it.variant, it.liens).usesPlot ? 0.035 : 0; // pas de socle : on pose au sol
     return out.compose(_p.set(it.cell.x, it.cell.h - sink, it.cell.z), _q, _s.set(1, grow, 1));
   }
 
-  _ensure(type, variant, need) {
-    const arr = (this.meshes[type] ||= []);
-    let m = arr[variant];
+  _ensure(type, it) {
+    const arr = (this.meshes[type] ||= []), k = cle(it);
+    let m = arr[k];
     if (m) return m;
-    const mod = this.model(type, variant), L = this.lots;
+    const mod = this.model(type, it.variant, it.liens), L = this.lots;
     const mk = (geo, lot) => (geo ? lot.add(geo) : null);
     if (!mod._geo) mod._geo = { body: mod.body.build(), win: mod.win.empty ? null : mod.win.build(), neon: mod.neon.empty ? null : mod.neon.build() };
-    m = arr[variant] = {
+    m = arr[k] = {
       mod,
       body: mk(mod._geo.body, L.body),
       win: mk(mod._geo.win, L.win),
@@ -227,14 +261,16 @@ export class Buildings {
   }
 
   rebuild(type) {
-    const byVar = {};
-    for (const it of this.items.values()) if (it.type === type) (byVar[it.variant] ||= []).push(it);
-    const nVar = this.models[type].length;
+    const parCle = {}, ms = (this.meshes[type] ||= []), nVar = this.models[type].length;
+    for (const it of this.items.values()) if (it.type === type) (parCle[cle(it)] ||= []).push(it);
     const m4 = new THREE.Matrix4();
-    for (let v = 0; v < nVar; v++) {
-      const list = byVar[v] || [];
-      if (!list.length && !this.meshes[type]?.[v]) continue;
-      const m = this._ensure(type, v, list.length);
+    for (const k of new Set([...Object.keys(parCle), ...Object.keys(ms)])) {
+      const list = parCle[k] || [];
+      if (!list.length && k >= nVar) { // (les liens d'un quartier dense que plus personne n'a : place libérée)
+        for (const o of [ms[k].body, ms[k].win, ms[k].neon, ...ms[k].parts.map(p => p.inst)]) o?.liberer();
+        delete ms[k]; delete this.modelsL[type][`${k % nVar}:${Math.floor(k / nVar) - 1}`]; continue;
+      }
+      const m = ms[k] || this._ensure(type, list[0]);
       list.forEach((it, i) => {
         const age = this.e.time - it.born;
         const g = age < 0.7 ? easeBack(clamp(age / 0.7, 0, 1)) : 1;
@@ -390,8 +426,11 @@ function stopTexture() {
 }
 
 /** Demi-largeur de la chaussée (de l'axe au bord ; la chaussée fait le double), la même pour toutes les voies du moteur : routes (les deux styles),
- *  ponts, ronds-points, raccords, ruelles (Liaisons.js) ; à reprendre pour les rues des quartiers. Selon le style des parcelles (STYLE.plots). */
-export const LARGEUR_ROUTE = { herbe: 0.135, autre: 0.17 };
+ *  ponts, ronds-points, raccords, ruelles (Liaisons.js), rues des quartiers. Celle des rues des quartiers (0,05 de chaussée, bordée de 0,008),
+ *  quel que soit le style des parcelles (STYLE.plots) : une seule taille de voie partout. */
+export const LARGEUR_ROUTE = { herbe: 0.025, autre: 0.025 };
+/** Bordure (trottoir, liseré) de part et d'autre de la chaussée, comme celle des rues des quartiers. */
+export const BORDURE_ROUTE = 0.008;
 export const demiLargeurRoute = () => STYLE.plots === 'herbe' ? LARGEUR_ROUTE.herbe : LARGEUR_ROUTE.autre;
 
 /** Les voitures peuvent-elles aller de a à b ? Par la route, ou à travers un quartier dont les rues sortent par chaque bord (CATALOG.traverse). */
@@ -401,6 +440,7 @@ export const voie = (a, b) => routeLiee(a, b) || (!!b && (a.road || traverse(a))
 export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.type]?.cat === 'quartiers' && Math.abs(nb.h - c.h) < 0.05;
 
 const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
+const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 cm) : à la mesure des rues fines, la tête au-dessus de la voie
 
 export class Roads {
   constructor(engine, neonMat, winMat) {
@@ -415,7 +455,7 @@ export class Roads {
     this.poleGeo = pole.build();
     this.headGeo = new Geo().box(0.045, 0.02, 0.06, 0xffe0a8, { y: 0.315, z: 0.1 }).build();
     this.stopMat = new THREE.MeshBasicMaterial({ map: stopTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    this.stopGeo = new THREE.PlaneGeometry(0.1, 0.05).rotateX(-Math.PI / 2); // tient dans une voie (de l'axe au liseré : ~11 cm sur l'herbe)
+    this.stopGeo = new THREE.PlaneGeometry(0.1, 0.05).rotateX(-Math.PI / 2); // mis à la largeur d'une voie (LARG, voir rebuild)
     this.style = 'centre'; // 'centre' : chaussée du centre vers le milieu des côtés ; 'bords' : chaussée le long des bords de la case (voir setStyle)
     this.traces = new Map(); // style 'bords' : case → tracé de sa chaussée (véhicules, Liaisons)
   }
@@ -443,8 +483,10 @@ export class Roads {
     const asph = new THREE.Color(dirt ? 0xb39a72 : grassy ? 0x807b76 /* gris chaud : le violet tranchait sur l'herbe */ : PAL.asph), paint = new THREE.Color(grassy ? 0xf2c84a : 0xf4efe6), edge = new THREE.Color(grassy ? 0xd8a070 : 0xffb36b);
     const UP = [0, 1, 0], W = demiLargeurRoute(), MID = 0.866; // sur l'herbe : route (ligne jaune) ou chemin de terre, fins
     const stops = [];
-    // STOP au sol : dans la voie de droite, entre l'axe (±1,2 cm) et le liseré (à W − 3,5 cm), avec 0,6 cm de marge de chaque côté
-    const LARG = W - 0.035 - 0.012 - 0.012, VOIE = 0.012 + 0.006 + LARG / 2;
+    // marquages à l'échelle des rues des quartiers : tirets de 0,5 cm × 3,5 cm tous les 7 cm, liserés (bordure) juste hors de la chaussée
+    const TIRET = 0.0025, BD = BORDURE_ROUTE, RJ = 1.5 * W; // RJ : le disque des carrefours à trois branches (les chaussées s'y rejoignent)
+    // STOP au sol : dans la voie de droite, entre le tiret de l'axe et le bord, avec 0,3 cm de marge de chaque côté
+    const LARG = W - TIRET - 0.006, VOIE = TIRET + 0.003 + LARG / 2;
     // Bande le long d'une polyligne, entre les décalages w0 et w1 (à gauche/droite de la tangente)
     const strip = (pl, s0, s1, w0, w1, y, b, col, step = 0.05) => {
       const n = Math.max(1, Math.ceil((s1 - s0) / step));
@@ -459,9 +501,9 @@ export class Roads {
     const dressed = (pl, y, sStart, sEnd) => { // asphalte + liserés + pointillés
       strip(pl, 0, pl.L, -W, W, y, body, asph);
       if (dirt) return;
-      strip(pl, sStart, pl.L - sEnd, W - 0.035, W - 0.012, y + 0.002, neon, edge);
-      strip(pl, sStart, pl.L - sEnd, -W + 0.012, -W + 0.035, y + 0.002, neon, edge);
-      for (let s = sStart + 0.08; s < pl.L - sEnd - 0.08; s += 0.22) strip(pl, s, s + 0.09, -0.012, 0.012, y + 0.002, body, paint, 0.09);
+      strip(pl, sStart, pl.L - sEnd, W, W + BD, y + 0.001, neon, edge);
+      strip(pl, sStart, pl.L - sEnd, -W - BD, -W, y + 0.001, neon, edge);
+      for (let s = sStart + 0.04; s < pl.L - sEnd - 0.04; s += 0.07) strip(pl, s, s + 0.035, -TIRET, TIRET, y + 0.002, body, paint, 0.035);
     };
     // disque de chaussée (carrefour, bout d'impasse) : rond, un hexagone faisait un nœud anguleux
     const disque = (c, y, r, col = asph) => { for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, b = a + Math.PI / 8; body.tri([c.x, y, c.z], [c.x + Math.cos(a) * r, y, c.z + Math.sin(a) * r], [c.x + Math.cos(b) * r, y, c.z + Math.sin(b) * r], col, col, col, UP); } };
@@ -479,7 +521,7 @@ export class Roads {
     // ── Style 'bords' : l'axe de la chaussée suit le contour intérieur de l'hexagone (apothème A, angles arrondis) entre les côtés reliés.
     // Entre deux cases de route, elle franchit le côté commun près d'un de ses angles, dans le prolongement des deux contours (un léger
     // coude de 60° à cheval sur le côté) : le réseau dessine les lignes entre les cases. Vers un quartier ou un pont : au milieu du côté.
-    const K = 0.03, A = HEX_IN - W - K - 0.003, S = (A - HEX_IN / 2) / HEX_IN, RV = 0.25; // trottoir, apothème de l'axe (le trottoir touche le bord : deux chaussées voisines font un terre-plein), décalage du passage, rayon des virages
+    const K = BD, A = HEX_IN - W - K - 0.003, S = (A - HEX_IN / 2) / HEX_IN, RV = 0.25; // trottoir, apothème de l'axe (le trottoir touche le bord : deux chaussées voisines font un terre-plein), décalage du passage, rayon des virages
     const trottoir = new THREE.Color(grassy ? 0xe9e4d8 : 0xd6d0c4), Rc = A / Math.cos(Math.PI / 6);
     const nrm = k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)];
     const coinC = k => { const a = (k * 60 - 30) * Math.PI / 180; return [Math.cos(a) * Rc, Math.sin(a) * Rc]; }; // angle k du contour
@@ -551,7 +593,7 @@ export class Roads {
     };
     const dessine = (c, y) => {
       const T = this.traces.get(c), { pl, ferme, jonctions, raquette } = T;
-      if (raquette) { const r = W + 0.03, R = { x: raquette[0], z: raquette[1] }; if (!dirt) disque(R, y - 0.003, r + K, trottoir); disque(R, y + 0.001, r); }
+      if (raquette) { const r = W + 0.02, R = { x: raquette[0], z: raquette[1] }; if (!dirt) disque(R, y - 0.003, r + K, trottoir); disque(R, y + 0.001, r); }
       // trottoirs (sous la chaussée : là où deux tronçons se croisent, la chaussée de l'un recouvre les trottoirs de l'autre), chaussée, tirets
       for (const pts of T.pieces) {
         if (!dirt) { bande(pts, W, W + K, y - 0.003, trottoir); bande(pts, -W - K, -W, y - 0.003, trottoir); }
@@ -559,11 +601,11 @@ export class Roads {
       }
       if (!dirt) for (const pts of T.pieces) {
         const p = polyline(pts);
-        for (let s = 0.07; s < p.L - 0.1; s += 0.2) { const q = p.at(s + 0.045); if (!jonctions.some(([x, z]) => Math.hypot(q.x - x, q.z - z) < W + 0.1)) strip(p, s, s + 0.09, -0.011, 0.011, y + 0.002, body, paint, 0.03); }
+        for (let s = 0.04; s < p.L - 0.05; s += 0.07) { const q = p.at(s + 0.0175); if (!jonctions.some(([x, z]) => Math.hypot(q.x - x, q.z - z) < W + 0.04)) strip(p, s, s + 0.035, -TIRET, TIRET, y + 0.002, body, paint, 0.035); }
       }
       if ((c.q + c.r) % 2 === 0) { // un lampadaire côté intérieur de la case
         const p = pl.at(ferme ? pl.L / 12 : pl.L / 2); let ox = -p.tz, oz = p.tx; if (ox * (c.x - p.x) + oz * (c.z - p.z) < 0) { ox = -ox; oz = -oz; }
-        lamp(p.x + ox * (W + 0.08), p.z + oz * (W + 0.08), y, Math.atan2(-ox, -oz));
+        lamp(p.x + ox * (W + 0.035), p.z + oz * (W + 0.035), y, Math.atan2(-ox, -oz));
       }
     };
 
@@ -577,7 +619,7 @@ export class Roads {
       c.n.forEach((nb, i) => { if (routeLiee(c, nb) || quartierVoisin(c, nb)) con.push(i); }); // (une route entre dans le quartier voisin : ses rues sortent au milieu de chaque bord)
       const mid = (i) => { const a = Math.PI / 3 * i; return [c.x + Math.cos(a) * MID, c.z + Math.sin(a) * MID]; };
       if (con.length === 0) {
-        disque(c, y, 0.24);
+        disque(c, y, 0.1);
       } else if (con.length === 2) {
         // Virage lissé (courbe de Bézier passant près du centre)
         const A = mid(con[0]), B = mid(con[1]), pts = [];
@@ -587,7 +629,7 @@ export class Roads {
         }
         const pl = polyline(pts);
         dressed(pl, y, 0, 0);
-        if ((c.q + c.r) % 2 === 0) { const p = pl.at(pl.L / 2); lamp(p.x - p.tz * (W + 0.08), p.z + p.tx * (W + 0.08), y, Math.atan2(p.tz, -p.tx)); }
+        if ((c.q + c.r) % 2 === 0) { const p = pl.at(pl.L / 2); lamp(p.x - p.tz * (W + 0.035), p.z + p.tx * (W + 0.035), y, Math.atan2(p.tz, -p.tx)); }
       } else {
         // Impasse ou carrefour : branches depuis le centre
         const junction = con.length >= 3;
@@ -595,20 +637,20 @@ export class Roads {
         const rond = con.length >= 4 && !dirt; // 4 branches et plus : rond-point, on y cède le passage au lieu de marquer l'arrêt
         const Rr = RAYON_ROND + 2 * W; // (l'anneau autour de l'îlot a la largeur d'une route)
         if (junction) {
-          disque(c, y, rond ? Rr : 0.24);
+          disque(c, y, rond ? Rr : RJ);
           if (rond) ilot(c, y);
         }
         for (const i of con) {
           const M = mid(i), pl = polyline([[c.x, c.z], M]);
-          dressed(pl, y, rond ? Rr + 0.1 : junction ? 0.42 : 0.12, 0);
-          if (rond) for (let k = 0; k < 4; k++) strip(pl, Rr + 0.02, Rr + 0.05, 0.012 + k * 0.03, 0.03 + k * 0.03, y + 0.003, body, paint, 0.03); // cédez le passage (ligne pointillée)
+          dressed(pl, y, rond ? Rr + 0.03 : junction ? RJ + 0.08 : W, 0);
+          if (rond) for (let o = TIRET + 0.002; o + 0.005 <= W - 0.001; o += 0.009) strip(pl, Rr + 0.006, Rr + 0.014, o, o + 0.005, y + 0.003, body, paint, 0.03); // cédez le passage (ligne pointillée)
           else if (junction && !dirt) {
             // Ligne d'arrêt + passage piéton
-            strip(pl, 0.3, 0.33, 0.0, W - 0.02, y + 0.003, body, paint, 0.03);
-            for (let K = Math.floor((W - 0.045) / 0.032), k = -K; k <= K; k++) { const o = k * 0.032; strip(pl, 0.35, 0.41, o - 0.01, o + 0.01, y + 0.003, body, paint, 0.06); } // (les bandes restent entre les liserés : |o| + 1 cm < W − 3,5 cm)
-            const p = pl.at(0.47); stops.push({ x: p.x + p.tz * VOIE, y: y + 0.004, z: p.z - p.tx * VOIE, ry: Math.atan2(p.tx, p.tz) }); // voie de droite, lisible en arrivant, avant le premier tiret de l'axe
+            strip(pl, RJ + 0.004, RJ + 0.01, 0.0, W - 0.002, y + 0.003, body, paint, 0.03);
+            for (let K = Math.floor((W - 0.006) / 0.009), k = -K; k <= K; k++) { const o = k * 0.009; strip(pl, RJ + 0.016, RJ + 0.034, o - 0.003, o + 0.003, y + 0.003, body, paint, 0.06); } // (les bandes restent sur la chaussée : |o| + 0,3 cm < W)
+            const p = pl.at(RJ + 0.058); stops.push({ x: p.x + p.tz * VOIE, y: y + 0.004, z: p.z - p.tx * VOIE, ry: Math.atan2(p.tx, p.tz) }); // voie de droite, lisible en arrivant, avant le premier tiret de l'axe
           }
-          if (!junction || (c.i + i) % 2 === 0) { const p = pl.at(0.6); lamp(p.x - p.tz * (W + 0.08), p.z + p.tx * (W + 0.08), y, Math.atan2(p.tz, -p.tx)); }
+          if (!junction || (c.i + i) % 2 === 0) { const p = pl.at(0.6); lamp(p.x - p.tz * (W + 0.035), p.z + p.tx * (W + 0.035), y, Math.atan2(p.tz, -p.tx)); }
         }
       }
     }
@@ -618,7 +660,7 @@ export class Roads {
     if (this.lamps.length) {
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
       const pole = new THREE.InstancedMesh(this.poleGeo, this.mat, this.lamps.length), head = new THREE.InstancedMesh(this.headGeo, this.winMat, this.lamps.length);
-      this.lamps.forEach((l, i) => { q.setFromAxisAngle(UPV, l.ry); m4.compose(_p.set(l.x, l.y, l.z), q, _s.set(1, 1, 1)); pole.setMatrixAt(i, m4); head.setMatrixAt(i, m4); });
+      this.lamps.forEach((l, i) => { q.setFromAxisAngle(UPV, l.ry); m4.compose(_p.set(l.x, l.y, l.z), q, _s.setScalar(LAMPE)); pole.setMatrixAt(i, m4); head.setMatrixAt(i, m4); });
       pole.castShadow = true; pole.frustumCulled = head.frustumCulled = false;
       this.group.add(pole, head);
     }
@@ -803,30 +845,30 @@ export class PowerLines {
 export function makeBridge(a, b, mat) {
   const g = new Geo();
   const len = Math.hypot(b.x - a.x, b.z - a.z), y = Math.max(a.h, b.h) + 0.12;
-  const red = 0xc8463a, w = demiLargeurRoute(); // tablier de la largeur d'une route
-  g.box(len + 0.4, 0.05, 2 * w, red, { y: 0 });
-  g.box(len + 0.4, 0.06, 0.02, 0xd95a48, { y: 0.05, z: w - 0.01 }); g.box(len + 0.4, 0.06, 0.02, 0xd95a48, { y: 0.05, z: 0.01 - w });
+  const red = 0xc8463a, w = demiLargeurRoute(), D = w + 0.02, T = D + 0.014; // chaussée de la largeur d'une route, trottoirs de part et d'autre ; T : plan des câbles et des pylônes
+  g.box(len + 0.4, 0.04, 2 * D, red, { y: 0.01 });                                   // tablier
+  g.box(len + 0.4, 0.002, 2 * w, STYLE.plots === 'herbe' ? 0x807b76 : PAL.asph, { y: 0.05 }); // chaussée
+  g.box(len + 0.4, 0.003, 0.005, 0xf0ece4, { y: 0.051 });                           // ligne centrale
+  for (const tz of [-D + 0.004, D - 0.004]) g.box(len + 0.4, 0.024, 0.008, 0xd95a48, { y: 0.05, z: tz }); // parapets
   for (const tx of [-len / 4, len / 4]) {
-    for (const tz of [-w, w]) g.box(0.06, 0.9, 0.05, red, { x: tx, y: -0.4, z: tz });
-    g.box(0.06, 0.05, 2 * w + 0.06, red, { x: tx, y: 0.45 });
+    for (const tz of [-T, T]) g.box(0.045, 0.9, 0.022, red, { x: tx, y: -0.4, z: tz });
+    g.box(0.045, 0.04, 2 * T + 0.022, red, { x: tx, y: 0.45 });
   }
   // Câbles porteurs (petits segments)
-  for (const tz of [-w, w]) {
-    const P = [[-len / 2 - 0.2, 0.05], [-len / 4, 0.5], [0, 0.12], [len / 4, 0.5], [len / 2 + 0.2, 0.05]];
+  const P = [[-len / 2 - 0.2, 0.05], [-len / 4, 0.5], [0, 0.12], [len / 4, 0.5], [len / 2 + 0.2, 0.05]];
+  for (const tz of [-T, T]) {
     for (let i = 0; i < P.length - 1; i++) {
       const [x0, y0] = P[i], [x1, y1] = P[i + 1], L = Math.hypot(x1 - x0, y1 - y0);
-      g.box(L, 0.015, 0.015, red, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - 0.0075, z: tz, rz: Math.atan2(y1 - y0, x1 - x0) });
+      g.box(L, 0.009, 0.009, red, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - 0.0045, z: tz, rz: Math.atan2(y1 - y0, x1 - x0) });
     }
   }
-  // Suspentes verticales + garde-corps + lampadaires
-  const P = [[-len / 2 - 0.2, 0.05], [-len / 4, 0.5], [0, 0.12], [len / 4, 0.5], [len / 2 + 0.2, 0.05]];
+  // Suspentes verticales (accrochées au bord du tablier) + garde-corps
   const cableY = (x) => { for (let i = 0; i < P.length - 1; i++) if (x >= P[i][0] && x <= P[i + 1][0]) { const t = (x - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[i][1] + (P[i + 1][1] - P[i][1]) * t; } return 0.05; };
-  for (const tz of [-w, w]) for (let x = -len / 2; x <= len / 2; x += 0.16) {
-    const cy = cableY(x); if (cy > 0.1) g.box(0.006, cy - 0.06, 0.006, red, { x, y: 0.06, z: tz });
-    g.box(0.008, 0.05, 0.008, 0xe8e2d6, { x, y: 0.05, z: tz * 0.93 });
+  for (const tz of [-T, T]) for (let x = -len / 2; x <= len / 2; x += 0.16) {
+    const cy = cableY(x); if (cy > 0.1) g.box(0.004, cy - 0.05, 0.004, red, { x, y: 0.05, z: tz });
+    g.box(0.006, 0.04, 0.006, 0xe8e2d6, { x, y: 0.05, z: Math.sign(tz) * (D - 0.004) });
   }
-  for (const tz of [0.01 - w, w - 0.01]) g.box(len + 0.4, 0.006, 0.006, 0xe8e2d6, { y: 0.1, z: tz });
-  g.box(len + 0.4, 0.004, 0.012, 0xf0ece4, { y: 0.051 });                       // ligne centrale
+  for (const tz of [-D + 0.004, D - 0.004]) g.box(len + 0.4, 0.005, 0.005, 0xe8e2d6, { y: 0.09, z: tz });
   const mesh = new THREE.Mesh(g.build(), mat);
   mesh.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
   mesh.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);

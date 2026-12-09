@@ -11,8 +11,8 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { Geo, STYLE, PAL } from './models.js';
-import { CATALOG, quartierVoisin, demiLargeurRoute } from './Buildings.js';
-import { CORNERS, routeLiee } from './hex.js';
+import { CATALOG, quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
+import { CORNERS, HEX_INNER, routeLiee } from './hex.js';
 import { clamp, makeRng } from './noise.js';
 import { palDe, rueDe } from './Quartiers.js';
 import { surfaceMaterial, SAISON, feuillage } from './shared.js';
@@ -225,7 +225,7 @@ export class Liaisons {
     const def = (c) => { const d = c?.building && CATALOG[c.building.type]; return d?.cat === 'quartiers' ? d : null; };
     const epQ = (c) => def(c)?.epoque, idQ = (c) => def(c)?.quartier;
     const plat = (a, b) => Math.abs(a.h - b.h) < 0.05, dir = (i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)];
-    n.banlieues = 0; n.bonus = 0;
+    n.banlieues = 0; n.bonus = 0; this.pavillons = []; // pavillons : les maisons de banlieue posées ({ c : la case, coins }), pour les tests
     // ── raccords entre quartiers voisins (une arête : une fois), et l'angle commun à trois quartiers
     const HABITE = ['residentiel', 'centre', 'gouvernement', 'diplomatique', 'theatre', 'campus', 'culte', 'commerce'], PROD = ['port', 'industrie', 'camp', 'aerodrome', 'spatioport', 'barrage', 'canal'];
     for (const c of grid.cells) {
@@ -261,43 +261,77 @@ export class Liaisons {
       const toits = entrepots ? [0x6a6e78, 0x8a8e96] : moderne ? [0xa8553a, 0x6a6a72, 0xb86a48] : ep === 'ancien' ? [0x9a5a3a, P.toit] : [P.toit];
       // vers où la banlieue s'étend : toute la case, ou le côté du quartier (poids : 1 au bord du quartier, 0 au milieu de la case)
       const poids = (x, z) => Math.max(...q.map((i, k) => { const [ca, sa] = dir(i); return force[k] * (plein ? 1 : ((x - c.x) * ca + (z - c.z) * sa) / 0.75); }));
-      // ruelles : du centre (ou du milieu, côté quartier) vers les quartiers voisins, et vers les routes voisines (sous la chaussée)
-      const rues = [], R = c.road, T = R && this.e.roads?.traces?.get(c); // une case de route : les maisons se mettent de part et d'autre de la chaussée, à bonne distance
-      if (T) for (const pts of T.pieces) for (let k = 1; k < pts.length; k++) rues.push([...pts[k - 1], ...pts[k]]); // (routes en style 'bords' : leur tracé)
-      for (let i = 0; i < 6; i++) {
-        const v = c.n[i], route = plein && v?.road && plat(c, v);
-        if (R) { if (!T && (routeLiee(c, v) || quartierVoisin(c, v))) { const [ca, sa] = dir(i); rues.push([c.x, c.z, c.x + ca * 0.87, c.z + sa * 0.87]); } continue; }
+      // ruelles : du centre (ou du milieu, côté quartier) vers les quartiers voisins, et vers les routes voisines (jusqu'à leur chaussée)
+      const W = demiLargeurRoute(), rues = [], lignes = [], R = c.road, T = R && this.e.roads?.traces?.get(c); // lignes : les voies (polylignes) le long desquelles s'alignent les maisons
+      const con = R ? [0, 1, 2, 3, 4, 5].filter(i => routeLiee(c, c.n[i]) || quartierVoisin(c, c.n[i])) : [];
+      if (T) lignes.push(...T.pieces); // (routes en style 'bords' : leur tracé)
+      else if (con.length === 2) { // (style 'centre' : le virage en courbe de Bézier de Roads.rebuild)
+        const [A, B] = con.map(i => [c.x + dir(i)[0] * 0.866, c.z + dir(i)[1] * 0.866]), pts = [];
+        for (let k = 0; k <= 12; k++) { const t = k / 12, u = 1 - t; pts.push([u * u * A[0] + 2 * u * t * c.x + t * t * B[0], u * u * A[1] + 2 * u * t * c.z + t * t * B[1]]); }
+        lignes.push(pts);
+      } else for (const i of con) lignes.push([[c.x, c.z], [c.x + dir(i)[0] * 0.87, c.z + dir(i)[1] * 0.87]]);
+      for (let i = 0; i < 6 && !R; i++) {
+        const v = c.n[i], lr = plein && v?.road && plat(c, v) ? bordRoute(v, c, this.e.roads?.traces?.get(v))[0] : 1, route = lr < 0.35; // (vers une route dont la chaussée passe près du côté commun)
         if (!q.includes(i) && !route) continue;
-        const [ca, sa] = dir(i), d0 = plein ? 0 : 0.3, d1 = route ? 1.2 : 0.87;
-        g.box(d1 - d0, route ? 0.012 : 0.008, 0.05, rueDe(ep).c, { x: c.x + ca * (d0 + d1) / 2, y, z: c.z + sa * (d0 + d1) / 2, ry: -i * Math.PI / 3 });
-        rues.push([c.x + ca * d0, c.z + sa * d0, c.x + ca * 0.87, c.z + sa * 0.87]);
+        const [ca, sa] = dir(i), d0 = plein ? 0 : 0.3, d1 = route ? 0.866 + lr : 0.87, P = { x: c.x + ca * (d0 + d1) / 2, y, z: c.z + sa * (d0 + d1) / 2, ry: -i * Math.PI / 3 }; // (vers une route : jusqu'au bord de sa chaussée)
+        g.box(d1 - d0, route ? 0.012 : 0.008, 2 * W, rueDe(ep).c, P); if (rueDe(ep).b) g.box(d1 - d0, route ? 0.011 : 0.007, 2 * (W + BORDURE_ROUTE), rueDe(ep).b, P); // (chaussée et bordure, comme les rues des quartiers)
+        lignes.push([[c.x + ca * d0, c.z + sa * d0], [c.x + ca * 0.87, c.z + sa * 0.87]]);
         for (let d = d0 + 0.2; d < 0.8; d += 0.3) { // réverbères (lanternes avant 1900), allumés la nuit
           const x = c.x + ca * d - sa * 0.04, z = c.z + sa * d + ca * 0.04;
           g.box(0.006, 0.075, 0.006, moderne ? 0xd8d8de : 0x2b2b30, { x, y, z }); win.box(0.014, 0.012, 0.014, 0xfff0c0, { x, y: y + 0.075, z });
         }
       }
+      for (const pts of lignes) for (let k = 1; k < pts.length; k++) rues.push([...pts[k - 1], ...pts[k]]);
       if (plein && !R) g.cyl(0.04, 0.04, 0.008, 8, rueDe(ep).c, { x: c.x, y, z: c.z });
       const dRue = (x, z) => Math.min(...rues.map(([x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); }));
-      // maisons sur une trame lâche, tournées vers la ruelle la plus proche ; arbres de jardin ; jardins ouvriers vers la campagne
-      const pris = [];
-      for (let gx = -0.72; gx <= 0.72; gx += 0.12) for (let gz = -0.72; gz <= 0.72; gz += 0.12) {
+      const bord = W + BORDURE_ROUTE, carrefour = R && !T && con.length >= 3 ? 0.175 + 2 * W : 0; // le bord de la voie (trottoir compris) ; style 'centre' : le disque du carrefour, le rond-point
+      const pris = [], libre = (x, z, r) => !pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < r + pr); // [x, z, rayon] : ce qui est déjà posé
+      const dedans = (x, z, m) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * dir(k)[0] + (z - c.z) * dir(k)[1] < HEX_INNER - m);
+      const arbreJardin = (x, z, k = 0.7, yy = y) => { const [cf, sf] = feuillage(rng() < 0.5 ? 0x6aa548 : 0x8fbf4a, x, z); arbre(g, x, yy, z, cf, k * Math.max(sf, 0.6)); }; // (aux couleurs de la saison)
+      if (T?.ferme) { // au milieu d'un rond-point (la chaussée fait le tour de la case) : un îlot planté, pelouse bordée, arbres, massif de fleurs
+        const yi = y + 0.018;
+        g.cyl(0.83, 0.83, 0.014, 6, 0xe9e4d8, { x: c.x, y, z: c.z }); g.cyl(0.81, 0.81, 0.018, 6, 0x5f9a40, { x: c.x, y, z: c.z });
+        for (let k = 0; k < 6; k++) {
+          const a = (k * 60 - 30) * Math.PI / 180, b = k * Math.PI / 3;
+          arbreJardin(c.x + Math.cos(a) * 0.5, c.z + Math.sin(a) * 0.5, 1, yi); arbreJardin(c.x + Math.cos(b) * 0.6, c.z + Math.sin(b) * 0.6, 0.8, yi); // des arbres vers les angles et les côtés
+          for (const e of [-0.16, 0.16]) g.ball(0.032, 0x4f7a32, { x: c.x + Math.cos(b + e) * 0.36, y: yi + 0.018, z: c.z + Math.sin(b + e) * 0.36 }); // des buissons
+        }
+        g.cyl(0.17, 0.17, 0.008, 16, 0x7a5a3a, { x: c.x, y: yi, z: c.z }); arbreJardin(c.x, c.z, 1.2, yi + 0.008); // le massif, autour d'un grand arbre
+        if (SAISON.v) for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283, r = 0.1 + (k % 2) * 0.04; g.ball(0.018, [0xd8433a, 0xf2c94c, 0xe878b0, 0xf4f0e8][k % 4], { x: c.x + Math.cos(a) * r, y: yi + 0.018, z: c.z + Math.sin(a) * r }); } // (fleurs : pas l'hiver)
+      } else for (const pts of lignes) { // les pavillons en rang le long des voies, façade sur la rue : jardin devant, allée, haie ou arbre au fond
+        const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+        const L = cum.at(-1), at = s => { let k = 1; while (k < pts.length - 1 && cum[k] < s) k++; const l = cum[k] - cum[k - 1] || 1, u = (s - cum[k - 1]) / l, P = pts[k - 1], Q = pts[k]; return [P[0] + (Q[0] - P[0]) * u, P[1] + (Q[1] - P[1]) * u, (Q[0] - P[0]) / l, (Q[1] - P[1]) / l]; };
+        for (const o of [-1, 1]) for (let s = 0.03; s < L - 0.03;) {
+          const w = (entrepots ? 0.1 : 0.062) + rng() * 0.012, d = entrepots ? 0.07 : 0.05 + rng() * 0.008, f = 0.03; // largeur sur rue, profondeur, jardin devant
+          const [px, pz, tx, tz] = at(s + w / 2), nx = -tz * o, nz = tx * o, t = bord + f + d / 2, x = px + nx * t, z = pz + nz * t, ry = Math.atan2(-tz, tx);
+          s += w + 0.03; // (un jardin entre deux maisons)
+          const coins = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (tx * a * w + nx * b * d) / 2, z + (tz * a * w + nz * b * d) / 2]), r = Math.hypot(w, d) / 2;
+          if (!coins.every(([u, v]) => dedans(u, v, 0.03) && dRue(u, v) > bord + 0.012 && Math.hypot(u - c.x, v - c.z) > carrefour) || !libre(x, z, r)) continue;
+          if (rng() > poids(x, z) * 0.95) { if (poids(x, z) > 0.2 && rng() < 0.4) { arbreJardin(x, z); pris.push([x, z, r]); } continue; } // (plus loin du quartier : un terrain arboré)
+          const h = (0.034 + rng() * 0.014) * (entrepots ? 0.8 : 1), mur = murs[Math.floor(rng() * murs.length)], toit = toits[Math.floor(rng() * toits.length)];
+          if (ep === 'gaulois') { g.cyl(d * 0.5, d * 0.55, h, 7, mur, { x, y, z }); g.cone(d * 0.68, 0.045, 7, toit, { x, y: y + h, z }); }
+          else if (entrepots || (moderne && rng() < 0.3)) { g.box(w, h, d, mur, { x, y, z, ry }); g.box(w + 0.006, 0.006, d + 0.006, entrepots ? toit : 0xd8d6d0, { x, y: y + h, z, ry }); } // (toit plat)
+          else { g.box(w, h, d, mur, { x, y, z, ry }); g.roof(w + 0.01, d + 0.012, 0.028, toit, { x, y: y + h, z, ry }); }
+          if (ep !== 'gaulois' && !entrepots) win.box(w * 0.55, 0.009, d + 0.003, 0xfff0c0, { x, y: y + h * 0.45, z, ry }); // une bande de fenêtres, allumées la nuit
+          g.box(entrepots ? 0.03 : 0.012, 0.004, f, entrepots ? 0xbdb7aa : 0xcfc8b8, { x: px + nx * (bord + f / 2), y, z: pz + nz * (bord + f / 2), ry }); // l'allée jusqu'au trottoir
+          const hx = x + tx * (w / 2 + 0.015) - nx * f / 2, hz = z + tz * (w / 2 + 0.015) - nz * f / 2, fx = x + nx * (d / 2 + 0.035), fz = z + nz * (d / 2 + 0.035);
+          if (!entrepots && rng() < 0.5 && dedans(hx, hz, 0.05)) g.box(0.008, 0.016, d + f, 0x4f7a32, { x: hx, y, z: hz, ry }); // une haie entre deux jardins
+          else if (!entrepots && rng() < 0.6 && dedans(fx, fz, 0.05) && dRue(fx, fz) > bord + 0.03 && libre(fx, fz, 0.03)) { arbreJardin(fx, fz, 0.6); pris.push([fx, fz, 0.03]); } // un arbre au fond du jardin
+          pris.push([x, z, r]); this.pavillons.push({ c, coins });
+        }
+      }
+      // derrière les rangs : arbres de jardin ; jardins ouvriers vers la campagne
+      for (let gx = -0.72; gx <= 0.72 && !T?.ferme; gx += 0.12) for (let gz = -0.72; gz <= 0.72; gz += 0.12) {
         const x = c.x + gx + (rng() - 0.5) * 0.05, z = c.z + gz + (rng() - 0.5) * 0.05, w0 = poids(x, z);
-        if (Math.hypot(x - c.x, z - c.z) > 0.74) continue;
-        const dr = dRue(x, z), m = R ? 0.21 : 0.06; if (dr < m || (R && !T && Math.hypot(x - c.x, z - c.z) < 0.175 + 2 * demiLargeurRoute())) continue; // (carrefour : son disque et son rond-point)
-        if (rng() > w0 * 0.9) { // au-delà des maisons : un jardin ouvrier de temps en temps (terre, rangs de légumes)
-          if (!plein && !R && w0 > 0.02 && w0 < 0.5 && rng() < 0.3) { const ry = rng() * 0.3; g.box(0.09, 0.006, 0.065, 0x7a5a3a, { x, y, z, ry }); if (SAISON.v) for (const o of [-0.02, 0, 0.02]) g.box(0.08, 0.008, 0.008, [0, 0x9fd35a, 0x6aa548, 0xc9a13a][SAISON.v], { x: x - Math.sin(ry) * o, y, z: z + Math.cos(ry) * o, ry }); pris.push([x, z]); } // (rangs de légumes : rien l'hiver, tendres au printemps, dorés à l'automne)
+        if (!dedans(x, z, 0.06) || dRue(x, z) < bord + 0.05 || Math.hypot(x - c.x, z - c.z) < carrefour || !libre(x, z, 0.05)) continue;
+        if (rng() > w0 * 0.9) { // un jardin ouvrier de temps en temps (terre, rangs de légumes : rien l'hiver, tendres au printemps, dorés à l'automne)
+          if (!plein && !R && w0 > 0.02 && w0 < 0.5 && rng() < 0.3) { const ry = rng() * 0.3; g.box(0.09, 0.006, 0.065, 0x7a5a3a, { x, y, z, ry }); if (SAISON.v) for (const o of [-0.02, 0, 0.02]) g.box(0.08, 0.008, 0.008, [0, 0x9fd35a, 0x6aa548, 0xc9a13a][SAISON.v], { x: x - Math.sin(ry) * o, y, z: z + Math.cos(ry) * o, ry }); pris.push([x, z, 0.055]); }
           continue;
         }
-        if (rng() < 0.15 || dr > m + 0.2) { const vert = rng() < 0.5 ? 0x6aa548 : 0x8fbf4a; if (rng() < 0.35) { const [cf, sf] = feuillage(vert, x, z); arbre(g, x, y, z, cf, 0.75 * Math.max(sf, 0.6)); } pris.push([x, z]); continue; } // (arbres de jardin aux couleurs de la saison)
-        const w = (0.062 + rng() * 0.016) * (entrepots ? 1.5 : 1), d = 0.05 + rng() * 0.01, h = (0.034 + rng() * 0.018) * (entrepots ? 0.8 : 1), ry = rng() < 0.5 ? 0 : Math.PI / 2, mur = murs[Math.floor(rng() * murs.length)], toit = toits[Math.floor(rng() * toits.length)];
-        if (ep === 'gaulois') { g.cyl(w * 0.5, w * 0.55, h, 7, mur, { x, y, z }); g.cone(w * 0.68, 0.045, 7, toit, { x, y: y + h, z }); }
-        else if (entrepots || (moderne && rng() < 0.3)) { g.box(w, h, d, mur, { x, y, z, ry }); g.box(w + 0.006, 0.006, d + 0.006, entrepots ? toit : 0xd8d6d0, { x, y: y + h, z, ry }); } // (toit plat)
-        else { g.box(w, h, d, mur, { x, y, z, ry }); g.roof(w + 0.01, d + 0.012, 0.028, toit, { x, y: y + h, z, ry }); }
-        if (ep !== 'gaulois' && !entrepots) win.box(w * 0.55, 0.009, d + 0.003, 0xfff0c0, { x, y: y + h * 0.45, z, ry }); // une bande de fenêtres, allumées la nuit
-        pris.push([x, z]);
+        if (rng() < 0.2) { arbreJardin(x, z, 0.75); pris.push([x, z, 0.04]); }
       }
-      // les arbres de la carte laissent la place aux maisons et aux ruelles
-      if (V) { const avant = V.items.length; V.items = V.items.filter(it => it.cell !== c || (dRue(c.x + it.dx, c.z + it.dz) > 0.06 && !pris.some(([x, z]) => Math.hypot(c.x + it.dx - x, c.z + it.dz - z) < 0.1))); ote ||= V.items.length !== avant; }
+      // les arbres de la carte laissent la place aux maisons, aux ruelles et à l'îlot du rond-point
+      if (V) { const avant = V.items.length; V.items = V.items.filter(it => it.cell !== c || (!T?.ferme && dRue(c.x + it.dx, c.z + it.dz) > bord + 0.03 && libre(c.x + it.dx, c.z + it.dz, 0.04))); ote ||= V.items.length !== avant; }
     }
     if (ote) V.rebuild();
     // ── bonus d'adjacence : un liseré lumineux le long de l'arête et un losange au-dessus, de la couleur du bonus
@@ -362,7 +396,7 @@ function bordRoute(v, c, T) {
     return [1.2, -dz, dx, con.length];
   }
   let m = 0, e = W / Math.sin(Math.PI / 3), t = con.length === 2 ? dir(con[0]) : [-Math.sin(j * Math.PI / 3), Math.cos(j * Math.PI / 3)]; // la chaussée coupe la ruelle à 60° : bord à W / sin 60° du milieu
-  if (con.length >= 3) e = Math.max(e, con.length >= 4 && STYLE.roads !== 'terre' ? 0.115 + 2 * W : 0.24); // (rond-point : îlot + anneau de la largeur d'une route)
+  if (con.length >= 3) e = Math.max(e, con.length >= 4 && STYLE.roads !== 'terre' ? 0.115 + 2 * W : 1.5 * W); // (rond-point : îlot + anneau de la largeur d'une route ; sinon le disque du carrefour, voir Roads.rebuild)
   else if (con.length === 2 && (con[1] - con[0]) % 3) { // virage : il s'approche (ou s'écarte) de la ruelle ; au milieu, sa tangente va de A vers B
     m = 0.25 * 0.866 * con.reduce((s, k) => s + Math.cos((k - j) * Math.PI / 3), 0);
     const [a, b] = con.map(dir); t = [b[0] - a[0], b[1] - a[1]];

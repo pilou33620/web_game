@@ -45,7 +45,7 @@ export class Labels {
       }
       cand.sort((a, b) => a.d2 - b.d2);
       for (const { it, val } of cand.slice(0, this.max)) {
-        const mod = B.model(it.type, it.variant);
+        const mod = B.model(it.type, it.variant, it.liens);
         this.v.set(it.cell.x, it.cell.h + mod.height + 0.35, it.cell.z).project(this.e.camera);
         if (this.v.z > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1) continue;
         const el = this._el(it);

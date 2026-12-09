@@ -74,7 +74,7 @@ export class Vehicles {
     const it = c.building, B = this.e.buildings;
     if (c.road) return this.e.roads?.versBord?.(c, v) || null; // (style de routes 'bords' : la voiture suit la chaussée le long des bords)
     if (!it || !B) return null;
-    const rues = B.model(it.type, it.variant).rues; if (!rues) return null;
+    const rues = B.model(it.type, it.variant, it.liens).rues; if (!rues?.length) return null; // (liens : mode dense, seulement vers les côtés reliés)
     const co = Math.cos(it.rot), si = Math.sin(it.rot), w = ([x, z]) => [c.x + x * co + z * si, c.z - x * si + z * co]; // (la rotation du quartier, comme Buildings.baseMatrix)
     const dx = v.x - c.x, dz = v.z - c.z;
     let best = null, bd = -Infinity;
@@ -120,14 +120,14 @@ export class Vehicles {
         c.a = prev;
       }
       if (c.seg !== c.a.i + ':' + c.b.i) { c.seg = c.a.i + ':' + c.b.i; c.pa = this.rueVers(c.a, c.b); c.pb = this.rueVers(c.b, c.a); } // les rues des quartiers traversés
-      const ici = c.t < 0.5 ? c.a : c.b, q = !ici.road && !!ici.building, k = q ? 0.45 : 1; // dans un quartier : à l'échelle des miniatures, sur sa dalle
+      const ici = c.t < 0.5 ? c.a : c.b, q = !ici.road && !!ici.building, W = demiLargeurRoute(), k = W / 0.105; // à la mesure des voies (routes et rues des quartiers ont la même) : la largeur d'une camionnette (0,094) tient dans 90 % de sa voie
       // dans un quartier : du carrefour au bord par sa rue (en sortant), du bord au carrefour (en entrant) ; sinon de centre à centre
       let x, z, mx = c.b.x - c.a.x, mz = c.b.z - c.a.z;
       if (c.t < 0.5 && c.pa) [x, z, mx, mz] = suivre(c.pa, c.t * 2);
       else if (c.t >= 0.5 && c.pb) { [x, z, mx, mz] = suivre(c.pb, (1 - c.t) * 2); mx = -mx; mz = -mz; }
       else { x = c.a.x + mx * c.t; z = c.a.z + mz * c.t; }
       const L = Math.hypot(mx, mz) || 1;
-      const o = demiLargeurRoute() / 2 * k; c.g.position.set(x - mz / L * o, ici.h + (q ? 0.026 : 0.016), z + mx / L * o); // conduite à droite, au milieu de sa voie
+      const o = W / 2; c.g.position.set(x - mz / L * o, ici.h + (q ? 0.026 : 0.016), z + mx / L * o); // conduite à droite, au milieu de sa voie
       c.g.rotation.y = Math.atan2(mx, mz);
       c.g.scale.setScalar(k * (c.g.userData.base || 1));
     }
