@@ -1,0 +1,477 @@
+// ─────────────────────────────────────────────────────────────
+//  Cités de l'archipel : la simulation, sans rendu (testable sous Node). Un pas = un mois.
+//  Le monde : les îles (joueur et IA), leurs quartiers et spécialités, le voisinage, la recherche, les contrats entre îles.
+//  Le rendu (jeu.js) lit l'état et le reporte sur le moteur ; il appelle les actions (construire, ameliorer, proposer…).
+// ─────────────────────────────────────────────────────────────
+import { RES, DEMANDE, VOISINAGE, SENSIBILITE, NATURE_EFFACE, TYPES, ROUTE, TECHS, PROFILS, PROFIL_DE, OBJECTIFS, TRESOR_DEPART, FAILLITE } from './donnees.js';
+import { specialitesDe, specialite } from './specialites/index.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
+const alea = (m) => { m.alea = (Math.imul(m.alea, 1664525) + 1013904223) >>> 0; return m.alea / 4294967296; };
+const cle = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export const slots = (q) => (q.niveau >= 3 ? 2 : q.niveau >= 2 ? 1 : 0);
+const nom = (m, id) => m.iles[id].nom;
+
+// ── La carte ─────────────────────────────────────────────────
+/** La carte de la simulation depuis la grille du moteur (carteArchipel) et ses îles (ILES). fleuve(c) : la case est un fleuve. */
+export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
+  const villes = ILES.filter(v => v.cell && !v.decor), idx = new Map(villes.map((v, k) => [v, k]));
+  const cases = grid.cells.map(c => ({ i: c.i, q: c.q, r: c.r, x: c.x, z: c.z, ile: idx.has(c.owner) ? idx.get(c.owner) : -1,
+    sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), v: c.n.filter(Boolean).map(n => n.i) }));
+  for (const c of cases) c.bordFleuve = c.v.some(i => cases[i].fleuve);
+  return { cases, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i) })) };
+}
+
+// ── Le monde ─────────────────────────────────────────────────
+export function creerMonde(carte, joueur, graine = 1) {
+  const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1 };
+  Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false });
+  carte.iles.forEach((v, id) => {
+    const ia = id !== joueur;
+    m.iles.push({ id, nom: v.nom, ia, profil: ia ? PROFIL_DE[v.nom] || 'industrie' : null, rivalite: ia ? 0.2 + alea(m) * 0.7 : 0,
+      tresor: TRESOR_DEPART, taux: 10, pop: 600, bonheur: 60, quartiers: [{ type: 'centre', c: v.centre, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }],
+      routes: [], techs: [], rp: 0, recherche: null, touristes: 0, moisHeureux: 0, bilan: {}, finances: {} });
+  });
+  for (const a of m.iles) for (const b of m.iles) if (a.id < b.id) m.rel[cle(a.id, b.id)] = Math.round(-10 + alea(m) * 30);
+  for (const ile of m.iles) calculer(m, ile);
+  return m;
+}
+/** La sauvegarde (sans la carte, refaite depuis le moteur au chargement). */
+export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') ? undefined : v));
+export function charger(texte, carte) { const m = JSON.parse(texte); Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); for (const ile of m.iles) calculer(m, ile); return m; }
+
+export const relation = (m, a, b) => m.rel[cle(a, b)] ?? 0;
+const modRel = (m, a, b, d) => { const k = cle(a, b); m.rel[k] = clamp((m.rel[k] ?? 0) + d, -100, 100); };
+export const embargo = (m, a, b) => (m.embargos[cle(a, b)] || 0) > 0;
+const noter = (m, texte, genre = 'info', ile = m.joueur) => { if (ile === m.joueur || ile == null) m.journal.unshift({ mois: m.mois, texte, genre }); m.journal.length = Math.min(m.journal.length, 80); };
+
+// ── Occupation des cases ─────────────────────────────────────
+function occupation(m) {
+  if (m._occ) return m._occ;
+  const o = new Map();
+  for (const ile of m.iles) { for (const q of ile.quartiers) o.set(q.c, { ile, q }); for (const r of ile.routes) o.set(r, { ile, route: true }); }
+  return (m._occ = o);
+}
+const changer = (m) => { m._occ = null; };
+export const quartierEn = (m, c) => occupation(m).get(c);
+
+/** Les cases reliées au centre-ville par des quartiers et des routes de l'île (les autres ne fonctionnent pas : « non desservi »). */
+export function desservis(m, ile) {
+  const C = m.carte.cases, occ = occupation(m), vu = new Set([ile.quartiers[0].c]), file = [ile.quartiers[0].c];
+  while (file.length) for (const n of C[file.pop()].v) { const o = occ.get(n); if (o?.ile === ile && !vu.has(n)) { vu.add(n); file.push(n); } }
+  return vu;
+}
+
+// ── Les valeurs d'un quartier (base × niveau, spécialités) ───
+const CHAMPS = ['logement', 'emplois', 'loisir', 'attrait', 'hotel', 'transport', 'recherche'];
+export function valeurs(q) {
+  const T = TYPES[q.type], n = q.niveau, specs = (q.specs || []).slice(0, slots(q)).map(id => specialite(q.type, id)).filter(Boolean);
+  const mult = {}; for (const s of specs) for (const [k, f] of Object.entries(s.mult || {})) mult[k] = (mult[k] ?? 1) * f;
+  const M = (k) => mult[k] ?? 1, v = { prod: {}, conso: {}, besoin: {}, voisinage: {}, bonus: {}, impots: T.impots || 1, bonheur: 0, specs };
+  for (const k of CHAMPS) v[k] = (T[k] || 0) * n * M(k) + specs.reduce((s, x) => s + (x.effets?.[k] || 0), 0);
+  for (const k of ['prod', 'conso', 'besoin']) {
+    for (const [r, x] of Object.entries(T[k] || {})) v[k][r] = x * n * (k === 'besoin' ? 1 : M(k));
+    for (const s of specs) for (const [r, x] of Object.entries(s.effets?.[k] || {})) v[k][r] = (v[k][r] || 0) + x;
+  }
+  v.entretien = (T.entretien || 0) * (1 + 0.5 * (n - 1)) * M('entretien') + specs.reduce((s, x) => s + (x.entretien || 0), 0);
+  for (const s of specs) { v.impots += s.effets?.impots || 0; v.bonheur += s.effets?.bonheur || 0; for (const [b, x] of Object.entries(s.bonus || {})) v.bonus[b] = (v.bonus[b] || 0) + x; }
+  for (const src of [T.voisinage, ...specs.map(s => s.voisinage)]) for (const [g, [I, R]] of Object.entries(src || {})) { const o = v.voisinage[g] || [0, 0]; v.voisinage[g] = [o[0] + I, Math.max(o[1], R)]; }
+  return v;
+}
+
+// ── Le bilan d'une île (sans rien changer, sauf ile.bilan et les caches) ─
+export function calculer(m, ile) {
+  const C = m.carte.cases, serv = desservis(m, ile), actifs = ile.quartiers.filter(q => q.etat === 'actif' && serv.has(q.c));
+  const V = new Map(ile.quartiers.map(q => [q, valeurs(q)]));
+  const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
+  // le voisinage : ce que chaque quartier reçoit des autres (et de lui-même)
+  for (const q of ile.quartiers) q.recu = {};
+  for (const s of actifs) for (const [g, [I0, R]] of Object.entries(V.get(s).voisinage)) {
+    const I = g === 'pollution' ? I0 * Math.max(0, 1 + (bonus.pollution || 0)) : I0;
+    for (const q of ile.quartiers) { const d = dist(C[s.c], C[q.c]); if (d > R) continue; const f = d <= 1 ? 1 : 1 - (d - 1) / R; q.recu[g] = (q.recu[g] || 0) + I * f; }
+  }
+  for (const q of ile.quartiers) {
+    const r = q.recu, nat = r.nature || 0, sens = SENSIBILITE[TYPES[q.type].genre] || {};
+    for (const g of ['pollution', 'odeurs']) if (r[g]) r[g] = Math.max(0, r[g] - NATURE_EFFACE * nat);
+    q.cadre = Object.entries(sens).reduce((s, [g, k]) => s + k * (g === 'sante' ? 1 + (bonus.sante || 0) : 1) * Math.min(r[g] || 0, 8), 0) + V.get(q).bonheur;
+  }
+  // totaux
+  const t = { logement: 0, emplois: 0, transport: ROUTE.transport * ile.routes.length, hotel: 0, attrait: 0, loisir: 0, recherche: 0, entretien: ROUTE.entretien * ile.routes.length, prod: {}, conso: {}, besoin: {}, impotsEnt: 0, trafic: 0 };
+  for (const r in RES) { t.prod[r] = 0; t.conso[r] = 0; t.besoin[r] = 0; }
+  for (const q of ile.quartiers) if (q.etat !== 'ruine') t.entretien += V.get(q).entretien;
+  const actifsPop = ile.pop * 0.55;
+  for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
+  const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
+  const brut = new Map(); // production avant les besoins
+  for (const q of actifs) {
+    const v = V.get(q), T = TYPES[q.type], cadre = clamp(1 + q.cadre * 0.03, 0.5, 1.25);
+    t.logement += v.logement; t.transport += v.transport; t.hotel += v.hotel; t.loisir += v.loisir;
+    t.attrait += v.attrait * (T.genre === 'loisir' ? clamp(1 + q.cadre * 0.04, 0.3, 1.3) : 1);
+    t.recherche += v.recherche * (T.genre === 'savoir' ? clamp(1 + q.cadre * 0.04, 0.4, 1.3) : 1);
+    t.trafic += q.recu.trafic || 0;
+    const f = (v.emplois ? occupationEmplois : 1) * cadre * (T.cat === 'zones' && T.genre === 'industrie' ? 1 + (bonus.production || 0) : 1);
+    const p = {}; for (const [r, x] of Object.entries(v.prod)) p[r] = x * (r === 'elec' ? 1 + (bonus.energie || 0) : f);
+    brut.set(q, p);
+    for (const [r, x] of Object.entries(v.conso)) t.conso[r] += x * (r === 'elec' || r === 'eau' ? Math.max(0.3, 1 + (bonus.conso || 0)) : 1);
+    for (const [r, x] of Object.entries(v.besoin)) t.besoin[r] += x;
+    if (v.emplois) t.impotsEnt += v.emplois * occupationEmplois * v.impots * clamp(1 + q.cadre * 0.03, 0.7, 1.3);
+  }
+  for (const [r, x] of Object.entries(DEMANDE)) t.conso[r] += ile.pop / 1000 * x;
+  const imp = {}, exp = {}; for (const r in RES) { imp[r] = 0; exp[r] = 0; }
+  for (const c of m.contrats) { if (c.vers === ile.id) imp[c.res] += c.qte; if (c.de === ile.id) exp[c.res] += c.qte; }
+  // les besoins (chimie de l'électronique, brevets…) : la part disponible bride la production de ceux qui en ont besoin
+  const brutTot = {}; for (const r in RES) brutTot[r] = 0; for (const p of brut.values()) for (const [r, x] of Object.entries(p)) brutTot[r] += x;
+  const part = {}; for (const r in RES) part[r] = t.besoin[r] ? clamp((brutTot[r] + imp[r] - exp[r]) / t.besoin[r], 0, 1) : 1;
+  for (const [q, p] of brut) { const b = V.get(q).besoin, f = Math.min(1, ...Object.keys(b).map(r => part[r])); for (const [r, x] of Object.entries(p)) t.prod[r] += x * f; }
+  const bilan = {}, ratio = {};
+  for (const r in RES) {
+    const conso = t.conso[r] + Math.min(t.besoin[r], t.prod[r] + imp[r] - exp[r]);
+    bilan[r] = { prod: Math.round(t.prod[r]), conso: Math.round(conso), imp: imp[r], exp: exp[r], solde: Math.round(t.prod[r] + imp[r] - conso - exp[r]) };
+    ratio[r] = conso + exp[r] > 0 ? clamp((t.prod[r] + imp[r]) / (conso + exp[r]), 0, 2) : 2;
+  }
+  // couverture des besoins de la population en produits
+  const satisf = Object.keys(DEMANDE).map(r => clamp((bilan[r].prod + bilan[r].imp - bilan[r].exp - Math.min(t.besoin[r], bilan[r].prod)) / Math.max(1, ile.pop / 1000 * DEMANDE[r]), 0, 1));
+  const habitat = ile.quartiers.filter(q => actifs.includes(q) && TYPES[q.type].genre === 'habitat'), logH = habitat.reduce((s, q) => s + V.get(q).logement, 0);
+  const cadreHabitat = logH ? habitat.reduce((s, q) => s + q.cadre * V.get(q).logement, 0) / logH : 0;
+  ile.bilan = bilan; ile.ratio = ratio; ile.bonus = bonus;
+  ile._t = { ...t, actifs, serv, V, occupationEmplois, satisf: satisf.reduce((a, b) => a + b, 0) / satisf.length, cadreHabitat, actifsPop,
+    congestion: (ile.pop + t.trafic * 250) / Math.max(1, t.transport), chomage: actifsPop > 0 ? Math.max(0, 1 - t.emplois / actifsPop) : 0 };
+  return ile._t;
+}
+
+/** Le voisinage reçu en une case de l'île (bâtie ou non), d'après ses quartiers en service : { genre: intensité }. */
+export function voisinageEn(m, ile, c) {
+  const C = m.carte.cases, t = ile._t, out = {};
+  for (const s of t.actifs) for (const [g, [I, R]] of Object.entries(t.V.get(s).voisinage)) { const d = dist(C[s.c], C[c]); if (d <= R) out[g] = (out[g] || 0) + I * (d <= 1 ? 1 : 1 - (d - 1) / R); }
+  for (const g of ['pollution', 'odeurs']) if (out[g]) out[g] = Math.max(0, out[g] - NATURE_EFFACE * (out.nature || 0));
+  return out;
+}
+/** Ce que vaudrait le cadre de vie d'un quartier de ce type posé en c (somme des sensibilités × voisinage reçu). */
+export const cadreEn = (m, ile, c, type) => Object.entries(SENSIBILITE[TYPES[type].genre] || {}).reduce((s, [g, k]) => s + k * Math.min(voisinageEn(m, ile, c)[g] || 0, 8), 0);
+
+// ── Actions ──────────────────────────────────────────────────
+const libre = (m, c) => !occupation(m).has(c);
+const aDesTechs = (ile, tech) => !tech || ile.techs.includes(tech);
+/** '' si le quartier peut être posé là, sinon la raison. */
+export function peutConstruire(m, ile, type, c) {
+  const T = TYPES[type], C = m.carte.cases[c];
+  if (!T || !T.cat) return 'Inconnu';
+  if (!C || C.ile !== ile.id) return 'Hors de votre île';
+  if (!C.sol) return C.fleuve ? 'Sur le fleuve' : 'Terrain trop accidenté';
+  if (!libre(m, c)) return 'Case occupée';
+  if (T.cote && !C.cote) return 'Doit être sur la côte';
+  if (T.fleuve && !C.bordFleuve) return 'Doit être au bord d’un fleuve';
+  if (T.unique && ile.quartiers.some(q => q.type === type)) return 'Un seul par île';
+  if (!aDesTechs(ile, T.tech)) return `Recherche nécessaire : ${TECHS.find(x => x.id === T.tech)?.nom}`;
+  if (ile.tresor < T.cout) return 'Pas assez d’argent';
+  return '';
+}
+export function construire(m, ile, type, c) {
+  const raison = peutConstruire(m, ile, type, c); if (raison) return raison;
+  const T = TYPES[type]; ile.tresor -= T.cout;
+  ile.quartiers.push({ type, c, niveau: 1, etat: 'chantier', mois: T.cout >= 8000 ? 3 : T.cout >= 4000 ? 2 : 1, specs: [], bon: 0, malus: 0 });
+  changer(m); calculer(m, ile); return '';
+}
+export const coutAmelioration = (q) => Math.round(TYPES[q.type].cout * 0.6 * q.niveau);
+export function ameliorer(m, ile, c) {
+  const q = ile.quartiers.find(x => x.c === c); if (!q) return 'Pas de quartier';
+  const T = TYPES[q.type];
+  if (q.type === 'centre') return 'Le centre-ville grandit avec la ville';
+  if (T.croit) return 'Ce quartier grandit tout seul quand la ville va bien';
+  if (q.etat !== 'actif') return 'Le quartier doit être en service';
+  if (q.niveau >= 3) return 'Déjà au niveau maximum';
+  const cout = coutAmelioration(q); if (ile.tresor < cout) return 'Pas assez d’argent';
+  ile.tresor -= cout; q.niveau++; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; calculer(m, ile); return '';
+}
+/** Les spécialités possibles pour le quartier de la case (avec, pour chacune, la raison si elle ne l'est pas). */
+export function choixSpecialites(m, ile, c) {
+  const q = ile.quartiers.find(x => x.c === c); if (!q) return [];
+  return specialitesDe(q.type).map(s => ({ s, raison: q.specs.includes(s.id) ? 'Déjà là' : q.specs.length >= slots(q) ? (slots(q) ? 'Plus d’emplacement libre' : 'Niveau 2 nécessaire') : !aDesTechs(ile, s.tech) ? `Recherche : ${TECHS.find(x => x.id === s.tech)?.nom}` : q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < s.cout ? 'Pas assez d’argent' : '' }));
+}
+export function specialiser(m, ile, c, id) {
+  const ch = choixSpecialites(m, ile, c).find(x => x.s.id === id); if (!ch) return 'Spécialité inconnue';
+  if (ch.raison) return ch.raison;
+  const q = ile.quartiers.find(x => x.c === c); ile.tresor -= ch.s.cout; q.specs.push(id); q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; calculer(m, ile); return '';
+}
+export function despecialiser(m, ile, c, id) { const q = ile.quartiers.find(x => x.c === c); if (!q?.specs.includes(id)) return 'Absente'; q.specs = q.specs.filter(x => x !== id); calculer(m, ile); return ''; }
+export function demolir(m, ile, c) {
+  const k = ile.quartiers.findIndex(x => x.c === c);
+  if (k === 0) return 'On ne démolit pas le centre-ville';
+  if (k > 0) ile.quartiers.splice(k, 1); else if (ile.routes.includes(c)) ile.routes = ile.routes.filter(x => x !== c); else return 'Rien à démolir';
+  changer(m); calculer(m, ile); return '';
+}
+export function poserRoute(m, ile, c) {
+  const C = m.carte.cases[c];
+  if (!C || C.ile !== ile.id) return 'Hors de votre île';
+  if (!(C.sol || C.fleuve) || !libre(m, c)) return 'Case occupée ou impraticable';
+  if (ile.tresor < ROUTE.cout * (C.fleuve ? 4 : 1)) return 'Pas assez d’argent';
+  ile.tresor -= ROUTE.cout * (C.fleuve ? 4 : 1); ile.routes.push(c); changer(m); calculer(m, ile); return ''; // (un pont coûte quatre fois plus)
+}
+export function reconstruire(m, ile, c) {
+  const q = ile.quartiers.find(x => x.c === c); if (q?.etat !== 'ruine') return 'Pas en ruine';
+  const cout = Math.round(TYPES[q.type].cout * 0.4); if (ile.tresor < cout) return 'Pas assez d’argent';
+  ile.tresor -= cout; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; return '';
+}
+export const fixerImpots = (ile, taux) => { ile.taux = clamp(Math.round(taux), 0, 25); };
+export function choisirRecherche(ile, id) { const T = TECHS.find(x => x.id === id); if (!T || ile.techs.includes(id) || !(T.requiert || []).every(r => ile.techs.includes(r))) return 'Indisponible'; ile.recherche = id; return ''; }
+export const techsDispo = (ile) => TECHS.filter(T => !ile.techs.includes(T.id) && (T.requiert || []).every(r => ile.techs.includes(r)));
+
+// ── Commerce ─────────────────────────────────────────────────
+const port = (ile) => ile.quartiers.some(q => q.type === 'port' && q.etat === 'actif');
+const distIles = (m, a, b) => Math.hypot(m.carte.iles[a].x - m.carte.iles[b].x, m.carte.iles[a].z - m.carte.iles[b].z);
+export const coutLien = (m, a, b) => Math.round(distIles(m, a, b) * 25);
+const lien = (m, a, b, res) => m.liens.includes(`${cle(a, b)}|${res}`);
+/** Ce qu'il faut pour échanger res entre a et b : '' si c'est possible ; cout : le câble ou la conduite à poser. */
+export function transport(m, a, b, res) {
+  if (RES[res].reseau) return { raison: '', cout: lien(m, a, b, res) ? 0 : coutLien(m, a, b) };
+  if (!port(m.iles[a]) || !port(m.iles[b])) return { raison: 'Il faut un port en service sur les deux îles', cout: 0 };
+  return { raison: '', cout: 0 };
+}
+/** Le prix minimum auquel l'île IA vend, et le maximum auquel elle achète, à l'autre île. */
+export function prixIA(m, ia, autre, res) {
+  const base = RES[res].prix, rel = relation(m, ia.id, autre.id), dip = autre.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif') ? 0.1 : 0, com = autre.bonus?.commerce || 0;
+  const solde = ia.bilan[res]?.solde ?? 0, rare = solde < 10 ? 1.15 : 1;
+  return { vend: Math.round(base * (1 + 0.3 * ia.rivalite - rel / 250) * rare * (1 - dip - com) * 10) / 10, achete: Math.round(base * (1.1 - 0.2 * ia.rivalite + rel / 250) * (1 + dip + com) * 10) / 10 };
+}
+/** L'île IA accepte-t-elle ce contrat ? { ok, raison }. */
+export function evaluer(m, ia, c) {
+  const autre = m.iles[c.de === ia.id ? c.vers : c.de], vend = c.de === ia.id, rel = relation(m, ia.id, autre.id);
+  if (embargo(m, ia.id, autre.id)) return { ok: false, raison: `${ia.nom} vous impose un embargo` };
+  if (rel < -40) return { ok: false, raison: `${ia.nom} refuse de traiter avec vous (relations ${rel})` };
+  const tr = transport(m, c.de, c.vers, c.res); if (tr.raison) return { ok: false, raison: tr.raison };
+  const solde = ia.bilan[c.res]?.solde ?? 0, P = prixIA(m, ia, autre, c.res);
+  if (vend) {
+    if (solde < c.qte * 0.9) return { ok: false, raison: `${ia.nom} n’a que ${Math.max(0, solde)} ${RES[c.res].icone} de surplus` };
+    if (c.prix < P.vend) { if (c.prix < P.vend * 0.7) modRel(m, ia.id, autre.id, -2); return { ok: false, raison: `Prix trop bas : ${ia.nom} vend au moins ${P.vend} €` }; }
+  } else {
+    if (-solde < c.qte * 0.5) return { ok: false, raison: `${ia.nom} n’en a pas besoin (solde ${solde > 0 ? '+' : ''}${solde})` };
+    if (c.prix > P.achete) return { ok: false, raison: `Trop cher : ${ia.nom} paie au plus ${P.achete} €` };
+    if (ia.tresor < c.qte * c.prix * 3) return { ok: false, raison: `${ia.nom} n’a pas les moyens` };
+  }
+  return { ok: true, raison: '' };
+}
+function signer(m, c, payeLien) {
+  const tr = transport(m, c.de, c.vers, c.res);
+  if (tr.cout) { m.iles[payeLien].tresor -= tr.cout; m.liens.push(`${cle(c.de, c.vers)}|${c.res}`); }
+  const k = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: c.prix, mois: c.mois };
+  m.contrats.push(k); modRel(m, c.de, c.vers, 3);
+  for (const ile of [m.iles[c.de], m.iles[c.vers]]) calculer(m, ile);
+  return k;
+}
+/** Le joueur (ou une île) propose un contrat : de → vers, qte par mois, prix par unité, pendant mois. */
+export function proposer(m, c) {
+  const de = m.iles[c.de], vers = m.iles[c.vers], ia = de.id === m.joueur ? vers : de, prop = de.id === m.joueur ? de : vers;
+  if (!(c.qte > 0) || !(c.prix > 0) || !(c.mois > 0)) return { ok: false, raison: 'Quantité, prix et durée doivent être positifs' };
+  const tr = transport(m, c.de, c.vers, c.res); if (tr.raison) return { ok: false, raison: tr.raison };
+  if (prop.tresor < tr.cout) return { ok: false, raison: `Le ${RES[c.res].reseau ? 'câble' : 'lien'} coûte ${tr.cout} €` };
+  const r = evaluer(m, ia, c); if (!r.ok) return r;
+  const k = signer(m, c, prop.id);
+  noter(m, `Contrat signé avec ${ia.nom} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} € pendant ${k.mois} mois${tr.cout ? ` (${RES[k.res].reseau ? 'câble posé' : ''} ${tr.cout} €)` : ''}`, 'bon');
+  return { ok: true, raison: '', contrat: k };
+}
+export function accepterProposition(m, id) {
+  const p = m.propositions.find(x => x.id === id); if (!p) return 'Proposition expirée';
+  m.propositions = m.propositions.filter(x => x !== p);
+  const tr = transport(m, p.de, p.vers, p.res); if (tr.raison) return tr.raison;
+  const k = signer(m, p, p.auteur);
+  noter(m, `Contrat signé avec ${nom(m, p.auteur)} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} €`, 'bon'); return '';
+}
+export function refuserProposition(m, id) { const p = m.propositions.find(x => x.id === id); if (!p) return; m.propositions = m.propositions.filter(x => x !== p); modRel(m, p.auteur, m.joueur, -2); }
+export function annulerContrat(m, id, par = m.joueur) {
+  const c = m.contrats.find(x => x.id === id); if (!c) return;
+  m.contrats = m.contrats.filter(x => x !== c); modRel(m, c.de, c.vers, -10);
+  const autre = c.de === par ? c.vers : c.de;
+  noter(m, `${par === m.joueur ? 'Vous rompez' : nom(m, par) + ' rompt'} le contrat ${RES[c.res].icone} avec ${nom(m, par === m.joueur ? autre : m.joueur)}`, 'mal', [c.de, c.vers].includes(m.joueur) ? m.joueur : -1);
+  for (const i of [c.de, c.vers]) calculer(m, m.iles[i]);
+}
+
+// ── Le mois ──────────────────────────────────────────────────
+export function avancer(m) {
+  m.mois++;
+  for (const ile of m.iles) { ile.finances = {}; calculer(m, ile); }
+  tourisme(m);
+  // les contrats : on paie, on compte les mois
+  for (const c of [...m.contrats]) {
+    const a = m.iles[c.vers], v = m.iles[c.de], s = Math.round(c.qte * c.prix);
+    a.tresor -= s; v.tresor += s; a.finances.contrats = (a.finances.contrats || 0) - s; v.finances.contrats = (v.finances.contrats || 0) + s;
+    if (--c.mois <= 0) { m.contrats = m.contrats.filter(x => x !== c); if ([c.de, c.vers].includes(m.joueur)) noter(m, `Fin du contrat ${RES[c.res].icone} avec ${nom(m, c.de === m.joueur ? c.vers : c.de)}`); }
+  }
+  for (const ile of m.iles) moisIle(m, ile);
+  for (const ile of m.iles) if (ile.ia) iaJouer(m, ile);
+  commerceIA(m);
+  relations(m);
+  m.propositions = m.propositions.filter(p => p.expire > m.mois);
+  for (const ile of m.iles) calculer(m, ile);
+  const j = m.iles[m.joueur];
+  for (const o of OBJECTIFS) if (!m.objectifs.includes(o.id) && o.test(m, j)) { m.objectifs.push(o.id); noter(m, `Objectif atteint : ${o.nom}`, 'bon'); }
+  if (!m.victoire && m.objectifs.length === OBJECTIFS.length) { m.victoire = true; noter(m, 'Tous les objectifs sont atteints : victoire !', 'bon'); }
+  if (!m.faillite && j.tresor < FAILLITE) { m.faillite = true; noter(m, 'Faillite : la dette est trop lourde.', 'mal'); }
+}
+
+function tourisme(m) {
+  const attr = m.iles.map(i => i._t.attrait * (0.5 + i.bonheur / 100) * (1 + (i.bonus.tourisme || 0)) * (i.quartiers.some(q => q.type === 'aerodrome' && q.etat === 'actif') ? 1.5 : 1));
+  for (const i of m.iles) i.touristes = 0;
+  for (const j of m.iles) {
+    const dest = m.iles.filter(i => i !== j && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), tot = dest.reduce((s, i) => s + attr[i.id] ** 1.2, 0);
+    if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * attr[i.id] ** 1.2 / tot;
+  }
+  for (const i of m.iles) { i.touristes = Math.round(Math.min(i.touristes, i._t.hotel)); i.finances.tourisme = i.touristes * 6; }
+}
+
+function moisIle(m, ile) {
+  const t = ile._t, r = ile.ratio, F = ile.finances;
+  // les finances
+  const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
+  F.impots = Math.round((ile.pop * 0.03 + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
+  F.ventes = 0;
+  for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) ? 0.4 : 0.15)); // le surplus vendu au marché libre
+  F.entretien = -Math.round(t.entretien);
+  F.interets = ile.tresor < 0 ? Math.round(ile.tresor * 0.02) : 0;
+  ile.tresor += F.impots + F.ventes + (F.tourisme || 0) + F.entretien + F.interets;
+  // le bonheur
+  const loisir = Math.min(15, t.loisir * 4000 / Math.max(ile.pop, 2000)), congestion = clamp((t.congestion - 1) * 40, 0, 25);
+  const cible = 52 + clamp(t.cadreHabitat * 1.2, -25, 25) + loisir - (ile.taux - 8) * 2.5 - (1 - Math.min(1, r.elec)) * 40 - (1 - Math.min(1, r.eau)) * 40
+    - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0);
+  ile.bonheur = Math.round((ile.bonheur + (clamp(cible, 0, 100) - ile.bonheur) * 0.25) * 10) / 10;
+  ile.moisHeureux = ile.bonheur >= 75 ? ile.moisHeureux + 1 : 0;
+  // la population
+  const f = clamp(0.35 + ile.bonheur / 90, 0.35, 1.1), cpop = Math.min(t.logement * f, t.emplois * 2.2 + 1500);
+  ile.pop = Math.max(0, Math.round(ile.pop + (cpop - ile.pop) * 0.15));
+  // la recherche
+  ile.rp += t.recherche * (1 + (ile.bonus.recherche || 0));
+  if (!ile.recherche && ile.ia) ile.recherche = choixTechIA(m, ile);
+  const T = TECHS.find(x => x.id === ile.recherche);
+  if (T && ile.rp >= T.cout) { ile.rp -= T.cout; ile.techs.push(T.id); ile.recherche = null; noter(m, `Découverte : ${T.nom}`, 'bon', ile.id); }
+  // les quartiers : chantiers, croissance, abandon, incendies et accidents
+  const ok = r.elec >= 1 && r.eau >= 1 && t.congestion < 1.15, mauvais = ile.bonheur < 30 || r.elec < 0.6 || r.eau < 0.6;
+  for (const q of ile.quartiers) {
+    const Tq = TYPES[q.type], desservi = t.serv.has(q.c), recu = q.recu || {};
+    if (q.etat === 'chantier') { if (--q.mois <= 0) { q.etat = 'actif'; if (ile.id === m.joueur && !q.apres) noter(m, `${Tq.nom} : travaux terminés`); q.apres = null; } continue; }
+    if (q.etat === 'ruine') continue;
+    if (q.etat === 'friche') { if ((!Tq.croit || !mauvais) && desservi && ++q.bon >= 2) { q.etat = 'actif'; q.bon = 0; q.malus = 0; } continue; }
+    if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
+      if (++q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
+    } else q.malus = 0;
+    const grandit = q.type === 'centre' ? ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
+    if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
+    if (q.type !== 'centre' && alea(m) < 0.003 / (1 + (recu.securite || 0))) { q.etat = 'ruine'; noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
+    const risque = t.V.get(q).voisinage.risque?.[0] || 0;
+    if (risque && q.etat === 'actif' && alea(m) < 0.002 * risque / (1 + (recu.securite || 0))) { q.etat = 'ruine'; ile.bonheur -= 8; noter(m, `Accident industriel : ${Tq.nom} détruit`, 'mal', ile.id); }
+  }
+  changer(m); calculer(m, ile); // (l'IA décide sur l'état de fin de mois)
+}
+
+// ── Les îles IA ──────────────────────────────────────────────
+function choixTechIA(m, ile) {
+  const d = techsDispo(ile); if (!d.length) return null;
+  const voulues = new Set(specialitesDeProfil(ile.profil).map(s => s.tech).filter(Boolean));
+  return (d.find(x => voulues.has(x.id)) || d.sort((a, b) => a.cout - b.cout)[0]).id;
+}
+const specialitesDeProfil = (p) => Object.keys(TYPES).flatMap(b => specialitesDe(b)).filter(s => (s.profils || []).includes(p));
+/** La meilleure case pour un quartier de l'IA : collée à la ville, compacte ; les quartiers gênants loin des logements. */
+function caseIA(m, ile, type) {
+  const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c];
+  const genant = Object.entries(T.voisinage || {}).some(([g]) => VOISINAGE[g].mal), habitat = ile.quartiers.filter(q => TYPES[q.type].genre === 'habitat').map(q => C[q.c]);
+  const polluants = ile.quartiers.filter(q => Object.keys(TYPES[q.type].voisinage || {}).some(g => VOISINAGE[g].mal)).map(q => C[q.c]);
+  let best = null, score = Infinity;
+  for (const c of C) {
+    if (c.ile !== ile.id || !c.sol || occ.has(c.i) || (T.cote && !c.cote) || (T.fleuve && !c.bordFleuve)) continue;
+    if (!c.v.some(n => occ.get(n)?.ile === ile)) continue;
+    let s = dist(c, centre) + alea(m) * 1.5;
+    if (genant) s = -Math.min(9, ...habitat.map(h => dist(c, h))) * 2 + dist(c, centre) * 0.3;
+    else if (T.genre === 'habitat' || T.genre === 'soin' || T.genre === 'savoir') s += polluants.filter(p => dist(c, p) <= 2).length * 4;
+    if (s < score) { score = s; best = c; }
+  }
+  return best?.i ?? null;
+}
+function iaJouer(m, ile) {
+  const t = ile._t, r = ile.ratio;
+  if (ile.tresor < 0 && ile.taux < 15) ile.taux++; else if (ile.bonheur > 70 && ile.taux < 14) ile.taux++; else if (ile.bonheur < 50 && ile.taux > 6) ile.taux--;
+  for (const q of ile.quartiers) if (q.etat === 'ruine' && ile.tresor > TYPES[q.type].cout) reconstruire(m, ile, q.c);
+  if (ile.tresor < 1500) return;
+  const a = (type) => ile.quartiers.some(q => q.type === type), P = PROFILS[ile.profil] || { prefere: [] };
+  // spécialiser un quartier qui a un emplacement libre
+  for (const q of ile.quartiers) {
+    if (q.etat !== 'actif' || q.specs.length >= slots(q)) continue;
+    const choix = choixSpecialites(m, ile, q.c).filter(x => !x.raison && ile.tresor > x.s.cout + 3000).map(x => x.s); if (!choix.length) continue;
+    const s = q.type === 'energie' ? choix.sort((x, y) => (y.effets?.prod?.elec || 0) - (x.effets?.prod?.elec || 0))[0] : choix.find(x => (x.profils || []).includes(ile.profil)) || choix[Math.floor(alea(m) * choix.length)];
+    if (!specialiser(m, ile, q.c, s.id)) return;
+  }
+  const voeux = [], attend = (res) => ile.quartiers.some(q => q.etat === 'chantier' && valeurs(q).prod[res]); // (un chantier en cours compte déjà)
+  if (r.elec < 1.15 && !attend('elec')) { const e = ile.quartiers.find(q => q.type === 'energie' && q.etat === 'actif' && q.niveau < 3); voeux.push(e ? ['ameliorer', e.c] : 'energie'); }
+  if (r.eau < 1.15 && !attend('eau')) voeux.push(alea(m) < 0.3 ? 'dessalement' : 'aqueduc');
+  if (r.dechets < 1.1 && !attend('dechets')) voeux.push('dechets');
+  if (t.congestion > 0.85) voeux.push(!a('port') ? 'port' : !a('aerodrome') && ile.tresor > 12000 ? 'aerodrome' : 'route');
+  if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
+  if (ile.bonheur < 55) voeux.push(['parc', 'reserve', 'theatre', 'culte', 'divertissement'][Math.floor(alea(m) * 5)]);
+  for (const q of ile.quartiers) if (q.etat === 'actif' && !TYPES[q.type].croit && q.type !== 'centre' && q.niveau < 3 && P.prefere.includes(q.type) && ile.tresor > coutAmelioration(q) + 8000) voeux.push(['ameliorer', q.c]);
+  if (ile.profil === 'tourisme' && (!a('tourisme') || ile.touristes > t.hotel * 0.8)) voeux.push('tourisme');
+  voeux.push(t.emplois < t.actifsPop ? (alea(m) < 0.6 && P.prefere[0] !== 'tourisme' ? 'industrie' : 'commerce') : 'residentiel');
+  if (!a('gouvernement') && ile.tresor > 14000) voeux.push('gouvernement');
+  if (!a('diplomatique') && ile.tresor > 16000 && ile.rivalite < 0.5) voeux.push('diplomatique');
+  if (!a('spatioport') && ile.tresor > 45000 && ile.techs.includes('astronomie')) voeux.push('spatioport');
+  let essais = 0, faits = 0; const budget = 1 + Math.min(3, Math.floor(ile.tresor / 20000)); // (riche : plusieurs chantiers par mois)
+  if (budget > 1) for (let k = 1; k < budget; k++) voeux.push(t.emplois < t.actifsPop ? 'commerce' : 'residentiel', ['parc', 'theatre', 'culte', 'reserve'][k % 4]);
+  for (const v of voeux) {
+    if (Array.isArray(v)) { if (!ameliorer(m, ile, v[1]) && ++faits >= budget) return; continue; }
+    if (v === 'route') { const c = caseIA(m, ile, 'residentiel'); if (c != null && !poserRoute(m, ile, c) && ++faits >= budget) return; continue; }
+    const T = TYPES[v]; if (T.unique && a(v)) continue;
+    if (ile.tresor < T.cout + 800) { if (++essais >= 2) return; continue; } // (on épargne pour les vœux les plus pressants)
+    const c = caseIA(m, ile, v); if (c != null && !construire(m, ile, v, c) && ++faits >= budget) return;
+  }
+}
+
+/** Les îles IA commercent entre elles, et font des propositions au joueur. */
+function commerceIA(m) {
+  const ia = m.iles.filter(i => i.ia), j = m.iles[m.joueur];
+  let n = 0;
+  for (const res of Object.keys(RES)) {
+    const vendeurs = ia.filter(i => i.bilan[res].solde > 8).sort((a, b) => b.bilan[res].solde - a.bilan[res].solde);
+    for (const ach of ia.filter(i => i.bilan[res].solde < -5)) {
+      const v = vendeurs.find(x => x !== ach && !embargo(m, x.id, ach.id) && relation(m, x.id, ach.id) > -30 && !transport(m, x.id, ach.id, res).raison && transport(m, x.id, ach.id, res).cout < ach.tresor * 0.2);
+      if (!v || n >= 3 || m.contrats.filter(c => c.vers === ach.id || c.de === ach.id).length >= 8) continue;
+      signer(m, { de: v.id, vers: ach.id, res, qte: Math.max(1, Math.round(Math.min(v.bilan[res].solde, -ach.bilan[res].solde))), prix: RES[res].prix, mois: 12 }, ach.id); n++;
+    }
+  }
+  // les propositions au joueur
+  for (const i of ia) {
+    const rel = relation(m, i.id, j.id);
+    if (embargo(m, i.id, j.id) || rel < -30 || alea(m) > 0.1 * (1 + rel / 100) || m.propositions.filter(p => p.auteur === i.id).length) continue;
+    const P = (res) => prixIA(m, i, j, res);
+    const offres = Object.keys(RES).flatMap(res => {
+      const si = i.bilan[res].solde, sj = j.bilan[res].solde;
+      if (si < -5 && sj > 5) return [{ de: j.id, vers: i.id, res, qte: Math.round(Math.min(-si, sj)), prix: P(res).achete * 0.95 }];
+      if (si > 8 && sj < 0) return [{ de: i.id, vers: j.id, res, qte: Math.round(Math.min(si, -sj)), prix: P(res).vend * 1.05 }];
+      return [];
+    }).filter(o => !transport(m, o.de, o.vers, o.res).raison && transport(m, o.de, o.vers, o.res).cout <= i.tresor * 0.3);
+    if (!offres.length) continue;
+    const o = offres[Math.floor(alea(m) * offres.length)];
+    m.propositions.push({ id: m.idc++, ...o, prix: Math.round(o.prix * 10) / 10, mois: 12, auteur: i.id, expire: m.mois + 3 });
+    noter(m, `${i.nom} vous propose un contrat ${RES[o.res].icone}`, 'info');
+  }
+}
+
+function relations(m) {
+  const j = m.iles[m.joueur], score = (i) => i.pop + i.tresor / 4, premier = m.iles.every(i => i === j || score(i) < score(j));
+  const dipJ = j.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif');
+  for (const k of Object.keys(m.embargos)) if (m.embargos[k] > 0 && --m.embargos[k] === 0) noter(m, `Fin de l’embargo de ${nom(m, Number(k.split('|').find(x => Number(x) !== m.joueur)))}`);
+  for (const a of m.iles) for (const b of m.iles) {
+    if (a.id >= b.id) continue;
+    const k = cle(a.id, b.id); m.rel[k] = (m.rel[k] ?? 0) * 0.98;
+    if (m.contrats.some(c => cle(c.de, c.vers) === k)) modRel(m, a.id, b.id, 1);
+    const ia = a === j ? b : b === j ? a : null;
+    if (!ia) continue;
+    if (dipJ) modRel(m, a.id, b.id, 1);
+    if (premier && ia.rivalite > 0.5) modRel(m, a.id, b.id, -1.5);
+    if (ia.profil === 'tourisme' && j.touristes > ia.touristes) modRel(m, a.id, b.id, -0.5);
+    if (m.rel[k] < -50 && !embargo(m, a.id, b.id) && alea(m) < 0.12) {
+      m.embargos[k] = 6;
+      for (const c of m.contrats.filter(c => cle(c.de, c.vers) === k)) m.contrats = m.contrats.filter(x => x !== c);
+      noter(m, `${ia.nom} décrète un embargo contre vous pour 6 mois : vos contrats avec elle sont rompus`, 'mal');
+    }
+  }
+}
+
+/** Le classement de l'archipel. */
+export const classement = (m) => [...m.iles].sort((a, b) => b.pop + b.tresor / 4 - (a.pop + a.tresor / 4));

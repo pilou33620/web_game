@@ -1,0 +1,33 @@
+// Vérifie la simulation sur la vraie carte de l'archipel (sans rendu) : les îles IA bâtissent et grandissent, le joueur peut jouer,
+// les nombres restent finis, la sauvegarde se relit à l'identique.   node tests/simulation.test.mjs [mois]
+import assert from 'assert/strict';
+import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
+import * as S from '../js/simulation.js';
+const MOIS = Number(process.argv[2] || 120);
+const grid = carteArchipel(), fl = new Set(grid.chains.flat());
+const carte = S.carteDepuisGrille(grid, ILES, c => fl.has(c.i));
+assert.equal(carte.iles.length, 12);
+const m = S.creerMonde(carte, 0, 42), j = m.iles[0], C = carte.cases;
+// le joueur : une zone énergétique et un château d'eau collés au centre, puis des logements ; il les relie par une route
+const autour = (c) => C[c].v.filter(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(m, n));
+for (const type of ['energie', 'aqueduc', 'dechets', 'residentiel', 'residentiel', 'commerce', 'energie']) {
+  const c = autour(j.quartiers.at(-1).c)[0] ?? autour(j.quartiers[0].c)[0];
+  assert.equal(S.construire(m, j, type, c), '', type);
+}
+assert.notEqual(S.construire(m, j, 'port', j.quartiers[0].c), '', 'case occupée refusée');
+assert.match(S.construire(m, j, 'residentiel', C.find(c => c.ile === 1 && c.sol).i), /Hors/);
+for (let k = 0; k < MOIS; k++) {
+  S.avancer(m);
+  if (k % 6 === 0) { const e = j.quartiers.find(q => q.type === 'energie'); S.ameliorer(m, j, e.c); for (const x of S.choixSpecialites(m, j, e.c)) if (!x.raison) S.specialiser(m, j, e.c, x.s.id); }
+  if (k % 4 === 0 && j.tresor > 3000) { const c = autour(j.quartiers.at(-1).c)[0] ?? autour(j.quartiers[0].c)[0]; if (c != null) S.construire(m, j, k % 8 ? 'residentiel' : 'commerce', c); }
+}
+for (const i of m.iles) for (const v of [i.pop, i.tresor, i.bonheur, i.rp]) assert.ok(Number.isFinite(v), `${i.nom} : nombre fini`);
+const ia = m.iles.filter(i => i.ia), popIA = ia.reduce((s, i) => s + i.pop, 0) / ia.length;
+console.log(`${MOIS} mois : IA ${Math.round(popIA)} hab. en moyenne, ${Math.round(ia.reduce((s, i) => s + i.quartiers.length, 0) / ia.length)} quartiers ; joueur ${j.pop} hab., ${Math.round(j.tresor)} €, bonheur ${j.bonheur}`);
+console.log(S.classement(m).map(i => `${i.nom} ${i.pop} hab ${Math.round(i.tresor)} € ☺${Math.round(i.bonheur)} q${i.quartiers.length} t${i.touristes} ${i.techs.length}🔬`).join('\n'));
+console.log(`contrats ${m.contrats.length}, propositions ${m.propositions.length}, journal : ${m.journal.slice(0, 5).map(x => x.texte).join(' / ')}`);
+assert.ok(popIA > 3000, 'les îles IA grandissent');
+assert.ok(ia.every(i => i.quartiers.length > 5), 'chaque IA bâtit');
+const m2 = S.charger(S.sauver(m), carte); assert.equal(S.sauver(m2), S.sauver(m), 'sauvegarde relue à l’identique');
+S.avancer(m); S.avancer(m2); assert.equal(S.sauver(m2), S.sauver(m), 'même suite après relecture');
+console.log('OK  simulation');

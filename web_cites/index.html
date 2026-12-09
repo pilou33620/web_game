@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cités de l'archipel</title>
+<style>
+  :root { --fond: rgba(24, 28, 36, 0.9); --fond2: rgba(255, 255, 255, 0.07); --bord: rgba(255, 255, 255, 0.12); --txt: #f3f1ea; --doux: #a9b0bd;
+    --or: #ffc94d; --vert: #7be08a; --rouge: #ff8a7a; --bleu: #5ab4ff; --rayon: 12px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9fc3dd; color: var(--txt); font: 13px/1.35 system-ui, "Segoe UI", sans-serif; }
+  #app { position: fixed; inset: 0; }
+  button { font: inherit; color: inherit; background: var(--fond2); border: 1px solid var(--bord); border-radius: 8px; padding: 5px 9px; cursor: pointer; }
+  button:hover:not(:disabled) { background: rgba(255, 201, 77, 0.22); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button.on { background: var(--or); color: #222; border-color: var(--or); }
+  input, select { font: inherit; background: #20242c; color: var(--txt); border: 1px solid var(--bord); border-radius: 6px; padding: 4px 6px; }
+  .panneau { position: fixed; background: var(--fond); border: 1px solid var(--bord); border-radius: var(--rayon); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); backdrop-filter: blur(6px); }
+  h2 { font-size: 15px; margin: 0 0 6px; } h3 { font-size: 13px; margin: 10px 0 4px; color: var(--or); }
+  small, .doux { color: var(--doux); } .bon { color: var(--vert); } .mal { color: var(--rouge); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } td, th { padding: 2px 4px; text-align: right; } td:first-child, th:first-child { text-align: left; }
+  tr + tr td { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+  /* barre du haut */
+  #barre { top: 8px; left: 8px; right: 8px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; overflow-x: auto; }
+  #barre h1 { font-size: 15px; margin: 0 6px 0 2px; white-space: nowrap; }
+  .pill { flex: none; padding: 3px 9px; border-radius: 10px; background: var(--fond2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pill.mal { background: rgba(255, 90, 70, 0.3); color: var(--txt); } .pill.moyen { background: rgba(255, 180, 60, 0.28); }
+  #barre .espace { flex: 1; }
+  /* palette */
+  #palette { top: 62px; left: 8px; bottom: 8px; width: 216px; padding: 8px; overflow-y: auto; }
+  #palette h3:first-child { margin-top: 0; }
+  #palette .outil { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; margin: 2px 0; padding: 4px 7px; }
+  #palette .outil i { font-style: normal; width: 20px; text-align: center; } #palette .outil span { flex: 1; } #palette .outil b { font-weight: 600; color: var(--or); font-size: 12px; }
+  /* panneau de droite */
+  #cote { top: 62px; right: 8px; bottom: 8px; width: 350px; display: flex; flex-direction: column; }
+  #onglets { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 8px 0; } #onglets button { padding: 4px 8px; font-size: 12px; }
+  #contenu { flex: 1; overflow-y: auto; padding: 8px 10px 10px; }
+  .carte { background: var(--fond2); border: 1px solid var(--bord); border-radius: 10px; padding: 7px 9px; margin: 6px 0; }
+  .ligne { display: flex; align-items: center; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
+  /* fiche du quartier */
+  #fiche { left: 50%; transform: translateX(-50%); bottom: 8px; width: min(560px, calc(100vw - 600px)); min-width: 320px; max-height: 46vh; overflow-y: auto; padding: 10px 12px; display: none; }
+  #fiche.on { display: block; } #fiche .fermer { position: sticky; float: right; top: 0; }
+  .voisin { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 7px; border-radius: 9px; background: var(--fond2); }
+  .slot { border: 1px dashed var(--bord); border-radius: 10px; padding: 6px 8px; margin: 5px 0; }
+  .choix { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  /* bulle de survol, messages, noms des îles */
+  #bulle { position: fixed; pointer-events: none; z-index: 20; max-width: 280px; padding: 6px 9px; border-radius: 9px; background: rgba(20, 22, 28, 0.94); border: 1px solid var(--bord); display: none; font-size: 12px; }
+  #messages { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 30; pointer-events: none; }
+  .toast { padding: 7px 12px; border-radius: 10px; background: rgba(20, 22, 28, 0.94); border: 1px solid var(--bord); animation: fondu 4.5s forwards; }
+  @keyframes fondu { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+  #noms { position: fixed; inset: 0; pointer-events: none; }
+  .nomile { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; text-align: center; padding: 3px 9px; border-radius: 10px; background: rgba(20, 22, 28, 0.78); white-space: nowrap; font-size: 12px; border-bottom: 3px solid #888; }
+  .nomile b { display: block; font-size: 13px; } .nomile.moi { border-color: var(--or); } .nomile.embargo { border-color: var(--rouge); }
+  /* écrans */
+  .ecran { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: rgba(12, 16, 22, 0.55); padding: 16px; }
+  .ecran.on { display: flex; }
+  .ecran .panneau { position: relative; max-width: 780px; width: 100%; max-height: calc(100vh - 32px); overflow-y: auto; padding: 16px 18px; }
+  #choixIles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
+  #choixIles button { text-align: left; padding: 8px 10px; } #choixIles button b { font-size: 14px; }
+  #chargement { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: #1b2230; font-size: 16px; }
+  @media (max-width: 1000px) { #palette { width: 170px; } #cote { width: 290px; } #fiche { width: calc(100vw - 16px); min-width: 0; } }
+  @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="noms"></div>
+<header id="barre" class="panneau">
+  <h1>🏝️ Cités de l'archipel</h1>
+  <span class="pill" id="pIle"></span><span class="pill" id="pDate"></span><span class="pill" id="pTresor" title="Trésor (et solde du dernier mois)"></span>
+  <span class="pill" id="pPop" title="Habitants"></span><span class="pill" id="pBonheur" title="Bonheur"></span>
+  <span class="pill" id="pElec" title="Électricité : production / besoins"></span><span class="pill" id="pEau" title="Eau"></span><span class="pill" id="pDechets" title="Traitement des déchets"></span>
+  <span class="pill" id="pTrafic" title="Transports : demande / capacité"></span><span class="pill" id="pTour" title="Touristes ce mois-ci / lits"></span>
+  <span class="espace"></span>
+  <button data-v="0" title="Pause (Espace)">⏸</button><button data-v="1" title="Vitesse 1 (touche 1)">▶</button><button data-v="2" title="Vitesse 2 (touche 2)">⏩</button><button data-v="4" title="Vitesse 4 (touche 3)">⏭</button>
+  <button id="bVoisinage" title="Carte du voisinage (V)">🗺️</button><button id="bMenu" title="Menu">☰</button>
+</header>
+<aside id="palette" class="panneau"></aside>
+<aside id="cote" class="panneau"><nav id="onglets"></nav><div id="contenu"></div></aside>
+<section id="fiche" class="panneau" aria-live="polite"></section>
+<div id="bulle"></div>
+<div id="messages" aria-live="polite"></div>
+<div id="accueil" class="ecran"><div class="panneau">
+  <h2>🏝️ Cités de l'archipel</h2>
+  <p class="doux">La France est devenue un archipel. Choisissez votre île de départ : les onze autres sont gouvernées par des IA, à la fois partenaires commerciaux et rivales.
+  Bâtissez des quartiers, spécialisez-les, gérez l'eau, l'électricité, les déchets et les transports, ménagez le voisinage, levez l'impôt et commercez d'île en île.</p>
+  <div id="reprendre"></div>
+  <div id="choixIles"></div>
+</div></div>
+<div id="menu" class="ecran"><div class="panneau">
+  <h2>Menu</h2>
+  <p><button id="mReprendre">Reprendre</button> <button id="mNouvelle">Nouvelle partie</button></p>
+  <h3>Aide</h3>
+  <p class="doux">Cliquez un quartier de la palette puis une case de votre île ; un quartier ne marche que s'il est relié au centre-ville par d'autres quartiers ou des routes.
+  Les quartiers montent de niveau (tout seuls pour les zones, avec « Améliorer » pour les équipements) ; aux niveaux 2 et 3, un emplacement de spécialité s'ouvre.
+  Chaque quartier répand autour de lui pollution, bruit, odeurs… ou sécurité, santé, nature : la carte du voisinage 🗺️ aide à bien les placer.
+  Raccourcis : Espace pause, 1 2 3 vitesses, Échap annule l'outil, V carte du voisinage, R route, I inspecter.</p>
+  <h3>Qualité graphique</h3>
+  <p><select id="mQualite"><option value="basse">Basse</option><option value="moyenne">Moyenne</option><option value="haute">Haute</option></select> <small>(appliquée au prochain chargement)</small></p>
+</div></div>
+<div id="fin" class="ecran"><div class="panneau"><div id="finTexte"></div><p><button id="fContinuer">Continuer</button> <button id="fRecommencer">Nouvelle partie</button></p></div></div>
+<div id="chargement">Préparation de l'archipel…</div>
+<script type="module" src="js/jeu.js"></script>
+</body>
+</html>

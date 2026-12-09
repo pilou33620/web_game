@@ -1,0 +1,128 @@
+// ─────────────────────────────────────────────────────────────
+//  Cités de l'archipel : les règles chiffrées (quartiers de base, voisinage, ressources, recherche, objectifs).
+//  Les clés des quartiers sont celles du moteur (web_engine_3D, Quartiers.js) : `moderne_q_<clé>` au catalogue ; leurs spécialités
+//  sont dans js/specialites/<famille>.js (mode d'emploi : js/specialites/LISEZMOI.md).
+// ─────────────────────────────────────────────────────────────
+
+/** Les ressources échangeables, en unités par mois. `reseau` : par câble ou conduite (posé une fois par paire d'îles) ; sinon par cargo
+ *  (un port de chaque côté). `dechets` se vend comme un service : celui qui a de la capacité de traitement la vend à celui qui en manque. */
+export const RES = {
+  elec: { nom: 'Électricité', icone: '⚡', prix: 12, reseau: true },
+  eau: { nom: 'Eau', icone: '💧', prix: 6, reseau: true },
+  dechets: { nom: 'Traitement des déchets', icone: '♻️', prix: 10 },
+  biens: { nom: 'Biens manufacturés', icone: '📦', prix: 20, produit: true },
+  vin: { nom: 'Vin', icone: '🍷', prix: 30, produit: true },
+  alimentation: { nom: 'Alimentation', icone: '🥖', prix: 14, produit: true },
+  electronique: { nom: 'Électronique', icone: '💻', prix: 45, produit: true },
+  chimie: { nom: 'Chimie', icone: '⚗️', prix: 25, produit: true },
+  brevets: { nom: 'Brevets', icone: '📜', prix: 40, produit: true },
+};
+/** Ce que consomment 1 000 habitants chaque mois (le reste de la demande vient des besoins des quartiers : `besoin`). */
+export const DEMANDE = { biens: 2, alimentation: 2, vin: 0.8, electronique: 1 };
+
+/** Le voisinage : ce qu'un quartier répand autour de lui. Dans les règles : `voisinage: { pollution: [intensité, rayon], securite: [2, 2] }`.
+ *  L'intensité est pleine à 1 case, puis décroît jusqu'au rayon (rayon 0 : le quartier lui-même seulement). Elle compte aussi sur sa propre case. */
+export const VOISINAGE = {
+  pollution: { nom: 'Pollution', icone: '🏭', mal: true, desc: 'Fumées et rejets : santé, bonheur, tourisme, vignes.' },
+  bruit: { nom: 'Bruit', icone: '🔊', mal: true, desc: 'Gêne sonore : bonheur, recherche, hôpitaux.' },
+  odeurs: { nom: 'Odeurs', icone: '👃', mal: true, desc: 'Déchets, épuration, chimie : bonheur, commerce, tourisme.' },
+  trafic: { nom: 'Camions', icone: '🚚', mal: true, desc: 'Poids lourds et livraisons : bonheur, et encombre les routes.' },
+  risque: { nom: 'Risque industriel', icone: '☢️', mal: true, desc: 'Sites classés : inquiétude, et des accidents possibles.' },
+  securite: { nom: 'Sécurité', icone: '🛡️', desc: 'Moins d’incendies et d’accidents, plus de bonheur.' },
+  sante: { nom: 'Santé', icone: '⚕️', desc: 'Les habitants vivent mieux et plus longtemps.' },
+  education: { nom: 'Éducation', icone: '🎓', desc: 'Emplois qualifiés : la ville grandit plus haut.' },
+  nature: { nom: 'Nature', icone: '🌳', desc: 'Verdure : efface une partie de la pollution et des odeurs.' },
+  prestige: { nom: 'Prestige', icone: '✨', desc: 'Belles adresses : les résidences et les commerces montent en gamme.' },
+};
+/** Ce que chaque genre de quartier ressent de son voisinage (coefficient par point reçu ; négatif = gêné). */
+export const SENSIBILITE = {
+  habitat: { pollution: -3, bruit: -2, odeurs: -2, trafic: -1, risque: -2, securite: 1.5, sante: 1.5, education: 1, nature: 1.5, prestige: 1 },
+  commerce: { odeurs: -2, pollution: -1, trafic: 0.5, securite: 1, prestige: 1.5, nature: 0.5 },
+  industrie: { securite: 0.5, education: 0.5 },
+  agriculture: { pollution: -3, odeurs: -0.5, nature: 1 },
+  savoir: { bruit: -2, pollution: -1, education: 1, prestige: 1, nature: 0.5 },
+  soin: { bruit: -2, pollution: -2, odeurs: -1, nature: 1, securite: 0.5 },
+  loisir: { pollution: -2, odeurs: -2, bruit: -0.5, risque: -1, nature: 1.5, prestige: 1, securite: 0.5 },
+  equipement: {},
+};
+/** Ce que la nature efface de la pollution et des odeurs reçues (par point de nature). */
+export const NATURE_EFFACE = 0.5;
+
+/** Les quartiers de base. Les effets sont multipliés par le niveau (1 à 3) ; aux niveaux 2 et 3, un emplacement de spécialité s'ouvre.
+ *  cat : rangée de la palette · genre : sa sensibilité au voisinage (SENSIBILITE) · croit : grandit seul quand la ville va bien (sinon
+ *  « Améliorer », payant : 60 % du coût par niveau) · logement, emplois · prod / conso / besoin : ressources par mois (besoin : sans lui,
+ *  la production baisse) · transport : capacité · loisir : bonheur · attrait : tourisme · hotel : lits · recherche : points par mois ·
+ *  voisinage : ce qu'il répand · cote / fleuve : où le poser · unique : un par île · tech : la recherche qui le débloque. */
+export const TYPES = {
+  centre: { nom: 'Centre-ville', cat: null, genre: 'commerce', cout: 0, entretien: 0, unique: true, logement: 800, emplois: 700, transport: 4000, hotel: 300, attrait: 6, conso: { elec: 6, eau: 6, dechets: 5 }, voisinage: { prestige: [1, 1] } },
+  residentiel: { nom: 'Quartier résidentiel', cat: 'zones', genre: 'habitat', cout: 1500, entretien: 30, croit: true, logement: 1500, conso: { elec: 8, eau: 8, dechets: 7 }, desc: 'Des logements : la population et les impôts.' },
+  commerce: { nom: 'Zone commerciale', cat: 'zones', genre: 'commerce', cout: 2000, entretien: 40, croit: true, emplois: 900, impots: 1.3, conso: { elec: 7, eau: 4, dechets: 6 }, voisinage: { trafic: [1, 1] }, desc: 'Des emplois et des impôts sur les entreprises.' },
+  industrie: { nom: 'Zone industrielle', cat: 'zones', genre: 'industrie', cout: 2500, entretien: 50, croit: true, emplois: 1100, prod: { biens: 10 }, conso: { elec: 12, eau: 8, dechets: 10 }, voisinage: { pollution: [2, 2], bruit: [2, 1], trafic: [2, 1] }, desc: 'Biens manufacturés 📦 et beaucoup d’emplois. Pollue et fait du bruit.' },
+  energie: { nom: 'Zone énergétique', cat: 'reseaux', genre: 'equipement', cout: 3000, entretien: 60, emplois: 80, prod: { elec: 20 }, voisinage: { bruit: [1, 1] }, desc: 'Un poste électrique et une petite turbine ; ses spécialités font les vraies centrales.' },
+  aqueduc: { nom: 'Château d’eau et réseau', cat: 'reseaux', genre: 'equipement', cout: 3000, entretien: 70, prod: { eau: 60 }, conso: { elec: 5 }, desc: 'L’eau potable.' },
+  dessalement: { nom: 'Usine de dessalement', cat: 'reseaux', genre: 'equipement', cout: 5000, entretien: 130, cote: true, prod: { eau: 100 }, conso: { elec: 18 }, voisinage: { bruit: [1, 1] }, desc: 'Sur la côte : beaucoup d’eau, gourmande en électricité.' },
+  epuration: { nom: 'Station d’épuration', cat: 'reseaux', genre: 'equipement', cout: 3500, entretien: 70, prod: { eau: 35 }, conso: { elec: 6 }, voisinage: { odeurs: [2, 1] }, desc: 'Recycle l’eau. Sent un peu.' },
+  dechets: { nom: 'Pôle déchets', cat: 'reseaux', genre: 'equipement', cout: 3500, entretien: 90, emplois: 120, prod: { dechets: 60 }, conso: { elec: 3 }, voisinage: { odeurs: [2, 1], trafic: [1, 1], pollution: [1, 1] }, desc: 'Traite les déchets ♻️. Odeurs et camions.' },
+  port: { nom: 'Port', cat: 'transport', genre: 'equipement', cout: 5000, entretien: 110, cote: true, emplois: 400, transport: 3000, voisinage: { bruit: [1, 1], trafic: [1, 1] }, desc: 'Le commerce par cargo avec les autres îles.' },
+  aerodrome: { nom: 'Aéroport', cat: 'transport', genre: 'equipement', cout: 8000, entretien: 180, unique: true, emplois: 500, transport: 6000, voisinage: { bruit: [3, 2] }, desc: 'Transports ; les touristes viennent 1,5 fois plus. Très bruyant.' },
+  hopital: { nom: 'Centre hospitalier', cat: 'services', genre: 'soin', cout: 5000, entretien: 130, emplois: 300, voisinage: { sante: [3, 3], securite: [1, 2] }, desc: 'Santé autour de lui, et un peu de sécurité.' },
+  campus: { nom: 'Campus', cat: 'services', genre: 'savoir', cout: 4500, entretien: 110, emplois: 300, recherche: 2, voisinage: { education: [3, 3], prestige: [1, 1] }, desc: 'Éducation autour de lui et recherche 🔬 ; ses spécialités orientent la recherche.' },
+  securite: { nom: 'Police et pompiers', cat: 'services', genre: 'equipement', cout: 3500, entretien: 90, emplois: 200, voisinage: { securite: [3, 3], bruit: [1, 1] }, desc: 'Sécurité autour de lui : beaucoup moins d’incendies.' },
+  parc: { nom: 'Parc aquatique', cat: 'loisirs', genre: 'loisir', cout: 3000, entretien: 50, loisir: 5, attrait: 12, voisinage: { nature: [1, 1] }, desc: 'Bonheur et un peu de tourisme.' },
+  reserve: { nom: 'Réserve naturelle', cat: 'loisirs', genre: 'loisir', cout: 1500, entretien: 15, loisir: 3, attrait: 10, voisinage: { nature: [3, 2] }, desc: 'Beaucoup de nature : efface la pollution autour d’elle.' },
+  culte: { nom: 'Site de culte', cat: 'loisirs', genre: 'loisir', cout: 2500, entretien: 25, loisir: 4, attrait: 8, voisinage: { prestige: [1, 1] } },
+  theatre: { nom: 'Quartier culturel', cat: 'loisirs', genre: 'loisir', cout: 4000, entretien: 70, loisir: 6, attrait: 15, voisinage: { prestige: [2, 2] } },
+  divertissement: { nom: 'Complexe de loisirs', cat: 'loisirs', genre: 'loisir', cout: 6000, entretien: 100, emplois: 200, loisir: 8, attrait: 20, voisinage: { bruit: [2, 1], trafic: [1, 1] }, desc: 'Grand bonheur et tourisme ; bruyant les soirs de match.' },
+  tourisme: { nom: 'Station balnéaire', cat: 'loisirs', genre: 'loisir', cout: 6000, entretien: 90, cote: true, emplois: 400, hotel: 2500, attrait: 25, desc: 'Hôtels sur la plage : des lits pour les touristes.' },
+  gouvernement: { nom: 'Place du gouvernement', cat: 'special', genre: 'commerce', cout: 8000, entretien: 130, unique: true, voisinage: { prestige: [2, 2], securite: [1, 1] }, desc: 'Impôts encaissés +15 %.' },
+  diplomatique: { nom: 'Quartier diplomatique', cat: 'special', genre: 'commerce', cout: 7000, entretien: 110, unique: true, voisinage: { prestige: [2, 1] }, desc: 'Relations +1 par mois avec chaque île, et de meilleurs prix.' },
+  spatioport: { nom: 'Spatioport', cat: 'special', genre: 'equipement', cout: 30000, entretien: 450, unique: true, tech: 'astronomie', attrait: 60, voisinage: { bruit: [3, 2], risque: [1, 1] }, desc: 'Le prestige : une fusée décolle, les touristes accourent.' },
+};
+export const CATEGORIES = { zones: 'Zones', reseaux: 'Énergie, eau, déchets', transport: 'Transports', services: 'Services', loisirs: 'Loisirs et tourisme', special: 'Spécial' };
+export const ROUTE = { cout: 40, entretien: 2, transport: 350 };
+/** Familles de spécialités (un fichier js/specialites/<famille>.js chacune) et leurs quartiers de base : comme FAMILLES du moteur. */
+export const FAMILLES = { residentiel: ['residentiel'], commerce: ['commerce'], industrie: ['industrie'], energie: ['energie'], campus: ['campus'], services: ['hopital', 'securite', 'dechets'], loisirs: ['divertissement', 'tourisme', 'parc'], transports: ['port', 'aerodrome'] };
+
+/** La recherche : les points 🔬 des campus (et de leurs spécialités) s'accumulent ; chaque technologie débloque des spécialités (champ `tech`). */
+export const TECHS = [
+  { id: 'ecologie', nom: 'Écologie urbaine', cout: 60, desc: 'Habitat et énergies propres.' },
+  { id: 'agronomie', nom: 'Agronomie', cout: 60, desc: 'Cultures et agroalimentaire modernes.' },
+  { id: 'informatique', nom: 'Technologies numériques', cout: 80, desc: 'Électronique, bureaux, services en ligne.' },
+  { id: 'medecine', nom: 'Recherche médicale', cout: 80, desc: 'Soins de pointe.' },
+  { id: 'luxe', nom: 'Art de vivre', cout: 100, desc: 'Le haut de gamme : résidences, boutiques, hôtels de luxe.' },
+  { id: 'automatisation', nom: 'Robotique et automatisation', cout: 120, requiert: ['informatique'], desc: 'Usines et ports automatisés.' },
+  { id: 'energie_av', nom: 'Énergies avancées', cout: 120, desc: 'Nucléaire, éolien en mer, stockage.' },
+  { id: 'astronomie', nom: 'Astronomie et espace', cout: 150, requiert: ['informatique'], desc: 'Le spatioport.' },
+  { id: 'fusion', nom: 'Fusion nucléaire', cout: 250, requiert: ['energie_av'], desc: 'L’énergie des étoiles.' },
+];
+/** Les bonus permanents qu'une spécialité peut donner à toute son île (champ `bonus`, en fraction : 0.1 = +10 %), cumulés. */
+export const BONUS_ILE = {
+  production: 'Production des zones industrielles', energie: 'Électricité produite', tourisme: 'Attrait touristique', sante: 'Effet de la santé',
+  recherche: 'Points de recherche', impots: 'Impôts encaissés', pollution: 'Pollution émise (négatif : moins)', conso: 'Consommation d’eau et d’électricité (négatif : moins)',
+  bonheur: 'Bonheur (en points, pas en fraction)', commerce: 'Prix obtenus dans les contrats',
+};
+
+/** Les profils des îles tenues par l'IA : ce qu'elles préfèrent bâtir et spécialiser (les spécialités qui portent ce profil dans `profils`). */
+export const PROFILS = {
+  vin: { nom: 'Vins et terroir', prefere: ['industrie', 'tourisme'] },
+  chimie: { nom: 'Chimie', prefere: ['industrie', 'port'] },
+  electronique: { nom: 'Haute technologie', prefere: ['industrie', 'campus'] },
+  industrie: { nom: 'Industrie lourde', prefere: ['industrie', 'energie'] },
+  tourisme: { nom: 'Tourisme', prefere: ['tourisme', 'divertissement', 'parc'] },
+  energie: { nom: 'Énergie', prefere: ['energie', 'industrie'] },
+  savoir: { nom: 'Savoir et santé', prefere: ['campus', 'hopital'] },
+};
+export const PROFIL_DE = { Paris: 'savoir', Marseille: 'chimie', Lyon: 'chimie', Toulouse: 'electronique', Nice: 'tourisme', Nantes: 'energie', Montpellier: 'vin', Strasbourg: 'industrie', Bordeaux: 'vin', Lille: 'industrie', Bayonne: 'tourisme', 'Clermont-Ferrand': 'industrie' };
+
+/** Les objectifs du joueur (une fois tous atteints : la victoire, puis on continue librement). */
+export const OBJECTIFS = [
+  { id: 'pop', nom: 'Atteindre 15 000 habitants', test: (m, j) => j.pop >= 15000 },
+  { id: 'contrats', nom: 'Avoir 3 contrats commerciaux en cours', test: (m, j) => m.contrats.filter(c => c.de === j.id || c.vers === j.id).length >= 3 },
+  { id: 'tresor', nom: 'Amasser 60 000 € de trésor', test: (m, j) => j.tresor >= 60000 },
+  { id: 'bonheur', nom: 'Garder un bonheur de 75 pendant 6 mois', test: (m, j) => j.moisHeureux >= 6 },
+  { id: 'touristes', nom: 'Accueillir 1 500 touristes par mois', test: (m, j) => j.touristes >= 1500 },
+  { id: 'recherche', nom: 'Découvrir 4 technologies', test: (m, j) => j.techs.length >= 4 },
+  { id: 'premier', nom: 'Être l’île la plus peuplée de l’archipel', test: (m, j) => m.iles.every(i => i === j || i.pop < j.pop) },
+  { id: 'fusee', nom: 'Bâtir un spatioport', test: (m, j) => j.quartiers.some(q => q.type === 'spatioport' && q.etat === 'actif') },
+];
+export const TRESOR_DEPART = 25000, FAILLITE = -30000;
