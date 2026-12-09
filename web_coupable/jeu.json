@@ -1,0 +1,2 @@
+{"nom": "Trouve le coupable", "description": "Une foule vue du ciel, 20 secondes : repère le coupable à son comportement (filature, guet, contre-filature…) et arrête-le avant qu'il agisse. Moteur Rust.", "accent": "#ff8a3d",
+ "serveur": {"commande": ["sh", "demarrer_WEB_COUPABLE.sh", "--local", "--no-browser", "--no-update", "--port", "8830"], "port": 8830}}

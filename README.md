@@ -6,9 +6,15 @@ Plusieurs jeux web dans un seul dépôt, **un dossier par jeu**, et un **launche
 web_game/
 ├── demarrer_WEB_GAME.sh   lance le launcher de jeux
 ├── launcher/              la page de choix + le petit serveur (Python, sans dépendance)
+├── web_coupable/         Trouve le coupable (moteur Rust + interface web, avec son propre serveur)
 └── <mon_jeu>/             un jeu = un dossier avec un index.html
     └── jeu.json           facultatif : {"nom": "...", "description": "...", "accent": "#ef4444"}
 ```
+
+Un jeu qui a **son propre serveur** (moteur Rust, API...) le déclare dans `jeu.json` :
+`"serveur": {"commande": ["sh", "demarrer.sh", "--local", "--port", "8830"], "port": 8830}`.
+Le launcher le démarre avec lui et relaie `/<dossier>/...` vers ce port (page d'attente pendant la compilation).
+Trouve le coupable demande **Rust** sur la machine (https://rustup.rs) : compilé au premier lancement.
 
 Ajouter un jeu : créer un dossier à la racine avec un `index.html`. Il apparaît tout seul dans le launcher
 (pas besoin de redémarrer). Dans le jeu, utiliser des **chemins relatifs** (`img/x.png`, pas `/img/x.png`)

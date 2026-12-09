@@ -19,9 +19,47 @@ with tempfile.TemporaryDirectory() as t:
     (r / "a_jeu/jeu.json").write_text('{"nom": "Jeu A"}')
     (r / ".cache/index.html").write_text("x")
     (r / "launcher/index.html").write_text("x")
-    assert [j["nom"] for j in serveur.jeux(r)] == ["Jeu A"], serveur.jeux(r)
+    (r / "c_rust").mkdir()  # un jeu avec son serveur : listé sans index.html
+    (r / "c_rust/jeu.json").write_text('{"nom": "Jeu C", "serveur": {"commande": ["x"], "port": 1}}')
+    assert [j["nom"] for j in serveur.jeux(r)] == ["Jeu A", "Jeu C"], serveur.jeux(r)
 
-p = subprocess.Popen([sys.executable, str(Path(__file__).parent / "serveur.py"), "--local", "--port", "18803", "--sans-maj"])
+# relais vers le serveur d'un jeu (ici un faux serveur qui renvoie la méthode, le chemin et le corps)
+import functools, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class Faux(BaseHTTPRequestHandler):
+    def repondre(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        corps = f"{self.command} {self.path} ".encode() + self.rfile.read(n)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
+    do_GET = do_POST = repondre
+
+    def log_message(self, *_):
+        pass
+
+
+faux = ThreadingHTTPServer(("127.0.0.1", 0), Faux)
+lanceur = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(serveur.Requete, directory=tempfile.gettempdir()))
+for s in (faux, lanceur):
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+serveur.SERVEURS["jeu"] = faux.server_port
+b = f"http://127.0.0.1:{lanceur.server_port}"
+assert urllib.request.urlopen(b + "/jeu/js/a.js?x=1").read() == b"GET /js/a.js?x=1 "
+assert urllib.request.urlopen(urllib.request.Request(b + "/jeu/api/avancer", data=b'{"id":1}')).read() == b'POST /api/avancer {"id":1}'
+assert urllib.request.urlopen(b + "/jeu").geturl().endswith("/jeu/")
+serveur.SERVEURS["jeu"] = 1  # serveur absent : page d'attente
+try:
+    urllib.request.urlopen(b + "/jeu/")
+    raise AssertionError("pas de page d'attente")
+except urllib.error.HTTPError as e:
+    assert e.code == 503
+
+p = subprocess.Popen([sys.executable, str(Path(__file__).parent / "serveur.py"), "--local", "--port", "18803", "--sans-maj", "--sans-jeux-serveur"])
 try:
     base = "http://127.0.0.1:18803"
     for _ in range(50):

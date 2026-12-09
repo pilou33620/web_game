@@ -1,0 +1,6 @@
+adresse-reseau.txt
+# Rust : compilation et exécutable
+/target/
+/bin/
+# Cache les lanceurs Windows sous Linux (écrit par demarrer_WEB_COUPABLE.sh)
+.hidden

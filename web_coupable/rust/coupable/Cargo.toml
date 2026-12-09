@@ -1,0 +1,14 @@
+[package]
+name = "coupable"
+version = "0.1.0"
+edition = "2021"
+description = "Trouve le coupable : le moteur du jeu (foule, profils, modes, campagne) et son serveur local"
+
+[lib]
+doctest = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# Serveur HTTP et appairage : communs aux web tools (dépôt web_suite), comme web_royaumes
+web_tools_commun = { git = "https://github.com/pilou33620/web_suite", rev = "a9d9d90638718302b92ee862bbd415c16bb218fc" }

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Trouve le coupable</title>
+<meta name="claude:search" content="Jeu d'observation et de profilage en 3D : une foule de petits personnages low-poly se promène sur une place vue du ciel, la victime est signalée et il faut repérer le coupable à son comportement (contre-courant, filature, nervosité, guet…) puis l'arrêter avant qu'il agisse. Sept modes (meurtre, bombe, pickpocket, empoisonnement, complices, vol à l'étalage, espion), sept décors, pluie, brouillard et nuit, campagne à étoiles et mode infini.">
+<meta name="theme-color" content="#1a1624">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="scene" aria-label="La place, vue du ciel"></canvas>
+
+<div id="hud" hidden>
+  <div class="stats chip">
+    <span id="niv">Niv. 1</span>
+    <span id="score">0</span>
+    <span id="vies" aria-label="Vies"></span>
+  </div>
+  <div class="chrono">
+    <small id="titreChrono">Qui est le coupable ?</small>
+    <b id="temps">00:20</b>
+  </div>
+  <button id="bProfil" class="chip profil" aria-label="Revoir le profil">Profil</button>
+</div>
+
+<div id="bandeau" hidden>
+  <div class="rouge" id="bRouge">Un meurtre va avoir lieu</div>
+  <div class="jaune">Arrête le coupable <svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#fff" stroke="#1a1624" stroke-width="1.5"/><circle cx="9" cy="7" r="2.6" fill="#1a1624"/><circle cx="21" cy="7" r="6" fill="#fff" stroke="#1a1624" stroke-width="1.5"/><circle cx="23" cy="7" r="2.6" fill="#1a1624"/></svg></div>
+</div>
+
+<div id="marques"></div>
+<div id="etiquette" class="etiquettes" hidden></div>
+
+<div id="arret" class="chip arret" hidden>
+  <span>Ce suspect ?</span>
+  <button id="bAnnuler" class="secondaire">Non</button>
+  <button id="bArreter" class="primaire">Arrêter</button>
+</div>
+
+<section id="fiche" class="panneau centre" hidden>
+  <p class="sur" id="fSur">Enquête 1-1</p>
+  <h2 id="fTitre">L'ombre du sapin</h2>
+  <p id="fMission" class="mission"></p>
+  <div class="profil-box">
+    <h3>Profil du suspect</h3>
+    <ul id="fIndices" class="indices"></ul>
+  </div>
+  <p id="fAstuce" class="astuce"></p>
+  <button id="bCommencer" class="primaire grand" disabled>Préparation…</button>
+</section>
+
+<section id="question" class="panneau bas" hidden>
+  <h2 id="qTitre" class="ruban">Qui l'a tué ?</h2>
+  <div id="suspects" class="suspects"></div>
+  <p class="aide" id="qAide">Touche un suspect, ici ou sur la place.</p>
+  <button id="bValider" class="primaire" hidden disabled>Valider</button>
+</section>
+
+<section id="resultat" class="panneau bas" hidden>
+  <h2 id="rTitre">Bravo !</h2>
+  <p id="rEtoiles" class="etoiles" hidden></p>
+  <p id="rDetail"></p>
+  <ul id="rIndices" class="indices compact"></ul>
+  <div class="boutons">
+    <button id="bReplay" class="secondaire">Revoir la scène</button>
+    <button id="bSuivant" class="primaire">Suivant</button>
+  </div>
+</section>
+
+<div id="replayInfo" class="chip" hidden>
+  <span><b>Replay</b> au ralenti</span>
+  <button id="bPasser">Passer</button>
+</div>
+
+<section id="accueil" class="panneau centre">
+  <p class="sur">Un jeu d'observation et de profilage</p>
+  <h1>Trouve<br>le coupable</h1>
+  <p>La victime est signalée en bleu. Repère le coupable à son <b>comportement</b> et touche-le pour l'arrêter <b>avant qu'il agisse</b>.</p>
+  <div class="boutons col">
+    <button id="bCampagne" class="primaire grand">Campagne</button>
+    <button id="bInfini" class="secondaire">Mode infini</button>
+  </div>
+  <p id="record" class="record"></p>
+</section>
+
+<section id="campagne" class="panneau centre large" hidden>
+  <div class="entete"><button id="bRetour" class="secondaire petit">Retour</button><h2>Campagne</h2><span id="cTotal" class="total"></span></div>
+  <div id="chapitres" class="chapitres"></div>
+</section>
+
+<section id="fin" class="panneau centre" hidden>
+  <p class="sur">Partie terminée</p>
+  <h1 id="fScore">0</h1>
+  <p id="fDetail"></p>
+  <div class="boutons col">
+    <button id="bRejouer" class="primaire grand">Rejouer</button>
+    <button id="bMenu" class="secondaire">Menu</button>
+  </div>
+</section>
+
+<div id="chargement" hidden>Préparation de la scène…</div>
+
+<script type="module" src="js/jeu.js"></script>
+</body>
+</html>
