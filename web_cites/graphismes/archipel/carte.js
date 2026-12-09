@@ -64,8 +64,9 @@ for (let k = 0; k < 200; k++) {
   for (const v of ILES) { v.x += (v.x0 - v.x) * 0.015; v.z += (v.z0 - v.z) * 0.015; }
 }
 
-/** La grille de l'archipel, les assises des villes posées (à donner à Terrain.build ; `chains` = les fleuves pour Rivers.build). */
-export function carteArchipel() {
+/** La grille de l'archipel, les assises des villes posées (à donner à Terrain.build ; `chains` = les fleuves pour Rivers.build).
+ *  options.terrasses : relief en paliers nets (voir terrasses) ; désactivé par défaut, la carte reste alors celle d'avant. */
+export function carteArchipel({ terrasses: paliers = false } = {}) {
   const rng = makeRng(GRAINE), bruitE = makeNoise2D(GRAINE + ':e'), bruitM = makeNoise2D(GRAINE + ':m'), bruitX = makeNoise2D(GRAINE + ':x');
   const g = new HexGrid(88); g.seed = GRAINE; g.volcano = null;
   const tourne = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)];
@@ -135,7 +136,41 @@ export function carteArchipel() {
   for (const c of g.cells) c.coast = c.h >= 0 && c.n.some(n => n && n.h < 0 && n.biome !== 'marsh');
   g.chains = chaines;
   assises(g);
+  if (paliers) terrasses(g);
   return g;
+}
+
+/** Les hauteurs des paliers de terre constructible (le jeu tient pour constructible une terre de 0 à 0,5) ; les massifs montent au-delà, par pas de PALIER. */
+export const PALIERS = [0.05, 0.27, 0.49], PALIER = 0.22; // (0,49 : Populate ne pose de quartier que sous 0,5)
+/** Relief en terrasses, après les assises : seules changent les hauteurs des terres (mêmes cases de terre, d'eau, de côte, de massif, mêmes îles),
+ *  chaque case de terre ramenée sur un palier — rivage bas (plage, ou petite falaise sur la mer), intérieur plus haut, collines et plateaux
+ *  au gré du bruit, la ville haute sur son replat (le fleuve la traverse en contrebas). Écart entre voisines : un palier entre terres (une route passe toujours, voir routeLiee),
+ *  deux au pied d'un massif, quatre dans le massif. Marque g.terrasses (Terrain dessine alors des flancs de roche). */
+function terrasses(g) {
+  const bruit = makeNoise2D(GRAINE + ':terrasses'), bruitP = makeNoise2D(GRAINE + ':plateaux'), fleuve = new Set(g.chains.flat()), terre = g.cells.filter(c => c.h >= 0);
+  const plateau = new Set(), niv = new Map();
+  for (const v of ILES) if (v.cell) for (const c of g.within(v.cell, v.R)) if (!c.mont && !c.coast && !fleuve.has(c.i) && c.h >= 0) plateau.add(c); // (la ville elle-même, hors le fleuve)
+  for (const c of terre) {
+    // intérieur plus haut que le rivage, collines (bruit), et quelques plateaux (un second bruit qui hausse d'un palier par plaques)
+    let n = clamp(Math.round((1 - (c.f ?? 1)) * 3 + fbm(bruit, c.x * 0.11, c.z * 0.11, 3) * 1.8 + (bruitP(c.x * 0.07, c.z * 0.07) > 0.3 ? 1 : 0)), 0, 2);
+    if (c.mont) n = Math.max(n, Math.round((c.h - PALIERS[0]) / PALIER));
+    if (c.coast) n = c.mont ? Math.min(n, 3) : bruitP(c.x * 0.3, c.z * 0.3) > 0.1 ? 1 : 0; // plage, ou petite falaise (un massif peut tomber plus haut dans la mer)
+    if (fleuve.has(c.i) && !c.mont) n = Math.min(n, 1); // le fleuve coule dans le bas (dans le massif, il descend en cascades)
+    if (plateau.has(c)) n = 2; // la ville haute, sur son replat…
+    else if (c.n.some(m => plateau.has(m))) n = Math.max(n, 1); // …que rien ne fait descendre (ses abords, côte et fleuve compris, ne sont qu'un palier plus bas)
+    niv.set(c, n);
+  }
+  // pentes : on abaisse jusqu'à ce que deux voisines ne diffèrent plus que du permis
+  for (let change = true; change;) {
+    change = false;
+    for (const c of terre) for (const n of c.n) {
+      if (!n || n.h < 0) continue;
+      const max = niv.get(n) + (c.mont && n.mont ? 4 : c.mont || n.mont ? 2 : 1);
+      if (niv.get(c) > max) { niv.set(c, max); change = true; }
+    }
+  }
+  for (const c of terre) { const n = niv.get(c); c.h = c.mont ? Math.round((PALIERS[0] + n * PALIER) * 1000) / 1000 : PALIERS[n]; }
+  g.terrasses = true;
 }
 
 /** L'assise des villes, avant le terrain : le centre, et un plateau de plain-pied autour (une marche couperait rues et ruelles). */

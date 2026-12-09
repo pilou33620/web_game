@@ -65,14 +65,14 @@ e.rivers = e.add(new Rivers(e));
 e.pollution = e.add(new Pollution(e)); // (après Vegetation et Rivers : il salit leur feuillage et leurs rubans)
 e.ferries = e.add(new Ferries(e));
 e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');
-STYLE.roads = 'goudron';
+STYLE.roads = 'goudron'; STYLE.quartiers = 'dense'; // (avant toute pose : les modèles des quartiers en dépendent)
 e.rig.maxDist = 520;
 window.hexa = e;
 
-const grid = carteArchipel();
+const grid = carteArchipel({ terrasses: true });
 e.grid = grid; e.terrain.build(grid); e.rivers.build(grid.chains); e.liaisons.dirty = true;
 e.vegetation.populate(grid, 'archipel'); e.clouds.layout(grid, 'archipel'); e.horizon.build(grid, 'archipel');
-e.roads.rebuild(); e.rig.bounds = grid.extent * 0.85;
+e.roads.setStyle('bords'); e.rig.bounds = grid.extent * 0.85;
 const carte = S.carteDepuisGrille(grid, ILES);
 e.ambiance.setHour(10); e.ambiance.speed = 0;
 e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus

@@ -6,7 +6,7 @@ import { MODELS, Geo, vehicleGeo, PAL, STYLE } from './models.js';
 import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
 import { surfaceMaterial, U } from './shared.js';
-import { CORNERS, routeLiee } from './hex.js';
+import { CORNERS, HEX_INNER as HEX_IN, routeLiee } from './hex.js';
 
 /** Catalogue : tout ce qui peut être posé. energy > 0 = production. */
 export const CATALOG = {
@@ -351,6 +351,35 @@ function polyline(pts) {
   return { L, at };
 }
 
+/** Polyligne (points [x, z]) aux sommets arrondis : chaque angle devient un arc de rayon r (moins si les segments voisins sont courts). ferme : boucle. */
+function arrondi(pts, r, ferme = false) {
+  pts = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1e-6);
+  const n = pts.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const P = pts[i];
+    if (!ferme && (i === 0 || i === n - 1)) { out.push(P); continue; }
+    const A = pts[(i + n - 1) % n], B = pts[(i + 1) % n], la = Math.hypot(A[0] - P[0], A[1] - P[1]), lb = Math.hypot(B[0] - P[0], B[1] - P[1]);
+    const ax = (A[0] - P[0]) / la, az = (A[1] - P[1]) / la, bx = (B[0] - P[0]) / lb, bz = (B[1] - P[1]) / lb, demi = Math.acos(clamp(ax * bx + az * bz, -1, 1)) / 2;
+    if (demi > Math.PI / 2 - 0.005) { out.push(P); continue; } // (aligné)
+    const t = Math.min(r / Math.tan(demi), la / 2, lb / 2), rr = t * Math.tan(demi), ml = Math.hypot(ax + bx, az + bz), d = rr / Math.sin(demi);
+    const O = [P[0] + (ax + bx) / ml * d, P[1] + (az + bz) / ml * d], a1 = Math.atan2(P[1] + az * t - O[1], P[0] + ax * t - O[0]);
+    let da = Math.atan2(P[1] + bz * t - O[1], P[0] + bx * t - O[0]) - a1; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+    const k = Math.max(2, Math.ceil(Math.abs(da) / 0.16));
+    for (let s = 0; s <= k; s++) out.push([O[0] + Math.cos(a1 + da * s / k) * rr, O[1] + Math.sin(a1 + da * s / k) * rr]);
+  }
+  if (ferme) out.push(out[0]);
+  return out;
+}
+/** La polyligne à partir de son entrée dans le demi-plan (p − c)·n ≤ h (le bord d'une case) : le bout qui déborde chez la voisine est coupé. */
+function entrer(pts, cx, cz, nx, nz, h) {
+  const f = p => (p[0] - cx) * nx + (p[1] - cz) * nz - h;
+  for (let i = 1; i < pts.length; i++) {
+    const a = f(pts[i - 1]), b = f(pts[i]);
+    if (a > 1e-9 && b <= 1e-9) { const t = a / (a - b), P = pts[i - 1], Q = pts[i]; return [[P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t], ...pts.slice(i)]; }
+  }
+  return pts;
+}
+
 function stopTexture() {
   const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
   const g = cv.getContext('2d');
@@ -360,11 +389,18 @@ function stopTexture() {
   return t;
 }
 
+/** Demi-largeur de la chaussée (de l'axe au bord ; la chaussée fait le double), la même pour toutes les voies du moteur : routes (les deux styles),
+ *  ponts, ronds-points, raccords, ruelles (Liaisons.js) ; à reprendre pour les rues des quartiers. Selon le style des parcelles (STYLE.plots). */
+export const LARGEUR_ROUTE = { herbe: 0.135, autre: 0.17 };
+export const demiLargeurRoute = () => STYLE.plots === 'herbe' ? LARGEUR_ROUTE.herbe : LARGEUR_ROUTE.autre;
+
 /** Les voitures peuvent-elles aller de a à b ? Par la route, ou à travers un quartier dont les rues sortent par chaque bord (CATALOG.traverse). */
 const traverse = (c) => !!c?.building && !!CATALOG[c.building.type]?.traverse && c.building.variant <= 2;
 export const voie = (a, b) => routeLiee(a, b) || (!!b && (a.road || traverse(a)) && (b.road || traverse(b)) && (traverse(a) || traverse(b)) && Math.abs(a.h - b.h) < 0.05);
 /** La case voisine nb porte-t-elle un quartier (Quartiers.js) de plain-pied avec c ? */
 export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.type]?.cat === 'quartiers' && Math.abs(nb.h - c.h) < 0.05;
+
+const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
 
 export class Roads {
   constructor(engine, neonMat, winMat) {
@@ -380,16 +416,32 @@ export class Roads {
     this.headGeo = new Geo().box(0.045, 0.02, 0.06, 0xffe0a8, { y: 0.315, z: 0.1 }).build();
     this.stopMat = new THREE.MeshBasicMaterial({ map: stopTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     this.stopGeo = new THREE.PlaneGeometry(0.1, 0.05).rotateX(-Math.PI / 2); // tient dans une voie (de l'axe au liseré : ~11 cm sur l'herbe)
+    this.style = 'centre'; // 'centre' : chaussée du centre vers le milieu des côtés ; 'bords' : chaussée le long des bords de la case (voir setStyle)
+    this.traces = new Map(); // style 'bords' : case → tracé de sa chaussée (véhicules, Liaisons)
+  }
+
+  /** Dessin des routes : 'centre' (par défaut, en étoile depuis le centre des cases) ou 'bords' (la chaussée longe les bords des hexagones,
+   *  bordée de trottoirs clairs, et contourne les quartiers ; les cases de route sur un fleuve, les ponts, restent droites). Seul le dessin change. */
+  setStyle(style) { if (this.style === style) return; this.style = style; this.rebuild(); }
+
+  /** Style 'bords' : le chemin d'une voiture dans la case de route c, de son point de passage jusqu'au bord commun avec v ([x, z]…), sinon null. */
+  versBord(c, v) {
+    const T = this.traces.get(c), a = T?.att.get(c.n.indexOf(v)); if (!a) return null;
+    const { pl, ferme } = T, L = pl.L;
+    let d = a.s - T.hub; if (ferme && Math.abs(d) > L / 2) d -= Math.sign(d) * L;
+    const n = Math.max(1, Math.ceil(Math.abs(d) / 0.08)), pts = [];
+    for (let k = 0; k <= n; k++) { const s = T.hub + d * k / n, p = pl.at(ferme ? (s % L + L) % L : s); pts.push([p.x, p.z]); }
+    return a.branche ? pts.concat(a.branche) : pts;
   }
 
   rebuild() {
     for (const o of [...this.group.children]) { this.group.remove(o); if (o.geometry !== this.poleGeo && o.geometry !== this.headGeo && o.geometry !== this.stopGeo) o.geometry.dispose(); }
-    this.lamps = [];
+    this.lamps = []; this.traces = new Map();
     const grid = this.e.grid; if (!grid) return;
     const body = new MeshBuilder(), neon = new MeshBuilder();
     const grassy = STYLE.plots === 'herbe', dirt = STYLE.roads === 'terre'; // terre : chemin nu, sans marquage ni lampadaire
     const asph = new THREE.Color(dirt ? 0xb39a72 : grassy ? 0x807b76 /* gris chaud : le violet tranchait sur l'herbe */ : PAL.asph), paint = new THREE.Color(grassy ? 0xf2c84a : 0xf4efe6), edge = new THREE.Color(grassy ? 0xd8a070 : 0xffb36b);
-    const UP = [0, 1, 0], W = grassy ? 0.135 : 0.17, MID = 0.866; // sur l'herbe : route (ligne jaune) ou chemin de terre, fins
+    const UP = [0, 1, 0], W = demiLargeurRoute(), MID = 0.866; // sur l'herbe : route (ligne jaune) ou chemin de terre, fins
     const stops = [];
     // STOP au sol : dans la voie de droite, entre l'axe (±1,2 cm) et le liseré (à W − 3,5 cm), avec 0,6 cm de marge de chaque côté
     const LARG = W - 0.035 - 0.012 - 0.012, VOIE = 0.012 + 0.006 + LARG / 2;
@@ -415,7 +467,7 @@ export class Roads {
     const disque = (c, y, r, col = asph) => { for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, b = a + Math.PI / 8; body.tri([c.x, y, c.z], [c.x + Math.cos(a) * r, y, c.z + Math.sin(a) * r], [c.x + Math.cos(b) * r, y, c.z + Math.sin(b) * r], col, col, col, UP); } };
     const blanc = new THREE.Color(0xf4f1ea), pelouse = new THREE.Color(0x6aa548);
     const ilot = (c, y) => { // rond-point : îlot de pelouse surélevé, bordure blanche
-      const r = 0.115, hh = 0.022;
+      const r = RAYON_ROND, hh = 0.022;
       for (let i = 0; i < 16; i++) {
         const a = i * Math.PI / 8, b = a + Math.PI / 8, A = [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r], B = [c.x + Math.cos(b) * r, c.z + Math.sin(b) * r];
         body.quad([A[0], y, A[1]], [B[0], y, B[1]], [B[0], y + hh, B[1]], [A[0], y + hh, A[1]], blanc, blanc, blanc, blanc, [Math.cos(a + Math.PI / 16), 0, Math.sin(a + Math.PI / 16)]);
@@ -424,9 +476,103 @@ export class Roads {
     };
     const lamp = (x, z, y, ry) => { if (!dirt) this.lamps.push({ x, y, z, ry }); };
 
+    // ── Style 'bords' : l'axe de la chaussée suit le contour intérieur de l'hexagone (apothème A, angles arrondis) entre les côtés reliés.
+    // Entre deux cases de route, elle franchit le côté commun près d'un de ses angles, dans le prolongement des deux contours (un léger
+    // coude de 60° à cheval sur le côté) : le réseau dessine les lignes entre les cases. Vers un quartier ou un pont : au milieu du côté.
+    const K = 0.03, A = HEX_IN - W - K - 0.003, S = (A - HEX_IN / 2) / HEX_IN, RV = 0.25; // trottoir, apothème de l'axe (le trottoir touche le bord : deux chaussées voisines font un terre-plein), décalage du passage, rayon des virages
+    const trottoir = new THREE.Color(grassy ? 0xe9e4d8 : 0xd6d0c4), Rc = A / Math.cos(Math.PI / 6);
+    const nrm = k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)];
+    const coinC = k => { const a = (k * 60 - 30) * Math.PI / 180; return [Math.cos(a) * Rc, Math.sin(a) * Rc]; }; // angle k du contour
+    const relie = (a, b) => routeLiee(a, b) || quartierVoisin(a, b);
+    const bande = (pts, w0, w1, y, col) => { // bande entre les décalages w0 et w1, normales aux sommets (les arcs sont déjà échantillonnés)
+      const N = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1; return [-tz / l, tx / l]; });
+      for (let i = 1; i < pts.length; i++) {
+        const P = pts[i - 1], Q = pts[i], m = N[i - 1], n = N[i];
+        body.quad([P[0] + m[0] * w0, y, P[1] + m[1] * w0], [Q[0] + n[0] * w0, y, Q[1] + n[1] * w0], [Q[0] + n[0] * w1, y, Q[1] + n[1] * w1], [P[0] + m[0] * w1, y, P[1] + m[1] * w1], col, col, col, col, UP);
+      }
+    };
+    // l'angle (j ou j + 1) par lequel on franchit le côté j vers la route voisine : du côté où le réseau tourne, vu des deux cases (même choix des deux côtés)
+    const coinDe = (c, j) => {
+      const nb = c.n[j], [nx, nz] = nrm(j); let sx = 0, sz = 0;
+      for (const [a, b] of [[c, nb], [nb, c]]) a.n.forEach((v, k) => { if (v !== b && relie(a, v)) { const [x, z] = nrm(k); sx += x; sz += z; } });
+      const sc = k => { const [x, z] = CORNERS[k % 6]; return [sx * (x - nx * HEX_IN) + sz * (z - nz * HEX_IN), c.z + z]; };
+      const a = sc(j), b = sc(j + 1);
+      return Math.abs(a[0] - b[0]) > 1e-6 ? (a[0] > b[0] ? j : j + 1) : a[1] < b[1] ? j : j + 1; // à égalité (ligne droite) : l'angle le plus au nord
+    };
+    const plan = (c) => { // le tracé de la case (this.traces) : tronçons, raccords
+      const abs = p => [c.x + p[0], c.z + p[1]], att = [];
+      c.n.forEach((nb, j) => {
+        if (!relie(c, nb)) return;
+        const [nx, nz] = nrm(j), M = [nx * HEX_IN, nz * HEX_IN];
+        if (nb.river || !nb.road) { att.push({ j, pos: j + 0.5, E: M, Q: [M[0] + nx * 0.3, M[1] + nz * 0.3], P: [nx * A, nz * A], ext: 0 }); return; } // (la rue du quartier, la chaussée droite du pont)
+        const k = coinDe(c, j), [cx, cz] = CORNERS[k % 6], E = [M[0] + (cx - M[0]) * 2 * S, M[1] + (cz - M[1]) * 2 * S], P = coinC(k % 6);
+        const l = Math.hypot(P[0] - E[0], P[1] - E[1]), u = [(P[0] - E[0]) / l, (P[1] - E[1]) / l], un = u[0] * nx + u[1] * nz, v = [u[0] - 2 * un * nx, u[1] - 2 * un * nz]; // v : le prolongement chez la voisine (symétrique)
+        att.push({ j, pos: k % 6, E, Q: [E[0] + v[0] * 0.3, E[1] + v[1] * 0.3], P, ext: 0.12, u });
+      });
+      att.sort((a, b) => a.pos - b.pos);
+      const n = att.length, coins = (p0, p1) => { const o = []; if (p1 < p0) p1 += 6; for (let m = Math.floor(p0) + 1; m < p1; m++) o.push(coinC(m % 6)); return o; };
+      // la chaussée fait le tour par les raccords en laissant ouvert l'écart le plus « lourd » : le plus long, de préférence le long d'une autre case
+      // de route (deux chaussées côte à côte de part et d'autre du même côté) ; elle longe volontiers les quartiers. Carrefour équilibré (aucun écart de plus
+      // de deux côtés) : un rond-point qui fait le tour de la case ; impasse : une raquette ; case seule : une boucle.
+      const poids = s => { const v = c.n[s % 6]; return v?.road ? 3 : quartierVoisin(c, v) ? 0.5 : 1; };
+      let g = -1, gmax = -1, ecart = 0;
+      if (n >= 2) for (let m = 0; m < n; m++) {
+        const p0 = att[m].pos, p1 = m < n - 1 ? att[m + 1].pos : att[0].pos + 6; let w = 0;
+        for (let s = Math.floor(p0); s < p1; s++) w += (Math.min(p1, s + 1) - Math.max(p0, s)) * poids(s);
+        if (w > gmax + 1e-9) { gmax = w; g = m; }
+      }
+      const js = att.map(a => a.j).sort((a, b) => a - b); js.forEach((j, m) => { ecart = Math.max(ecart, (js[(m + 1) % n] - j + 6) % 6 || 6); });
+      const ferme = n === 0 || (n >= 3 && ecart <= 2), coupe = (pts, a) => { const [nx, nz] = nrm(a.j); return entrer(pts, c.x, c.z, nx, nz, HEX_IN); };
+      let main, branches = [], raquette = null;
+      if (ferme) { main = arrondi([0, 1, 2, 3, 4, 5].map(k => abs(coinC(k))), RV, true); branches = att; }
+      else if (n === 1) { // impasse : la chaussée longe le côté sur une demi-longueur et finit en raquette de retournement
+        const a = att[0], [nx, nz] = nrm(a.j), u = a.u || [-nz, nx], F = [a.P[0] + u[0] * 0.36, a.P[1] + u[1] * 0.36], f = Math.hypot(F[0], F[1]);
+        main = coupe(arrondi([a.Q, a.E, a.P, F].map(abs), RV), a);
+        raquette = abs([F[0] * (1 - 0.05 / f), F[1] * (1 - 0.05 / f)]);
+      } else {
+        const o = [...att.slice(g + 1), ...att.slice(0, g + 1)], V = [o[0].Q, o[0].E, o[0].P];
+        for (let x = 1; x < n; x++) V.push(...coins(o[x - 1].pos, o[x].pos), o[x].P);
+        V.push(o[n - 1].E, o[n - 1].Q);
+        main = coupe(coupe(arrondi(V.map(abs), RV), o[0]).reverse(), o[n - 1]).reverse();
+        branches = o.slice(1, -1);
+      }
+      const pl = polyline(main), jonctions = raquette ? [raquette] : [];
+      const T = { pl, ferme, hub: ferme ? 0 : n === 1 ? pl.L : pl.L / 2, att: new Map(), pieces: [main], jonctions, raquette };
+      if (n === 1) T.att.set(att[0].j, { s: 0 });
+      else if (n) { T.att.set(att[(g + 1) % n].j, { s: 0 }); T.att.set(att[g].j, { s: pl.L }); }
+      for (const a of branches) {
+        const V = [a.Q, a.E, a.P]; if (a.ext) V.push([a.P[0] + a.u[0] * a.ext, a.P[1] + a.u[1] * a.ext]);
+        const pts = coupe(arrondi(V.map(abs), RV), a), [px, pz] = abs(a.P);
+        let s = 0, best = Infinity; for (let i = 0, acc = 0; i < main.length; i++) { if (i) acc += Math.hypot(main[i][0] - main[i - 1][0], main[i][1] - main[i - 1][1]); const d = Math.hypot(main[i][0] - px, main[i][1] - pz); if (d < best) { best = d; s = acc; } }
+        T.att.set(a.j, { s, branche: (a.ext ? pts.slice(0, -1) : pts).reverse() });
+        T.pieces.push(pts); jonctions.push([px, pz]);
+      }
+      this.traces.set(c, T);
+    };
+    const dessine = (c, y) => {
+      const T = this.traces.get(c), { pl, ferme, jonctions, raquette } = T;
+      if (raquette) { const r = W + 0.03, R = { x: raquette[0], z: raquette[1] }; if (!dirt) disque(R, y - 0.003, r + K, trottoir); disque(R, y + 0.001, r); }
+      // trottoirs (sous la chaussée : là où deux tronçons se croisent, la chaussée de l'un recouvre les trottoirs de l'autre), chaussée, tirets
+      for (const pts of T.pieces) {
+        if (!dirt) { bande(pts, W, W + K, y - 0.003, trottoir); bande(pts, -W - K, -W, y - 0.003, trottoir); }
+        bande(pts, -W, W, y, asph);
+      }
+      if (!dirt) for (const pts of T.pieces) {
+        const p = polyline(pts);
+        for (let s = 0.07; s < p.L - 0.1; s += 0.2) { const q = p.at(s + 0.045); if (!jonctions.some(([x, z]) => Math.hypot(q.x - x, q.z - z) < W + 0.1)) strip(p, s, s + 0.09, -0.011, 0.011, y + 0.002, body, paint, 0.03); }
+      }
+      if ((c.q + c.r) % 2 === 0) { // un lampadaire côté intérieur de la case
+        const p = pl.at(ferme ? pl.L / 12 : pl.L / 2); let ox = -p.tz, oz = p.tx; if (ox * (c.x - p.x) + oz * (c.z - p.z) < 0) { ox = -ox; oz = -oz; }
+        lamp(p.x + ox * (W + 0.08), p.z + oz * (W + 0.08), y, Math.atan2(-ox, -oz));
+      }
+    };
+
+    const bordsCase = c => this.style === 'bords' && c.road && !c.river;
+    for (const c of grid.cells) if (bordsCase(c)) plan(c);
     for (const c of grid.cells) {
       if (!c.road) continue;
       const y = c.h + 0.014;
+      if (bordsCase(c)) { dessine(c, y); continue; }
       const con = [];
       c.n.forEach((nb, i) => { if (routeLiee(c, nb) || quartierVoisin(c, nb)) con.push(i); }); // (une route entre dans le quartier voisin : ses rues sortent au milieu de chaque bord)
       const mid = (i) => { const a = Math.PI / 3 * i; return [c.x + Math.cos(a) * MID, c.z + Math.sin(a) * MID]; };
@@ -447,14 +593,15 @@ export class Roads {
         const junction = con.length >= 3;
         if (!junction) disque(c, y, W);
         const rond = con.length >= 4 && !dirt; // 4 branches et plus : rond-point, on y cède le passage au lieu de marquer l'arrêt
+        const Rr = RAYON_ROND + 2 * W; // (l'anneau autour de l'îlot a la largeur d'une route)
         if (junction) {
-          disque(c, y, 0.24);
+          disque(c, y, rond ? Rr : 0.24);
           if (rond) ilot(c, y);
         }
         for (const i of con) {
           const M = mid(i), pl = polyline([[c.x, c.z], M]);
-          dressed(pl, y, junction ? 0.42 : 0.12, 0);
-          if (rond) for (let k = 0; k < 4; k++) strip(pl, 0.3, 0.33, 0.012 + k * 0.03, 0.03 + k * 0.03, y + 0.003, body, paint, 0.03); // cédez le passage (ligne pointillée)
+          dressed(pl, y, rond ? Rr + 0.1 : junction ? 0.42 : 0.12, 0);
+          if (rond) for (let k = 0; k < 4; k++) strip(pl, Rr + 0.02, Rr + 0.05, 0.012 + k * 0.03, 0.03 + k * 0.03, y + 0.003, body, paint, 0.03); // cédez le passage (ligne pointillée)
           else if (junction && !dirt) {
             // Ligne d'arrêt + passage piéton
             strip(pl, 0.3, 0.33, 0.0, W - 0.02, y + 0.003, body, paint, 0.03);
@@ -656,15 +803,15 @@ export class PowerLines {
 export function makeBridge(a, b, mat) {
   const g = new Geo();
   const len = Math.hypot(b.x - a.x, b.z - a.z), y = Math.max(a.h, b.h) + 0.12;
-  const red = 0xc8463a;
-  g.box(len + 0.4, 0.05, 0.3, red, { y: 0 });
-  g.box(len + 0.4, 0.06, 0.02, 0xd95a48, { y: 0.05, z: 0.14 }); g.box(len + 0.4, 0.06, 0.02, 0xd95a48, { y: 0.05, z: -0.14 });
+  const red = 0xc8463a, w = demiLargeurRoute(); // tablier de la largeur d'une route
+  g.box(len + 0.4, 0.05, 2 * w, red, { y: 0 });
+  g.box(len + 0.4, 0.06, 0.02, 0xd95a48, { y: 0.05, z: w - 0.01 }); g.box(len + 0.4, 0.06, 0.02, 0xd95a48, { y: 0.05, z: 0.01 - w });
   for (const tx of [-len / 4, len / 4]) {
-    for (const tz of [-0.15, 0.15]) g.box(0.06, 0.9, 0.05, red, { x: tx, y: -0.4, z: tz });
-    g.box(0.06, 0.05, 0.36, red, { x: tx, y: 0.45 });
+    for (const tz of [-w, w]) g.box(0.06, 0.9, 0.05, red, { x: tx, y: -0.4, z: tz });
+    g.box(0.06, 0.05, 2 * w + 0.06, red, { x: tx, y: 0.45 });
   }
   // Câbles porteurs (petits segments)
-  for (const tz of [-0.15, 0.15]) {
+  for (const tz of [-w, w]) {
     const P = [[-len / 2 - 0.2, 0.05], [-len / 4, 0.5], [0, 0.12], [len / 4, 0.5], [len / 2 + 0.2, 0.05]];
     for (let i = 0; i < P.length - 1; i++) {
       const [x0, y0] = P[i], [x1, y1] = P[i + 1], L = Math.hypot(x1 - x0, y1 - y0);
@@ -674,11 +821,11 @@ export function makeBridge(a, b, mat) {
   // Suspentes verticales + garde-corps + lampadaires
   const P = [[-len / 2 - 0.2, 0.05], [-len / 4, 0.5], [0, 0.12], [len / 4, 0.5], [len / 2 + 0.2, 0.05]];
   const cableY = (x) => { for (let i = 0; i < P.length - 1; i++) if (x >= P[i][0] && x <= P[i + 1][0]) { const t = (x - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[i][1] + (P[i + 1][1] - P[i][1]) * t; } return 0.05; };
-  for (const tz of [-0.15, 0.15]) for (let x = -len / 2; x <= len / 2; x += 0.16) {
+  for (const tz of [-w, w]) for (let x = -len / 2; x <= len / 2; x += 0.16) {
     const cy = cableY(x); if (cy > 0.1) g.box(0.006, cy - 0.06, 0.006, red, { x, y: 0.06, z: tz });
     g.box(0.008, 0.05, 0.008, 0xe8e2d6, { x, y: 0.05, z: tz * 0.93 });
   }
-  for (const tz of [-0.14, 0.14]) g.box(len + 0.4, 0.006, 0.006, 0xe8e2d6, { y: 0.1, z: tz });
+  for (const tz of [0.01 - w, w - 0.01]) g.box(len + 0.4, 0.006, 0.006, 0xe8e2d6, { y: 0.1, z: tz });
   g.box(len + 0.4, 0.004, 0.012, 0xf0ece4, { y: 0.051 });                       // ligne centrale
   const mesh = new THREE.Mesh(g.build(), mat);
   mesh.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);

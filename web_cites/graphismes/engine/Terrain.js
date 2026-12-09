@@ -4,7 +4,7 @@
 import * as THREE from '../three/three.module.js';
 import { CORNERS, DIRS } from './hex.js';
 import { BIOMES } from './biomes.js';
-import { makeRng } from './noise.js';
+import { makeRng, smoothstep } from './noise.js';
 import { U, surfaceMaterial, NOISE_GLSL, ATMOS_PARS, atmosGLSL } from './shared.js';
 
 const BOTTOM = -3.2;   // base des piliers en bordure de carte
@@ -12,6 +12,9 @@ const INNER = 0.93;    // rayon du dessus (le reste = liseré blanc aux ruptures
 const _c = new THREE.Color(), _c2 = new THREE.Color();
 const VERTS = new Set(['grass', 'meadow', 'forest', 'jungle', 'swamp']), SAISONS = { 0: [0xa59a78, 0.45], 1: [0xa6d860, 0.25], 3: [0xc8a050, 0.35] };
 // 1 herbe · 2 sable · 3 terre craquelée · 4 roche · 5 neige · 6 boue/volcan
+// Relief en terrasses (grid.terrasses) : flancs de roche à strates (bandes de STRATE, alignées sur toute la carte), liseré clair et chaud, pied ombré
+const STRATE = 0.05, TONS = [1, 0.8, 0.93, 0.72, 1.08, 0.86], LISERE = new THREE.Color(0xf4ead6);
+const ROCHE = { beach: 0xd6bb8e, desert: 0xd0a468, savanna: 0xa8664a, rock: 0x948e86, snow: 0xa29ea8, volcanic: 0x4e4654 };
 const SOIL = { grass: 1, meadow: 1, forest: 1, jungle: 1, tundra: 1, beach: 2, desert: 2, shallow: 8, deep: 2, savanna: 3, rock: 4, snow: 5, marsh: 6, swamp: 6, volcanic: 7 };
 
 /** Eau abritée (rivière, lac, anse) : une case d'eau avec beaucoup de terre à deux cases à la ronde. */
@@ -110,7 +113,7 @@ export class Terrain {
   buildPillars() {
     const grid = this.grid, mb = new MeshBuilder();
     const rng = makeRng(grid.seed + ':terrain');
-    const UP = [0, 1, 0];
+    const UP = [0, 1, 0], roc = !!grid.terrasses;
     const tops = new Map(); for (const c of grid.cells) tops.set(c, this.topColor(c, rng));
     for (const c of grid.cells) {
       const b = BIOMES[c.biome] || BIOMES.grass;
@@ -122,6 +125,9 @@ export class Terrain {
         for (const n of [c.n[(i + 5) % 6], c.n[i]]) if (n && Math.abs(n.h - h) < 0.03) { k.add(tops.get(n)); w++; }
         return k.multiplyScalar(1 / w);
       });
+      // terrasses : le sol s'assombrit au pied d'une case plus haute (ombre de contact)
+      const pied = roc && h >= 0 ? c.n.map(n => !!n && n.h > h + 0.03) : null;
+      if (pied) for (let i = 0; i < 6; i++) if (pied[(i + 5) % 6] || pied[i]) coin[i].multiplyScalar(0.75);
       const side = new THREE.Color(b.side);
       const sideDark = side.clone().multiplyScalar(0.86);
       const center = [cx, h, cz];
@@ -137,15 +143,17 @@ export class Terrain {
         const cliff = drop > 0.03, big = drop > 0.2;
         const bev = big ? 0.045 : cliff ? 0.025 : 0;
         const rimK = c.biome === 'volcanic' ? 0.18 : c.h < 0 ? 0 /* pas de liseré sous l'eau : le fond du lagon reste uni */ : big ? 0.88 : 0.6;
-        const rim = cliff ? top.clone().lerp(_c2.setHex(0xffffff), rimK) : null;
+        const rim = cliff ? (pied ? top.clone().lerp(LISERE, big ? 0.5 : 0.35) : top.clone().lerp(_c2.setHex(0xffffff), rimK)) : null;
         mb.soil = cliff ? 0 : SOIL[c.biome] || 0; // à plat, la texture du sol continue jusqu'au bord
         const o0 = [cx + CORNERS[i][0], h - bev, cz + CORNERS[i][1]];
         const o1 = [cx + CORNERS[j][0], h - bev, cz + CORNERS[j][1]];
         const a = Math.PI / 3 * i;
         const outN = [Math.cos(a), 0, Math.sin(a)];
-        mb.quad(inner[i], inner[j], o1, o0, rim || coin[i], rim || coin[j], rim || coin[j], rim || coin[i], [outN[0], 1, outN[2]]);
+        const bas0 = pied?.[i] ? coin[i].clone().multiplyScalar(0.55) : null, bas1 = pied?.[i] ? coin[j].clone().multiplyScalar(0.55) : null; // (le bord au pied du flanc voisin, plus sombre)
+        mb.quad(inner[i], inner[j], o1, o0, rim || coin[i], rim || coin[j], rim || bas1 || coin[j], rim || bas0 || coin[i], [outN[0], 1, outN[2]]);
         mb.soil = 0;
-        if (cliff) {
+        if (cliff && pied) this.flanc(mb, o0, o1, Math.max(nh - 0.06, BOTTOM), nh, ROCHE[c.biome] ?? 0xa88c6c, outN);
+        else if (cliff) {
           const yb = Math.max(nh - 0.06, BOTTOM); // descend un peu sous le voisin : aucune fente visible
           const b0 = [o0[0], yb, o0[2]], b1 = [o1[0], yb, o1[2]];
           // Dégradé : plus sombre en bas (occlusion ambiante simulée)
@@ -161,6 +169,19 @@ export class Terrain {
     this.mesh.receiveShadow = true;
     this.mesh.name = 'pillars';
     this.group.add(this.mesh);
+  }
+
+  /** Flanc de falaise des terrasses, de o0-o1 jusqu'à yb : strates de roche (bandes de STRATE à hauteur fixe, donc alignées d'une case à l'autre),
+   *  plus sombre en descendant et au pied (nh : le sol voisin) ; sous l'eau, un seul pan sombre. */
+  flanc(mb, o0, o1, yb, nh, roche, outN) {
+    const top = o0[1], bas = Math.max(yb, Math.min(-0.1, top - STRATE)), base = new THREE.Color(roche);
+    const teinte = (y, k) => base.clone().multiplyScalar(TONS[(((k + 1000) * 2654435761) >>> 0) % TONS.length] * (1 - 0.3 * Math.min(1, (top - y) / 0.5)) * (0.68 + 0.32 * smoothstep(nh - 0.02, nh + 0.08, y)));
+    const pan = (y0, y1, c0, c1) => mb.quad([o0[0], y0, o0[2]], [o1[0], y0, o1[2]], [o1[0], y1, o1[2]], [o0[0], y1, o0[2]], c0, c0, c1, c1, outN);
+    for (let y0 = top; y0 > bas + 1e-4;) {
+      const k = Math.ceil(y0 / STRATE - 1e-4) - 1, y1 = Math.max(bas, k * STRATE); // la strate k va de k·STRATE à (k+1)·STRATE
+      pan(y0, y1, teinte(y0, k), teinte(y1, k)); y0 = y1;
+    }
+    if (yb < bas) pan(bas, yb, teinte(bas, -1).multiplyScalar(0.8), base.clone().multiplyScalar(0.35));
   }
 
   /** Texture de profondeur pour l'eau : R = profondeur, G = boue (marais), B = froid. */

@@ -114,7 +114,7 @@ export function fromTris(list) {
 const M = () => ({ body: new Geo(), win: new Geo(), neon: new Geo(), parts: [], emitters: [], height: 0.5, roofs: [] });
 
 /** Style global : 'goudron' (parcelles d'asphalte à liseré orange) ou 'herbe' (bâtiments posés sur le terrain). */
-export const STYLE = { plots: 'herbe', roads: 'goudron', houses: 'moderne', ruelles: 'hexagone' }; // ruelles : une clé de RUELLES (Liaisons.js) // houses : 'moderne' (par défaut : cinq variantes mêlées), une seule variante ('villa', 'cube', 'patio', 'duplex', 'pente') ou 'classique' (toit à deux pans) // roads : 'terre' pour les chemins des époques passées
+export const STYLE = { plots: 'herbe', roads: 'goudron', houses: 'moderne', ruelles: 'hexagone', quartiers: 'normal' }; // quartiers : 'dense' pour des quartiers modernes en îlots serrés (Quartiers.js), à régler avant de poser les quartiers // ruelles : une clé de RUELLES (Liaisons.js) // houses : 'moderne' (par défaut : cinq variantes mêlées), une seule variante ('villa', 'cube', 'patio', 'duplex', 'pente') ou 'classique' (toit à deux pans) // roads : 'terre' pour les chemins des époques passées
 
 /** Socle de parcelle : hexagone d'asphalte + liseré orange lumineux (rien en style « herbe »). */
 function plot(m, r = 0.84) {

@@ -4,8 +4,8 @@
 //  avec ce que le quartier a en propre (canal, barrage, piste, stade, bassins, gradins…). Inscrits au catalogue : `${époque}_q_${quartier}`.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
-import { MODELS, Geo, vehicleGeo, nouveauModele as M, geoDe, lamp, bench, camion, parking, floodlight, passant, auto, trajet, tour6, immeuble, house, tour, roofProps } from './models.js';
-import { CATALOG, CATEGORIES } from './Buildings.js';
+import { MODELS, Geo, vehicleGeo, nouveauModele as M, geoDe, lamp, bench, camion, parking, floodlight, passant, auto, trajet, tour6, immeuble, house, tour, roofProps, STYLE, PAL } from './models.js';
+import { CATALOG, CATEGORIES, demiLargeurRoute } from './Buildings.js';
 import { REFAITS, KIT } from './Empire.js';
 import { ENERGIE } from './InstallationsEnergie.js';
 import { EAU } from './InstallationsEau.js';
@@ -536,10 +536,291 @@ export const QUARTIERS = [
   { id: 'transports', nom: 'Pôle de transports', couleur: 0x2f8fd0, par: { moderne: { c: 'd:gareRoutiere', cs: 0.4, r: [null, 'm:immeubles', 'd:parcRelais', 'm:immeubles', null, 'm:immeubles'], rs: 0.42, d: 'degage' } } }, // (rs : l'échelle des décors de la couronne : le parc relais, ceux des spécialités, voir specialites/mobilite.js)
 ];
 
+// ── Mode dense (STYLE.quartiers = 'dense', quartiers modernes seulement) ─────────────────────────────
+// Pas de rues en étoile : des îlots en rangées parallèles aux six bords de la case, façades tournées vers les routes qui longent
+// les bords (une marge libre de ~0,1 le long du bord), deux rangs dos à dos, une desserte, deux autres ; six allées piétonnes du
+// milieu des bords à une petite place. Plus de rangs et plus haut à chaque niveau ; une silhouette par genre de quartier.
+const SOL_DENSE = 0xbdb9b0, SOLS_DENSES = { res: 0x9dbb6a, loisir: 0x92c062, campus: 0x93bd66 }, PAVE_DENSE = 0xdcd8cf, GRAND = 1.12; // le sol entre les îlots, les allées et trottoirs ; les modèles de la couronne un peu plus gros
+const APO = 0.7, ALLEE = 0.06, T30 = Math.tan(Math.PI / 6); // l'apothème des façades extérieures (bord de la case : 0,866), la largeur des allées
+/** La place du milieu (rayon) : celle du marché au centre-ville (QuartiersVie), du cortège au gouvernement. */
+const PLACE = { centre: 0.3, gouvernement: 0.2 };
+/** Les décors qui laissent poser des îlots autour d'eux en mode dense (en plus de REMPLIT, CENTRAUX, ZONES) : (x, z) → réservé. */
+const ZONES_DENSES = { parking: () => false, degage: () => false, siteEnergie: () => false, svcDegage: () => false, plageStation: (x, z) => z > 0.2, pelouseParc: (x, z) => Math.hypot(x, z / 0.85) < 0.5 };
+/** Le genre d'îlots de chaque quartier (FACADES) ; aucun pour le barrage et la réserve (un seul grand sujet). */
+const GENRE = { residentiel: 'res', canal: 'res', centre: 'tour', commerce: 'com', industrie: 'ind', campus: 'campus', spatioport: 'campus',
+  energie: 'nrj', hopital: 'sante', securite: 'secu', dechets: 'dechets', aqueduc: 'eau', dessalement: 'eau', epuration: 'eau', divertissement: 'loisir', tourisme: 'loisir',
+  parc: 'loisir', transports: 'transport', aerodrome: 'transport', port: 'port', camp: 'camp', gouvernement: 'civique', diplomatique: 'civique', culte: 'civique', theatre: 'civique' };
+const LARGES = ['ind', 'nrj', 'dechets', 'eau', 'port', 'transport', 'camp']; // des lots plus larges
+const choix = (rng, l) => l[Math.floor(rng() * l.length)];
+const MURS_RES = [0xf2e6d0, 0xe0a888, 0xe8c690, 0xbcd2e2, 0xf4efe6, 0xeec2b8, 0xd8e4c8, 0xc9a48a], TUILES = [0xc0573e, 0xb8653e, 0x8a5a4a, 0x6a6e7a];
+const VIFS = [0xd8433a, 0xf2c94c, 0x3a6fd8, 0x3fa86b, 0xe2607e, 0xff8a3d], NEONS = [0xff4a7a, 0x3fd8ff, 0xffd24a, 0x7aff8a];
+/** Le repère d'un îlot posé en (x, z), tourné de ry : (lx, lz, y) → { x, y, z, ry } (+z local : la façade). */
+const repere = (x, z, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx = 0, lz = 0, y = 0) => ({ x: x + lx * c + lz * s, y: Y0 + y, z: z - lx * s + lz * c, ry }); };
+/** Le même point, incliné de rx autour de l'axe x local (toits en sheds, stores, panneaux). */
+const penche = (T, lx, lz, y, rx) => { const p = T(lx, lz, y); return { x: p.x, y: p.y, z: p.z, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, p.ry, 0, 'YXZ')) }; };
+/** Une bande de fenêtres par étage sur les quatre faces (allumées la nuit). */
+const etages = (m, T, w, d, y0, y1, c = 0xfff0c8, pas = 0.03, lz = 0) => { for (let y = y0 + pas * 0.3; y < y1 - pas * 0.45; y += pas) m.win.box(w + 0.003, pas * 0.3, d + 0.003, c, T(0, lz, y)); };
+const acrotere = (m, T, w, d, h, c = 0xd8d4cc) => m.body.box(w + 0.006, 0.008, d + 0.006, c, T(0, 0, h));
+/** Les îlots de chaque genre : f(m, T, w, d, h, rng) dessine un lot w × d (façade vers +z), de hauteur h environ. */
+const FACADES = {
+  res(m, T, w, d, h, rng) { // immeubles d'habitation (enduits de couleur, balcons, toit vert, gravier ou panneaux), maisons de ville, quelques tours
+    const acc = choix(rng, [0xd86a4a, 0x4a8ac0, 0x6aa84a, 0xe8b040, 0xb06ab0, 0xf4f1ea]), r = rng();
+    if (h < 0.1 || r < 0.2) { // trois maisons de ville étroites, façades de couleur, toits de tuiles
+      for (let i = 0; i < 3; i++) { const lx = -w / 3 + i * w / 3, hh = 0.05 + (i % 2) * 0.014 + rng() * 0.01;
+        m.body.box(w / 3 - 0.002, hh, d, choix(rng, MURS_RES), T(lx)); m.win.box(w / 3 * 0.6, 0.012, d + 0.003, 0xffe2a8, T(lx, 0, hh * 0.55));
+        m.body.roof(d + 0.01, w / 3 + 0.002, 0.03, choix(rng, TUILES), { ...T(lx, 0, hh), ry: T().ry + Math.PI / 2 }); m.body.box(0.012, 0.022, 0.004, 0x5b3a1e, T(lx, d / 2 + 0.002)); }
+      return;
+    }
+    if (r > 0.9) h *= 1.5; // (une tour d'habitation au-dessus des toits)
+    m.body.box(w, h, d, choix(rng, MURS_RES), T()); etages(m, T, w, d, 0.01, h);
+    for (let y = 0.036; y < h - 0.015; y += 0.03) for (const s of [-1, 1]) m.body.box(w * 0.78, 0.006, 0.014, acc, T(0, s * (d / 2 + 0.007), y));
+    m.body.box(0.018, 0.026, 0.004, 0x4a4654, T(0, d / 2 + 0.002));
+    acrotere(m, T, w, d, h); const t = rng();
+    if (t < 0.35) m.body.box(w * 0.75, 0.006, d * 0.7, 0x7fae4a, T(0, 0, h + 0.006));
+    else if (t < 0.65) m.body.box(w * 0.65, 0.004, d * 0.55, PAL.panel, penche(T, 0, 0, h + 0.014, -0.4));
+    else { m.body.box(w * 0.85, 0.004, d * 0.8, 0xb8b4ac, T(0, 0, h + 0.004)); m.body.box(0.02, 0.02, 0.02, 0x6a8ab0, T(w * 0.25, d * 0.15, h + 0.008)); }
+    m.body.box(0.026, 0.02, 0.022, 0xcfcbc4, T(-w * 0.28, -d * 0.2, h + 0.006));
+  },
+  tour(m, T, w, d, h, rng) { // tour de bureaux : socle à vitrines, fût de verre, arêtes claires, couronne lumineuse ou antenne
+    const v = choix(rng, [0x8fb8d8, 0x6f9cc0, 0xa8c8dc, 0x7aa0b8, 0xb8c8d0]), b = 0.84, H = h + 0.035;
+    m.body.box(w, 0.035, d, 0xe6e2da, T()); m.win.box(w + 0.003, 0.016, d + 0.003, 0xfff0c8, T(0, 0, 0.008));
+    m.body.box(w * b, h, d * b, v, T(0, 0, 0.035)); etages(m, T, w * b, d * b, 0.05, H, 0xdff0ff, 0.034);
+    for (const s of [-1, 1]) m.body.box(0.006, h, 0.006, 0xeef2f6, T(s * w * b / 2, d * b / 2, 0.035));
+    const r = rng();
+    if (r < 0.3) { const k = h * 0.14; m.body.box(w * 0.55, k, d * 0.55, v, T(0, 0, H)); m.body.box(0.004, 0.07, 0.004, 0xd8dce4, T(0, 0, H + k)); m.neon.box(0.008, 0.008, 0.008, 0xff3b3b, T(0, 0, H + k + 0.07)); }
+    else if (r < 0.65) { m.body.box(w * b + 0.008, 0.012, d * b + 0.008, 0xeef2f6, T(0, 0, H)); m.neon.box(w * b + 0.01, 0.004, d * b + 0.01, choix(rng, [0x7fe0ff, 0xffd77a, 0xff8ad8]), T(0, 0, H - 0.008)); }
+    else { m.body.box(w * b * 0.7, 0.03, d * b * 0.7, 0x4a5a6e, T(0, 0, H)); m.body.box(w * b * 0.5, 0.004, d * b * 0.4, 0x7fae4a, T(0, 0, H + 0.03)); } // (un attique sombre, une terrasse plantée)
+  },
+  com(m, T, w, d, h, rng) { // commerces : rez-de-chaussée vitré, store rayé, enseigne ; bureaux au-dessus ; panneau publicitaire sur le toit
+    const r0 = 0.045, acc = choix(rng, VIFS), n = 4;
+    m.body.box(w, r0, d, choix(rng, [0xf2efe8, 0xf4d8b0, 0xd8e8f0, 0xf0c8c0, 0xe0ecd0]), T()); m.win.box(w * 0.86, 0.026, 0.004, 0xfff0c8, T(0, d / 2 + 0.002, 0.004));
+    m.body.box(w + 0.004, 0.008, d + 0.004, acc, T(0, 0, r0 - 0.008)); // (le bandeau de l'enseigne, tout autour)
+    for (let i = 0; i < n; i++) m.body.box(w * 0.9 / n, 0.003, 0.03, i % 2 ? 0xf6f2ea : acc, penche(T, -w * 0.45 + (i + 0.5) * w * 0.9 / n, d / 2 + 0.013, 0.032, 0.4));
+    m.neon.box(w * 0.5, 0.01, 0.004, choix(rng, NEONS), T(0, d / 2 + 0.003, r0 - 0.008));
+    let H = r0;
+    if (rng() < 0.4) { m.body.box(w * 0.94, 0.004, d * 0.9, choix(rng, [0xe8742e, 0x3fa86b, 0x2f8fd0, 0xd8433a]), T(0, 0, r0)); m.body.cyl(d * 0.22, d * 0.22, w * 0.8, 8, 0xbfe0f0, { ...T(w * 0.4, 0, r0), rz: Math.PI / 2 }); } // (une galerie basse à toit de couleur et verrière)
+    else if (h > 0.08) { H = h; m.body.box(w * 0.9, h - r0, d * 0.82, choix(rng, [0x8fb8d8, 0x9ec4d8, 0x7aa8c8, 0xb0c8d8, 0xe8dcc8]), T(0, -d * 0.06, r0)); etages(m, T, w * 0.9, d * 0.82, r0, h, 0xdff0ff, 0.03, -d * 0.06); acrotere(m, T, w * 0.9, d * 0.82, h); }
+    if (rng() < 0.55) { for (const s of [-1, 1]) m.body.box(0.003, 0.03, 0.003, 0x5a5a62, T(s * w * 0.2, -d * 0.1, H)); m.neon.box(w * 0.55, 0.024, 0.004, choix(rng, NEONS), T(0, -d * 0.1, H + 0.026)); }
+    else m.body.box(0.03, 0.018, 0.026, 0xc8ccd4, T(w * 0.2, -d * 0.15, H));
+  },
+  ind(m, T, w, d, h, rng) { // halle à sheds vitrés, bandeau de couleur, portes de quai ; silos, cheminée qui fume ou tuyauterie
+    const r = rng(), silos = r < 0.35, wh = silos ? w * 0.68 : w, x0 = silos ? -w * 0.16 : 0, hh = 0.05 + h * 0.12, n = 3;
+    const H = (lx, lz, y) => T(x0 + lx, lz, y);
+    m.body.box(wh, hh, d, choix(rng, [0xc9d0d8, 0xb8c4cc, 0xd8d0c0, 0xa8b4c0]), H(0, 0, 0));
+    m.body.box(wh + 0.004, 0.01, d + 0.004, choix(rng, [0x2f7fd0, 0xd8433a, 0xf08a24, 0x3fa86b]), H(0, 0, hh - 0.016));
+    for (let i = 0; i < n; i++) { const lz = -d / 2 + (i + 0.5) * d / n; m.body.box(wh, 0.004, d / n * 1.1, 0x8a929c, penche(H, 0, lz, hh + 0.011, -0.42)); m.win.box(wh * 0.96, 0.02, 0.003, 0xdff0ff, H(0, lz + d / n * 0.48, hh)); }
+    for (const s of [-1, 1]) m.body.box(0.024, 0.03, 0.004, 0x5a5f68, H(s * wh * 0.25, d / 2 + 0.002, 0));
+    if (silos) for (const lz of [-d * 0.22, d * 0.22]) { const p = T(w * 0.34, lz); m.body.cyl(0.016, 0.016, hh + 0.05, 8, 0xe4e4dc, p); m.body.cone(0.017, 0.014, 8, 0xbfc2c4, { ...p, y: p.y + hh + 0.05 }); }
+    else if (r < 0.62) { const p = T(-w * 0.3, -d * 0.25, hh); m.body.cyl(0.008, 0.011, 0.12, 6, 0x9a5a44, p); m.body.cyl(0.0085, 0.0085, 0.01, 6, 0xf2f0ea, { ...p, y: p.y + 0.09 }); m.emitters.push({ x: p.x, y: p.y + 0.13, z: p.z, type: 'smoke_q', rate: 0.5 }); }
+    else if (r < 0.85) { const a = T(-w * 0.45, d * 0.25, hh + 0.01), b = T(w * 0.45, d * 0.25, hh + 0.01), c = T(w * 0.45, d * 0.25, 0); m.body.pipe([[a.x, a.y, a.z], [b.x, b.y, b.z], [c.x, c.y, c.z]], 0.005, 0xd8a03a); }
+  },
+  campus(m, T, w, d, h, rng) { // facultés : brique et pierre, chaînes d'angle, toit d'ardoise, coupole d'observatoire ou verrière
+    const brique = rng() < 0.5, mur = brique ? 0xb8674c : 0xeee8dc, r = rng();
+    m.body.box(w, h, d, mur, T()); etages(m, T, w, d, 0.01, h, 0xffe6b8);
+    for (const s of [-1, 1]) m.body.box(0.008, h, 0.008, brique ? 0xeee8dc : 0xb8674c, T(s * w / 2, d / 2));
+    m.body.box(0.026, 0.034, 0.006, brique ? 0xeee8dc : 0x4a5a7a, T(0, d / 2 + 0.002));
+    if (r < 0.45) return m.body.roof(w + 0.01, d + 0.01, 0.04, 0x55606e, T(0, 0, h));
+    acrotere(m, T, w, d, h);
+    if (r < 0.75) { const p = T(w * 0.15, 0, h + 0.008); m.body.cyl(0.026, 0.026, 0.02, 10, 0xeeeae2, p); m.body.ball(0.026, 0xdfe6ec, { x: p.x, y: p.y + 0.02, z: p.z, sy: 0.8 }, 1); }
+    else m.win.box(w * 0.5, 0.03, d * 0.5, 0xcfe8f4, T(0, 0, h + 0.008));
+  },
+  nrj(m, T, w, d, h, rng) { // poste électrique (transformateurs à ailettes, clôture jaune), cuves, conteneurs de batteries ou pylône
+    const r = rng();
+    m.body.box(w, 0.004, d, 0xbdb6a6, T());
+    if (r < 0.35) {
+      for (const lx of [-w * 0.22, w * 0.22]) { m.body.box(0.036, 0.036, 0.03, 0x8a929c, T(lx)); for (const s of [-1, 1]) m.body.box(0.004, 0.03, 0.03, 0x6b7078, T(lx + s * 0.021)); for (let k = -1; k <= 1; k++) m.body.cyl(0.003, 0.003, 0.022, 4, 0xd8c8a0, T(lx + k * 0.011, 0, 0.036)); }
+      m.body.box(w * 0.9, 0.022, 0.004, 0xe8c040, T(0, d / 2 - 0.004));
+    } else if (r < 0.6) for (const lx of [-w * 0.22, w * 0.22]) { const p = T(lx), k = 0.06 + h * 0.3; m.body.cyl(0.03, 0.03, k, 12, 0xeceae4, p); m.body.cyl(0.031, 0.031, 0.008, 12, 0x2f7fd0, { ...p, y: p.y + k * 0.6 }); m.body.cyl(0.026, 0.03, 0.01, 12, 0xd8dce2, { ...p, y: p.y + k }); }
+    else if (r < 0.75) { // salle des machines : bandeau, extracteurs, deux cheminées courtes
+      const k = 0.06 + h * 0.2; m.body.box(w * 0.85, k, d * 0.7, 0xd8d4cc, T(0, -d * 0.1)); m.body.box(w * 0.85 + 0.004, 0.01, d * 0.7 + 0.004, 0xf2b033, T(0, -d * 0.1, k - 0.016)); m.win.box(w * 0.7, 0.012, d * 0.7 + 0.003, 0xfff0c8, T(0, -d * 0.1, k * 0.4));
+      for (const lx of [-w * 0.25, w * 0.25]) m.body.cyl(0.009, 0.011, 0.05, 6, 0x8a929c, T(lx, -d * 0.2, k));
+    } else if (r < 0.88) for (let i = -1; i <= 1; i++) { m.body.box(w * 0.85, 0.024, 0.024, 0xf2f2ee, T(0, i * d * 0.3)); m.neon.box(w * 0.85 + 0.002, 0.003, 0.025, 0x5ad86a, T(0, i * d * 0.3, 0.016)); }
+    else { const P = (lx, lz, y) => { const p = T(lx, lz, y); return [p.x, p.y, p.z]; }, H = 0.16;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.body.seg(P(a * 0.025, b * 0.025, 0), P(0, 0, H), 0.0025, 0x8a929c);
+      for (const y of [H * 0.7, H * 0.9]) m.body.seg(P(-0.05, 0, y), P(0.05, 0, y), 0.0025, 0x8a929c); }
+  },
+  sante(m, T, w, d, h, rng) { // pavillons hospitaliers : blanc, vitrages bleutés, bandeau rouge, croix sur le toit ou hélisurface
+    const r = rng(); if (r < 0.3) h *= 0.55; // (une aile basse à toit-jardin)
+    m.body.box(w, h, d, 0xf6f6f4, T()); etages(m, T, w, d, 0.01, h, 0xcfe8ff);
+    m.body.box(w + 0.004, 0.008, d + 0.004, 0xe85a6a, T(0, 0, h - 0.012)); acrotere(m, T, w, d, h, 0xe6e6e2);
+    if (r < 0.3) { m.body.box(w * 0.8, 0.006, d * 0.7, 0x86c25a, T(0, 0, h + 0.006)); m.body.box(w * 0.5, 0.004, 0.03, 0xd8433a, T(0, d / 2 + 0.015, 0.03)); }
+    else if (r > 0.88) { m.body.cyl(0.034, 0.034, 0.004, 10, 0x3d3a44, T(0, 0, h + 0.008)); for (const s of [-1, 1]) m.body.box(0.004, 0.002, 0.022, 0xf6f6f4, T(s * 0.008, 0, h + 0.012)); m.body.box(0.016, 0.002, 0.004, 0xf6f6f4, T(0, 0, h + 0.012)); }
+    else { m.body.box(0.034, 0.005, 0.01, 0xe03a3a, T(0, 0, h + 0.008)); m.body.box(0.01, 0.005, 0.034, 0xe03a3a, T(0, 0, h + 0.008)); }
+    m.neon.box(0.014, 0.014, 0.003, 0xff4a5a, T(w * 0.3, d / 2 + 0.003, h * 0.7));
+  },
+  secu(m, T, w, d, h, rng) { // casernes et commissariats : remises à grandes portes, bandeau rouge ou bleu, mât radio, tour de manœuvre
+    const pompiers = rng() < 0.5, c = pompiers ? 0xd8433a : 0x2f4fb8;
+    m.body.box(w, h, d, pompiers ? 0xf0e6dc : 0xe6ecf4, T()); etages(m, T, w, d, 0.04, h); m.body.box(w + 0.004, 0.012, d + 0.004, c, T(0, 0, h - 0.014)); acrotere(m, T, w, d, h, c);
+    m.body.box(w * 0.8, 0.004, d * 0.75, pompiers ? 0xb83a30 : 0x2a3f8a, T(0, 0, h + 0.006)); // (le toit à la couleur du service, lisible de haut)
+    for (let i = -1; i <= 1; i++) m.body.box(w * 0.24, 0.032, 0.004, pompiers ? 0xc8322a : 0x4a4e58, T(i * w * 0.3, d / 2 + 0.002));
+    const r = rng();
+    if (pompiers && r < 0.5) { m.body.box(0.03, h + 0.07, 0.03, c, T(-w * 0.32, -d * 0.22)); m.body.box(0.034, 0.008, 0.034, 0xeeeeea, T(-w * 0.32, -d * 0.22, h + 0.07)); }
+    else if (r > 0.75) { const p = T(w * 0.32, -d * 0.25, h); m.body.box(0.005, 0.1, 0.005, 0xb0b4bc, p); m.neon.box(0.008, 0.008, 0.008, 0xff3b3b, { ...p, y: p.y + 0.1 }); }
+    m.neon.box(0.03, 0.005, 0.005, pompiers ? 0xff4a3a : 0x4a8aff, T(0, d / 2 + 0.003, 0.04));
+  },
+  dechets(m, T, w, d, h, rng) { // halle de tri à bandeau vert et bennes de couleur, tas de matières, ou conteneurs empilés
+    const r = rng();
+    m.body.box(w, 0.004, d, 0xa8a49a, T());
+    if (r < 0.45) {
+      m.body.box(w, 0.06, d * 0.7, 0xd8dcd0, T(0, -d * 0.15)); m.body.box(w + 0.004, 0.01, d * 0.7 + 0.004, 0x3fa86b, T(0, -d * 0.15, 0.05)); m.body.roof(w + 0.008, d * 0.7 + 0.008, 0.022, 0x8a929c, T(0, -d * 0.15, 0.06));
+      for (let i = -1; i <= 1; i++) m.body.box(0.026, 0.014, 0.018, choix(rng, VIFS), T(i * w * 0.3, d * 0.36));
+    } else if (r < 0.75) {
+      for (const [lx, lz] of [[-w * 0.25, -d * 0.15], [w * 0.2, -d * 0.2], [0, d * 0.22]]) m.body.cone(0.032, 0.03 + rng() * 0.02, 6, choix(rng, [0x8a7a5a, 0x7a7a72, 0x9a8a6a, 0x5e7a3a]), T(lx, lz));
+      m.body.box(0.03, 0.016, 0.02, choix(rng, VIFS), T(w * 0.32, d * 0.25));
+    } else for (let i = 0; i < 6; i++) m.body.box(w * 0.42, 0.018, 0.024, choix(rng, [0x3a6fd8, 0xd8433a, 0x3fa86b, 0xf2c94c, 0x8a929c]), T((i % 2 - 0.5) * w * 0.48, ((i >> 1) % 2 - 0.5) * d * 0.5, (i >> 2) * 0.018));
+  },
+  eau(m, T, w, d, h, rng) { // bassin rond à pont racleur, réservoir blanc à ceinture bleue, ou station de pompage et ses conduites
+    const r = rng(), p = T();
+    if (r < 0.45) { m.body.cyl(d * 0.46, d * 0.48, 0.02, 14, 0xd8d4cc, p); m.body.cyl(d * 0.41, d * 0.41, 0.004, 14, 0x4fa6c8, { ...p, y: p.y + 0.018 }); m.body.box(d * 0.9, 0.008, 0.01, 0xe8c040, T(0, 0, 0.024)); }
+    else if (r < 0.8) { m.body.cyl(d * 0.42, d * 0.42, 0.06 + h * 0.15, 14, 0xf2f2ee, p); m.body.cyl(d * 0.43, d * 0.43, 0.01, 14, 0x2f8fd0, { ...p, y: p.y + 0.04 }); m.body.cone(d * 0.43, 0.02, 14, 0xd8dce2, { ...p, y: p.y + 0.06 + h * 0.15 }); }
+    else { m.body.box(w * 0.7, 0.05, d * 0.7, 0xe8e6e0, T()); m.body.box(w * 0.7 + 0.004, 0.01, d * 0.7 + 0.004, 0x2f8fd0, T(0, 0, 0.04)); const a = T(-w * 0.45, d * 0.3, 0.02), b = T(w * 0.45, d * 0.3, 0.02); m.body.seg([a.x, a.y, a.z], [b.x, b.y, b.z], 0.006, 0x4a8ab0, 6); }
+  },
+  loisir(m, T, w, d, h, rng) { // pavillons à toit pointu de couleur, petit hôtel à piscine, ou kiosque et parasols
+    const r = rng(), c = choix(rng, VIFS);
+    if (r < 0.4) { m.body.box(w * 0.7, 0.045, d * 0.7, 0xf6f2ea, T()); m.win.box(w * 0.5, 0.02, d * 0.72, 0xfff0c8, T(0, 0, 0.01)); m.body.cone(Math.max(w, d) * 0.55, 0.06, 4, c, { ...T(0, 0, 0.045), ry: T().ry + Math.PI / 4 }); }
+    else if (r < 0.75) { m.body.box(w, h, d * 0.55, 0xf6f4ee, T(0, -d * 0.2)); etages(m, T, w, d * 0.55, 0.01, h, 0xcfe8f8, 0.03, -d * 0.2); for (let y = 0.03; y < h - 0.01; y += 0.03) m.body.box(w * 1.02, 0.004, 0.012, c, T(0, d * 0.08, y)); acrotere(m, T, w, d * 0.55, h); m.body.box(w * 0.75, 0.008, d * 0.28, 0xf0ece4, T(0, d * 0.3)); m.body.box(w * 0.65, 0.004, d * 0.2, 0x48c8e8, T(0, d * 0.3, 0.006)); }
+    else { m.body.box(0.04, 0.035, 0.03, c, T(-w * 0.25, -d * 0.1)); m.body.box(0.046, 0.005, 0.036, 0xf6f2ea, T(-w * 0.25, -d * 0.1, 0.035)); for (let i = 0; i < 3; i++) { const lx = w * 0.05 + i * w * 0.14, lz = (i % 2 ? 0.2 : -0.2) * d; m.body.cyl(0.002, 0.002, 0.045, 4, 0xe8e4ec, T(lx, lz)); m.body.cone(0.026, 0.012, 8, VIFS[(i + 2) % 6], T(lx, lz, 0.04)); } }
+  },
+  transport(m, T, w, d, h, rng) { // dépôt à toit cintré et ses bus, ou parking à étages plein de voitures
+    if (rng() < 0.5) { const p = T(w / 2, 0, 0.035); m.body.box(w, 0.035, d, 0xd8dce2, T()); m.body.cyl(d * 0.5, d * 0.5, w, 10, 0x8fb0c8, { x: p.x, y: p.y, z: p.z, ry: p.ry, rz: Math.PI / 2 }); m.win.box(w + 0.002, 0.012, d * 0.6, 0xdff0ff, T(0, 0, 0.02)); for (let i = -1; i <= 1; i += 2) m.body.box(0.022, 0.026, 0.004, 0x3d3a44, T(i * w * 0.25, d / 2 + 0.002)); return; }
+    const n = 2 + Math.round(h * 8);
+    const K = Math.min(n, 4), auto = () => choix(rng, [0xe0503a, 0x3a6fd8, 0xf2f0ea, 0xf2b033, 0x2f3446]);
+    for (let k = 0; k <= K; k++) { m.body.box(w, 0.006, d, 0xc4c0b8, T(0, 0, k * 0.032)); m.body.box(w + 0.003, 0.008, 0.003, 0x2f8fd0, T(0, d / 2, k * 0.032 + 0.006));
+      for (const s of [-1, 1]) for (const u of [-1, 1]) if (rng() < 0.8) m.body.box(w * 0.36, 0.01, 0.016, auto(), T(u * w * 0.22, s * d * 0.25, k * 0.032 + 0.006)); } // (des voitures à chaque étage, et sur le toit)
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.body.box(0.008, K * 0.032, 0.008, 0xb8b4ac, T(a * w / 2, b * d / 2));
+  },
+  port(m, T, w, d, h, rng) { // entrepôt de quai à toit bas, ou piles de conteneurs
+    if (rng() < 0.45) { m.body.box(w, 0.055, d, choix(rng, [0xc9b8a0, 0xb8c4cc, 0xd8d0c0]), T()); m.body.roof(w + 0.006, d + 0.006, 0.025, 0x6a7078, T(0, 0, 0.055)); for (let i = -1; i <= 1; i++) m.body.box(0.022, 0.03, 0.004, 0x5a5f68, T(i * w * 0.3, d / 2 + 0.002)); return; }
+    m.body.box(w, 0.004, d, 0x8a8a86, T());
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 1 + Math.floor(rng() * 3); k++) m.body.box(w * 0.44, 0.017, d * 0.4, choix(rng, [0xd8433a, 0x3a6fd8, 0x3fa86b, 0xf2c94c, 0xe8742e, 0x8a929c]), T((i % 2 - 0.5) * w * 0.5, ((i >> 1) - 0.5) * d * 0.46, k * 0.017));
+  },
+  camp(m, T, w, d, h, rng) { // casernement vert olive à toit bas, ou hangar cintré
+    if (rng() < 0.5) { m.body.box(w, 0.045, d * 0.8, 0x7a8a62, T()); m.body.roof(w + 0.006, d * 0.8 + 0.006, 0.02, 0x4a5640, T(0, 0, 0.045)); m.win.box(w * 0.8, 0.012, d * 0.8 + 0.003, 0xffe2a8, T(0, 0, 0.02)); return; }
+    const p = T(w / 2); m.body.cyl(d * 0.5, d * 0.5, w, 10, 0x6a7a5a, { x: p.x, y: p.y, z: p.z, ry: p.ry, rz: Math.PI / 2 }); m.body.box(w * 0.4, 0.035, 0.004, 0x3d3a34, T(0, d / 2 - 0.002));
+  },
+  civique(m, T, w, d, h, rng) { // bâtiments publics : pierre claire, colonnade, fronton, toit d'ardoise ou de cuivre
+    const toit = rng() < 0.5 ? 0x55606e : 0x6aa898;
+    m.body.box(w, 0.012, d, 0xd8d0bc, T()); m.body.box(w * 0.92, h, d * 0.8, 0xece4d2, T(0, -d * 0.06, 0.012)); etages(m, T, w * 0.92, d * 0.8, 0.02, h + 0.012, 0xffe2a8, 0.032, -d * 0.06);
+    for (let i = 0; i < 4; i++) m.body.box(0.006, h * 0.8, 0.006, 0xf6f2e8, T(-w * 0.3 + i * w * 0.2, d * 0.4, 0.012));
+    m.body.box(w * 0.7, 0.01, 0.024, 0xf2ecdc, T(0, d * 0.38, 0.012 + h * 0.8)); m.body.roof(w * 0.96, d * 0.84, 0.04, toit, T(0, -d * 0.06, h + 0.012));
+  },
+};
+/** La hauteur d'un lot du genre g au niveau n, à la distance r du milieu. */
+function hauteurDense(g, n, r, rng) {
+  const f = [2, 3, 4][n - 1] + Math.floor(rng() * (n + 1)); // étages
+  if (g === 'tour') return (0.1 + n * 0.08) * (0.75 + rng() * 0.5) * (1.3 - r * 0.6);
+  if (g === 'campus' || g === 'civique' || g === 'secu') return (f - 1) * 0.03 + 0.012;
+  return f * 0.03 + 0.012;
+}
+/** Les allées piétonnes (ALLEES : du milieu de ces bords à la place de rayon p), et la place ; rend les voies des passants. */
+const ALLEES = [0, 3];
+/** Une allée piétonne droite de (x0, z0) à (x1, z1). */
+const allee = (m, x0, z0, x1, z1) => m.body.box(ALLEE, 0.004, Math.hypot(x1 - x0, z1 - z0), PAVE_DENSE, { x: (x0 + x1) / 2, y: Y0, z: (z0 + z1) / 2, ry: Math.atan2(x1 - x0, z1 - z0) }); // (une avenue d'un bord à l'autre, celle du cortège de QuartiersVie)
+function allees(m, p, rng) {
+  const voies = [];
+  m.body.hexp(p + 0.02, 0.004, PAVE_DENSE, { x: 0, y: Y0, z: 0, ry: Math.PI / 6 });
+  m.body.cyl(0.05, 0.054, 0.014, 12, 0xe8e4dc, { y: Y0 }); m.body.cyl(0.044, 0.044, 0.004, 12, 0x48b8e0, { y: Y0 + 0.012 }); m.neon.cyl(0.004, 0.004, 0.05, 4, 0xe8f8ff, { y: Y0 + 0.012 }); // la fontaine
+  for (let k = 0; k < 6; k++) if (!ALLEES.includes(k)) { const a = (k + 0.5) * Math.PI / 3; arbre(m, Math.sin(a) * (p - 0.03), Math.cos(a) * (p - 0.03), 'moderne', rng, 1.3); } // (entre les étals du marché : QuartiersVie)
+  for (const k of ALLEES) {
+    const a = (k + 0.5) * Math.PI / 3, s = Math.sin(a), c = Math.cos(a);
+    allee(m, s * p, c * p, s * 0.78, c * 0.78);
+    lamp(m, s * 0.45 + c * 0.04, c * 0.45 - s * 0.04, Y0, 0.07);
+    voies.push([[s * p, c * p], [s * 0.76, c * 0.76]]);
+  }
+  return voies;
+}
+const BORD = 0.866; // le milieu des côtés de la case, où les routes voisines arrivent (MID de Roads)
+/** Mode dense : six chaussées du carrefour au milieu de chaque côté, comme les routes de case (asphalte, liserés, tirets) ; m.rues pour les
+ *  voitures (Vehicles.rueVers), une place autour du carrefour, l'avenue (ALLEES) éclairée ; rend les voies des passants. */
+function chaussees(m, p, rng) {
+  const W = demiLargeurRoute(), terre = STYLE.roads === 'terre', herbe = STYLE.plots === 'herbe', s0 = 2 * W; // (en deçà de s0 : le carrefour, où les chaussées se recouvrent)
+  const asph = terre ? 0xb39a72 : herbe ? 0x807b76 : PAL.asph, peinture = herbe ? 0xf2c84a : 0xf4efe6, lisere = herbe ? 0xd8a070 : 0xffb36b; // (les couleurs de Roads)
+  const R = Math.max(p, s0 + 0.09) + 0.05, voies = [];
+  m.body.hexp(R, 0.004, PAVE_DENSE, { y: Y0 }); // la place
+  for (let k = 0; k < 6; k++) {
+    const a = (k + 0.5) * Math.PI / 3, s = Math.sin(a), c = Math.cos(a), at = (d, o, y) => ({ x: s * d + c * o, y, z: c * d - s * o, ry: a });
+    m.body.box(2 * W, 0.005, BORD, asph, at(BORD / 2, 0, Y0));
+    if (!terre) {
+      for (const o of [-1, 1]) m.neon.box(0.023, 0.002, BORD - s0, lisere, at((BORD + s0) / 2, o * (W - 0.0235), Y0 + 0.005));
+      for (let d = s0 + 0.04; d < BORD - 0.08; d += 0.22) m.body.box(0.024, 0.002, 0.09, peinture, at(d + 0.045, 0, Y0 + 0.005));
+    }
+    if (ALLEES.includes(k)) for (const o of [-1, 1]) lamp(m, at(0.5, o * (W + 0.03)).x, at(0.5, o * (W + 0.03)).z, Y0, 0.07);
+    const b = k * Math.PI / 3; arbre(m, Math.sin(b) * (R - 0.04), Math.cos(b) * (R - 0.04), 'moderne', rng, 1.3); // (entre deux chaussées)
+    const pts = [[0, 0], [s * 0.45, c * 0.45], [s * BORD, c * BORD]];
+    (m.rues ||= []).push(pts); voies.push(Object.assign([pts[0], pts[2]], { w: W + 0.012 })); // (w : la demi-largeur à laisser libre, trottoir compris)
+  }
+  return voies;
+}
+/** Le rayon au sol d'un modèle (au-dessus de sa parcelle). */
+const emprise = src => { let r = 0; const p = src.body.pos; for (let i = 0; i < p.length; i += 3) if (p[i + 1] > 0.036) r = Math.max(r, Math.hypot(p[i], p[i + 2])); return r || 0.3; };
+/** Mode dense à chaussées : la place (x, z) d'un bâtiment de rayon r, hors des chaussées ; s'il y mord, il glisse au milieu de son coin entre
+ *  deux chaussées, assez loin du carrefour, sans passer l'apothème des lots ; rend [x, z, f] (f < 1 : il rapetisse pour tenir). */
+function degager(x, z, r) {
+  const W = demiLargeurRoute() + 0.012, k = Math.PI / 3, th = Math.atan2(x, z), rho = Math.hypot(x, z);
+  if (rho * Math.abs(Math.sin(th - (Math.round(th / k - 0.5) + 0.5) * k)) >= W + r) return [x, z, 1];
+  const f = Math.min(1, (APO / Math.cos(k / 2) - 2 * W) / ((2 + 1 / Math.cos(k / 2)) * r)), b = Math.round(th / k) * k;
+  const d = Math.min(Math.max(rho, 2 * (W + r * f)), (APO - r * f) / Math.cos(k / 2)); // (entre les deux chaussées : 2 (W + r) ; dans la case : (APO - r) / cos 30°)
+  return [Math.sin(b) * d, Math.cos(b) * d, f];
+}
+/** Remplit la case d'îlots, autour de ce qui est déjà posé (pris : [x, z, rayon]) et des zones de ses décors. */
+function densifier(m, q, decors, rng, n, pris, voies) {
+  const g = GENRE[q.id], F = FACADES[g], large = LARGES.includes(g) ? 1.3 : 1;
+  if (!F) return;
+  const w0 = (0.1 + n * 0.012) * large, hd = 0.047 + n * 0.006, place = PLACE[q.id] ?? 0.15, remplir = [0.72, 0.9, 1][n - 1];
+  const zone = (x, z) => decors.some(d => (ZONES_DENSES[d] || ZONES[d])?.(x, z)) || (q.cote && z > 0.42) || (decors.includes('riviere') && Math.abs(x - XR) < 0.2);
+  const faits = []; // les coins des lots déjà posés (ou laissés en jardin)
+  /** Un lot de w × dd centré en (x, z), façade vers ry (le +z local) ; rend s'il a trouvé sa place (ni bâtiment, ni zone, ni voie, ni autre lot, ni hors de la case). */
+  const lot = (x, z, ry, w, dd, jardin) => {
+    const ux = Math.cos(ry), uz = -Math.sin(ry), vx = Math.sin(ry), vz = Math.cos(ry), rl = Math.hypot(w, dd) * 0.4;
+    const coins = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (ux * a * w + vx * b * dd) / 2, z + (uz * a * w + vz * b * dd) / 2]);
+    if (coins.some(([u, v]) => DEDANS.some(([nx, nz]) => u * nx + v * nz > APO + 0.002)) || pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + rl)) return false;
+    if ([...coins, [x, z]].some(([u, v]) => zone(u, v) || voies.some(s => dSeg(u, v, s) < (s.w ?? ALLEE / 2) + 0.004)) || faits.some(f => chevauche(f, coins))) return false;
+    faits.push(coins);
+    if (jardin || rng() > remplir) { if (!jardin || rng() < 0.4) arbre(m, x, z, 'moderne', rng, 1.2 + rng() * 0.4); return true; } // (un jardin)
+    m.body.box(w + 0.012, 0.005, dd + 0.012, PAVE_DENSE, { x, y: Y0, z, ry }); // le trottoir
+    const h = hauteurDense(g, n, Math.hypot(x, z), rng); F(m, repere(x, z, ry), w, dd, h, rng); m.height = Math.max(m.height, Y0 + h + 0.1);
+    return true;
+  };
+  // d'abord le long des chaussées (w : leur demi-largeur libre), de part et d'autre, façades sur la rue ; puis les rangs parallèles aux bords
+  for (const v of voies) if (v.w) {
+    const [[x0, z0], [x1, z1]] = v, L = Math.hypot(x1 - x0, z1 - z0), s = (x1 - x0) / L, c = (z1 - z0) / L;
+    for (const o of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const t0 = v.w + 0.008 + i * (2 * hd + 0.03);
+      for (let d = 0.12; d < L;) {
+        const w = w0 * (0.8 + rng() * 0.4), e = d + w / 2, dd = Math.min(2 * hd, d * T30 - t0 - 0.006), t = t0 + dd / 2; // (moins profond vers le carrefour : la moitié du coin entre deux chaussées)
+        if (dd > 0.07 && lot(x0 + s * e + o * c * t, z0 + c * e - o * s * t, Math.atan2(-o * c, o * s), w, dd, i >= n)) d += w + 0.014; else d += 0.03;
+      }
+    }
+  }
+  // les rangs : profondeur du milieu du lot, et s'il tourne le dos au bord (deux rangs dos à dos, une desserte, deux autres)
+  const rangs = []; for (let i = 0, d = APO - hd; i < 4; i++) { rangs.push([d, i % 2, i > n]); d -= 2 * hd + (i % 2 ? 0.05 : 0.012); } // (au-delà du niveau : des jardins)
+  for (let e = 0; e < 6; e++) {
+    const a = (e + 0.5) * Math.PI / 3, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
+    for (const [d, dos, jardin] of rangs) {
+      if (d - hd < place) continue;
+      const U = (d - hd) * T30 - 0.012; // (la demi-largeur du triangle de ce bord, côté milieu de la case)
+      const t0 = m.rues ? demiLargeurRoute() + 0.02 : ALLEES.includes(e) ? ALLEE / 2 + 0.01 : 0; // (de part et d'autre de la chaussée ou de l'avenue de ce bord ; sans : le rang entier)
+      for (const cote of t0 ? [-1, 1] : [1]) for (let t = t0 || -U; ;) {
+        let w = w0 * (0.8 + rng() * 0.4); if (t + w > U) { w = U - t; if (w < w0 * 0.6) break; } // (le dernier lot prend ce qui reste)
+        const c = (t + w / 2) * cote;
+        t += w + 0.014;
+        lot(nx * d + tx * c, nz * d + tz * c, a + (dos ? Math.PI : 0), w, 2 * hd, jardin);
+      }
+    }
+  }
+}
+/** Les normales des six bords de la case (un point p est dedans si p · n <= apothème pour chacune). */
+const DEDANS = [0, 1, 2, 3, 4, 5].map(e => [Math.sin((e + 0.5) * Math.PI / 3), Math.cos((e + 0.5) * Math.PI / 3)]);
+/** Deux quadrilatères convexes (leurs coins dans l'ordre) se recouvrent-ils ? (axes séparateurs ; se toucher n'est pas se recouvrir) */
+const chevauche = (A, B) => ![A, B].some(P => P.some(([px, pz], i) => {
+  const [qx, qz] = P[(i + 1) % 4], ax = qz - pz, az = px - qx, a = A.map(([x, z]) => x * ax + z * az), b = B.map(([x, z]) => x * ax + z * az), l = Math.hypot(ax, az) * 0.003;
+  return Math.max(...a) <= Math.min(...b) + l || Math.max(...b) <= Math.min(...a) + l;
+}));
+
 /** Assemble le quartier q (une ligne de QUARTIERS) à l'époque ep. */
 function construire(q, s, ep, rng, niveau = 3) {
-  const m = M(), P = palDe(ep);
-  m.body.hexp(0.9, Y0, P.sol); m.body.hexRing(0.9, 0.82, Y0 + 0.001, q.couleur);
+  const m = M(), P = palDe(ep), dense = ep === 'moderne' && STYLE.quartiers === 'dense';
+  m.body.hexp(0.9, Y0, dense ? SOLS_DENSES[GENRE[q.id]] ?? SOL_DENSE : P.sol); m.body.hexRing(0.9, 0.82, Y0 + 0.001, q.couleur);
   m.height = 0.2;
   if (q.cote) { // l'eau devant le quai (+z : côté de la mer), et une barque qui y croise
     if (s.d !== 'quaiRomain') { eau(m, 1.5, 0.22, 0, 0.72, ep); box(m, 1.5, 0.03, 0.05, P.pierre, 0, 0.6, Y0 - 0.005); }
@@ -547,22 +828,28 @@ function construire(q, s, ep, rng, niveau = 3) {
     if (!s._dessins) anime(m, b, [[-0.65, 0.76], [0.65, 0.76]], 0.03, {}, 5, Y0 - 0.006); // (pas avec des spécialités : elle traverserait leurs navires et leurs pontons)
   }
   const centre = s.c === '-' && s.r?.length ? [].concat(s.d || []).find(d => CENTRAUX.includes(d)) : null; // un monument du milieu de la place : posé dans un secteur, comme les autres
-  for (const d of [].concat(s.d || [])) if (d !== centre) DECOR[d](m, ep, rng);
+  for (const d of [].concat(s.d || [])) if (d !== centre && !(dense && d === 'parking')) DECOR[d](m, ep, rng); // (mode dense : des îlots à la place des parkings)
   let k = 0;
   const pris = []; // ce qui occupe le sol (x, z, rayon), pour les petits bâtiments de remplissage
   const poser = (e, x, z, sc, ry, princ) => {
-    pris.push([x, z, (e === null ? 0.1 : e === '-' ? 0.24 : typeof e === 'string' && e.startsWith('n:') ? 0.22 : sc * 0.6) + (princ ? 0.07 : 0)]); // (le principal garde une petite place autour de lui)
+    if (dense && (e === null || e === 'n:immeuble' || e === 'n:maison')) return; // (mode dense : la place d'un jardin ou d'un immeuble ordinaire revient aux îlots)
+    if (dense && sc < 0.5 && !/^(d:|n:|-$)/.test(typeof e === 'string' ? e : e.k)) sc *= GRAND; // (les modèles en miniature, un peu plus gros ; pas les grands sujets, les décors ni les bâtiments natifs)
+    let src, so, rp = e === null ? 0.1 : e === '-' ? 0.24 : typeof e === 'string' && e.startsWith('n:') ? (dense && { 'n:gratteciel': 0.14, 'n:immeuble': 0.2 }[e]) || 0.22 : sc * (dense ? 0.52 : 0.6);
+    if (e !== null && e !== '-' && !/^(d:|n:)/.test(typeof e === 'string' ? e : '')) { const o = typeof e === 'string' ? { k: e } : e; src = modeleDe(o.k, ep, rng, o.v ?? k++, o.col); so = sc * (o.s ?? 1); } // (o.s : plus petit ou plus grand que les autres)
+    const dec = typeof e === 'string' && e.startsWith('d:') ? M() : null; if (dec) DECOR[e.slice(2)](dec, ep, rng);
+    if (dense && m.rues && e !== '-') { let f; [x, z, f] = degager(x, z, src ? emprise(src) * so : dec ? emprise(dec) * sc : rp * 0.85); sc *= f; so *= f; rp *= f; } // (pas sur les chaussées)
+    pris.push([x, z, rp + (princ ? 0.07 : 0)]); // (le principal garde une petite place autour de lui)
     if (e === '-') return;
     if (e === null) return garnir(m, x, z, ep, rng);
-    if (typeof e === 'string' && e.startsWith('d:')) { const t = M(); DECOR[e.slice(2)](t, ep, rng); return incruster(m, t, x, z, sc, ry); }
+    if (dec) return incruster(m, dec, x, z, sc, ry);
     if (typeof e === 'string' && e.startsWith('n:')) return natif(m, e.slice(2), x, z, ry, rng, k++, q.id === 'centre'); // (les plus hautes tours au centre-ville)
-    const o = typeof e === 'string' ? { k: e } : e, src = modeleDe(o.k, ep, rng, o.v ?? k++, o.col), so = sc * (o.s ?? 1); // (o.s : plus petit ou plus grand que les autres)
     incruster(m, src, x, z, so, ry, Y0 - (src.usesPlot ? 0.035 * so : 0));
   };
   // les rues : en étoile entre les bâtiments autour d'une place, ou d'un bâtiment à l'autre et vers le bord de la case
   const voies = [];
   const jx = (rng() - 0.5) * 0.16, jz = (rng() - 0.5) * 0.16; // le carrefour : un peu à côté du milieu, sans place ni monument
-  if (s.rues !== false && (s.c || s.r?.length)) {
+  if (dense) { if (s.rues !== false && (s.c || s.r?.length)) voies.push(...chaussees(m, PLACE[q.id] ?? 0.15, rng)); else if (s.rues !== false && s.rues !== 'acces') voies.push(...allees(m, PLACE[q.id] ?? 0.15, rng)); } // (mode dense : six chaussées là où le mode normal a ses rues en étoile, sinon des allées piétonnes)
+  else if (s.rues !== false && (s.c || s.r?.length)) {
     for (let k = 0; k < 6; k++) { // de ce carrefour au milieu de chaque bord (pour se raccorder aux routes voisines) ; elle tourne un peu en chemin
       const a = (k + 0.5) * Math.PI / 3, b = a + (rng() - 0.5) * 0.25, rm = 0.45 + (rng() - 0.5) * 0.1;
       const pts = [[jx, jz], [Math.sin(b) * rm, Math.cos(b) * rm], [Math.sin(a) * 0.88, Math.cos(a) * 0.88]];
@@ -576,7 +863,7 @@ function construire(q, s, ep, rng, niveau = 3) {
     if (s.rues !== 'acces') for (let i = 1; i < pts.length; i++) { rue(m, ep, ...pts[i - 1], ...pts[i]); voies.push([pts[i - 1], pts[i]]); }
     for (const [x, z] of pts) { const d = Math.hypot(x, z); if (d < 0.15) continue; const v = [[x, z], [x / d * 0.88, z / d * 0.88]]; rue(m, ep, ...v[0], ...v[1]); voies.push(v); }
   }
-  for (const v of s.v || []) { rue(m, ep, ...v[0], ...v[1]); voies.push(v); }
+  for (const v of s.v || []) { if (dense) allee(m, ...v[0], ...v[1]); else rue(m, ep, ...v[0], ...v[1]); voies.push(v); } // (mode dense : allées piétonnes)
   if (s.p) for (const [cle, x, z, sc, ry = 0] of s.p) poser(cle, x, z, sc, ry);
   const J = (d) => (rng() - 0.5) * d; // un peu de désordre : rien n'est aligné au cordeau
   // pas de bâtiment au milieu : le principal (s.c, ou le monument central) prend un des six secteurs entre les rues, de préférence
@@ -601,7 +888,8 @@ function construire(q, s, ep, rng, niveau = 3) {
   if (princ && !r.length) poser(princ, J(0.05), J(0.05), s.cs || 0.42, J(0.5), true); // (un quartier sans couronne : son seul bâtiment)
   // remplir : des petits bâtiments le long des rues, dans ce qui reste libre (ni rue, ni bâtiment, ni eau)
   const decors = [].concat(s.d || []);
-  if (voies.length && decors.every(d => REMPLIT.includes(d) || CENTRAUX.includes(d) || ZONES[d])) {
+  if (dense) { if (decors.every(d => REMPLIT.includes(d) || CENTRAUX.includes(d) || ZONES[d] || ZONES_DENSES[d])) densifier(m, q, decors, rng, niveau, pris, voies); }
+  else if (voies.length && decors.every(d => REMPLIT.includes(d) || CENTRAUX.includes(d) || ZONES[d])) {
     const entrepot = q.id === 'industrie' || q.id === 'camp', grand = entrepot || ep === 'moderne', pas = grand ? 0.12 : 0.075, ray = grand ? 0.055 : 0.034;
     const dense = (q.id === 'centre' || q.id === 'residentiel') && niveau === 3; // ailleurs : un seul rang, des trous et des arbres, pour laisser voir le monument
     const libre = (x, z, off) => Math.hypot(x, z) < 0.8 && !(q.cote && z > 0.42) && !(decors.includes('riviere') && Math.abs(x - XR) < 0.2) && !decors.some(d => ZONES[d]?.(x, z))

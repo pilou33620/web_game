@@ -2,7 +2,7 @@
 //  Véhicules animés : trains sur rails, camionnettes sur les routes,
 //  cargos et voiliers sur l'eau, montgolfières portées par le vent.
 // ─────────────────────────────────────────────────────────────
-import { voie } from './Buildings.js';
+import { voie, demiLargeurRoute } from './Buildings.js';
 import * as THREE from '../three/three.module.js';
 import { vehicleGeo } from './models.js';
 import { makeRng } from './noise.js';
@@ -16,6 +16,7 @@ export class Vehicles {
     this.geos = {};
     for (const k of ['loco', 'wagon', 'van', 'cargo', 'voilier', 'ballon']) this.geos[k] = vehicleGeo(k);
     this.clear();
+    engine.on?.('roads', () => { for (const c of this.cars) c.seg = null; }); // routes redessinées : chemins à recalculer (rueVers)
   }
 
   clear() {
@@ -67,10 +68,12 @@ export class Vehicles {
 
   addBalloon(x, z, y) { const g = this.mesh('ballon'); g.scale.setScalar(1.6); this.balloons.push({ x, z, y, ph: Math.random() * 6.28, g }); }
 
-  /** La rue du quartier de la case c qui mène vers sa voisine v, du carrefour au bord, en coordonnées de la carte (null hors des quartiers). */
+  /** La rue du quartier de la case c qui mène vers sa voisine v, du carrefour au bord, en coordonnées de la carte (null hors des quartiers) ;
+   *  sur une case de route en style 'bords', le chemin le long de sa chaussée (Roads.versBord). */
   rueVers(c, v) {
     const it = c.building, B = this.e.buildings;
-    if (c.road || !it || !B) return null;
+    if (c.road) return this.e.roads?.versBord?.(c, v) || null; // (style de routes 'bords' : la voiture suit la chaussée le long des bords)
+    if (!it || !B) return null;
     const rues = B.model(it.type, it.variant).rues; if (!rues) return null;
     const co = Math.cos(it.rot), si = Math.sin(it.rot), w = ([x, z]) => [c.x + x * co + z * si, c.z - x * si + z * co]; // (la rotation du quartier, comme Buildings.baseMatrix)
     const dx = v.x - c.x, dz = v.z - c.z;
@@ -124,7 +127,7 @@ export class Vehicles {
       else if (c.t >= 0.5 && c.pb) { [x, z, mx, mz] = suivre(c.pb, (1 - c.t) * 2); mx = -mx; mz = -mz; }
       else { x = c.a.x + mx * c.t; z = c.a.z + mz * c.t; }
       const L = Math.hypot(mx, mz) || 1;
-      c.g.position.set(x - mz / L * 0.075 * k, ici.h + (q ? 0.026 : 0.016), z + mx / L * 0.075 * k); // conduite à droite
+      const o = demiLargeurRoute() / 2 * k; c.g.position.set(x - mz / L * o, ici.h + (q ? 0.026 : 0.016), z + mx / L * o); // conduite à droite, au milieu de sa voie
       c.g.rotation.y = Math.atan2(mx, mz);
       c.g.scale.setScalar(k * (c.g.userData.base || 1));
     }

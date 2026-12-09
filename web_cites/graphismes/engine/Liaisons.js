@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { Geo, STYLE, PAL } from './models.js';
-import { CATALOG, quartierVoisin } from './Buildings.js';
+import { CATALOG, quartierVoisin, demiLargeurRoute } from './Buildings.js';
 import { CORNERS, routeLiee } from './hex.js';
 import { clamp, makeRng } from './noise.js';
 import { palDe, rueDe } from './Quartiers.js';
@@ -28,11 +28,11 @@ const PAVE = { gaulois: 0xb39a72, romain: 0xcdbf9e, ancien: 0xc9b488, lumieres: 
 const sol = (fam, ep) => fam === 'champ' ? 0x8a6a3a : fam === 'solaire' ? 0x6a6e78 : fam === 'industrie' ? 0xbdb7aa /* cour de béton clair : en gris de chaussée, elle passait pour une route */
   : ep === 'moderne' ? (STYLE.plots === 'herbe' ? 0x807b76 /* le gris des chaussées : les ruelles sont de la même famille que les routes */ : PAL.asph) : PAVE[ep];
 
-/** Les propositions de ruelles (STYLE.ruelles) : taille des îlots, largeur, ondulation, arbres (positions le long de l'arête, des deux côtés), lampadaires (1 ou 2 par arête). */
+/** Les propositions de ruelles (STYLE.ruelles) : taille des îlots, ondulation, arbres (positions le long de l'arête, des deux côtés), lampadaires (1 ou 2 par arête). */
 export const RUELLES = {
-  hexagone: { nom: 'Hexagone', bloc: 3, W: 0.11, amp: 0, arbres: [0.22, 0.78], lampes: 1 },
-  avenues: { nom: 'Allées plantées', bloc: 6, W: 0.15, amp: 0, arbres: [0.12, 0.31, 0.69, 0.88], lampes: 2 },
-  courbes: { nom: 'Courbes', bloc: 3, W: 0.11, amp: 0.035, arbres: [0.22, 0.78], lampes: 1 },
+  hexagone: { nom: 'Hexagone', bloc: 3, amp: 0, arbres: [0.22, 0.78], lampes: 1 },
+  avenues: { nom: 'Allées plantées', bloc: 6, amp: 0, arbres: [0.12, 0.31, 0.69, 0.88], lampes: 2 },
+  courbes: { nom: 'Courbes', bloc: 3, amp: 0.035, arbres: [0.22, 0.78], lampes: 1 },
 };
 
 export class Liaisons {
@@ -95,7 +95,7 @@ export class Liaisons {
           else {
             n.acces++;
             g.box(R, h, large, col, { x: mx, y, z: mz, ry });
-            g.box(0.75, 0.011, f.fam === 'industrie' ? 0.16 : 0.3, col, { x: mx + ca * 0.375, y: v.h + 0.002, z: mz + sa * 0.375, ry: -a }); // (juste sous le dessus de la route, qui le recouvre au raccord)
+            g.box(0.75, 0.011, 2 * demiLargeurRoute(), col, { x: mx + ca * 0.375, y: v.h + 0.002, z: mz + sa * 0.375, ry: -a }); // (juste sous le dessus de la route, qui le recouvre au raccord)
           }
         } else if (f.taille >= 3 && !(v && (v.road || v.rail))) { // bordure du groupe, ouverte vers les routes
           n.bordures++;
@@ -148,7 +148,9 @@ export class Liaisons {
     for (const r of reseau) if (!relie.has(racine(bouts(r)[0]))) r.length = 0;
     for (const [c, i, branche] of reseau) {
       if (!c) continue;
-      const f = F.get(c), moderne = f.ep === 'moderne', col = sol('ville', f.ep), y = c.h, h = 0.02, W = st.W;
+      const Tv = branche && this.e.roads?.traces?.get(c.n[i]);
+      if (Tv && bordRoute(c.n[i], c, Tv)[0] < 0.15) continue; // (routes en style 'bords' : la chaussée longe déjà cette arête, pas de ruelle en doublon)
+      const f = F.get(c), moderne = f.ep === 'moderne', col = sol('ville', f.ep), y = c.h, h = 0.02, W = 2 * demiLargeurRoute(); // (une ruelle a la largeur d'une route)
       const a = i * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a), mx = c.x + ca * 0.866, mz = c.z + sa * 0.866, sens = (c.i + i) % 2 ? 1 : -1;
       // point de la ruelle à t (0 → 1, d'un coin à l'autre de l'arête) ; en style « courbes » elle ondule doucement
       const P = (t, o = 0) => { const s = t - 0.5, w = Math.sin(t * Math.PI * 2) * st.amp * sens + o; return [mx - sa * s + ca * w, mz + ca * s + sa * w]; };
@@ -167,7 +169,7 @@ export class Liaisons {
       for (const t of st.arbres) for (const o of [-bord, bord]) { const [x, z] = P(t, o); arbre(g, x, y, z, (c.i + i + (o > 0)) % 3 ? 0x6aa548 : 0x8fbf4a, 0.7); }
       for (const o of st.lampes === 2 ? [-bord, bord] : [bord * sens]) { const [x, z] = P(0.5, o); lampe(g, win, x, y, z, moderne); }
       if (branche) { // embranchement vers la route, depuis le milieu de l'arête
-        const v = c.n[i], [L, tx, tz, nb] = bordRoute(v, c), yr = v.h + 0.002;
+        const v = c.n[i], [L, tx, tz, nb] = bordRoute(v, c, this.e.roads?.traces?.get(v)), yr = v.h + 0.002;
         g.box(L + 0.06, 0.011, W, col, { x: mx + ca * (L + 0.06) / 2, y: yr, z: mz + sa * (L + 0.06) / 2, ry: -a }); // (le bout passe sous la route, qui le recouvre)
         // Bouche évasée : deux arrondis raccordent la ruelle au bord de la grande route, comme un vrai carrefour
         // (repère de la ruelle : x en travers, y vers la route ; le bord de la route y passe en biais, selon sa direction (ex, ey))
@@ -260,10 +262,11 @@ export class Liaisons {
       // vers où la banlieue s'étend : toute la case, ou le côté du quartier (poids : 1 au bord du quartier, 0 au milieu de la case)
       const poids = (x, z) => Math.max(...q.map((i, k) => { const [ca, sa] = dir(i); return force[k] * (plein ? 1 : ((x - c.x) * ca + (z - c.z) * sa) / 0.75); }));
       // ruelles : du centre (ou du milieu, côté quartier) vers les quartiers voisins, et vers les routes voisines (sous la chaussée)
-      const rues = [], R = c.road; // une case de route : les maisons se mettent de part et d'autre de la chaussée, à bonne distance
+      const rues = [], R = c.road, T = R && this.e.roads?.traces?.get(c); // une case de route : les maisons se mettent de part et d'autre de la chaussée, à bonne distance
+      if (T) for (const pts of T.pieces) for (let k = 1; k < pts.length; k++) rues.push([...pts[k - 1], ...pts[k]]); // (routes en style 'bords' : leur tracé)
       for (let i = 0; i < 6; i++) {
         const v = c.n[i], route = plein && v?.road && plat(c, v);
-        if (R) { if (routeLiee(c, v) || quartierVoisin(c, v)) { const [ca, sa] = dir(i); rues.push([c.x, c.z, c.x + ca * 0.87, c.z + sa * 0.87]); } continue; }
+        if (R) { if (!T && (routeLiee(c, v) || quartierVoisin(c, v))) { const [ca, sa] = dir(i); rues.push([c.x, c.z, c.x + ca * 0.87, c.z + sa * 0.87]); } continue; }
         if (!q.includes(i) && !route) continue;
         const [ca, sa] = dir(i), d0 = plein ? 0 : 0.3, d1 = route ? 1.2 : 0.87;
         g.box(d1 - d0, route ? 0.012 : 0.008, 0.05, rueDe(ep).c, { x: c.x + ca * (d0 + d1) / 2, y, z: c.z + sa * (d0 + d1) / 2, ry: -i * Math.PI / 3 });
@@ -280,7 +283,7 @@ export class Liaisons {
       for (let gx = -0.72; gx <= 0.72; gx += 0.12) for (let gz = -0.72; gz <= 0.72; gz += 0.12) {
         const x = c.x + gx + (rng() - 0.5) * 0.05, z = c.z + gz + (rng() - 0.5) * 0.05, w0 = poids(x, z);
         if (Math.hypot(x - c.x, z - c.z) > 0.74) continue;
-        const dr = dRue(x, z), m = R ? 0.21 : 0.06; if (dr < m || (R && Math.hypot(x - c.x, z - c.z) < 0.34)) continue; // (carrefour : son disque et son rond-point)
+        const dr = dRue(x, z), m = R ? 0.21 : 0.06; if (dr < m || (R && !T && Math.hypot(x - c.x, z - c.z) < 0.175 + 2 * demiLargeurRoute())) continue; // (carrefour : son disque et son rond-point)
         if (rng() > w0 * 0.9) { // au-delà des maisons : un jardin ouvrier de temps en temps (terre, rangs de légumes)
           if (!plein && !R && w0 > 0.02 && w0 < 0.5 && rng() < 0.3) { const ry = rng() * 0.3; g.box(0.09, 0.006, 0.065, 0x7a5a3a, { x, y, z, ry }); if (SAISON.v) for (const o of [-0.02, 0, 0.02]) g.box(0.08, 0.008, 0.008, [0, 0x9fd35a, 0x6aa548, 0xc9a13a][SAISON.v], { x: x - Math.sin(ry) * o, y, z: z + Math.cos(ry) * o, ry }); pris.push([x, z]); } // (rangs de légumes : rien l'hiver, tendres au printemps, dorés à l'automne)
           continue;
@@ -343,12 +346,23 @@ export function bonusAdjacence(grid) {
 /** Distance, depuis le milieu de l'arête entre la case de ville c et la case de route v, jusqu'au bord de la chaussée de v (voir Roads.rebuild :
  *  branches du centre vers les arêtes, disque de 0,24 aux carrefours, virage en courbe de Bézier quand il y a deux branches non opposées),
  *  et la direction du bord de la route à cet endroit. */
-function bordRoute(v, c) {
-  const W = STYLE.plots === 'herbe' ? 0.135 : 0.17, j = v.n.indexOf(c), con = [];
+function bordRoute(v, c, T) {
+  const W = demiLargeurRoute(), j = v.n.indexOf(c), con = [];
   v.n.forEach((nb, k) => { if (routeLiee(v, nb)) con.push(k); });
   const dir = (k) => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)];
+  if (T) { // routes en style 'bords' (T : le tracé de v, Roads.traces) : on avance depuis le milieu de l'arête jusqu'à toucher la chaussée
+    const [dx, dz] = dir(j), mx = v.x + dx * 0.866, mz = v.z + dz * 0.866;
+    for (let L = 0; L < 1.2; L += 0.01) {
+      const x = mx - dx * L, z = mz - dz * L;
+      for (const pts of T.pieces) for (let k = 1; k < pts.length; k++) {
+        const [x0, z0] = pts[k - 1], [x1, z1] = pts[k], ex = x1 - x0, ez = z1 - z0, l = Math.hypot(ex, ez) || 1, t = clamp(((x - x0) * ex + (z - z0) * ez) / (l * l), 0, 1);
+        if (Math.hypot(x - x0 - ex * t, z - z0 - ez * t) < W) return [L, ex / l, ez / l, con.length];
+      }
+    }
+    return [1.2, -dz, dx, con.length];
+  }
   let m = 0, e = W / Math.sin(Math.PI / 3), t = con.length === 2 ? dir(con[0]) : [-Math.sin(j * Math.PI / 3), Math.cos(j * Math.PI / 3)]; // la chaussée coupe la ruelle à 60° : bord à W / sin 60° du milieu
-  if (con.length >= 3) e = Math.max(e, 0.24);
+  if (con.length >= 3) e = Math.max(e, con.length >= 4 && STYLE.roads !== 'terre' ? 0.115 + 2 * W : 0.24); // (rond-point : îlot + anneau de la largeur d'une route)
   else if (con.length === 2 && (con[1] - con[0]) % 3) { // virage : il s'approche (ou s'écarte) de la ruelle ; au milieu, sa tangente va de A vers B
     m = 0.25 * 0.866 * con.reduce((s, k) => s + Math.cos((k - j) * Math.PI / 3), 0);
     const [a, b] = con.map(dir); t = [b[0] - a[0], b[1] - a[1]];
