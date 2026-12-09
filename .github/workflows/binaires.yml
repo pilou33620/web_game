@@ -1,0 +1,57 @@
+name: exécutables
+
+# Compile Trouve le coupable pour Linux et le dépose dans la publication « binaires » :
+# coupable-<système>.tar.gz et son empreinte SHA-256, que web_coupable/scripts/binaires.sh prend
+# sur un poste sans cargo (Raspberry Pi). Même principe que web_launcher.
+on:
+  push:
+    paths: ["web_coupable/**", ".github/workflows/binaires.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compiler:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl : exécutables statiques, indépendants de la glibc du poste (Raspberry Pi OS)
+          - { os: ubuntu-latest, cible: x86_64-unknown-linux-musl, nom: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, cible: aarch64-unknown-linux-musl, nom: linux-aarch64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: web_coupable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # bin/commit : le dernier commit qui touche web_coupable
+
+      - run: rustup target add ${{ matrix.cible }}
+
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - run: cargo build --release -p coupable --bins --target ${{ matrix.cible }}
+
+      - name: Archive (l'exécutable et le commit dont il vient)
+        run: |
+          mkdir paquet
+          cp target/${{ matrix.cible }}/release/coupable paquet/
+          git log -1 --format=%H -- . > paquet/commit
+          tar -czf coupable-${{ matrix.nom }}.tar.gz -C paquet .
+
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # les compilations arrivent ensemble : une seule crée la publication
+          gh release view binaires >/dev/null 2>&1 \
+            || gh release create binaires --title "Exécutables" \
+                 --notes "Exécutables des jeux qui en ont un, recompilés à chaque changement, pris par leur scripts/binaires.sh." \
+            || true
+          for f in coupable-${{ matrix.nom }}.*; do
+            sha256sum "$f" | cut -d" " -f1 > "$f.sha256"
+          done
+          gh release upload binaires coupable-${{ matrix.nom }}.* --clobber

@@ -14,7 +14,8 @@ web_game/
 Un jeu qui a **son propre serveur** (moteur Rust, API...) le déclare dans `jeu.json` :
 `"serveur": {"commande": ["sh", "demarrer.sh", "--local", "--port", "8830"], "port": 8830}`.
 Le launcher le démarre avec lui et relaie `/<dossier>/...` vers ce port (page d'attente pendant la compilation).
-Trouve le coupable demande **Rust** sur la machine (https://rustup.rs) : compilé au premier lancement.
+Trouve le coupable est compilé sur place si **Rust** est installé ; sinon (Raspberry Pi) son exécutable est
+téléchargé depuis la publication « binaires » du dépôt, compilée par GitHub Actions (`.github/workflows/binaires.yml`).
 
 Ajouter un jeu : créer un dossier à la racine avec un `index.html`. Il apparaît tout seul dans le launcher
 (pas besoin de redémarrer). Dans le jeu, utiliser des **chemins relatifs** (`img/x.png`, pas `/img/x.png`)

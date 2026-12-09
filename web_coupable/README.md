@@ -14,7 +14,7 @@ Repère le coupable à son **comportement** (filature, contre-courant, guet, con
 ./demarrer_WEB_COUPABLE.sh          # Linux, macOS, Raspberry Pi (Windows : demarrer_WEB_COUPABLE.cmd)
 ```
 
-Puis ouvrir http://127.0.0.1:8830 (le navigateur s'ouvre tout seul). Il faut Rust (https://rustup.rs) : le jeu est compilé au premier lancement.
+Puis ouvrir http://127.0.0.1:8830 (le navigateur s'ouvre tout seul). Avec Rust (https://rustup.rs), le jeu est compilé au premier lancement ; sans Rust (Raspberry Pi), l'exécutable compilé par GitHub Actions est téléchargé.
 
 Options : `--port 8830`, `--lan` (jouer depuis le téléphone sur le Wi-Fi), `--local`, `--no-browser`, `--no-update`.
 

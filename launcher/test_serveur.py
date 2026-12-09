@@ -58,6 +58,13 @@ try:
     raise AssertionError("pas de page d'attente")
 except urllib.error.HTTPError as e:
     assert e.code == 503
+serveur.PROCESSUS["jeu"] = subprocess.Popen(["true"])  # serveur arrêté : erreur, pas d'attente sans fin
+serveur.PROCESSUS["jeu"].wait()
+try:
+    urllib.request.urlopen(b + "/jeu/")
+    raise AssertionError("pas d'erreur")
+except urllib.error.HTTPError as e:
+    assert e.code == 502, e.code
 
 p = subprocess.Popen([sys.executable, str(Path(__file__).parent / "serveur.py"), "--local", "--port", "18803", "--sans-maj", "--sans-jeux-serveur"])
 try:

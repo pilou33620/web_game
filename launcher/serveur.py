@@ -19,6 +19,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 SERVEURS = {}  # dossier -> port des jeux qui ont leur propre serveur
+PROCESSUS = {}  # dossier -> processus de son serveur
 ATTENTE = (b'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="3">'
            b'<body style="font-family:sans-serif;background:#1d1530;color:#fff;text-align:center;padding-top:30vh">'
            b"Le jeu se pr\xc3\xa9pare (la premi\xc3\xa8re fois, la compilation prend quelques minutes)\xe2\x80\xa6")
@@ -71,12 +72,14 @@ def demarrer_serveurs(racine=RACINE):
         if not s:
             continue
         try:
-            proc = subprocess.Popen([str(x) for x in s["commande"]], cwd=d, start_new_session=True)
+            # stdin fermé : un script qui attend « Entrée » après une erreur s'arrête au lieu de bloquer
+            proc = subprocess.Popen([str(x) for x in s["commande"]], cwd=d, start_new_session=True, stdin=subprocess.DEVNULL)
         except OSError as e:
             print(f"{d.name} : serveur impossible à démarrer ({e})", flush=True)
             continue
         atexit.register(arreter, proc)
         SERVEURS[d.name] = s["port"]
+        PROCESSUS[d.name] = proc
 
 
 class Requete(SimpleHTTPRequestHandler):
@@ -87,7 +90,7 @@ class Requete(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corps)
 
-    def relayer(self, port, chemin):
+    def relayer(self, dossier, port, chemin):
         n = int(self.headers.get("Content-Length") or 0)
         if n > 1 << 20:
             return self.envoyer(413, b"trop gros")
@@ -98,6 +101,9 @@ class Requete(SimpleHTTPRequestHandler):
             r = c.getresponse()
             data = r.read()
         except OSError:  # pas encore prêt (compilation) : page d'attente qui se recharge
+            proc = PROCESSUS.get(dossier)
+            if proc and proc.poll() is not None:  # arrêté (pas d'exécutable, erreur) : le dire au lieu d'attendre
+                return self.envoyer(502, f"Le serveur du jeu s'est arrêté (code {proc.returncode}) : voir le terminal du launcher.".encode(), "text/plain; charset=utf-8")
             return self.envoyer(503, ATTENTE)
         self.envoyer(r.status, data, r.getheader("Content-Type", "application/octet-stream"))
 
@@ -111,7 +117,7 @@ class Requete(SimpleHTTPRequestHandler):
             self.send_header("Location", f"/{dossier}/")
             self.end_headers()
         else:
-            self.relayer(SERVEURS[dossier], "/" + reste)
+            self.relayer(dossier, SERVEURS[dossier], "/" + reste)
         return True
 
     def do_POST(self):
@@ -144,7 +150,8 @@ def main():
     p.add_argument("--sans-jeux-serveur", action="store_true", help="ne pas démarrer les serveurs des jeux")
     args, _ = p.parse_known_args()  # options des autres outils (--sans-maj...) ignorées
     hote = "127.0.0.1" if args.local else "0.0.0.0"
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # (arrêt du service : atexit arrête aussi les jeux)
+    for sig in (signal.SIGTERM, signal.SIGHUP):  # arrêt du service, terminal fermé : atexit arrête aussi les jeux
+        signal.signal(sig, lambda *_: sys.exit(0))
     if not args.sans_jeux_serveur:
         demarrer_serveurs()
     serveur = ThreadingHTTPServer((hote, args.port), functools.partial(Requete, directory=str(RACINE)))
