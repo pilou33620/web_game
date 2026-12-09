@@ -7,7 +7,7 @@ import { windows, lamp, bench, treeS, parking, floodlight, trajet, monte, animer
 const { decor } = OUTILS;
 const Y = 0.012; // le dessus de la dalle des pièces
 const BLANC = 0xfbfaf6, ROUGE = 0xe0453a, BLEU = 0x2a3f8f, GYRO = 0x3a8cff, VITRE = 0x2f3446, VERRE = 0xa9d3e2, BETON = 0xcfcac0;
-const sol = (m, c, r = 0.66) => m.body.hexp(r, Y, c);
+const sol = (m, c, r = 0.6) => m.body.hexp(r, Y, c);
 /** Bloc à toit plat : bandeau de couleur au sommet, fenêtres (cols × rows) sur les façades ±z. */
 function bloc(m, w, h, d, c, bande, x, z, cols = 0, rows = 1, y = Y) {
   m.body.box(w, h, d, c, { x, y, z }); m.body.box(w + 0.016, 0.018, d + 0.016, bande, { x, y: y + h, z });
@@ -43,54 +43,54 @@ const marcheur = (m, id, c, chemin, v = 0.02) => A(m, id, geoDe(g => { g.box(0.0
 // ── Hôpital ──────────────────────────────────────────────────
 decor('svcUrgences', (m, ep, rng) => { // service des urgences : long bâtiment bas, auvent rouge des ambulances, enseigne, une ambulance qui part
   sol(m, 0xd8dbd4);
-  bloc(m, 0.76, 0.22, 0.34, BLANC, ROUGE, 0, -0.2, 8, 2);
-  bloc(m, 0.28, 0.1, 0.22, 0xe8f0f2, 0x3fb7a8, -0.2, -0.24, 3, 1, Y + 0.24); croix(m, 0.2, Y + 0.24, -0.22);       // l'imagerie sur le toit, la croix
-  m.neon.box(0.34, 0.032, 0.006, ROUGE, { y: Y + 0.165, z: -0.028 }); m.win.box(0.42, 0.1, 0.006, 0xcfeaf2, { y: Y, z: -0.028 }); // « URGENCES », portes vitrées
+  bloc(m, 0.76, 0.32, 0.34, BLANC, ROUGE, 0, -0.2, 8, 3);
+  bloc(m, 0.28, 0.12, 0.22, 0xe8f0f2, 0x3fb7a8, -0.2, -0.24, 3, 1, Y + 0.338); croix(m, 0.2, Y + 0.338, -0.22, 0.16);       // l'imagerie sur le toit, la croix
+  m.neon.box(0.34, 0.036, 0.006, ROUGE, { y: Y + 0.17, z: -0.028 }); m.win.box(0.42, 0.1, 0.006, 0xcfeaf2, { y: Y, z: -0.028 }); // « URGENCES », portes vitrées
   m.body.box(0.62, 0.014, 0.22, ROUGE, { y: Y + 0.13, z: 0.08 }); for (const x of [-0.29, 0, 0.29]) m.body.box(0.012, 0.13, 0.012, BLANC, { x, y: Y, z: 0.18 });
   parking(m, -0.08, 0.1, Y, 0, 2); ambulance(cadre(m.body, -0.16, 0.1)); ambulance(cadre(m.body, -0.0, 0.1)); gyro(m, 'gyroU', -0.16, Y + 0.066, 0.13);
   anime(m, 'ambulanceU', ambulance, [[0.2, 0.08], [0.2, 0.36], [0.46, 0.42], [0.6, 0.22]], 0.07, { flip: false });
   hazard(m, 0.2, 0.3, Y, 0.18, Math.PI / 2); lamp(m, 0.42, 0.18, Y); lamp(m, -0.42, 0.18, Y); treeS(m, -0.5, 0.32, Y, rng); treeS(m, -0.3, 0.42, Y, rng); bench(m, -0.4, 0.3, Y);
-  m.height = 0.4;
+  m.height = 0.5;
 });
 decor('svcHeliport', (m, ep, rng) => { // tour de traumatologie : hélisurface sur le toit (l'hélicoptère s'y pose), bloc opératoire devant
-  sol(m, 0xd8dbd4); const H = 0.72, yt = Y + H + 0.018;
+  sol(m, 0xd8dbd4); const H = 0.82, yt = Y + H + 0.018;
   bloc(m, 0.36, H, 0.34, BLANC, ROUGE, 0, -0.14, 4, 7); m.body.box(0.05, H, 0.006, ROUGE, { x: 0.12, y: Y, z: 0.032 });
-  for (const [x, z] of [[-0.16, -0.3], [0.16, -0.3], [-0.16, 0.02], [0.16, 0.02]]) m.body.seg([x, Y + H, z], [x * 1.15, yt, z + (z < -0.1 ? -0.02 : 0.02) - 0.0], 0.006, METAL);
+  for (const [x, z] of [[-0.16, -0.3], [0.16, -0.3], [-0.16, 0.02], [0.16, 0.02]]) m.body.seg([x, Y + H, z], [x * 1.15, yt, z + (z < -0.1 ? -0.02 : 0.02)], 0.006, METAL);
   helisurface(m, 0, -0.14, yt, 0.2); helico(m, 'helicoT', 0, -0.14, yt + 0.015, yt + 0.5, 0xf2c230, 0.28);
-  bloc(m, 0.56, 0.12, 0.2, 0xf4f3ee, 0x3fb7a8, 0, 0.2, 6, 1); ventilo(m, -0.18, Y + 0.14, 0.2, 'ventT', 0.03); cabinet(m, 0.4, -0.3, Y);
+  bloc(m, 0.56, 0.16, 0.2, 0xf4f3ee, 0x3fb7a8, 0, 0.2, 6, 1); ventilo(m, -0.18, Y + 0.18, 0.2, 'ventT', 0.03); cabinet(m, 0.4, -0.3, Y);
   treeS(m, 0.44, 0.3, Y, rng); treeS(m, -0.44, 0.3, Y, rng); lamp(m, 0.32, 0.4, Y);
   m.height = H + 0.12;
 });
 decor('svcBiotech', (m, ep, rng) => { // pôle de recherche clinique : deux ailes vitrées, passerelle, cuves cryogéniques, l'hélice d'ADN du parvis
   sol(m, 0xd6dccf);
-  for (const [w, h, d, x, z] of [[0.32, 0.46, 0.3, -0.18, -0.18], [0.26, 0.3, 0.26, 0.24, -0.08]]) {
+  for (const [w, h, d, x, z] of [[0.32, 0.62, 0.3, -0.18, -0.18], [0.26, 0.4, 0.26, 0.24, -0.08]]) {
     m.body.box(w, h, d, VERRE, { x, y: Y, z }); for (let y = 0.07; y < h; y += 0.075) m.body.box(w + 0.006, 0.008, d + 0.006, BLANC, { x, y: Y + y, z });
-    windows(m, w, h, d, Y, 5, 5, { x, z }); m.body.box(w + 0.016, 0.016, d + 0.016, 0x3fb7a8, { x, y: Y + h, z });
+    windows(m, w, h, d, Y, 5, Math.round(h / 0.075), { x, z }); m.body.box(w + 0.016, 0.016, d + 0.016, 0x3fb7a8, { x, y: Y + h, z });
   }
-  m.body.box(0.16, 0.06, 0.08, VERRE, { x: 0.04, y: Y + 0.18, z: -0.1 }); m.body.box(0.17, 0.008, 0.09, BLANC, { x: 0.04, y: Y + 0.24, z: -0.1 }); // passerelle
-  for (const x of [-0.26, -0.18, -0.1]) { m.body.cyl(0.026, 0.026, 0.09, 10, 0xe8ecf2, { x, y: Y + 0.476, z: -0.24 }); m.body.ball(0.026, 0xe8ecf2, { x, y: Y + 0.566, z: -0.24 }); } // cuves d'azote
-  ventilo(m, 0.24, Y + 0.316, -0.12, 'ventB', 0.03);
+  m.body.box(0.16, 0.06, 0.08, VERRE, { x: 0.04, y: Y + 0.26, z: -0.1 }); m.body.box(0.17, 0.008, 0.09, BLANC, { x: 0.04, y: Y + 0.32, z: -0.1 }); // passerelle
+  for (const x of [-0.26, -0.18, -0.1]) { m.body.cyl(0.026, 0.026, 0.09, 10, 0xe8ecf2, { x, y: Y + 0.636, z: -0.24 }); m.body.ball(0.026, 0xe8ecf2, { x, y: Y + 0.726, z: -0.24 }); } // cuves d'azote
+  ventilo(m, 0.24, Y + 0.416, -0.12, 'ventB', 0.03);
   for (let k = 0; k < 16; k++) { const a = k * 0.62, y = Y + 0.02 + k * 0.02, p = [0, Math.PI].map(s => [0.26 + Math.cos(a + s) * 0.04, y, 0.3 + Math.sin(a + s) * 0.04]); // l'hélice d'ADN
     m.body.ball(0.013, 0xe2607e, { x: p[0][0], y, z: p[0][2] }); m.body.ball(0.013, 0x3fb7a8, { x: p[1][0], y, z: p[1][2] }); if (k % 2 === 0) m.body.seg(p[0], p[1], 0.003, BLANC); }
   m.body.cyl(0.07, 0.08, 0.02, 10, BETON, { x: 0.26, y: Y, z: 0.3 });
   bench(m, -0.2, 0.28, Y); planter(m, -0.36, 0.2, Y, rng); treeS(m, -0.45, 0.36, Y, rng); treeS(m, 0.5, 0.12, Y, rng); lamp(m, 0.06, 0.34, Y);
-  m.height = 0.62;
+  m.height = 0.78;
 });
 decor('svcMaternite', (m, ep, rng) => { // maternité : façade blanche aux loggias rose, jaune et bleu ciel, entrée ronde vitrée, toit-jardin
   sol(m, 0xe2ddd2);
-  bloc(m, 0.64, 0.32, 0.3, BLANC, 0xf2a6b8, 0, -0.18);
+  bloc(m, 0.64, 0.42, 0.3, BLANC, 0xf2a6b8, 0, -0.18, 5, 4);
   const pastel = [0xf2a6b8, 0xf6d36b, 0x9fd0ee, 0xb9e0a8];
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) { if (r === 0 && c === 2) continue; const x = -0.24 + c * 0.12, y = Y + 0.02 + r * 0.1;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { if (r === 0 && c === 2) continue; const x = -0.24 + c * 0.12, y = Y + 0.02 + r * 0.1;
     m.body.box(0.09, 0.07, 0.03, pastel[(r + c) % 4], { x, y, z: -0.018 }); m.win.box(0.05, 0.04, 0.004, 0xffe2a8, { x, y: y + 0.012, z: -0.002 }); }
   m.body.cyl(0.09, 0.09, 0.12, 16, 0xcfeaf2, { y: Y, z: -0.01 }); m.body.cyl(0.11, 0.11, 0.016, 16, 0xf2a6b8, { y: Y + 0.12, z: -0.01 }); // l'entrée
-  m.body.box(0.5, 0.012, 0.2, 0x7fae58, { y: Y + 0.338, z: -0.2 }); for (const x of [-0.18, 0, 0.18]) m.body.ball(0.03, 0x6c9c3a, { x, y: Y + 0.37, z: -0.2 }, 1); // toit-jardin
+  m.body.box(0.5, 0.012, 0.2, 0x7fae58, { y: Y + 0.438, z: -0.2 }); for (const x of [-0.18, 0, 0.18]) m.body.ball(0.03, 0x6c9c3a, { x, y: Y + 0.47, z: -0.2 }, 1); // toit-jardin
   marcheur(m, 'maman', 0xe2607e, [[-0.1, 0.14], [-0.4, 0.3], [-0.1, 0.44]], 0.015); marcheur(m, 'papa', 0x3a6fd8, [[0.1, 0.14], [0.36, 0.34]], 0.018);
   treeS(m, -0.48, 0.2, Y, rng); treeS(m, 0.48, 0.24, Y, rng); bench(m, 0.26, 0.2, Y); planter(m, -0.2, 0.14, Y, rng); lamp(m, 0.14, 0.36, Y);
-  m.height = 0.42;
+  m.height = 0.52;
 });
 decor('svcPediatrie', (m, ep, rng) => { // pédiatrie : pavillon bas aux toits de couleur, aire de jeux (toboggan, balançoire, tourniquet), pelouse
   sol(m, 0xc6dca8);
-  for (const [k, c] of [[0, 0xf6d36b], [1, 0x9fd0ee], [2, 0xb9e0a8]]) { const x = -0.28 + k * 0.26; bloc(m, 0.24, 0.14, 0.24, BLANC, c, x, -0.3, 3, 1); m.body.box(0.2, 0.04, 0.2, c, { x, y: Y + 0.158, z: -0.3 }); }
+  for (const [k, c] of [[0, 0xf6d36b], [1, 0x9fd0ee], [2, 0xb9e0a8]]) { const x = -0.28 + k * 0.26; bloc(m, 0.24, 0.18, 0.24, BLANC, c, x, -0.3, 3, 1); m.body.box(0.2, 0.05, 0.2, c, { x, y: Y + 0.198, z: -0.3 }); }
   m.body.box(0.5, 0.004, 0.32, 0x7aa8c8, { x: 0.02, y: Y, z: 0.22 });                                                       // sol souple de l'aire de jeux
   m.body.box(0.12, 0.016, 0.1, 0xe2d2a0, { x: -0.16, y: Y, z: 0.28 });                                                      // bac à sable
   m.body.box(0.04, 0.12, 0.04, ROUGE, { x: 0.06, y: Y, z: 0.12 }); m.body.seg([0.06, Y + 0.12, 0.14], [0.06, Y + 0.01, 0.3], 0.012, 0xf6d36b); // toboggan
@@ -105,7 +105,7 @@ decor('svcPediatrie', (m, ep, rng) => { // pédiatrie : pavillon bas aux toits d
 decor('svcReeducation', (m, ep, rng) => { // centre de rééducation : pavillons bas bardés de bois en U autour d'un jardin, toits verts, promeneurs
   sol(m, 0xc6dca8);
   for (const [w, d, x, z] of [[0.64, 0.14, 0, -0.38], [0.14, 0.36, -0.32, -0.08], [0.14, 0.36, 0.32, -0.08]]) {
-    bloc(m, w, 0.11, d, BLANC, 0xb88a5a, x, z, Math.round(Math.max(w, d) * 12), 1); m.body.box(w - 0.02, 0.012, d - 0.02, 0x7fae58, { x, y: Y + 0.128, z });
+    bloc(m, w, 0.15, d, BLANC, 0xb88a5a, x, z, Math.round(Math.max(w, d) * 12), 1); m.body.box(w - 0.02, 0.012, d - 0.02, 0x7fae58, { x, y: Y + 0.168, z });
   }
   for (const [w, d] of [[0.03, 0.5], [0.42, 0.03]]) m.body.box(w, 0.003, d, 0xe8e0c8, { x: 0, y: Y, z: 0.0 });                // allées de gravier
   m.body.cyl(0.06, 0.06, 0.02, 12, BETON, { y: Y, z: 0 }); m.body.cyl(0.048, 0.048, 0.006, 12, 0x48c8e8, { y: Y + 0.016, z: 0 }); // bassin
@@ -117,8 +117,8 @@ decor('svcReeducation', (m, ep, rng) => { // centre de rééducation : pavillons
 });
 decor('svcBalneo', (m, ep, rng) => { // balnéothérapie : halle vitrée à verrières, bassin extérieur à lignes d'eau, transats
   sol(m, 0xe2ddd2);
-  m.body.box(0.5, 0.16, 0.28, VERRE, { y: Y, z: -0.24 }); for (let k = 0; k < 6; k++) m.body.box(0.008, 0.16, 0.284, BLANC, { x: -0.25 + k * 0.1, y: Y, z: -0.24 });
-  for (let k = 0; k < 5; k++) m.body.roof(0.09, 0.3, 0.05, 0xe8eef2, { x: -0.2 + k * 0.1, y: Y + 0.16, z: -0.24, ry: Math.PI / 2 }); // verrières en sheds
+  m.body.box(0.5, 0.2, 0.28, VERRE, { y: Y, z: -0.24 }); for (let k = 0; k < 6; k++) m.body.box(0.008, 0.2, 0.284, BLANC, { x: -0.25 + k * 0.1, y: Y, z: -0.24 });
+  for (let k = 0; k < 5; k++) m.body.roof(0.09, 0.3, 0.05, 0xe8eef2, { x: -0.2 + k * 0.1, y: Y + 0.2, z: -0.24, ry: Math.PI / 2 }); // verrières en sheds
   m.win.box(0.46, 0.06, 0.29, 0xbfe8f4, { y: Y + 0.03, z: -0.24 });
   m.body.box(0.5, 0.024, 0.24, 0xf0ece4, { y: Y, z: 0.14 }); m.body.box(0.44, 0.006, 0.18, 0x48c8e8, { y: Y + 0.02, z: 0.14 });   // bassin extérieur
   for (const z of [0.1, 0.18]) m.body.box(0.42, 0.003, 0.004, 0xf6d36b, { y: Y + 0.026, z });
@@ -131,14 +131,14 @@ decor('svcBalneo', (m, ep, rng) => { // balnéothérapie : halle vitrée à verr
 // ── Sécurité ─────────────────────────────────────────────────
 decor('svcPompiers', (m, ep, rng) => { // caserne de pompiers : remises rouges à trois portes, deux fourgons dehors, tour de manœuvre, un fourgon qui sort
   sol(m, 0xc9c6bf);
-  bloc(m, 0.62, 0.22, 0.3, BLANC, 0xd8302a, -0.04, -0.22, 6, 1); m.body.box(0.63, 0.03, 0.31, 0xd8302a, { x: -0.04, y: Y + 0.17, z: -0.22 });
+  bloc(m, 0.62, 0.3, 0.3, BLANC, 0xd8302a, -0.04, -0.22, 6, 1); m.body.box(0.63, 0.03, 0.31, 0xd8302a, { x: -0.04, y: Y + 0.19, z: -0.22 });
   for (const [k, x] of [[0, -0.24], [1, -0.04], [2, 0.16]]) { m.body.box(0.16, 0.15, 0.006, k === 2 ? 0xe8e2d6 : 0x3a3540, { x, y: Y, z: -0.068 }); if (k === 2) for (let j = 1; j < 6; j++) m.body.box(0.16, 0.004, 0.008, 0xc8c2b8, { x, y: Y + j * 0.025, z: -0.068 }); }
-  m.neon.box(0.3, 0.024, 0.006, 0xff5a3a, { x: -0.14, y: Y + 0.176, z: -0.066 });                                         // « POMPIERS »
+  m.neon.box(0.3, 0.03, 0.006, 0xff5a3a, { x: -0.14, y: Y + 0.235, z: -0.066 });                                         // « POMPIERS »
   pompe(cadre(m.body, -0.24, 0.0)); gyro(m, 'gyroP', -0.24, Y + 0.1, 0.07); m.body.box(0.5, 0.003, 0.24, 0xb8b4ac, { x: -0.04, y: Y, z: 0.04 });
   anime(m, 'pompe', pompe, [[-0.04, -0.02], [-0.04, 0.3], [0.3, 0.44], [0.56, 0.3]], 0.06, { flip: false });             // part en intervention, rentre en marche arrière
-  const tx = 0.4, tz = -0.26, th = 0.62;                                                                                      // la tour de manœuvre
+  const tx = 0.4, tz = -0.26, th = 0.8;                                                                                      // la tour de manœuvre
   m.body.box(0.13, th, 0.13, 0xb24a3a, { x: tx, y: Y, z: tz }); m.body.box(0.15, 0.02, 0.15, 0x5a5a62, { x: tx, y: Y + th, z: tz });
-  for (let k = 0; k < 5; k++) m.body.box(0.06, 0.06, 0.006, 0x2a2730, { x: tx, y: Y + 0.08 + k * 0.11, z: tz + 0.066 });
+  for (let k = 0; k < 6; k++) m.body.box(0.06, 0.06, 0.006, 0x2a2730, { x: tx, y: Y + 0.08 + k * 0.12, z: tz + 0.066 });
   m.body.seg([tx - 0.05, Y + th, tz + 0.07], [tx - 0.05, Y + 0.02, tz + 0.08], 0.005, 0xf2c230);                              // un tuyau qui sèche
   floodlight(m, 0.5, 0.2, Y, 0.3); treeS(m, -0.5, 0.3, Y, rng); lamp(m, 0.24, 0.3, Y);
   m.height = th + 0.05;
@@ -158,15 +158,15 @@ decor('svcExercice', (m, ep, rng) => { // aire d'exercice : maison à feu qui fu
 });
 decor('svcCommissariat', (m, ep, rng) => { // commissariat : bâtiment blanc à bandeau bleu, enseigne POLICE, drapeau, mât radio, voitures, une patrouille
   sol(m, 0xcfccc4);
-  bloc(m, 0.62, 0.3, 0.3, BLANC, BLEU, 0, -0.22, 7, 3); m.body.box(0.63, 0.02, 0.31, BLEU, { y: Y + 0.1, z: -0.22 });
+  bloc(m, 0.62, 0.4, 0.3, BLANC, BLEU, 0, -0.22, 7, 4); m.body.box(0.63, 0.02, 0.31, BLEU, { y: Y + 0.1, z: -0.22 });
   m.body.box(0.2, 0.012, 0.1, BLEU, { y: Y + 0.09, z: -0.03 }); m.win.box(0.14, 0.08, 0.006, 0xcfeaf2, { y: Y, z: -0.068 });          // entrée, marquise
-  m.neon.box(0.2, 0.03, 0.006, 0x4a8aff, { y: Y + 0.2, z: -0.066 }); for (const [k, c] of [[0, 0x2a4cb0], [1, BLANC], [2, ROUGE]]) m.body.box(0.02, 0.03, 0.006, c, { x: 0.13 + k * 0.02, y: Y + 0.2, z: -0.066 });
+  m.neon.box(0.2, 0.034, 0.006, 0x4a8aff, { y: Y + 0.15, z: -0.066 }); for (const [k, c] of [[0, 0x2a4cb0], [1, BLANC], [2, ROUGE]]) m.body.box(0.02, 0.034, 0.006, c, { x: 0.13 + k * 0.02, y: Y + 0.15, z: -0.066 });
   m.body.seg([-0.4, Y, 0.0], [-0.4, Y + 0.34, 0.0], 0.004, METAL); for (const [k, c] of [[0, 0x2a4cb0], [1, BLANC], [2, ROUGE]]) m.body.box(0.03, 0.06, 0.003, c, { x: -0.385 + k * 0.03, y: Y + 0.27, z: 0.0 }); // le drapeau
-  m.body.seg([0.2, Y + 0.318, -0.28], [0.2, Y + 0.62, -0.28], 0.005, METAL); for (let k = 0; k < 3; k++) m.body.box(0.06 - k * 0.015, 0.004, 0.004, METAL, { x: 0.2, y: Y + 0.46 + k * 0.05, z: -0.28 }); // mât radio
+  m.body.seg([0.2, Y + 0.418, -0.28], [0.2, Y + 0.72, -0.28], 0.005, METAL); for (let k = 0; k < 3; k++) m.body.box(0.06 - k * 0.015, 0.004, 0.004, METAL, { x: 0.2, y: Y + 0.56 + k * 0.05, z: -0.28 }); // mât radio
   parking(m, 0.08, 0.12, Y, 0, 3); for (const x of [-0.04, 0.12]) police(cadre(m.body, x, 0.12)); gyro(m, 'gyroC', 0.12, Y + 0.054, 0.12);
   anime(m, 'patrouille', police, [[0.5, 0.36], [-0.5, 0.36], [-0.56, -0.1], [-0.44, -0.46], [0.44, -0.46], [0.56, -0.1]], 0.08, { loop: true });
   lamp(m, 0.36, 0.18, Y); treeS(m, -0.24, 0.24, Y, rng); planter(m, -0.18, 0.08, Y, rng);
-  m.height = 0.64;
+  m.height = 0.74;
 });
 decor('svcParcPolice', (m, ep, rng) => { // parc des véhicules : fourgons et voitures sérigraphiés en rangs, guérite et barrière, clôture
   sol(m, 0x8f8c92);
@@ -179,9 +179,9 @@ decor('svcParcPolice', (m, ep, rng) => { // parc des véhicules : fourgons et vo
 });
 decor('svcCSU', (m, ep, rng) => { // centre de supervision urbaine : verre sombre, mur d'écrans, parabole, salle des serveurs, mâts de caméras
   sol(m, 0xc9ccd2);
-  bloc(m, 0.5, 0.26, 0.32, 0x3a4458, 0x6a7a9a, -0.06, -0.2);
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) m.neon.box(0.06, 0.05, 0.004, [0x7ad0ff, 0x8affc0, 0x9fb8ff][(r * 2 + c) % 3], { x: -0.26 + c * 0.08, y: Y + 0.04 + r * 0.07, z: -0.038 }); // le mur d'écrans
-  m.body.cyl(0.004, 0.006, 0.08, 6, METAL, { x: -0.2, y: Y + 0.278, z: -0.28 }); m.body.cone(0.07, 0.03, 12, 0xf2f4f6, { x: -0.2, y: Y + 0.36, z: -0.28, rx: Math.PI * 0.8 }); // parabole
+  bloc(m, 0.5, 0.34, 0.32, 0x3a4458, 0x6a7a9a, -0.06, -0.2);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) m.neon.box(0.06, 0.05, 0.004, [0x7ad0ff, 0x8affc0, 0x9fb8ff][(r * 2 + c) % 3], { x: -0.26 + c * 0.08, y: Y + 0.04 + r * 0.07, z: -0.038 }); // le mur d'écrans
+  m.body.cyl(0.004, 0.006, 0.08, 6, METAL, { x: -0.2, y: Y + 0.358, z: -0.28 }); m.body.cone(0.07, 0.03, 12, 0xf2f4f6, { x: -0.2, y: Y + 0.44, z: -0.28, rx: Math.PI * 0.8 }); // parabole
   bloc(m, 0.2, 0.12, 0.22, 0xb9bcc4, 0x6a7a9a, 0.36, -0.22); for (const [k, z] of [[0, -0.28], [1, -0.16]]) ventilo(m, 0.36, Y + 0.138, z, 'clim' + k, 0.03); // serveurs
   for (const [k, x, z] of [[0, 0.3, 0.2], [1, -0.4, 0.22], [2, 0.0, 0.4]]) { m.body.seg([x, Y, z], [x, Y + 0.3, z], 0.004, 0x5a5f68);
     A(m, 'camera' + k, geoDe(g => { g.box(0.016, 0.014, 0.036, BLANC, { z: 0.02 }); g.box(0.012, 0.01, 0.004, VITRE, { z: 0.04, y: 0.002 }); }), (t, o) => o.makeRotationY(Math.sin(t * 0.5 + k) * 1.2).setPosition(x, Y + 0.3, z)); }
@@ -192,11 +192,11 @@ decor('svcGardeCotes', (m, ep, rng) => { // station des garde-côtes : darse, ca
   sol(m, 0xcfccc4);
   m.body.box(0.74, 0.012, 0.26, 0x3fa6d8, { y: 0.002, z: 0.28 }); for (const x of [-0.38, 0.38]) m.body.box(0.03, 0.022, 0.26, BLANC, { x, y: 0, z: 0.28 });
   m.body.box(0.14, 0.01, 0.2, 0x8a8680, { x: -0.16, y: 0.006, z: 0.08, rx: 0.1 });                                                     // cale de halage
-  bloc(m, 0.34, 0.2, 0.24, BLANC, 0xf06a2a, -0.16, -0.18, 0, 1); m.body.box(0.2, 0.16, 0.006, 0x3a3540, { x: -0.16, y: Y, z: -0.058 }); m.body.box(0.35, 0.03, 0.245, 0xf06a2a, { x: -0.16, y: Y + 0.14, z: -0.18 });
+  bloc(m, 0.34, 0.26, 0.24, BLANC, 0xf06a2a, -0.16, -0.18, 0, 1); m.body.box(0.2, 0.18, 0.006, 0x3a3540, { x: -0.16, y: Y, z: -0.058 }); m.body.box(0.35, 0.03, 0.245, 0xf06a2a, { x: -0.16, y: Y + 0.2, z: -0.18 });
   const canot = g => { g.box(0.05, 0.03, 0.14, 0xf06a2a); g.box(0.04, 0.03, 0.05, BLANC, { y: 0.03, z: -0.01 }); g.box(0.042, 0.01, 0.052, 0x2a3a5a, { y: 0.05, z: -0.01 }); };
   m.body.box(0.05, 0.03, 0.14, 0xf06a2a, { x: -0.16, y: Y, z: -0.12 }); m.body.box(0.04, 0.03, 0.05, BLANC, { x: -0.16, y: Y + 0.03, z: -0.12 }); // un canot au hangar
   A(m, 'canot', geoDe(canot), trajet([[-0.16, 0.2], [0.0, 0.3], [0.3, 0.3]], 0.03, 0.006, {}));
-  m.body.seg([-0.04, Y + 0.218, -0.24], [-0.04, Y + 0.3, -0.24], 0.004, METAL); A(m, 'radar', geoDe(g => g.box(0.09, 0.012, 0.008, BLANC)), { pivot: [-0.04, Y + 0.3, -0.24], speed: 1.6 });
+  m.body.seg([-0.04, Y + 0.278, -0.24], [-0.04, Y + 0.36, -0.24], 0.004, METAL); A(m, 'radar', geoDe(g => g.box(0.09, 0.012, 0.008, BLANC)), { pivot: [-0.04, Y + 0.36, -0.24], speed: 1.6 });
   m.body.box(0.3, 0.008, 0.26, 0x5a5f68, { x: 0.32, y: Y, z: -0.2 }); helisurface(m, 0.32, -0.2, Y + 0.008, 0.11);
   helico(m, 'helicoG', 0.32, -0.2, Y + 0.024, Y + 0.4, 0xf2c230, 0.22);
   for (const x of [-0.3, 0.06, 0.3]) m.body.box(0.012, 0.03, 0.012, 0x2a2730, { x, y: Y, z: 0.15 });                                  // bollards
@@ -240,22 +240,27 @@ decor('svcTalus', (m, ep, rng) => { // casier refermé : butte engazonnée, puit
 });
 
 // ── La place des spécialités ─────────────────────────────────
-// Le pôle déchets passe d'une liste de pièces à une couronne (mêmes installations) : l'emplacement 0 remplace l'incinérateur, le tri et le
-// compost, l'emplacement 1 la déchèterie et le dépôt de bennes. L'hôpital et la caserne gardent leur bâtiment principal : chaque spécialité
-// y laisse un jardin (null), où il se pose quand les deux emplacements sont pris.
-baseModerne('dechets', { p: undefined, r: ['w:incin', 'w:decheterie', 'w:tri', 'w:garage', 'w:compost', null], rs: 0.34 });
+// Sans les petits immeubles de remplissage le long des rues (décor « svcDegage », qui ne dessine rien) : ils noyaient les pièces des spécialités.
+// Hôpital : les immeubles passent dans les secteurs impairs (même aspect), l'hôpital se pose dans un secteur pair libre ; avec une spécialité,
+// il prend son jardin (null). Caserne : chaque spécialité laisse aussi un jardin, où se pose la caserne quand les deux emplacements sont pris.
+// Pôle déchets : la liste de pièces devient une couronne (mêmes installations) ; l'emplacement 0 remplace l'incinérateur, le tri et le compost.
+decor('svcDegage', () => {});
+baseModerne('hopital', { r: [null, 'n:immeuble', '-', 'n:immeuble', null, 'n:immeuble'], rs: 0.44 });
+baseModerne('securite', { rs: 0.42 });
+baseModerne('dechets', { p: undefined, r: ['w:incin', 'w:decheterie', 'w:tri', 'w:garage', 'w:compost', null], rs: 0.38, d: 'svcDegage' });
+const sp = (base, id, nom, r) => specialite(base, id, { nom, r, d: 'svcDegage' });
 
-specialite('hopital', 'urgences', { nom: 'Urgences et traumatologie', r: ['d:svcUrgences', 'd:svcHeliport', null] });
-specialite('hopital', 'recherche', { nom: 'Recherche clinique', r: ['m:labo', 'd:svcBiotech', null] });
-specialite('hopital', 'maternite', { nom: 'Maternité et pédiatrie', r: ['d:svcMaternite', 'd:svcPediatrie', null] });
-specialite('hopital', 'reeducation', { nom: 'Centre de rééducation', r: ['d:svcReeducation', 'd:svcBalneo', null] });
+sp('hopital', 'urgences', 'Urgences et traumatologie', ['d:svcUrgences', 'd:svcHeliport', null]);
+sp('hopital', 'recherche', 'Recherche clinique', ['m:labo', 'd:svcBiotech', null]);
+sp('hopital', 'maternite', 'Maternité et pédiatrie', ['d:svcMaternite', 'd:svcPediatrie', null]);
+sp('hopital', 'reeducation', 'Centre de rééducation', ['d:svcReeducation', 'd:svcBalneo', null]);
 
-specialite('securite', 'pompiers', { nom: 'Caserne de pompiers', r: ['d:svcPompiers', 'd:svcExercice', null] });
-specialite('securite', 'commissariat', { nom: 'Commissariat', r: ['d:svcCommissariat', 'd:svcParcPolice', null] });
-specialite('securite', 'video', { nom: 'Vidéoprotection', r: ['d:svcCSU', 'm:antennes', null] });
-specialite('securite', 'gardecotes', { nom: 'Garde-côtes', r: ['d:svcGardeCotes', 'm:phare', null] });
+sp('securite', 'pompiers', 'Caserne de pompiers', ['d:svcPompiers', 'd:svcExercice', null]);
+sp('securite', 'commissariat', 'Commissariat', ['d:svcCommissariat', 'd:svcParcPolice', null]);
+sp('securite', 'video', 'Vidéoprotection', ['d:svcCSU', 'm:antennes', null]);
+sp('securite', 'gardecotes', 'Garde-côtes', ['d:svcGardeCotes', 'm:phare', null]);
 
-specialite('dechets', 'incinerateur', { nom: 'Incinérateur à valorisation', r: ['w:incin', 'w:quai', 'e:poste'] });
-specialite('dechets', 'recyclage', { nom: 'Centre de tri et recyclage', r: ['w:tri', 'd:svcBalles', 'd:svcRecyclerie'] });
-specialite('dechets', 'methanisation', { nom: 'Méthanisation et compost', r: ['w:metha', 'w:compost', 'm:serre'] });
-specialite('dechets', 'decharge', { nom: 'Décharge', r: ['w:decharge', 'd:svcTalus', 'w:decharge'] });
+sp('dechets', 'incinerateur', 'Incinérateur à valorisation', ['w:incin', 'w:quai', 'e:poste']);
+sp('dechets', 'recyclage', 'Centre de tri et recyclage', ['w:tri', 'd:svcBalles', 'd:svcRecyclerie']);
+sp('dechets', 'methanisation', 'Méthanisation et compost', ['w:metha', 'w:compost', 'm:serre']);
+sp('dechets', 'decharge', 'Décharge', ['w:decharge', 'd:svcTalus', 'w:decharge']);

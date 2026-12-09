@@ -6,6 +6,7 @@ Plusieurs jeux web dans un seul dépôt, **un dossier par jeu**, et un **launche
 web_game/
 ├── demarrer_WEB_GAME.sh   lance le launcher de jeux
 ├── launcher/              la page de choix + le petit serveur (Python, sans dépendance)
+├── web_cites/            Cités de l'archipel (city builder sur web_engine_3D, graphismes dans web_cites/graphismes)
 ├── web_coupable/         Trouve le coupable (moteur Rust + interface web, avec son propre serveur)
 └── <mon_jeu>/             un jeu = un dossier avec un index.html
     └── jeu.json           facultatif : {"nom": "...", "description": "...", "accent": "#ef4444"}

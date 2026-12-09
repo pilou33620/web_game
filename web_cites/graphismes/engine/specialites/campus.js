@@ -10,9 +10,8 @@ const y = 0.035, S = 0.38; // dessus de la parcelle d'un modèle, échelle de la
 /** Pose les trois bâtiments b[j](rng) dans les secteurs de l'emplacement k, façade (+z) vers le carrefour. */
 const poser = (m, rng, k, b, O, R = 0.56) => O.secteurs(k, R).forEach((s, j) => {
   if (b[j]) O.incruster(m, b[j](rng), s.x, s.z, S, s.a + Math.PI);
-  const c = Math.cos(s.a), n = Math.sin(s.a); // devant, côté carrefour : deux arbres et un réverbère sur le parvis
+  const c = Math.cos(s.a), n = Math.sin(s.a); // devant, côté carrefour : deux arbres sur le parvis
   for (const u of [-0.07, 0.07]) O.arbre(m, n * 0.3 + c * u, c * 0.3 - n * u, 'moderne', rng, 0.8);
-  O.lamp(m, n * 0.27, c * 0.27, O.Y0, 0.08);
 });
 const bloc = (m, w, h, d, c, x, z, cols, rows, yy = y) => { m.body.box(w, h, d, c, { x, y: yy, z }); windows(m, w, h, d, yy, cols, rows, { x, z }); };
 const sol = (m, r, c) => m.body.cyl(r, r, 0.006, 6, c, { y, ry: Math.PI / 6 });

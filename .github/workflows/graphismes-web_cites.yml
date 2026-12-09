@@ -1,0 +1,36 @@
+name: graphismes web_cites
+
+# Chaque lundi (ou à la demande), installe la dernière bibliothèque graphique de web_engine_3D ; si elle a changé,
+# pousse la branche maj-graphismes-web_cites et ouvre une demande de fusion. Modèle : web_engine_3D/outils/jeu/graphismes.yml, adapté au dossier web_cites.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branche, étiquette ou commit de web_engine_3D'
+        default: main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer la bibliothèque
+        run: bash web_cites/outils/maj-graphismes.sh "${{ inputs.ref || 'main' }}"
+      - name: Demande de fusion si elle a changé
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A web_cites
+          if git diff --cached --quiet; then echo "graphismes déjà à jour"; exit 0; fi
+          v=$(python3 -c "import json,glob; print(json.load(open('web_cites/graphismes/VERSION.json'))['version'])")
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B maj-graphismes-web_cites
+          git commit -m "Cités de l’archipel, graphismes : bibliothèque web_engine_3D $v"
+          git push -f origin maj-graphismes-web_cites
+          gh pr create --head maj-graphismes-web_cites --title "Cités de l’archipel, graphismes : bibliothèque web_engine_3D $v" --body "Mise à jour automatique depuis web_engine_3D (web_cites/outils/maj-graphismes.sh)." || echo "demande déjà ouverte, ou création de demandes interdite aux actions dans les réglages du dépôt"

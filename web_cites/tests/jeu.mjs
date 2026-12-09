@@ -18,7 +18,7 @@ p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.te
 await p.goto(`http://localhost:${srv.address().port}/index.html`);
 await p.waitForSelector('#choixIles button', { timeout: 120000 });
 await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/jeu-accueil.png` });
-await p.click('#choixIles button:nth-child(9)'); // Bordeaux
+await p.evaluate(() => document.querySelector('#choixIles button:nth-child(9)').click()); // Bordeaux (un clic direct : sans GPU, une image prend plus d'une seconde)
 await p.waitForTimeout(1500);
 const bilan = await p.evaluate(() => {
   const { monde: m, S } = window.cites, j = m.iles[m.joueur], C = m.carte.cases, faits = [];
@@ -28,7 +28,7 @@ const bilan = await p.evaluate(() => {
   const e = j.quartiers.find(q => q.type === 'energie'); S.ameliorer(m, j, e.c); window.cites.moisSuivant(); window.cites.moisSuivant();
   const ch = S.choixSpecialites(m, j, e.c).find(x => !x.raison); if (ch) faits.push('spe:' + (S.specialiser(m, j, e.c, ch.s.id) || ch.s.id));
   for (let k = 0; k < 3; k++) window.cites.moisSuivant();
-  const c = hexa.grid.cells[j.quartiers[0].c]; hexa.rig.focus(c.x, c.z + 1, 9);
+  const c = hexa.grid.cells[j.quartiers[0].c]; hexa.rig.focus(c.x, c.z + 1, 26);
   return { faits, pop: j.pop, tresor: Math.round(j.tresor), quartiers: j.quartiers.length, poses: hexa.buildings.items.size };
 });
 await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/jeu-ville.png` });

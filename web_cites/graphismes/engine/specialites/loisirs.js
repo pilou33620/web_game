@@ -2,7 +2,7 @@
 import { specialite, baseModerne, OUTILS } from '../Quartiers.js';
 import { nouveauModele } from '../models.js';
 
-const { Y0, geoDe, passant, auto, nageurs, taille, MOB } = OUTILS;
+const { Y0, geoDe, nageurs } = OUTILS;
 const PI = Math.PI;
 
 // ── Outils locaux : chaque bâtiment est dessiné dans un modèle neuf (façade vers +z, sol à Y0), puis posé dans son secteur ──
@@ -19,10 +19,9 @@ function palmier(t, x, z, h = 0.1) {
   for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283; t.body.seg([x + 0.008, Y0 + h, z], [x + 0.008 + Math.sin(a) * 0.035, Y0 + h - 0.016, z + Math.cos(a) * 0.035], 0.005, k % 2 ? 0x4f8a3a : 0x5e9e40); }
 }
 function arbre(t, x, z, s = 1, rng) { OUTILS.arbre(t, x, z, 'moderne', rng, s); }
-function parasol(t, x, z, c) { C(t, 0.002, 0.05, 0xe8e4ec, x, z, 0, 4); t.body.cone(0.032, 0.016, 8, c, { x, y: Y0 + 0.044, z }); }
 function transat(t, x, z, ry = 0, c = 0xf0ece4) { B(t, 0.016, 0.005, 0.036, c, x, z, 0.004, ry); }
 function bassin(t, w, d, x, z, c = BLEU) { B(t, w + 0.02, 0.012, d + 0.02, 0xf0ece4, x, z); B(t, w, 0.004, d, c, x, z, 0.01); }
-/** Des gens immobiles (une foule, un public). */
+/** Des gens immobiles (un public, une file d’attente). */
 function gens(t, x, z, w, d, n, rng) { for (let k = 0; k < n; k++) { const px = x + (rng() - 0.5) * w, pz = z + (rng() - 0.5) * d; B(t, 0.006, 0.012, 0.005, VIF[k % 6], px, pz); t.body.ball(0.0032, 0xf0c8a0, { x: px, y: Y0 + 0.015, z: pz }); } }
 /** Un voilier (coque, mât, voile) le long de z. */
 function voilier(t, x, z, ry = 0, y = -0.01, s = 1) {
@@ -65,8 +64,8 @@ const casino = (t) => {
 };
 const casinoTour = (t) => {
   B(t, 0.18, 0.04, 0.15, 0xe8d8b0); W(t, 0.181, 0.012, 0.151, 0, 0, 0.014);
-  B(t, 0.11, 0.34, 0.09, 0xead8a8, 0, -0.01, 0.04);
-  for (let k = 0; k < 10; k++) W(t, 0.112, 0.012, 0.092, 0, -0.01, 0.06 + k * 0.031);
+  B(t, 0.11, 0.34, 0.09, 0xeeeae2, 0, -0.01, 0.04);
+  for (let k = 0; k < 10; k++) W(t, 0.112, 0.014, 0.092, 0, -0.01, 0.06 + k * 0.031, 0xb8c8d8);
   for (const s of [-1, 1]) B(t, 0.008, 0.36, 0.094, 0xd8b04a, s * 0.056, -0.01, 0.04);
   B(t, 0.09, 0.03, 0.07, 0xd8b04a, 0, -0.01, 0.38); t.body.cone(0.035, 0.05, 4, 0xd8b04a, { x: 0, y: Y0 + 0.41, z: -0.01, ry: PI / 4 });
   N(t, 0.115, 0.006, 0.095, 0xff3a5a, 0, -0.01, 0.37);
@@ -182,7 +181,7 @@ baseModerne('tourisme', { d: 'plageStation', p: undefined, r: ['-', 'n:grattecie
 function station(m, rng, k, plage, bati) {
   OUTILS.secteurs(k, RT).forEach((s, j) => {
     if (s.z > 0.45) return poser(m, plage, 0, 0, 0, rng);                                                  // (la plage : dessinée en coordonnées de la case)
-    poser(m, (t, r) => bati(t, r, j, s), s.x, s.z, s.z > 0.1 ? 0 : s.a + PI, rng);
+    poser(m, (t, r) => bati(t, r, j, s), s.x, s.z, s.z > 0.1 ? 0 : s.a + PI, rng, 1.3); // (un peu plus grands : à côté des tours de la station)
   });
 }
 
@@ -240,7 +239,7 @@ const thalasso = (t, rng, j) => {
   t.body.cyl(0.042, 0.042, 0.03, 16, 0x7fd0d8, { x: 0.05, y: Y0 + 0.07, z: -0.05, sy: 1 }); t.body.ball(0.04, 0x9fe0e8, { x: 0.05, y: Y0 + 0.07, z: -0.05 }, 1);
   W(t, 0.152, 0.018, 0.082, -0.03, -0.05, 0.03, 0xbff0f0); B(t, 0.16, 0.006, 0.09, 0x3fb7a8, -0.03, -0.05, 0.07);
   bassin(t, 0.1, 0.05, -0.04, 0.05, 0x5ad8e0); C(t, 0.025, 0.006, 0xf0ece4, 0.07, 0.05, 0.01, 12); C(t, 0.02, 0.004, 0x9fe8f0, 0.07, 0.05, 0.014, 12);
-  t.emitters.push({ x: -0.04, y: Y0 + 0.02, z: 0.05, type: 'steam_q', rate: 0.6 }, { x: 0.07, y: Y0 + 0.02, z: 0.05, type: 'steam_q', rate: 0.4 });
+  t.emitters.push({ x: 0.07, y: Y0 + 0.02, z: 0.05, type: 'steam_q', rate: 0.15 }); // (la vapeur du bain chaud)
   for (const s of [-1, 1]) transat(t, -0.04 + s * 0.03, 0.09, PI / 2);
   palmier(t, 0.11, -0.02, 0.08); palmier(t, -0.115, 0.06, 0.09);
 };
@@ -261,7 +260,7 @@ const marina = (t, rng, j, s) => {
   C(t, 0.0015, 0.13, 0xf6f4ee, -0.11, 0.0, 0, 4); B(t, 0.002, 0.016, 0.026, 0x2f5fa8, -0.11, 0.013, 0.11); // le mât de pavillon
   for (let k = 0; k < 3; k++) { const x = 0.0 + k * 0.045; for (const z of [-0.03, 0.05]) B(t, 0.03, 0.012, 0.004, 0x5a5e66, x, z); voilier(t, x, 0.01, 0, 0.012, 0.9); } // au sec
   B(t, 0.06, 0.04, 0.05, 0xb8bcc6, -0.07, 0.06); // l'atelier de carénage
-  if (s.z > 0.1) { ponton(t, 0, 0.17, 0.45); for (const sx of [-1, 1]) voilier(t, sx * 0.035, 0.4, 0, -0.012, 0.8); } // (front de mer : le ponton jusque dans l'eau)
+  if (s.z > 0.1) { ponton(t, 0, 0.13, 0.34); for (const sx of [-1, 1]) voilier(t, sx * 0.032, 0.3, 0, -0.012, 0.8); } // (front de mer : le ponton jusque dans l'eau)
 };
 const marinaPlage = (t, rng) => { // les pontons du bassin, en peigne, et les voiliers
   ponton(t, 0, 0.5, 0.71, 0.035); B(t, 0.26, 0.006, 0.018, 0xa88a62, 0, 0.665, -0.004);
@@ -276,7 +275,10 @@ specialite('tourisme', 'marina', {
 //  Parc aquatique : le parc aquatique en miniature au milieu, ses spécialités dans la couronne
 // ═════════════════════════════════════════════════════════════
 const RP = 0.62;
-baseModerne('parc', { p: [['d:aquapark', 0, 0.02, 0.55]], r: Array(6).fill(null), R: RP, rues: false, v: [[[0.44, -0.76], [0.2, -0.36]]] });
+OUTILS.decor('pelouseParc', (m) => { // une pelouse sous la couronne, une esplanade sous le parc aquatique
+  m.body.cyl(0.8, 0.8, 0.003, 6, 0x7fb04e, { y: Y0 }); m.body.cyl(0.46, 0.46, 0.004, 24, 0xd8d4cc, { y: Y0, sz: 0.85 });
+});
+baseModerne('parc', { d: 'pelouseParc', p: [['d:aquapark', 0, 0.02, 0.62]], r: Array(6).fill(null), R: RP, rues: false, v: [[[0.44, -0.76], [0.2, -0.36]]] });
 
 // Toboggans géants : tour d'escaliers et toboggans en spirale jusqu'au bassin de réception
 const toboggans = (t, rng, s) => {

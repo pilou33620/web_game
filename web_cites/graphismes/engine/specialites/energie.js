@@ -14,6 +14,17 @@ const ROUGE = 0xff3b3b, BETON = 0xd9d5c9, GRAVIER = 0xbdb6a6, CHARBON = 0x2a2730
 function parSecteur(m, k, O, f) {
   O.secteurs(k).forEach((s, j) => { const t = M(); t.height = 0.2; if (f(t, j) !== false) O.incruster(m, t, s.x, s.z, 1, s.a); });
 }
+/** Le point (lx, lz) du repère local du secteur s, en coordonnées du quartier. */
+const versCase = (s, lx, lz) => [s.x + lx * Math.cos(s.a) + lz * Math.sin(s.a), s.z - lx * Math.sin(s.a) + lz * Math.cos(s.a)];
+/** Champ de panneaux photovoltaïques dans le secteur s : rangées alignées sur la case (pas sur le secteur), toutes tournées vers +z. */
+function champPV(m, O, s) {
+  for (let x = -0.9; x < 0.9; x += 0.058) for (let z = -0.9; z < 0.9; z += 0.05) {
+    const dx = x - s.x, dz = z - s.z, lx = dx * Math.cos(s.a) - dz * Math.sin(s.a), lz = dx * Math.sin(s.a) + dz * Math.cos(s.a);
+    if (lz < -0.16 || lz > 0.24 || Math.abs(lx) > 0.1 + (lz + 0.16) * 0.42 || Math.hypot(x, z) > 0.76) continue;
+    m.body.box(0.004, 0.022, 0.004, METAL, { x, y: O.Y0, z: z - 0.004 });
+    m.body.box(0.052, 0.003, 0.034, 0x23417a, { x, y: O.Y0 + 0.02, z, rx: 0.5 }); m.win.box(0.05, 0.001, 0.003, 0x9ab8e8, { x, y: O.Y0 + 0.031, z: z - 0.015, rx: 0.5 }); // (le liseré qui accroche la lumière)
+  }
+}
 const dalle = (t, w, d, c, x = 0, z = 0) => t.body.box(w, 0.004, d, c, { x, y: 0, z });
 /** Tour de refroidissement : hyperboloïde blanche, bassin au pied, panache de vapeur. */
 function tourRefroid(t, x, z, s) {
@@ -49,12 +60,12 @@ specialite('energie', 'thermique', {
       t.body.box(0.2, 0.12, 0.12, 0x9c5a44, { x: 0.02, y: 0, z: -0.08 }); t.body.box(0.21, 0.014, 0.13, 0xe0d6c4, { x: 0.02, y: 0.12, z: -0.08 }); // salle des machines
       t.win.box(0.17, 0.02, 0.122, 0xffe2a8, { x: 0.02, y: 0.06, z: -0.08 });
       t.body.box(0.1, 0.22, 0.1, 0x8e9aa4, { x: 0.06, y: 0, z: 0.05 }); t.body.box(0.104, 0.02, 0.104, 0x6b6f75, { x: 0.06, y: 0.2, z: 0.05 }); // chaudière
+      for (const y of [0.07, 0.14]) t.body.box(0.104, 0.008, 0.104, 0x6b6f75, { x: 0.06, y, z: 0.05 }); t.win.box(0.102, 0.01, 0.03, 0xffe2a8, { x: 0.06, y: 0.17, z: 0.05 });
       for (let i = 0; i < 7; i++) t.body.cyl(0.024 - (i + 1) * 0.0012, 0.024 - i * 0.0012, 0.07, 10, i % 2 ? PAL.white : 0xd8433a, { x: -0.1, y: i * 0.07, z: 0.11 }); // cheminée rouge et blanche
       t.body.cyl(0.017, 0.017, 0.012, 10, DARKM, { x: -0.1, y: 0.49, z: 0.11 }); t.neon.box(0.01, 0.01, 0.01, ROUGE, { x: -0.083, y: 0.46, z: 0.11 });
       t.body.seg([-0.08, 0.1, 0.1], [0.02, 0.12, 0.06], 0.014, 0x6b6f75); // carneau
       t.emitters.push({ x: -0.1, y: 0.52, z: 0.11, type: 'dark', rate: 12 }, { x: 0.06, y: 0.25, z: 0.05, type: 'smoke', rate: 4 });
       for (const [x, z, r] of [[0.1, 0.22, 0.06], [-0.04, 0.24, 0.045]]) t.body.cone(r, r * 0.7, 7, CHARBON, { x, y: 0, z, ry: rng() * 3 }); // parc à charbon
-      t.body.seg([0.1, 0.02, 0.2], [0.08, 0.18, 0.08], 0.008, 0x6b6f75); // convoyeur vers la chaudière
       t.height = 0.55;
     });
   },
@@ -71,7 +82,7 @@ specialite('energie', 'eolien', {
     });
     O.secteurs(k, 0.61).forEach((s, j) => {
       eolienne(m, O, s.x, s.z, 0.46 + j * 0.04, 'eolienne' + k + j);
-      for (const [lx, lz] of [[-0.12, 0.1], [-0.09, 0.16]]) O.arbre(m, s.x + lx * Math.cos(s.a) + lz * Math.sin(s.a), s.z - lx * Math.sin(s.a) + lz * Math.cos(s.a), 'moderne', rng, 1); // une haie d'arbres
+      for (const [lx, lz] of [[-0.12, 0.1], [-0.09, 0.16]]) O.arbre(m, ...versCase(s, lx, lz), 'moderne', rng, 1); // une haie d'arbres
     });
   },
 });
@@ -79,11 +90,11 @@ specialite('energie', 'eolien', {
 // ── Ferme solaire : deux champs de panneaux et une tour solaire entourée de ses héliostats.
 specialite('energie', 'solaire', {
   nom: 'Ferme solaire',
-  r: ['-', 'e:solaire', 'e:solaire'],
+  r: ['-', '-', '-'],
   dessin(m, rng, k, niveau, O) {
     parSecteur(m, k, O, (t, j) => {
-      if (j) return false;
       dalle(t, 0.36, 0.44, 0xcfc4a4, 0, 0.04);
+      if (j) return t.body.box(0.05, 0.03, 0.03, 0xe8e4da, { x: -0.1, y: 0, z: -0.15 }); // (un onduleur au bout des rangées)
       for (let i = 0; i < 28; i++) { // héliostats en arcs autour de la tour, inclinés vers elle
         const a = (i % 14) / 13 * Math.PI * 1.5 - Math.PI * 0.75, r = i < 14 ? 0.11 : 0.17, x = Math.sin(a) * r, z = 0.05 + Math.cos(a) * r;
         if (Math.hypot(x, z - 0.05) < 0.08 || z < -0.17 || Math.abs(x) > 0.17 + z * 0.2) continue;
@@ -96,6 +107,7 @@ specialite('energie', 'solaire', {
       t.body.box(0.07, 0.04, 0.04, 0xe8e4da, { x: 0.1, y: 0, z: -0.12 }); // onduleurs, salle de commande
       t.height = 0.41;
     });
+    O.secteurs(k).slice(1).forEach(s => champPV(m, O, s));
   },
 });
 
