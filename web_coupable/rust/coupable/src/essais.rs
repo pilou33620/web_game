@@ -47,8 +47,11 @@ fn verifier(p: &Partie, msg: &str) {
     if m == "meurtre" || m == "poison" {
         assert!(p.agents[p.victime.unwrap()].mort > 0.0, "{msg} : la victime n'est pas tombée");
     }
-    if m == "poison" {
-        assert!(p.agents[p.victime.unwrap()].mort > p.t_evenement, "{msg} : morte avant l'empoisonnement");
+    if m == "meurtre" || m == "poison" {
+        // elle ne tombe pas sur le coup : quelques secondes plus tard, ailleurs
+        let v = p.victime.unwrap();
+        let tm = p.agents[v].mort;
+        assert!(tm > p.t_evenement + 0.5 || tm >= DUREE - 1.1, "{msg} : morte sur le coup ({:.2} / {:.2})", tm, p.t_evenement);
     }
     if m == "bombe" {
         assert_eq!(p.objets.iter().filter(|o| o.bombe).count(), 1, "{msg}");
@@ -213,6 +216,13 @@ fn profilage_visible() {
             }
         }
         ajout("approches", proches.len() as f64);
+        // la victime tombe ailleurs et plus tard : le tueur est déjà loin
+        let (v, c) = (p.victime.unwrap(), p.coupables[0]);
+        let (te, tm) = (p.t_evenement, p.agents[v].mort);
+        let k = |t: f64| (t * HZ).round() as usize;
+        let pos = |i: usize, t: f64| pt(p.canal(k(t), i, 0), p.canal(k(t), i, 1));
+        ajout("chuteLoin", dist(pos(v, te), pos(v, tm)));
+        ajout("tueurLoin", dist(pos(c, tm), pos(v, tm)));
     }
     let r: BTreeMap<&str, f64> = m.iter().map(|(k, l)| (*k, (moy(l) * 100.0).round() / 100.0)).collect();
     println!("profilage : {r:?}");
@@ -222,6 +232,7 @@ fn profilage_visible() {
     assert!(g("fixe") < 0.25, "guet invisible");
     assert!(g("longe") < 1.8, "périphérie invisible");
     assert!(g("fuite") > 1.4, "fuite invisible");
+    assert!(g("chuteLoin") > 1.5 && g("tueurLoin") > 2.0, "la victime tombe sur place, à côté du tueur");
     assert!(g("approches") >= 4.0, "trop peu d'innocents s'approchent de la victime");
     assert!(g("errance") > 0.55, "errance invisible");
     assert!(g("balayage") > 0.6, "hypervigilance invisible");
