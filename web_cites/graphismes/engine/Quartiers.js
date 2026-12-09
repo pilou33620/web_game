@@ -978,13 +978,17 @@ export const specDe = (q, ep) => q.par[ep] || (XVIII.includes(ep) ? q.par.xviii 
 /** Les types du catalogue des quartiers d'une époque, dans l'ordre de QUARTIERS. */
 export const quartiersDe = ep => QUARTIERS.filter(q => specDe(q, ep)).map(q => `${ep}_q_${q.id}`);
 
+/** Un quartier traversable a des rues de bord à bord (en étoile ; en mode dense, ses chaussées vers les côtés reliés : CATALOG.liens, voir
+ *  Buildings.relier) ; à refaire quand sa spécification change (baseModerne), sinon ses chaussées partent vers les six côtés. */
+const traversable = s => s.rues !== false && !!(s.c || s.r?.length);
+function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s); if (c.epoque === 'moderne') c.liens = c.traverse; }
 CATEGORIES.quartiers = 'Quartiers';
 for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUARTIERS) {
   const s = specDe(q, ep);
   if (!s) continue;
   const id = `${ep}_q_${q.id}`;
-  CATALOG[id] = { name: s.n || q.nom, cat: 'quartiers', epoque: ep, energy: 0, lien: null, quartier: q.id, variants: ETATS.length, traverse: s.rues !== false && !!(s.c || s.r?.length), ...(q.cote && { rule: 'coast', quai: 0 }) };
-  if (ep === 'moderne') CATALOG[id].liens = CATALOG[id].traverse; // (mode dense : ses chaussées vont vers les côtés reliés, voir Buildings.relier)
+  CATALOG[id] = { name: s.n || q.nom, cat: 'quartiers', epoque: ep, energy: 0, lien: null, quartier: q.id, variants: ETATS.length, ...(q.cote && { rule: 'coast', quai: 0 }) };
+  traverser(id, s);
   MODELS[id] = (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, ep, rng) : abime(construire(q, s, ep, rng, v < 3 ? v + 1 : 3, liens), ETATS[v], rng);
 }
 
@@ -1002,7 +1006,11 @@ export const OUTILS = { Y0, MOB, bus, box, arbre, eau, garnir, bassin, rue, anim
   decor: (nom, f) => { DECOR[nom] = f; },
 };
 /** Change la spécification moderne d'un quartier de base (pour faire de la place aux spécialités). */
-export function baseModerne(base, patch) { const q = QUARTIERS.find(x => x.id === base); if (!q?.par.moderne) throw new Error(`Quartiers : pas de quartier moderne ${base}`); Object.assign(q.par.moderne, patch); }
+export function baseModerne(base, patch) {
+  const q = QUARTIERS.find(x => x.id === base); if (!q?.par.moderne) throw new Error(`Quartiers : pas de quartier moderne ${base}`); Object.assign(q.par.moderne, patch);
+  traverser(`moderne_q_${base}`, q.par.moderne);
+  for (const id in CATALOG) if (id.startsWith(`moderne_q_${base}~`)) traverser(id, fusion(q, CATALOG[id].specialites.map(x => SPECIALITES[base].find(sp => sp.id === x)))); // (les combinaisons déjà inscrites)
+}
 /** Inscrit une spécialité du quartier base. def : { nom, r: [3 éléments, comme ceux de QUARTIERS] , p: [[clé, x, z, échelle, ry]] (miroir pour l'emplacement 1),
  *  d: décor(s) de DECOR, dessin(m, rng, emplacement, niveau, OUTILS) }. */
 export function specialite(base, id, def) {
@@ -1021,6 +1029,7 @@ export function typeSpecialise(base, ids = []) {
 function inscrireCombo(q, specs) {
   const id = typeSpecialise(q.id, specs.map(x => x.id)), base = CATALOG[`moderne_q_${q.id}`];
   CATALOG[id] = { ...base, name: `${base.name} · ${specs.map(x => x.nom).join(' · ')}`, specialites: specs.map(x => x.id) };
+  traverser(id, fusion(q, specs));
   MODELS[id] = (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, 'moderne', rng) : abime(construire(q, fusion(q, specs), 'moderne', rng, v < 3 ? v + 1 : 3, liens), ETATS[v], rng);
 }
 /** La spécification du quartier avec ses spécialités : leurs secteurs dans la couronne, leurs pièces, leurs décors et leurs dessins. */
