@@ -205,6 +205,8 @@ pub struct Agent {
     cible: Option<Pt>,
     pause: f64,
     pub mort: f64,
+    /// Blessée (ou empoisonnée) : elle marche encore un peu et s'effondre à ce moment-là.
+    pub agonie: Option<f64>,
     pub role: Role,
     mv: &'static str,
     nerveux: bool,
@@ -1217,7 +1219,9 @@ impl Partie {
                 }
             }
             let role = self.agents[i].role;
-            if role == Role::Coupable || role == Role::Complice {
+            if self.agents[i].agonie.is_some() {
+                impose = self.agonie(i);
+            } else if role == Role::Coupable || role == Role::Complice {
                 impose = self.coupable(i, cible);
             } else if role == Role::Victime {
                 impose = self.victime(i) || (self.cfg.mode != "poison" && t < self.t_action - 1.0 && self.cible_script(i));
@@ -1884,13 +1888,14 @@ impl Partie {
         };
         match m.as_str() {
             "meurtre" => {
+                // la victime ne se fige pas ; frappée, elle marche encore quelques secondes avant de s'effondrer,
+                // et le tueur continue son chemin comme si de rien n'était
                 let v = self.cible.unwrap();
-                self.agents[v].pause = 1e9;
                 let vp = self.agents[v].pt();
                 if aller(self, vp, if t > 14.0 { 1.0 } else { R_AGENT * 2.0 + 0.1 }) {
-                    self.agents[v].mort = t;
                     faire(self, vp);
-                    self.agents[i].pause = 0.7;
+                    let d = 3.0 + self.rnd.f() * 3.0;
+                    self.agents[v].agonie = Some((t + d).min(DUREE - 1.0));
                 }
             }
             "pickpocket" | "complices" => {
@@ -2002,12 +2007,37 @@ impl Partie {
                 let v = &mut self.agents[i];
                 v.viser = Some(Vise::P(table));
                 if t >= v.t_boit {
-                    v.mort = t;
+                    let d = 3.0 + self.rnd.f() * 3.0;
+                    let v = &mut self.agents[i];
+                    v.agonie = Some((t + d).min(DUREE - 0.6)); // (le poison agit en quelques secondes)
+                    v.pause = 0.0;
                     v.etape = 5;
                 }
             }
             _ => {}
         }
+        true
+    }
+
+    /// Blessée : elle s'éloigne lentement, en titubant un peu, puis s'effondre.
+    fn agonie(&mut self, i: usize) -> bool {
+        let t = self.t;
+        if t >= self.agents[i].agonie.unwrap() {
+            self.agents[i].mort = t;
+            return true;
+        }
+        let a = self.agents[i].pt();
+        if self.agents[i].cible.is_none_or(|c| dist(a, c) < 0.4) {
+            // elle s'éloigne de son agresseur (ou de la table)
+            let de = self.table.unwrap_or_else(|| self.agents[self.coupables[0]].pt());
+            let d = dist(a, de).max(0.1);
+            let q = self.pres(pt(a.x + (a.x - de.x) / d * 2.5, a.z + (a.z - de.z) / d * 2.5), 0.0, 0.8);
+            self.agents[i].cible = Some(q);
+        }
+        let a = &mut self.agents[i];
+        a.pause = 0.0;
+        a.chasse = true; // (la foule s'écarte : elle avance malgré tout)
+        a.mul = 0.85 + 0.2 * (t * 5.0 + i as f64).sin();
         true
     }
 
@@ -2128,7 +2158,8 @@ impl Partie {
         let t = if self.t_evenement >= 0.0 { self.t_evenement } else { DUREE - 3.0 };
         let avant = if self.cfg.mode == "espion" { 8.0 } else { 6.0 };
         let de = ((t - avant) * HZ).round().max(0.0) as usize;
-        let a = (((t + 1.5) * HZ).round() as usize).min(self.nb_images().saturating_sub(1));
+        let chute = self.victime.map(|v| self.agents[v].mort + 1.0).unwrap_or(0.0); // (jusqu'à ce que la victime tombe)
+        let a = (((t + 1.5).max(chute) * HZ).round() as usize).min(self.nb_images().saturating_sub(1));
         (de, a)
     }
 
