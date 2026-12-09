@@ -26,7 +26,7 @@ function gens(t, x, z, w, d, n, rng) { for (let k = 0; k < n; k++) { const px = 
 /** Un voilier (coque, mât, voile) le long de z. */
 function voilier(t, x, z, ry = 0, y = -0.01, s = 1) {
   t.body.box(0.022 * s, 0.012 * s, 0.07 * s, 0xf6f4ee, { x, y: Y0 + y, z, ry }); t.body.box(0.012 * s, 0.008 * s, 0.022 * s, 0x2f5fa8, { x, y: Y0 + y + 0.012 * s, z, ry });
-  t.body.cyl(0.0012, 0.0012, 0.1 * s, 4, 0xe8e4ec, { x, y: Y0 + y, z });
+  t.body.cyl(0.002 * s, 0.002 * s, 0.1 * s, 4, 0xe8e4ec, { x, y: Y0 + y, z });
   t.body.cone(0.03 * s, 0.085 * s, 3, 0xfaf8f2, { x, y: Y0 + y + 0.015 * s, z, ry, sx: 0.04 }); // (un cône aplati : la voile triangulaire)
 }
 /** Un yacht à moteur. */
@@ -47,7 +47,36 @@ OUTILS.decor('parvisStade', (m) => { // le parvis du stade, et des allées vers 
   m.body.cyl(0.44, 0.44, 0.004, 32, 0xd8d4cc, { y: Y0, sz: 0.76 });
   for (let k = 0; k < 6; k++) { const a = (k + 0.5) * PI / 3; m.body.box(0.05, 0.003, 0.4, 0xd8d4cc, { x: Math.sin(a) * 0.55, y: Y0, z: Math.cos(a) * 0.55, ry: a }); }
 });
-baseModerne('divertissement', { d: 'parvisStade', p: [['d:stade', 0, 0, 0.6]], r: Array(6).fill(null), R: RD });
+// La couronne sans spécialité : parkings des supporters, boutiques et buvettes, fan-zone (une spécialité prend leurs secteurs)
+const enCouronne = f => (m, ep, rng) => { const t = nouveauModele(); t.height = 0; f(t, rng); OUTILS.incruster(m, t, 0, 0, 1, 0, -Y0); }; // (la couronne pose les « d: » à Y0)
+const garer = (t, geo, x, z, ry) => OUTILS.incruster(t, { body: geo, height: 0.01 }, x, z, 1, ry, Y0 + 0.003);
+OUTILS.decor('stadeParking', enCouronne((t, rng) => {
+  B(t, 0.26, 0.003, 0.2, 0x5c5f66);
+  for (const r of [-1, 1]) for (let i = 0; i < 7; i++) {
+    const x = -0.105 + i * 0.035; B(t, 0.002, 0.0015, 0.06, 0xf0ece4, x - 0.0175, r * 0.05, 0.003);
+    if (rng() < 0.75) garer(t, OUTILS.taille(OUTILS.auto(VIF[Math.floor(rng() * 6)]), OUTILS.MOB), x, r * 0.05, r > 0 ? 0 : PI);
+  }
+  for (const s of [-1, 1]) OUTILS.lamp(t, s * 0.08, 0, Y0 + 0.003, 0.07);
+}));
+OUTILS.decor('stadeBoutiques', enCouronne((t, rng) => { // une galerie de boutiques du club et de buvettes, vitrines et stores des deux côtés
+  B(t, 0.26, 0.003, 0.2, 0xd8d4cc);
+  for (let i = 0; i < 3; i++) {
+    const x = -0.08 + i * 0.08, c = VIF[(i * 2 + 1) % 6];
+    B(t, 0.07, 0.05, 0.08, 0xf2eee6, x, 0); B(t, 0.074, 0.006, 0.084, c, x, 0, 0.05);
+    for (const s of [-1, 1]) { W(t, 0.055, 0.022, 0.004, x, s * 0.041, 0.008, 0xcfe6f2); t.body.box(0.06, 0.003, 0.025, c, { x, y: Y0 + 0.036, z: s * 0.052, rx: s * 0.35 }); N(t, 0.04, 0.008, 0.003, c, x, s * 0.042, 0.04); }
+  }
+  for (const s of [-1, 1]) gens(t, 0, s * 0.08, 0.22, 0.03, 8, rng);
+}));
+OUTILS.decor('stadeFanZone', enCouronne((t, rng) => { // la fan-zone : écran géant, foule, camions-restaurants et parasols
+  B(t, 0.26, 0.003, 0.2, 0x8ab05a);
+  for (const s of [-1, 1]) C(t, 0.003, 0.09, 0x6a6e78, s * 0.05, 0, 0, 4);
+  B(t, 0.11, 0.065, 0.008, 0x1e1e24, 0, 0, 0.05); for (const s of [-1, 1]) N(t, 0.1, 0.056, 0.002, 0x3ad0ff, 0, s * 0.005, 0.054); // l'écran, visible des deux côtés
+  for (const s of [-1, 1]) gens(t, 0, s * 0.055, 0.18, 0.06, 18, rng);
+  for (const [x, c] of [[-0.11, 0xf2c94c], [0.11, 0xe2607e]]) { B(t, 0.03, 0.03, 0.06, c, x, 0); B(t, 0.034, 0.004, 0.064, 0xf0ece4, x, 0, 0.03); }
+  for (const [x, z, k] of [[-0.09, 0.08, 0], [0.09, -0.08, 2], [-0.09, -0.08, 4], [0.09, 0.08, 1]]) { C(t, 0.002, 0.04, 0xe8e4ec, x, z, 0, 4); t.body.cone(0.024, 0.012, 8, VIF[k], { x, y: Y0 + 0.035, z }); }
+}));
+baseModerne('divertissement', { d: 'parvisStade', p: [['d:stade', 0, 0, 0.6]], R: RD, rs: 1, // (rs : ces décors sont dessinés à la taille d'un secteur)
+  r: ['d:stadeParking', 'd:stadeBoutiques', 'd:stadeFanZone', 'd:stadeParking', 'd:stadeBoutiques', 'd:stadeFanZone'] });
 
 // Casino : le palais du jeu à coupole, sa tour-hôtel, la fontaine et les limousines
 const casino = (t) => {
@@ -258,13 +287,13 @@ const marina = (t, rng, j, s) => {
   B(t, 0.24, 0.004, 0.2, 0xd8d4cc);
   B(t, 0.07, 0.05, 0.06, 0xf6f4ee, -0.07, -0.05); B(t, 0.04, 0.03, 0.04, 0xf6f4ee, -0.07, -0.05, 0.05); W(t, 0.042, 0.016, 0.042, -0.07, -0.05, 0.058, 0xbfe8ff); B(t, 0.05, 0.004, 0.05, 0x2f5fa8, -0.07, -0.05, 0.08);
   C(t, 0.0015, 0.13, 0xf6f4ee, -0.11, 0.0, 0, 4); B(t, 0.002, 0.016, 0.026, 0x2f5fa8, -0.11, 0.013, 0.11); // le mât de pavillon
-  for (let k = 0; k < 3; k++) { const x = 0.0 + k * 0.045; for (const z of [-0.03, 0.05]) B(t, 0.03, 0.012, 0.004, 0x5a5e66, x, z); voilier(t, x, 0.01, 0, 0.012, 0.9); } // au sec
+  for (let k = 0; k < 3; k++) { const x = 0.0 + k * 0.045; for (const z of [-0.03, 0.05]) B(t, 0.03, 0.012, 0.004, 0x5a5e66, x, z); voilier(t, x, 0.01, 0, 0.012, 1.25); } // au sec
   B(t, 0.06, 0.04, 0.05, 0xb8bcc6, -0.07, 0.06); // l'atelier de carénage
-  if (s.z > 0.1) { ponton(t, 0, 0.13, 0.34); for (const sx of [-1, 1]) voilier(t, sx * 0.032, 0.3, 0, -0.012, 0.8); } // (front de mer : le ponton jusque dans l'eau)
+  if (s.z > 0.1) { ponton(t, 0, 0.13, 0.34); for (const sx of [-1, 1]) voilier(t, sx * 0.034, 0.3, 0, -0.012, 1.15); } // (front de mer : le ponton jusque dans l'eau)
 };
 const marinaPlage = (t, rng) => { // les pontons du bassin, en peigne, et les voiliers
-  ponton(t, 0, 0.5, 0.71, 0.035); B(t, 0.26, 0.006, 0.018, 0xa88a62, 0, 0.665, -0.004);
-  for (const z of [0.638, 0.692]) for (const x of [-0.1, -0.045, 0.045, 0.1]) voilier(t, x, z, PI / 2, -0.012, 0.8);
+  ponton(t, 0, 0.5, 0.71, 0.035); B(t, 0.36, 0.006, 0.018, 0xa88a62, 0, 0.665, -0.004);
+  for (const z of [0.638, 0.692]) for (const x of [-0.145, -0.062, 0.062, 0.145]) voilier(t, x, z, PI / 2, -0.012, 1.1);
 };
 specialite('tourisme', 'marina', {
   nom: 'Port de plaisance', r: ['-', '-', '-'],
@@ -376,19 +405,19 @@ specialite('parc', 'zoo', {
 // Golf : fairways, greens à drapeau, bunkers de sable, étang, club-house et voiturettes
 const trou = (t, rng, x0, z0, x1, z1) => {
   const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0);
-  t.body.cyl(0.04, 0.04, 0.003, 14, 0x8ad06a, { x: (x0 + x1) / 2, y: Y0, z: (z0 + z1) / 2, ry, sz: L / 0.08 + 0.5 });
-  t.body.cyl(0.028, 0.028, 0.004, 14, 0xa8e080, { x: x1, y: Y0, z: z1 });
+  t.body.cyl(0.04, 0.04, 0.003, 14, 0xaee84a, { x: (x0 + x1) / 2, y: Y0, z: (z0 + z1) / 2, ry, sz: L / 0.08 + 0.5 });
+  t.body.cyl(0.028, 0.028, 0.004, 14, 0xd4f6a4, { x: x1, y: Y0, z: z1 });
   C(t, 0.001, 0.04, 0xf6f4ee, x1, z1, 0, 4); B(t, 0.002, 0.01, 0.014, 0xd8433a, x1, z1 + 0.007, 0.03);
   t.body.cyl(0.016, 0.016, 0.004, 10, 0xf0e0b0, { x: x1 + 0.03, y: Y0, z: z1 - 0.015, sz: 0.6 });
 };
 const golfTrous = (t, rng) => {
-  B(t, 0.26, 0.003, 0.22, 0x5e9e40);
+  B(t, 0.26, 0.003, 0.22, 0x4a8434);
   trou(t, rng, -0.09, 0.07, 0.06, -0.05); t.body.cyl(0.03, 0.03, 0.004, 12, 0x4aa8c8, { x: -0.06, y: Y0 + 0.001, z: -0.05, sz: 0.7 });
   for (const [x, z] of [[0.1, 0.07], [-0.11, -0.08], [0.11, -0.09]]) arbre(t, x, z, 1.1, rng);
   t.body.box(0.014, 0.012, 0.02, 0xf6f4ee, { x: -0.02, y: Y0 + 0.004, z: 0.05, ry: 0.6 });
 };
 const clubHouse = (t, rng) => {
-  B(t, 0.26, 0.003, 0.22, 0x5e9e40);
+  B(t, 0.26, 0.003, 0.22, 0x4a8434);
   B(t, 0.14, 0.05, 0.08, 0xf4ead8, 0, -0.04); t.body.roof(0.15, 0.09, 0.04, 0x5a6a4a, { x: 0, y: Y0 + 0.05, z: -0.04 });
   W(t, 0.12, 0.016, 0.082, 0, -0.04, 0.018); B(t, 0.1, 0.004, 0.04, 0xd8d0c0, 0, 0.02);
   for (const s of [-1, 1]) { transat(t, s * 0.03, 0.025, PI / 2, 0xf6f4ee); C(t, 0.001, 0.03, 0xf6f4ee, s * 0.075, 0.02, 0, 4); B(t, 0.014, 0.008, 0.002, 0x2a8a4a, s * 0.075 + 0.007, 0.02, 0.024); }
@@ -396,7 +425,7 @@ const clubHouse = (t, rng) => {
   trou(t, rng, 0.08, 0.09, 0.1, 0.06); arbre(t, -0.11, 0.07, 1.1, rng);
 };
 const golfEtang = (t, rng) => {
-  B(t, 0.26, 0.003, 0.22, 0x5e9e40);
+  B(t, 0.26, 0.003, 0.22, 0x4a8434);
   t.body.cyl(0.06, 0.06, 0.004, 16, 0x4aa8c8, { x: 0.03, y: Y0 + 0.001, z: 0.0, sz: 0.65 });
   trou(t, rng, -0.1, -0.06, -0.05, 0.07); trou(t, rng, 0.1, -0.08, 0.09, 0.07);
   for (const [x, z] of [[-0.03, -0.08], [0.0, 0.09]]) arbre(t, x, z, 1.2, rng);

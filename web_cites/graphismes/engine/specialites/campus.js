@@ -129,9 +129,9 @@ function mat(rng) {
   m.body.truss([0, y, -0.05], [0, y + 0.85, -0.05], 0.1, 0xe0453a, 0.006);
   for (let k = 0; k < 3; k++) { const a = k * 2.094; m.body.box(0.03, 0.12, 0.012, 0xf2f2f2, { x: Math.sin(a) * 0.07, y: y + 0.66, z: -0.05 + Math.cos(a) * 0.07, ry: a }); } // panneaux d'antennes
   m.body.cyl(0.006, 0.006, 0.12, 4, METAL, { y: y + 0.85, z: -0.05 }); m.neon.box(0.022, 0.022, 0.022, 0xff3b3b, { y: y + 0.97, z: -0.05 });
-  for (const [x, z, r] of [[0.3, 0.12, 0.09], [-0.3, 0.15, 0.07], [0.28, -0.3, 0.06]]) { // paraboles des liaisons satellites
-    m.body.cyl(0.012, 0.016, 0.08, 6, PAL.offw, { x, y, z });
-    m.body.lathe([[0, 0], [r * 0.5, r * 0.08], [r, r * 0.3], [r * 0.96, r * 0.32], [0, 0.01]], 12, PAL.white, { x, y: y + 0.08, z, rx: 0.8 });
+  for (const [x, z, r] of [[0.32, 0.14, 0.15], [-0.32, 0.16, 0.12], [0.3, -0.3, 0.11]]) { // paraboles des liaisons satellites (grandes : lisibles de loin)
+    m.body.cyl(0.02, 0.026, 0.12, 6, PAL.offw, { x, y, z });
+    m.body.lathe([[0, 0], [r * 0.5, r * 0.08], [r, r * 0.3], [r * 0.96, r * 0.32], [0, 0.01]], 12, PAL.white, { x, y: y + 0.12, z, rx: 0.8 });
   }
   m.body.box(0.2, 0.09, 0.14, 0xd8dce2, { x: -0.25, y, z: -0.25 }); m.neon.box(0.01, 0.01, 0.004, 0x5aff8a, { x: -0.2, y: y + 0.06, z: -0.179 });
   m.height = 1.0; return m;
@@ -161,11 +161,11 @@ function halleEssais(rng) {
 }
 function piste(rng) {
   const m = M(); sol(m, 0.62, 0xc4c6ca);
-  const P = Array.from({ length: 14 }, (_, i) => { const a = i / 14 * 6.283; return [Math.sin(a) * 0.36, Math.cos(a) * 0.24 - 0.02]; });
-  for (let i = 0; i < 14; i++) { const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % 14]; m.body.box(Math.hypot(x1 - x0, z1 - z0) + 0.02, 0.006, 0.07, 0x3a3f4a, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry: -Math.atan2(z1 - z0, x1 - x0) }); } // piste en anneau
+  const P = Array.from({ length: 14 }, (_, i) => { const a = i / 14 * 6.283; return [Math.sin(a) * 0.42, Math.cos(a) * 0.3 - 0.02]; });
+  for (let i = 0; i < 14; i++) { const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % 14]; m.body.box(Math.hypot(x1 - x0, z1 - z0) + 0.02, 0.006, 0.1, 0x3a3f4a, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry: -Math.atan2(z1 - z0, x1 - x0) }).box(Math.hypot(x1 - x0, z1 - z0) * 0.6, 0.002, 0.008, PAL.yellow, { x: (x0 + x1) / 2, y: y + 0.006, z: (z0 + z1) / 2, ry: -Math.atan2(z1 - z0, x1 - x0) }); } // piste en anneau, ligne médiane
   m.body.cyl(0.2, 0.2, 0.008, 16, 0x8fc06a, { y, z: -0.02, sx: 1.4 });
   const tour = trajet(P, 0.05, y + 0.006, { loop: true });
-  for (let k = 0; k < 3; k++) A(m, 'agv' + k, geoDe(g => { g.box(0.07, 0.03, 0.05, [0xf28c28, 0xf2f2f2, 0x5a7ad8][k], { y: 0.006 }); g.box(0.03, 0.03, 0.03, DARKM, { y: 0.036 }); }), (t, o) => tour(t + k * 12, o)); // robots mobiles, espacés sur l'anneau
+  for (let k = 0; k < 3; k++) A(m, 'agv' + k, geoDe(g => { g.box(0.1, 0.04, 0.07, [0xf28c28, 0xf2f2f2, 0x5a7ad8][k], { y: 0.006 }); g.box(0.045, 0.04, 0.045, DARKM, { y: 0.046 }); g.box(0.012, 0.012, 0.012, 0x3ad0ff, { y: 0.086 }); }), (t, o) => tour(t + k * 12, o)); // robots mobiles, espacés sur l'anneau
   m.body.box(0.06, 0.12, 0.05, 0xf2f2f2, { x: 0.05, y: y + 0.008, z: -0.02 }); m.body.ball(0.03, 0xf2f2f2, { x: 0.05, y: y + 0.16, z: -0.02 }); m.neon.box(0.03, 0.008, 0.004, 0x3ad0ff, { x: 0.05, y: y + 0.165, z: 0.008 }); // robot humanoïde
   m.body.box(0.18, 0.08, 0.1, 0xe6e8ec, { x: -0.3, y, z: -0.4 }); m.win.box(0.14, 0.04, 0.006, 0xffe2a8, { x: -0.3, y: y + 0.02, z: -0.349 });
   m.height = 0.3; return m;

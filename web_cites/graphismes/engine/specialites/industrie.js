@@ -42,17 +42,18 @@ specialite('industrie', 'robotique', {
     B.box(0.27, 0.075, 0.18, 0xf2f4f6, s0(0, -0.03)); B.box(0.274, 0.012, 0.184, 0x2f7fd0, s0(0, -0.03, O.Y0 + 0.055));
     B.box(0.274, 0.006, 0.184, 0xd8dce2, s0(0, -0.03, O.Y0 + 0.075));
     for (let i = 0; i < 4; i++) B.box(0.055, 0.004, 0.15, 0x2a4cb0, s0(-0.1 + i * 0.066, -0.03, O.Y0 + 0.079, 0));
-    m.win.box(0.2, 0.03, 0.004, 0xd8f4ff, s0(-0.02, 0.061, O.Y0 + 0.014));
+    m.win.box(0.2, 0.03, 0.004, 0xd8f4ff, s0(-0.02, 0.061, O.Y0 + 0.014)); m.win.box(0.274, 0.01, 0.184, 0xfff0c8, s0(0, -0.03, O.Y0 + 0.04)); // (bandeau éclairé tout autour, la nuit)
     m.neon.box(0.03, 0.03, 0.004, 0x40c0ff, s0(0.105, 0.062, O.Y0 + 0.02)); // l'enseigne
     B.box(0.12, 0.003, 0.05, 0xc8ccd2, s0(0, 0.09)); for (let i = 0; i < 3; i++) B.box(0.024, 0.014, 0.024, 0xc8a070, s0(-0.04 + i * 0.03, 0.1, O.Y0 + 0.003)); // palettes
-    bras(m, O, s0(0.06, 0.1), rng() * 6);
+    bras(m, O, s0(0.06, 0.1), rng() * 6, 1.8);
     // la ligne d'assemblage : convoyeur sous un portique jaune, bras robots de part et d'autre, carrosseries qui défilent
     B.box(0.3, 0.004, 0.16, 0xc8ccd2, s1(0, 0));
     B.box(0.28, 0.012, 0.03, 0x3d3a44, s1(0, 0, O.Y0 + 0.004)); for (let i = 0; i < 6; i++) B.box(0.004, 0.012, 0.03, ACIER, s1(-0.13 + i * 0.052, 0));
     for (const lx of [-0.14, 0, 0.14]) for (const lz of [-0.07, 0.07]) B.box(0.006, 0.1, 0.006, 0xf2c94c, s1(lx, lz));
     for (const lz of [-0.07, 0.07]) B.box(0.3, 0.008, 0.008, 0xf2c94c, s1(0, lz, O.Y0 + 0.1));
     for (const lx of [-0.14, 0, 0.14]) B.box(0.008, 0.008, 0.15, 0xf2c94c, s1(lx, 0, O.Y0 + 0.1));
-    [-0.09, -0.03, 0.03, 0.09].forEach((lx, i) => { const p = s1(lx, i % 2 ? 0.04 : -0.04); bras(m, O, { ...p, ry: p.ry + (i % 2 ? Math.PI : 0) }, i * 1.7, 1.3); });
+    for (const lz of [-0.07, 0.07]) m.neon.box(0.27, 0.004, 0.006, 0xfff0c8, s1(0, lz, O.Y0 + 0.093)); // rampes d'éclairage sous le portique
+    [-0.09, -0.03, 0.03, 0.09].forEach((lx, i) => { const p = s1(lx, i % 2 ? 0.04 : -0.04); bras(m, O, { ...p, ry: p.ry + (i % 2 ? Math.PI : 0) }, i * 1.7, 1.8); }); // (assez grands pour se voir de loin)
     const debut = s1(-0.14, 0, O.Y0 + 0.016), fin = s1(0.14, 0, O.Y0 + 0.016);
     for (let i = 0; i < 4; i++) navette(m, O.geoDe(g => { g.box(0.018, 0.01, 0.03, [0xd8433a, 0xf2f0ea, 0x3a6fd8, 0x2f3446][i]); g.box(0.014, 0.008, 0.016, 0x9fdcea, { y: 0.01 }); }), debut, fin, 0.02, i / 4);
     // l'entrepôt automatique : haute boîte nervurée, quais, chariots automatiques qui font la navette
@@ -60,8 +61,9 @@ specialite('industrie', 'robotique', {
     for (let i = 0; i < 5; i++) B.box(0.124, 0.17, 0.006, 0xb0b6c0, s2(-0.06, -0.11 + i * 0.04));
     B.box(0.12, 0.05, 0.13, 0xeef0f2, s2(0.08, -0.05)); for (let i = 0; i < 3; i++) B.box(0.025, 0.035, 0.004, 0x6a6f78, s2(0.045 + i * 0.035, 0.016));
     m.neon.box(0.004, 0.004, 0.004, 0xff3b3b, s2(-0.06, -0.03, O.Y0 + 0.17));
+    m.win.box(0.128, 0.01, 0.188, 0xfff0c8, s2(-0.06, -0.03, O.Y0 + 0.12)); m.win.box(0.124, 0.01, 0.134, 0xfff0c8, s2(0.08, -0.05, O.Y0 + 0.037)); // fenêtres éclairées (entrepôt, bureaux)
     B.box(0.26, 0.003, 0.06, 0xc8ccd2, s2(0, 0.08));
-    for (let i = 0; i < 3; i++) navette(m, agv(O), s2(-0.12, 0.08 + (i - 1) * 0.015, O.Y0 + 0.003), s2(0.12, 0.08 + (i - 1) * 0.015, O.Y0 + 0.003), 0.025, i / 3);
+    for (let i = 0; i < 3; i++) { const lz = 0.08 + (i % 2 ? 0.016 : -0.016); navette(m, agv(O).scale(1.8, 1.8, 1.8), s2(-0.12, lz, O.Y0 + 0.003), s2(0.12, lz, O.Y0 + 0.003), 0.025, i / 3); } // (deux voies : ils sont grands)
   },
 });
 
@@ -106,7 +108,8 @@ specialite('industrie', 'chai', {
     // le chai : long bâtiment de pierre blonde à toit de tuiles, porte cochère, barriques devant, cuves inox derrière
     B.box(0.2, 0.06, 0.1, 0xe6d8b8, s1(-0.02, -0.02)); B.roof(0.21, 0.11, 0.04, 0xb5523a, s1(-0.02, -0.02, O.Y0 + 0.06));
     B.box(0.09, 0.05, 0.08, 0xdccca8, s1(0.11, 0.03)); B.roof(0.08, 0.09, 0.035, 0xa8483a, s1(0.11, 0.03, O.Y0 + 0.05, Math.PI / 2));
-    B.box(0.03, 0.035, 0.004, 0x6a4a32, s1(-0.02, 0.031)); m.win.box(0.12, 0.012, 0.004, 0xffe2a8, s1(-0.02, 0.031, O.Y0 + 0.04));
+    B.box(0.03, 0.035, 0.004, 0x6a4a32, s1(-0.02, 0.031)); for (const lz of [0.031, -0.071]) m.win.box(0.12, 0.012, 0.004, 0xffe2a8, s1(-0.02, lz, O.Y0 + 0.04));
+    m.win.box(0.092, 0.01, 0.082, 0xffe2a8, s1(0.11, 0.03, O.Y0 + 0.025)); // (fenêtres éclairées des deux côtés)
     for (let i = 0; i < 5; i++) { const p = s1(-0.1 + i * 0.022, 0.06, O.Y0 + 0.008); B.cyl(0.009, 0.009, 0.02, 8, 0x8a5a32, { x: p.x, y: p.y, z: p.z, ry: p.ry + Math.PI / 2, rz: Math.PI / 2 }); } // (couchées côte à côte)
     for (let i = 0; i < 4; i++) { const p = s1(-0.09 + i * 0.04, -0.1); B.cyl(0.014, 0.014, 0.06, 10, 0xdfe3e8, p); B.cone(0.014, 0.012, 10, 0xc8ccd2, { ...p, y: O.Y0 + 0.06 }); }
     // la conserverie : halle blanche à bandeau rouge, silos à grain et leur tour d'élévation, convoyeur incliné, camions frigorifiques à quai

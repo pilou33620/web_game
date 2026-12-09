@@ -55,11 +55,13 @@ specialite('commerce', 'centre_commercial', {
       const b = t.body;
       b.box(0.3, 0.085, 0.2, 0xf1ece2); b.box(0.306, 0.012, 0.206, 0xd9d2c4, { y: 0.085 });
       t.win.box(0.29, 0.03, 0.203, 0xcfe6f2, { y: 0.012 });                                               // vitrines du rez-de-chaussée
-      for (const [x, c] of [[-0.1, 0xff5a8a], [0.1, 0x3fc8e8]]) t.neon.box(0.06, 0.012, 0.004, c, { x, y: 0.058, z: 0.101 }); // enseignes des boutiques
+      for (const z of [-0.101, 0.101]) for (const [x, c] of [[-0.1, 0xff5a8a], [0.1, 0x3fc8e8]]) t.neon.box(0.06, 0.012, 0.004, c, { x, y: 0.058, z }); // enseignes des boutiques (des deux côtés)
       b.cyl(0.055, 0.055, 0.26, 14, VERRE, { rz: PI / 2, x: 0.13, y: 0.085 });                             // verrière en berceau
       for (let i = 0; i < 6; i++) b.cyl(0.057, 0.057, 0.004, 14, 0xe8ecf0, { rz: PI / 2, x: -0.11 + i * 0.044, y: 0.085 });
-      b.box(0.09, 0.13, 0.03, 0xd8433a, { z: 0.105 }); b.box(0.1, 0.006, 0.05, 0xf6f2ea, { y: 0.045, z: 0.12 }); // portail et marquise
-      t.neon.box(0.06, 0.03, 0.004, 0xffe27a, { y: 0.085, z: 0.121 }); t.win.box(0.05, 0.04, 0.004, 0xcfe6f2, { z: 0.121 });
+      for (const s of [-1, 1]) { // portail et marquise, côté carrefour et côté extérieur (vu de loin)
+        b.box(0.09, 0.13, 0.03, 0xd8433a, { z: s * 0.105 }); b.box(0.1, 0.006, 0.05, 0xf6f2ea, { y: 0.045, z: s * 0.12 });
+        t.neon.box(0.06, 0.03, 0.004, 0xffe27a, { y: 0.085, z: s * 0.121 }); t.win.box(0.05, 0.04, 0.004, 0xcfe6f2, { z: s * 0.121 });
+      }
       for (const x of [-0.11, -0.06, 0.06]) b.box(0.03, 0.016, 0.025, 0xc8ccd4, { x, y: 0.097, z: -0.07 });  // climatiseurs
       b.box(0.012, 0.2, 0.012, 0x4a4e58, { x: 0.14, z: 0.13 }); b.box(0.05, 0.07, 0.014, 0x2f3446, { x: 0.14, y: 0.15, z: 0.13 }); // totem
       for (const [y, c] of [[0.2, 0xd8433a], [0.178, 0xffe27a], [0.156, 0x3fc8e8]]) t.neon.box(0.042, 0.014, 0.016, c, { x: 0.14, y, z: 0.13 });

@@ -80,8 +80,8 @@ decor('svcMaternite', (m, ep, rng) => { // maternité : façade blanche aux logg
   sol(m, 0xe2ddd2);
   bloc(m, 0.64, 0.42, 0.3, BLANC, 0xf2a6b8, 0, -0.18, 5, 4);
   const pastel = [0xf2a6b8, 0xf6d36b, 0x9fd0ee, 0xb9e0a8];
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { if (r === 0 && c === 2) continue; const x = -0.24 + c * 0.12, y = Y + 0.02 + r * 0.1;
-    m.body.box(0.09, 0.07, 0.03, pastel[(r + c) % 4], { x, y, z: -0.018 }); m.win.box(0.05, 0.04, 0.004, 0xffe2a8, { x, y: y + 0.012, z: -0.002 }); }
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { const x = -0.24 + c * 0.12, y = Y + 0.02 + r * 0.1;
+    for (const s of [1, -1]) { if (s < 0 || r || c !== 2) { m.body.box(0.09, 0.07, 0.03, pastel[(r + c) % 4], { x, y, z: -0.18 + s * 0.162 }); m.win.box(0.05, 0.04, 0.004, 0xffe2a8, { x, y: y + 0.012, z: -0.18 + s * 0.178 }); } } } // (loggias aussi sur la face arrière, vue de l'extérieur de la case)
   m.body.cyl(0.09, 0.09, 0.12, 16, 0xcfeaf2, { y: Y, z: -0.01 }); m.body.cyl(0.11, 0.11, 0.016, 16, 0xf2a6b8, { y: Y + 0.12, z: -0.01 }); // l'entrée
   m.body.box(0.5, 0.012, 0.2, 0x7fae58, { y: Y + 0.438, z: -0.2 }); for (const x of [-0.18, 0, 0.18]) m.body.ball(0.03, 0x6c9c3a, { x, y: Y + 0.47, z: -0.2 }, 1); // toit-jardin
   marcheur(m, 'maman', 0xe2607e, [[-0.1, 0.14], [-0.4, 0.3], [-0.1, 0.44]], 0.015); marcheur(m, 'papa', 0x3a6fd8, [[0.1, 0.14], [0.36, 0.34]], 0.018);
@@ -245,7 +245,10 @@ decor('svcTalus', (m, ep, rng) => { // casier refermé : butte engazonnée, puit
 // il prend son jardin (null). Caserne : chaque spécialité laisse aussi un jardin, où se pose la caserne quand les deux emplacements sont pris.
 // Pôle déchets : la liste de pièces devient une couronne (mêmes installations) ; l'emplacement 0 remplace l'incinérateur, le tri et le compost.
 decor('svcDegage', () => {});
-baseModerne('hopital', { r: [null, 'n:immeuble', '-', 'n:immeuble', null, 'n:immeuble'], rs: 0.44 });
+// L'hôpital tourné d'un peu moins d'un sixième de tour : son hélisurface (sur son côté) regarde le carrefour, l'hélicoptère ne monte plus contre l'immeuble voisin.
+decor('svcHopital', (m, ep, rng) => { const src = OUTILS.modeleDe('e:hopital', 'moderne', rng, 0); OUTILS.incruster(m, src, 0, 0, 1, Math.atan2(0.44, 0.3), src.usesPlot ? -0.035 : 0); });
+baseModerne('hopital', { c: 'd:svcHopital', r: [null, 'n:immeuble', '-', 'n:immeuble', null, 'n:immeuble'], rs: 0.44,
+  rSpe: [null, 'm:immeubles', '-', 'm:immeubles', null, 'm:immeubles'] }); // (avec une spécialité : des immeubles en miniature, qui n'écrasent pas ses pièces)
 baseModerne('securite', { rs: 0.42 });
 baseModerne('dechets', { p: undefined, r: ['w:incin', 'w:decheterie', 'w:tri', 'w:garage', 'w:compost', null], rs: 0.38, d: 'svcDegage' });
 const sp = (base, id, nom, r) => specialite(base, id, { nom, r, d: 'svcDegage' });
@@ -263,4 +266,4 @@ sp('securite', 'gardecotes', 'Garde-côtes', ['d:svcGardeCotes', 'm:phare', null
 sp('dechets', 'incinerateur', 'Incinérateur à valorisation', ['w:incin', 'w:quai', 'e:poste']);
 sp('dechets', 'recyclage', 'Centre de tri et recyclage', ['w:tri', 'd:svcBalles', 'd:svcRecyclerie']);
 sp('dechets', 'methanisation', 'Méthanisation et compost', ['w:metha', 'w:compost', 'm:serre']);
-sp('dechets', 'decharge', 'Décharge', ['w:decharge', 'd:svcTalus', 'w:decharge']);
+sp('dechets', 'decharge', 'Décharge', [{ k: 'w:decharge', s: 0.8 }, 'd:svcTalus', { k: 'w:decharge', s: 0.8 }]); // (fosses un peu réduites : leur digue débordait sur les rues)
