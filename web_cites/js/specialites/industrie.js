@@ -37,6 +37,7 @@ export default [
     effets: { emplois: 300, prod: { vin: 4, alimentation: 6 }, conso: { eau: 8 }, attrait: 3 },
     mult: { prod: 0.7 },
     voisinage: { nature: [1, 1], odeurs: [1, 0] },
+    sensibilite: { pollution: -3 }, // les vignes : la pollution reçue (la sienne comprise) fait baisser toute la production du quartier
     profils: ['vin'],
   },
 ];

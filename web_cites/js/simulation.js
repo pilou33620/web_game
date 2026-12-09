@@ -76,6 +76,7 @@ export function valeurs(q) {
   }
   v.entretien = (T.entretien || 0) * (1 + 0.5 * (n - 1)) * M('entretien') + specs.reduce((s, x) => s + (x.entretien || 0), 0);
   for (const s of specs) { v.impots += s.effets?.impots || 0; v.bonheur += s.effets?.bonheur || 0; for (const [b, x] of Object.entries(s.bonus || {})) v.bonus[b] = (v.bonus[b] || 0) + x; }
+  v.sensibilite = {}; for (const s of specs) for (const [g, k] of Object.entries(s.sensibilite || {})) v.sensibilite[g] = (v.sensibilite[g] || 0) + k;
   for (const src of [T.voisinage, ...specs.map(s => s.voisinage)]) for (const [g, [I, R]] of Object.entries(src || {})) { const o = v.voisinage[g] || [0, 0]; v.voisinage[g] = [o[0] + I, Math.max(o[1], R)]; }
   return v;
 }
@@ -92,7 +93,8 @@ export function calculer(m, ile) {
     for (const q of ile.quartiers) { const d = dist(C[s.c], C[q.c]); if (d > R) continue; const f = d <= 1 ? 1 : 1 - (d - 1) / R; q.recu[g] = (q.recu[g] || 0) + I * f; }
   }
   for (const q of ile.quartiers) {
-    const r = q.recu, nat = r.nature || 0, sens = SENSIBILITE[TYPES[q.type].genre] || {};
+    const r = q.recu, nat = r.nature || 0, sens = { ...SENSIBILITE[TYPES[q.type].genre] };
+    for (const [g, k] of Object.entries(V.get(q).sensibilite)) sens[g] = (sens[g] || 0) + k; // (les vignes du chai craignent la pollution…)
     for (const g of ['pollution', 'odeurs']) if (r[g]) r[g] = Math.max(0, r[g] - NATURE_EFFACE * nat);
     q.cadre = Object.entries(sens).reduce((s, [g, k]) => s + k * (g === 'sante' ? 1 + (bonus.sante || 0) : 1) * Math.min(r[g] || 0, 8), 0) + V.get(q).bonheur;
   }

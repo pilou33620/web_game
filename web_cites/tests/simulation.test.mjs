@@ -37,6 +37,17 @@ assert.ok(!m.contrats.some(c => c.id === 999999), 'contrats rompus par l’embar
 assert.match(S.proposer(m, { de: 0, vers: cible.id, res: 'eau', qte: 5, prix: 10, mois: 6 }).raison || '', /embargo/i, 'proposition refusée');
 // faillite
 j.tresor = -40000; S.avancer(m); assert.ok(m.faillite, 'faillite déclarée');
+// les vignes du chai craignent la pollution : moins de vin à côté d'un pôle chimique
+const vin = (avecChimie) => {
+  const mv = S.creerMonde(carte, 0, 3), jv = mv.iles[0]; jv.tresor = 1e6;
+  const libres = (c) => C[c].v.filter(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(mv, n));
+  const a = libres(jv.quartiers[0].c)[0]; S.construire(mv, jv, 'industrie', a);
+  const b = libres(a)[0]; if (avecChimie) S.construire(mv, jv, 'industrie', b);
+  const finir = () => { for (const q of jv.quartiers.filter(q => q.type === 'industrie')) { q.etat = 'actif'; q.niveau = 2; } };
+  finir(); S.specialiser(mv, jv, a, 'chai'); if (avecChimie) S.specialiser(mv, jv, b, 'chimie');
+  finir(); jv.pop = 20000; S.calculer(mv, jv); return jv.bilan.vin.prod;
+};
+assert.ok(vin(true) < vin(false), 'la pollution fait baisser le vin du chai');
 const m2 = S.charger(S.sauver(m), carte); assert.equal(S.sauver(m2), S.sauver(m), 'sauvegarde relue à l’identique');
 S.avancer(m); S.avancer(m2); assert.equal(S.sauver(m2), S.sauver(m), 'même suite après relecture');
 console.log('OK  simulation');

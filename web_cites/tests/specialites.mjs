@@ -22,7 +22,8 @@ for (const f of voulues) {
   for (const s of liste) {
     const ou = `${f}/${s.base}~${s.id}`;
     if (!FAMILLES[f].includes(s.base)) err.push(`${ou} : base hors de la famille`);
-    cles(s, ['base', 'id', 'nom', 'icone', 'cout', 'entretien', 'tech', 'plus', 'moins', 'effets', 'mult', 'voisinage', 'bonus', 'profils'], ou);
+    cles(s, ['base', 'id', 'nom', 'icone', 'cout', 'entretien', 'tech', 'plus', 'moins', 'effets', 'mult', 'voisinage', 'sensibilite', 'bonus', 'profils'], ou);
+    for (const [k, v] of Object.entries(s.sensibilite || {})) { if (!VOISINAGE[k]) err.push(`${ou} : sensibilité inconnue ${k}`); if (typeof v !== 'number') err.push(`${ou}.sensibilite.${k} n'est pas un nombre`); }
     for (const k of ['nom', 'icone', 'plus', 'moins']) if (typeof s[k] !== 'string' || !s[k]) err.push(`${ou} : ${k} manque`);
     if (!(s.cout > 0) || !(s.entretien >= 0)) err.push(`${ou} : cout / entretien`);
     if (s.tech != null && !TECHS.some(t => t.id === s.tech)) err.push(`${ou} : technologie inconnue ${s.tech}`);
