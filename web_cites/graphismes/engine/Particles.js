@@ -110,7 +110,8 @@ export class Particles {
       for (let k = 5; k <= 9; k++) this.cols[k].copy(this.base[k]).multiplyScalar(light);
     }
     const wind = W ? W.wind : 0.4, wa = W ? W.windDir : 0.6;
-    const wx = Math.cos(wa) * wind * 0.9, wz = Math.sin(wa) * wind * 0.9;
+    const PV = this.e.pollution; // vent de la pollution (Pollution.vent), nul tant que le jeu ne le règle pas
+    const wx = Math.cos(wa) * wind * 0.9 + (PV ? PV.wx : 0), wz = Math.sin(wa) * wind * 0.9 + (PV ? PV.wz : 0);
     const scale = this.e.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(this.e.camera.fov / 2)));
     for (const s of this.systems) {
       s.pts.material.uniforms.uScale.value = scale;

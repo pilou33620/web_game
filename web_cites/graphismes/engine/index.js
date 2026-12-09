@@ -26,6 +26,8 @@ export { Ambient } from './Ambient.js';
 export { Volcano } from './Volcano.js';
 export { EPOQUES, typesDe, populateEpoque, setSaison, teinter } from './Epoques.js';
 export { Anciens } from './Anciens.js';
+export { Ferries } from './Ferries.js';
 export { Liaisons, familleDe, BONUS, BONUS_COULEUR, bonusAdjacence } from './Liaisons.js';
 export { QUARTIERS, quartiersDe, specDe, incruster, ETATS } from './Quartiers.js';
 export { QuartiersVie, EVENEMENTS, ICONES, SAMEDI } from './QuartiersVie.js';
+export { Pollution } from './Pollution.js';

@@ -231,6 +231,50 @@ const ROY = '#2f5fa8', NATIONS = ['#c0392b', '#2a8a4a', '#e0b020', '#6a3aa8', '#
 
 /** Les décors propres à un quartier (dessinés avant les bâtiments). */
 const CENTRAUX = ['bibliotheque', 'basilique', 'gradinsBois', 'assemblee', 'arene']; // les décors qui occupaient le milieu de la case
+/** Un bus urbain à l'échelle des autos du quartier, nez vers +z : c la couleur de la ligne, L la longueur (au-delà de 0,15 : articulé, avec son soufflet). */
+const bus = (c = 0x2f8fd0, L = 0.12) => geoDe(g => {
+  const w = 0.03, art = L > 0.15;
+  g.box(w, 0.034, L, 0xf4f4f0, { y: 0.004 }); g.box(w * 1.02, 0.01, L * 0.98, c, { y: 0.006 });   // caisse blanche, jupe à la couleur de la ligne
+  g.box(w * 1.04, 0.012, L * 0.94, 0x2a3442, { y: 0.02 }); g.box(w * 0.96, 0.02, 0.004, 0x2a3442, { y: 0.014, z: L / 2 }); // vitrages, pare-brise
+  g.box(w * 0.8, 0.006, L * 0.3, 0xd8dce2, { y: 0.038, z: -L * 0.2 }); g.box(w * 0.7, 0.006, 0.004, 0xffb020, { y: 0.03, z: L / 2 + 0.001 }); // clim, girouette
+  if (art) g.box(w * 1.06, 0.03, 0.012, 0x3a3a40, { y: 0.006 });                                  // le soufflet
+  for (const s of [-1, 1]) for (const z of art ? [L * 0.38, 0.03, -L * 0.38] : [L * 0.3, -L * 0.28]) g.box(0.004, 0.012, 0.014, 0x26242a, { x: s * w / 2, z });
+});
+/** La gare routière (quartier « transports »), dessinée à l'échelle des immeubles puis grossie de 1,25/0,46 (elle est posée en miniature
+ *  dans son secteur) : façade vers +z (le carrefour). Le hall vitré, le grand auvent papillon blanc au-dessus des quais en épi, le totem bleu. */
+function gareRoutiere(m) {
+  const t = M(), B = (w, h, d, c, x, z, y = 0, ry = 0) => t.body.box(w, h, d, c, { x, y, z, ry }), BLEU = 0x2f8fd0, BLANC = 0xf6f6f2;
+  B(0.4, 0.003, 0.32, 0xc9c4ba, 0, 0.0); B(0.38, 0.002, 0.14, 0x5a5c62, 0, 0.03, 0.003);              // le parvis, la chaussée des quais
+  for (let k = 0; k < 4; k++) B(0.004, 0.001, 0.07, 0xf0ece4, -0.15 + k * 0.1, 0.0, 0.005, 0.4);     // le marquage des quais en épi
+  B(0.3, 0.075, 0.1, 0xdfe6ec, 0, -0.12); t.win.box(0.302, 0.045, 0.102, 0xbfe2f2, { x: 0, y: 0.012, z: -0.12 }); // le hall vitré
+  B(0.32, 0.01, 0.12, BLANC, 0, -0.12, 0.075); B(0.322, 0.012, 0.004, BLEU, 0, -0.06, 0.06);
+  for (const s of [-1, 1]) B(0.24, 0.006, 0.09, BLANC, s * 0.11, 0.03, 0.085 + 0.012, s * -0.12);    // l'auvent papillon, en deux ailes relevées
+  for (let k = 0; k < 4; k++) t.body.cyl(0.004, 0.005, 0.09, 6, 0xb8bcc6, { x: -0.18 + k * 0.12, y: 0, z: 0.05 });
+  [0xd8433a, BLEU, 0x3fa86b].forEach((c, k) => incruster(t, { body: bus(c) }, -0.1 + k * 0.1, 0.0, 1, Math.PI + 0.4, 0.004)); // à quai, nez vers le hall
+  t.parts.push({ id: 'busGare', geo: bus(0xf2b033), pivot: [0, 0, 0], axis: 'y', speed: 0, move: trajet([[0.2, -0.02], [0.2, 0.12], [0.05, 0.3]], 0.03, 0.004) }); // un bus qui part
+  t.body.cyl(0.005, 0.005, 0.18, 6, 0xd8dce2, { x: 0.15, y: 0, z: 0.1 }); t.neon.box(0.05, 0.065, 0.008, BLEU, { x: 0.15, y: 0.15, z: 0.1 }); // le totem
+  B(0.026, 0.016, 0.01, BLANC, 0.15, 0.104, 0.175);
+  for (const [x, c] of [[-0.2, 0xf2c94c], [-0.15, 0xf2f0ea]]) incruster(t, { body: auto(c) }, x, 0.17, MOB, 0, 0.004);  // la dépose-minute
+  for (const x of [-0.22, 0.12]) lamp(t, x, 0.12, 0, 0.1);
+  for (let k = 0; k < 4; k++) t.parts.push({ id: 'voyageur' + k, geo: taille(passant([0xd8433a, 0x3a6fd8, 0xf2c94c, 0x2f3446][k]), MOB), pivot: [0, 0, 0], axis: 'y', speed: 0, move: trajet([[-0.12 + k * 0.05, -0.06], [-0.05 + k * 0.03, 0.2]], 0.02, 0.003) });
+  incruster(m, t, 0, 0, 1.25 / 0.46, 0, 0); // (un peu plus grande que nature : le bâtiment phare du quartier)
+}
+/** Le parc relais (quartier « transports ») : un silo à étages ouverts plein de voitures, sa rampe hélicoïdale, l'enseigne P+R ;
+ *  dessiné à l'échelle des immeubles, posé dans la couronne à l'échelle rs (0,42) de la base, façade vers +z. */
+function parcRelais(m, rng) {
+  const t = M(), B = (w, h, d, c, x, z, y = 0) => t.body.box(w, h, d, c, { x, y, z }), w = 0.26, d = 0.15, z0 = -0.06;
+  B(0.34, 0.003, 0.3, 0xc9c4ba, 0, 0.0);
+  for (let k = 0; k < 4; k++) {
+    B(w, 0.008, d, 0xd6d2ca, 0, z0, k * 0.04); B(w + 0.004, 0.008, 0.004, 0x2f8fd0, 0, z0 + d / 2, k * 0.04 + 0.008); // les dalles, leur garde-corps bleu
+    if (k < 3) for (let i = 0; i < 7; i++) for (const s of [-1, 1]) if (rng() < 0.75) B(0.024, 0.014, 0.04, [0xe0503a, 0x3a6fd8, 0xf2f0ea, 0xf2b033, 0x2f3446][Math.floor(rng() * 5)], -0.1 + i * 0.033, z0 + s * 0.04, k * 0.04 + 0.008);
+  }
+  for (const [x, z] of [[-w / 2, z0 - d / 2], [w / 2, z0 - d / 2], [-w / 2, z0 + d / 2], [w / 2, z0 + d / 2]]) B(0.01, 0.13, 0.01, 0xb8b4ac, x, z);
+  t.body.cyl(0.05, 0.05, 0.13, 12, 0xb8b4ac, { x: w / 2 + 0.045, y: 0, z: z0 + 0.03 }); t.body.cyl(0.054, 0.054, 0.008, 12, 0x2f8fd0, { x: w / 2 + 0.045, y: 0.13, z: z0 + 0.03 }); // la rampe
+  t.neon.box(0.06, 0.03, 0.006, 0x2f8fd0, { x: -0.08, y: 0.13, z: z0 + d / 2 + 0.004 }); B(0.03, 0.012, 0.007, 0xf6f6f2, -0.08, z0 + d / 2 + 0.004, 0.139);
+  t.parts.push({ id: 'voiturePR', geo: taille(auto(0xf2f0ea), MOB), pivot: [0, 0, 0], axis: 'y', speed: 0, move: trajet([[0.06, z0 + d / 2 + 0.01], [0.06, 0.2]], 0.03, 0.004) });
+  lamp(t, -0.15, 0.12, 0, 0.1); lamp(t, 0.15, 0.12, 0, 0.1);
+  incruster(m, t, 0, 0, 1.3 / 0.42, 0, 0);
+}
 const DECOR = {
   riviere,
   menhirs: (m, ep) => menhirs(m, ep, 0, 0.5, 0.14, 6),
@@ -242,6 +286,9 @@ const DECOR = {
   arene: (m, ep) => { const P = palDe(ep); box(m, 0.5, 0.006, 0.5, 0xc8b078, 0, 0); for (let k = 0; k < 18; k++) { const a = k / 18 * 6.283; m.body.cyl(0.008, 0.01, 0.07, 4, P.bois, { x: Math.sin(a) * 0.26, y: Y0, z: Math.cos(a) * 0.26 }); } },
   fourTuiles: (m, ep) => { for (const [x, z] of [[0.55, 0.36], [0.62, -0.2]]) { m.body.cyl(0.07, 0.09, 0.1, 10, 0xa86a4a, { x, y: Y0, z }); m.emitters.push({ x, y: Y0 + 0.12, z, type: 'smoke_q', rate: 1.5 }); } },
   parking: (m) => { parking(m, 0, 0.62, Y0, 0, 4); parking(m, 0, -0.62, Y0, 0, 4); },
+  gareRoutiere: (m) => gareRoutiere(m),
+  parcRelais: (m, ep, rng) => parcRelais(m, rng),
+  degage: () => {}, // (ne dessine rien : un quartier sans les petits bâtiments de remplissage le long des rues)
   stade: (m) => { stade(m); for (let k = 0; k < 6; k++) anime(m, taille(passant(k % 2 ? 0xd8433a : 0x3a6fd8), MOB), [[-0.25 + (k % 3) * 0.1, -0.14 + (k >> 1) * 0.05], [0.25 - (k % 3) * 0.1, 0.14 - (k >> 1) * 0.05]], 0.06 + k * 0.01, {}, k * 3, Y0 + 0.008); }, // les joueurs
   quaiRomain: (m, ep) => { const P = palDe(ep); box(m, 1.5, 0.04, 0.12, P.pierre, 0, 0.5); eau(m, 1.5, 0.3, 0, 0.72, ep); incruster(m, { body: (kitStyle(ep), KIT.navire('galere')) }, 0.1, 0.72, 0.8, Math.PI / 2); portique(m, ep, 0, 0.12, 0.4, 0.22, 0.1); },
   palissade: (m, ep) => { patrouille(m, ep, 0.7); const P = palDe(ep); for (let k = 0; k < 30; k++) { const a = k / 30 * 6.283; m.body.cyl(0.009, 0.011, 0.08, 4, P.bois, { x: Math.sin(a) * 0.8, y: Y0, z: Math.cos(a) * 0.8 }); } },
@@ -486,6 +533,7 @@ export const QUARTIERS = [
   { id: 'hopital', nom: 'Centre hospitalier', couleur: 0xe85a6a, par: { moderne: { c: 'e:hopital', cs: 0.5, r: ['n:immeuble', null, 'n:immeuble', '-', 'n:immeuble', null], d: 'parking' } } },
   { id: 'securite', nom: 'Police et pompiers', couleur: 0x3a4ab8, par: { moderne: { c: 'industrie:caserne', cs: 0.4, r: ['w:garage', 'n:immeuble', null, 'n:immeuble', 'w:garage', null] } } },
   { id: 'tourisme', nom: 'Station balnéaire', couleur: 0xf0c878, cote: true, par: { moderne: { d: 'plage', p: [['n:gratteciel', -0.45, -0.35], ['n:gratteciel', 0.1, -0.5], ['n:immeuble', 0.55, -0.2]] } } },
+  { id: 'transports', nom: 'Pôle de transports', couleur: 0x2f8fd0, par: { moderne: { c: 'd:gareRoutiere', cs: 0.4, r: [null, 'm:immeubles', 'd:parcRelais', 'm:immeubles', null, 'm:immeubles'], rs: 0.42, d: 'degage' } } }, // (rs : l'échelle des décors de la couronne : le parc relais, ceux des spécialités, voir specialites/mobilite.js)
 ];
 
 /** Assemble le quartier q (une ligne de QUARTIERS) à l'époque ep. */
@@ -653,7 +701,7 @@ for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUA
 /** base → [{ id, nom, r?, p?, d?, dessin? }] dans l'ordre d'inscription. */
 export const SPECIALITES = {};
 /** Ce dont un dessin de spécialité a besoin (voir specialites/LISEZMOI.md). */
-export const OUTILS = { Y0, MOB, box, arbre, eau, garnir, bassin, rue, anime, taille, incruster, palDe, modeleDe, natif, geoDe, passant, auto, parking, lamp, bench, camion, floodlight, nageurs, drapeaux, maisonnette,
+export const OUTILS = { Y0, MOB, bus, box, arbre, eau, garnir, bassin, rue, anime, taille, incruster, palDe, modeleDe, natif, geoDe, passant, auto, parking, lamp, bench, camion, floodlight, nageurs, drapeaux, maisonnette,
   /** Les trois secteurs d'un emplacement : [{ x, z, a }] à la distance R du carrefour (a : l'angle, façade tournée vers le carrefour avec ry = a + π). */
   secteurs: (k, R = 0.55) => [0, 2, 4].map(j => { const a = (j + k) * Math.PI / 3; return { x: Math.sin(a) * R, z: Math.cos(a) * R, a }; }),
   /** Ajoute un décor nommé, utilisable dans `d` (dessin (m, ep, rng) sur toute la case). */

@@ -12,6 +12,7 @@ import './specialites/campus.js';
 import './specialites/services.js';
 import './specialites/loisirs.js';
 import './specialites/transports.js';
+import './specialites/mobilite.js';
 export { SPECIALITES, specialite, typeSpecialise, baseModerne, OUTILS } from './Quartiers.js';
 /** Les familles et leurs quartiers de base. */
 export const FAMILLES = {
@@ -23,4 +24,5 @@ export const FAMILLES = {
   services: ['hopital', 'securite', 'dechets'],
   loisirs: ['divertissement', 'tourisme', 'parc'],
   transports: ['port', 'aerodrome'],
+  mobilite: ['transports'],
 };

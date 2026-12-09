@@ -285,7 +285,8 @@ export class Vegetation {
           if (ms.trunk) ms.trunk.setMatrixAt(i, m4);
           if (k !== 1) { sc.multiplyScalar(k); m4.compose(p, q, sc); }
           ms.crown.setMatrixAt(i, m4);
-          ms.crown.setColorAt(i, col.setHex(hex));
+          col.setHex(hex); this.e.pollution?.salir(kind, c.i, col); // (feuillage jauni par la pollution du sol, voir Pollution.js)
+          ms.crown.setColorAt(i, col);
         });
         for (const o of [ms.crown, ms.trunk]) if (o) { o.count = list.length; o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); o.boundingSphere.radius += 0.6; } // (marge : le balancement au vent)
         if (ms.crown.instanceColor) ms.crown.instanceColor.needsUpdate = true;
