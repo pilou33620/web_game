@@ -65,6 +65,7 @@ e.vegetation.populate(grid, 'archipel'); e.clouds.layout(grid, 'archipel'); e.ho
 e.roads.rebuild(); e.rig.bounds = grid.extent * 0.85;
 const carte = S.carteDepuisGrille(grid, ILES);
 e.ambiance.setHour(10); e.ambiance.speed = 0;
+document.documentElement.style.setProperty('--sr', '366px'); e.rig.bulle(); // bulle d'orientation à gauche du panneau : glisser pour incliner, toucher pour la vue de dessus
 e.start();
 
 // le curseur : le contour de la case visée
@@ -107,8 +108,9 @@ function synchroniser() {
     }
     for (const r of ile.routes) { vus.add(r); if (!grid.cells[r].road) { grid.cells[r].road = true; routes = true; defricher(grid.cells[r]); } }
   }
-  for (const c of [...appliques.keys()]) if (!vus.has(c)) { B.remove(grid.cells[c]); appliques.delete(c); }
-  for (const c of grid.cells) if (c.road && !vus.has(c.i)) { c.road = false; routes = true; }
+  const repousser = (cell) => { V.populateCell(cell, Math.random); arbres = true; }; // une case rendue à la nature reverdit
+  for (const c of [...appliques.keys()]) if (!vus.has(c)) { B.remove(grid.cells[c]); appliques.delete(c); if (!grid.cells[c].road) repousser(grid.cells[c]); }
+  for (const c of grid.cells) if (c.road && !vus.has(c.i)) { c.road = false; routes = true; repousser(c); }
   if (arbres) V.rebuild();
   if (routes) { e.roads.rebuild(); e.emit('roads'); }
   e.liaisons.dirty = true;

@@ -313,8 +313,8 @@ function tourisme(m) {
   const attr = m.iles.map(i => i._t.attrait * (0.5 + i.bonheur / 100) * (1 + (i.bonus.tourisme || 0)) * (i.quartiers.some(q => q.type === 'aerodrome' && q.etat === 'actif') ? 1.5 : 1));
   for (const i of m.iles) i.touristes = 0;
   for (const j of m.iles) {
-    const dest = m.iles.filter(i => i !== j && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), tot = dest.reduce((s, i) => s + attr[i.id] ** 1.2, 0);
-    if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * attr[i.id] ** 1.2 / tot;
+    const dest = m.iles.filter(i => i !== j && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), tot = dest.reduce((s, i) => s + attr[i.id] ** 0.8, 0); // (rendement décroissant : la plus attirante ne prend pas tout)
+    if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * attr[i.id] ** 0.8 / tot;
   }
   for (const i of m.iles) { i.touristes = Math.round(Math.min(i.touristes, i._t.hotel)); i.finances.tourisme = i.touristes * 6; }
 }
@@ -355,7 +355,7 @@ function moisIle(m, ile) {
     } else q.malus = 0;
     const grandit = q.type === 'centre' ? ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
     if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
-    if (q.type !== 'centre' && alea(m) < 0.003 / (1 + (recu.securite || 0))) { q.etat = 'ruine'; noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
+    if (q.type !== 'centre' && alea(m) < 0.003 * (ile.pop < 3000 ? 0.3 : 1) / (1 + (recu.securite || 0))) { q.etat = 'ruine'; noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
     const risque = t.V.get(q).voisinage.risque?.[0] || 0;
     if (risque && q.etat === 'actif' && alea(m) < 0.002 * risque / (1 + (recu.securite || 0))) { q.etat = 'ruine'; ile.bonheur -= 8; noter(m, `Accident industriel : ${Tq.nom} détruit`, 'mal', ile.id); }
   }
@@ -385,9 +385,23 @@ function caseIA(m, ile, type) {
   }
   return best?.i ?? null;
 }
+/** Ville enfermée (fleuve, montagne, voisins) : la première case, route ou pont, du plus court chemin vers une terre libre. */
+function sortieIA(m, ile) {
+  const C = m.carte.cases, occ = occupation(m), avant = new Map(), file = [];
+  for (const [c, o] of occ) if (o.ile === ile) for (const n of C[c].v) if (!avant.has(n) && !occ.has(n) && C[n].ile === ile.id && (C[n].sol || C[n].fleuve)) { avant.set(n, null); file.push(n); }
+  for (let k = 0; k < file.length; k++) {
+    const c = file[k];
+    if (C[c].sol && avant.get(c) !== null) { let x = c; while (avant.get(x) !== null) x = avant.get(x); return x; } // une terre libre au-delà du premier pas
+    for (const n of C[c].v) if (!avant.has(n) && !occ.has(n) && C[n].ile === ile.id && (C[n].sol || C[n].fleuve)) { avant.set(n, c); file.push(n); }
+  }
+  return null;
+}
 function iaJouer(m, ile) {
   const t = ile._t, r = ile.ratio;
-  if (ile.tresor < 0 && ile.taux < 15) ile.taux++; else if (ile.bonheur > 70 && ile.taux < 14) ile.taux++; else if (ile.bonheur < 50 && ile.taux > 6) ile.taux--;
+  const net = Object.values(ile.finances || {}).reduce((a, b) => a + b, 0);
+  if ((ile.tresor < 0 || (net < 0 && ile.tresor < 20000 && ile.bonheur > 45)) && ile.taux < 15) ile.taux++; // (dans le rouge : on relève)
+  else if (ile.bonheur > 70 && ile.taux < 14) ile.taux++;
+  else if ((ile.bonheur < 50 || ile.tresor > 60000) && ile.taux > 5) ile.taux--; // (trop riche : on rend aux habitants)
   for (const q of ile.quartiers) if (q.etat === 'ruine' && ile.tresor > TYPES[q.type].cout) reconstruire(m, ile, q.c);
   if (ile.tresor < 1500) return;
   const a = (type) => ile.quartiers.some(q => q.type === type), P = PROFILS[ile.profil] || { prefere: [] };
@@ -404,21 +418,24 @@ function iaJouer(m, ile) {
   if (r.dechets < 1.1 && !attend('dechets')) voeux.push('dechets');
   if (t.congestion > 0.85) voeux.push(!a('port') ? 'port' : !a('aerodrome') && ile.tresor > 12000 ? 'aerodrome' : 'route');
   if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
-  if (ile.bonheur < 55) voeux.push(['parc', 'reserve', 'theatre', 'culte', 'divertissement'][Math.floor(alea(m) * 5)]);
-  for (const q of ile.quartiers) if (q.etat === 'actif' && !TYPES[q.type].croit && q.type !== 'centre' && q.niveau < 3 && P.prefere.includes(q.type) && ile.tresor > coutAmelioration(q) + 8000) voeux.push(['ameliorer', q.c]);
+  const nb = (g) => ile.quartiers.filter(q => TYPES[q.type].genre === g).length, loisirsOk = nb('loisir') < Math.max(1, nb('habitat')); // (pas plus de loisirs que de logements)
+  if (ile.bonheur < 55 && loisirsOk) voeux.push(['parc', 'reserve', 'theatre', 'culte', 'divertissement'][Math.floor(alea(m) * 5)]);
+  for (const q of ile.quartiers) if (q.etat === 'actif' && !TYPES[q.type].croit && q.type !== 'centre' && q.niveau < 3 && (P.prefere.includes(q.type) || ile.tresor > 60000) && ile.tresor > coutAmelioration(q) + 8000) voeux.push(['ameliorer', q.c]);
   if (ile.profil === 'tourisme' && (!a('tourisme') || ile.touristes > t.hotel * 0.8)) voeux.push('tourisme');
   voeux.push(t.emplois < t.actifsPop ? (alea(m) < 0.6 && P.prefere[0] !== 'tourisme' ? 'industrie' : 'commerce') : 'residentiel');
   if (!a('gouvernement') && ile.tresor > 14000) voeux.push('gouvernement');
   if (!a('diplomatique') && ile.tresor > 16000 && ile.rivalite < 0.5) voeux.push('diplomatique');
   if (!a('spatioport') && ile.tresor > 45000 && ile.techs.includes('astronomie')) voeux.push('spatioport');
-  let essais = 0, faits = 0; const budget = 1 + Math.min(3, Math.floor(ile.tresor / 20000)); // (riche : plusieurs chantiers par mois)
-  if (budget > 1) for (let k = 1; k < budget; k++) voeux.push(t.emplois < t.actifsPop ? 'commerce' : 'residentiel', ['parc', 'theatre', 'culte', 'reserve'][k % 4]);
+  let essais = 0, faits = 0; const budget = 1 + Math.min(8, Math.floor(ile.tresor / 20000)); // (riche : plusieurs chantiers par mois)
+  if (budget > 1) for (let k = 1; k < budget; k++) voeux.push(t.emplois < t.actifsPop ? 'commerce' : 'residentiel', ...(loisirsOk ? [['parc', 'theatre', 'culte', 'reserve'][k % 4]] : []));
   for (const v of voeux) {
     if (Array.isArray(v)) { if (!ameliorer(m, ile, v[1]) && ++faits >= budget) return; continue; }
-    if (v === 'route') { const c = caseIA(m, ile, 'residentiel'); if (c != null && !poserRoute(m, ile, c) && ++faits >= budget) return; continue; }
+    if (v === 'route') { const c = caseIA(m, ile, 'residentiel') ?? sortieIA(m, ile); if (c != null && !poserRoute(m, ile, c) && ++faits >= budget) return; continue; }
     const T = TYPES[v]; if (T.unique && a(v)) continue;
     if (ile.tresor < T.cout + 800) { if (++essais >= 2) return; continue; } // (on épargne pour les vœux les plus pressants)
-    const c = caseIA(m, ile, v); if (c != null && !construire(m, ile, v, c) && ++faits >= budget) return;
+    const c = caseIA(m, ile, v);
+    if (c == null) { const r = !T.cote && !T.fleuve && sortieIA(m, ile); if (r != null && r !== false && !poserRoute(m, ile, r)) return; continue; } // (enfermée : on s'ouvre un chemin)
+    if (!construire(m, ile, v, c) && ++faits >= budget) return;
   }
 }
 
