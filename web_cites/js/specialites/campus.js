@@ -15,9 +15,10 @@ export default [
     base: 'campus', id: 'observatoire', nom: 'Observatoire astronomique', icone: '🔭',
     cout: 5500, entretien: 120, tech: null,
     plus: 'Beaucoup de recherche 🔬 et des visiteurs : attrait touristique.',
-    moins: 'Cher à poser et à entretenir, peu d’emplois et aucun brevet.',
+    moins: 'Cher à poser et à entretenir, peu d’emplois et aucun brevet ; la lumière 💡 des commerces, du port ou de l’aéroport voisins aveugle ses télescopes.',
     effets: { emplois: 80, recherche: 5, attrait: 10, conso: { elec: 3 } },
     voisinage: { prestige: [1, 2] },
+    sensibilite: { lumiere: -3 }, // la lumière reçue fait baisser le cadre, donc la recherche de tout le campus
     bonus: { tourisme: 0.03 },
     profils: ['savoir', 'tourisme'],
   },

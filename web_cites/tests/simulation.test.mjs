@@ -3,6 +3,7 @@
 import assert from 'assert/strict';
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
 import * as S from '../js/simulation.js';
+import * as E from '../js/environnement.js';
 const MOIS = Number(process.argv[2] || 120);
 const grid = carteArchipel(), fl = new Set(grid.chains.flat());
 const carte = S.carteDepuisGrille(grid, ILES, c => fl.has(c.i));
@@ -34,6 +35,7 @@ m.contrats.push({ id: 999999, de: cible.id, vers: 0, res: 'eau', qte: 1, prix: 1
 let n = 0; while (!S.embargo(m, cible.id, 0) && n++ < 60) { m.rel[k] = -90; S.avancer(m); }
 assert.ok(S.embargo(m, cible.id, 0), 'embargo décrété');
 assert.ok(!m.contrats.some(c => c.id === 999999), 'contrats rompus par l’embargo');
+j.tresor = Math.max(j.tresor, 20000); // (le câble se paie avant de parler à l'île)
 assert.match(S.proposer(m, { de: 0, vers: cible.id, res: 'eau', qte: 5, prix: 10, mois: 6 }).raison || '', /embargo/i, 'proposition refusée');
 // faillite
 j.tresor = -40000; S.avancer(m); assert.ok(m.faillite, 'faillite déclarée');
@@ -45,7 +47,8 @@ const vin = (avecChimie) => {
   const b = libres(a)[0]; if (avecChimie) S.construire(mv, jv, 'industrie', b);
   const finir = () => { for (const q of jv.quartiers.filter(q => q.type === 'industrie')) { q.etat = 'actif'; q.niveau = 2; } };
   finir(); S.specialiser(mv, jv, a, 'chai'); if (avecChimie) S.specialiser(mv, jv, b, 'chimie');
-  finir(); jv.pop = 20000; S.calculer(mv, jv); return jv.bilan.vin.prod;
+  finir(); for (let k = 0; k < 30; k++) { S.calculer(mv, jv); E.moisEnvironnement(mv, () => 0.5); } // (la pollution de l'air s'accumule)
+  jv.pop = 20000; S.calculer(mv, jv); return jv._t.prod.vin; // (non arrondi)
 };
 assert.ok(vin(true) < vin(false), 'la pollution fait baisser le vin du chai');
 const m2 = S.charger(S.sauver(m), carte); assert.equal(S.sauver(m2), S.sauver(m), 'sauvegarde relue à l’identique');

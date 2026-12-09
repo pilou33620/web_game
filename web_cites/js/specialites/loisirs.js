@@ -7,7 +7,7 @@ export default [
     cout: 5000, entretien: 80, tech: null,
     plus: 'Impôts du quartier +50 %, touristes fortunés et prestige ✨.', moins: 'Insécurité alentour (sécurité 🛡️ −2) : il attire les ennuis.',
     effets: { emplois: 250, attrait: 15, impots: 0.5 },
-    voisinage: { prestige: [1, 1], securite: [-2, 1] }, // (une sécurité négative : l'insécurité qu'il répand)
+    voisinage: { prestige: [1, 1], securite: [-2, 1], lumiere: [1, 2] }, // (une sécurité négative : l'insécurité qu'il répand)
     profils: ['tourisme'],
   },
   {
@@ -15,7 +15,7 @@ export default [
     cout: 7000, entretien: 110, tech: 'informatique',
     plus: 'Concerts et e-sport : beaucoup de bonheur et de touristes.', moins: 'Bruit 🔊 jusqu’à 2 cases les soirs de concert, gourmande en électricité ⚡.',
     effets: { emplois: 150, loisir: 10, attrait: 25, conso: { elec: 8 } },
-    voisinage: { bruit: [2, 2], trafic: [1, 1] },
+    voisinage: { bruit: [2, 2], trafic: [1, 1], lumiere: [1, 2] },
     profils: ['tourisme'],
   },
   {

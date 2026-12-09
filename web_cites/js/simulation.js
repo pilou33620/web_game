@@ -5,6 +5,10 @@
 // ─────────────────────────────────────────────────────────────
 import { RES, DEMANDE, VOISINAGE, SENSIBILITE, NATURE_EFFACE, TYPES, ROUTE, TECHS, PROFILS, PROFIL_DE, OBJECTIFS, TRESOR_DEPART, FAILLITE } from './donnees.js';
 import { specialitesDe, specialite } from './specialites/index.js';
+import * as G from './gestion.js';
+import * as Env from './environnement.js';
+export { coutDepollution, pollutionCases, environnementEn, etat as environnement } from './environnement.js';
+export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES } from './gestion.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
@@ -18,28 +22,31 @@ const nom = (m, id) => m.iles[id].nom;
 export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
   const villes = ILES.filter(v => v.cell && !v.decor), idx = new Map(villes.map((v, k) => [v, k]));
   const cases = grid.cells.map(c => ({ i: c.i, q: c.q, r: c.r, x: c.x, z: c.z, ile: idx.has(c.owner) ? idx.get(c.owner) : -1,
-    sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), v: c.n.filter(Boolean).map(n => n.i) }));
+    sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), mer: c.h < 0, v: c.n.filter(Boolean).map(n => n.i) }));
   for (const c of cases) c.bordFleuve = c.v.some(i => cases[i].fleuve);
   return { cases, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i) })) };
 }
 
 // ── Le monde ─────────────────────────────────────────────────
-export function creerMonde(carte, joueur, graine = 1) {
-  const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1 };
+/** options.difficulte : 'facile', 'normal' (défaut) ou 'difficile' (gestion.js, DIFFICULTES). */
+export function creerMonde(carte, joueur, graine = 1, options = {}) {
+  const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte };
+  const D = G.difficulte(m);
   Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false });
   carte.iles.forEach((v, id) => {
     const ia = id !== joueur;
-    m.iles.push({ id, nom: v.nom, ia, profil: ia ? PROFIL_DE[v.nom] || 'industrie' : null, rivalite: ia ? 0.2 + alea(m) * 0.7 : 0,
-      tresor: TRESOR_DEPART, taux: 10, pop: 600, bonheur: 60, quartiers: [{ type: 'centre', c: v.centre, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }],
+    m.iles.push({ id, nom: v.nom, ia, profil: ia ? PROFIL_DE[v.nom] || 'industrie' : null, rivalite: ia ? clamp(0.2 + alea(m) * 0.7 + D.rivalite, 0, 1) : 0,
+      tresor: ia ? Math.round(TRESOR_DEPART * D.tresorIA) : D.tresor, taux: 10, pop: 600, bonheur: 60, quartiers: [{ type: 'centre', c: v.centre, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }],
       routes: [], techs: [], rp: 0, recherche: null, touristes: 0, moisHeureux: 0, bilan: {}, finances: {} });
   });
   for (const a of m.iles) for (const b of m.iles) if (a.id < b.id) m.rel[cle(a.id, b.id)] = Math.round(-10 + alea(m) * 30);
+  G.normaliser(m);
   for (const ile of m.iles) calculer(m, ile);
   return m;
 }
 /** La sauvegarde (sans la carte, refaite depuis le moteur au chargement). */
 export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') ? undefined : v));
-export function charger(texte, carte) { const m = JSON.parse(texte); Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); for (const ile of m.iles) calculer(m, ile); return m; }
+export function charger(texte, carte) { const m = JSON.parse(texte); Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m); for (const ile of m.iles) calculer(m, ile); return m; }
 
 export const relation = (m, a, b) => m.rel[cle(a, b)] ?? 0;
 const modRel = (m, a, b, d) => { const k = cle(a, b); m.rel[k] = clamp((m.rel[k] ?? 0) + d, -100, 100); };
@@ -65,7 +72,8 @@ export function desservis(m, ile) {
 
 // ── Les valeurs d'un quartier (base × niveau, spécialités) ───
 const CHAMPS = ['logement', 'emplois', 'loisir', 'attrait', 'hotel', 'transport', 'recherche'];
-export function valeurs(q) {
+/** ile (facultatif) : ajuste aussi au budget de son service, aux dégâts et aux événements de l'île (gestion.js, ajuster). */
+export function valeurs(q, ile) {
   const T = TYPES[q.type], n = q.niveau, specs = (q.specs || []).slice(0, slots(q)).map(id => specialite(q.type, id)).filter(Boolean);
   const mult = {}; for (const s of specs) for (const [k, f] of Object.entries(s.mult || {})) mult[k] = (mult[k] ?? 1) * f;
   const M = (k) => mult[k] ?? 1, v = { prod: {}, conso: {}, besoin: {}, voisinage: {}, bonus: {}, impots: T.impots || 1, bonheur: 0, specs };
@@ -78,18 +86,22 @@ export function valeurs(q) {
   for (const s of specs) { v.impots += s.effets?.impots || 0; v.bonheur += s.effets?.bonheur || 0; for (const [b, x] of Object.entries(s.bonus || {})) v.bonus[b] = (v.bonus[b] || 0) + x; }
   v.sensibilite = {}; for (const s of specs) for (const [g, k] of Object.entries(s.sensibilite || {})) v.sensibilite[g] = (v.sensibilite[g] || 0) + k;
   for (const src of [T.voisinage, ...specs.map(s => s.voisinage)]) for (const [g, [I, R]] of Object.entries(src || {})) { const o = v.voisinage[g] || [0, 0]; v.voisinage[g] = [o[0] + I, Math.max(o[1], R)]; }
+  if (ile) G.ajuster(v, q, ile);
   return v;
 }
 
 // ── Le bilan d'une île (sans rien changer, sauf ile.bilan et les caches) ─
 export function calculer(m, ile) {
   const C = m.carte.cases, serv = desservis(m, ile), actifs = ile.quartiers.filter(q => q.etat === 'actif' && serv.has(q.c));
-  const V = new Map(ile.quartiers.map(q => [q, valeurs(q)]));
+  const V = new Map(ile.quartiers.map(q => [q, valeurs(q, ile)]));
   const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
   // le voisinage : ce que chaque quartier reçoit des autres (et de lui-même)
   for (const q of ile.quartiers) q.recu = {};
-  for (const s of actifs) for (const [g, [I0, R]] of Object.entries(V.get(s).voisinage)) {
-    const I = g === 'pollution' ? I0 * Math.max(0, 1 + (bonus.pollution || 0)) : I0;
+  // la pollution de l'air : poussée par le vent (champ du mois, ile._air), et reçue par le cadre de vie via son stock qui s'accumule (environnement.js)
+  ile._air = Env.champAir(m, ile, actifs.filter(s => V.get(s).voisinage.pollution).map(s => [s.c, V.get(s).voisinage.pollution[0] * Math.max(0, 1 + (bonus.pollution || 0)), V.get(s).voisinage.pollution[1]]));
+  for (const q of ile.quartiers) { const p = Env.pollutionRecue(m, q.c); if (p) q.recu.pollution = p; }
+  for (const s of actifs) for (const [g, [I, R]] of Object.entries(V.get(s).voisinage)) {
+    if (g === 'pollution') continue;
     for (const q of ile.quartiers) { const d = dist(C[s.c], C[q.c]); if (d > R) continue; const f = d <= 1 ? 1 : 1 - (d - 1) / R; q.recu[g] = (q.recu[g] || 0) + I * f; }
   }
   for (const q of ile.quartiers) {
@@ -99,7 +111,7 @@ export function calculer(m, ile) {
     q.cadre = Object.entries(sens).reduce((s, [g, k]) => s + k * (g === 'sante' ? 1 + (bonus.sante || 0) : 1) * Math.min(r[g] || 0, 8), 0) + V.get(q).bonheur;
   }
   // totaux
-  const t = { logement: 0, emplois: 0, transport: ROUTE.transport * ile.routes.length, hotel: 0, attrait: 0, loisir: 0, recherche: 0, entretien: ROUTE.entretien * ile.routes.length, prod: {}, conso: {}, besoin: {}, impotsEnt: 0, trafic: 0 };
+  const t = { logement: 0, emplois: 0, transport: ROUTE.transport * ile.routes.length * G.efficacite(G.budgetDe(ile, 'transports')), hotel: 0, attrait: 0, loisir: 0, recherche: 0, entretien: ROUTE.entretien * ile.routes.length * G.budgetDe(ile, 'transports'), prod: {}, conso: {}, besoin: {}, impotsEnt: 0, trafic: 0 };
   for (const r in RES) { t.prod[r] = 0; t.conso[r] = 0; t.besoin[r] = 0; }
   for (const q of ile.quartiers) if (q.etat !== 'ruine') t.entretien += V.get(q).entretien;
   const actifsPop = ile.pop * 0.55;
@@ -107,13 +119,13 @@ export function calculer(m, ile) {
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
   const brut = new Map(); // production avant les besoins
   for (const q of actifs) {
-    const v = V.get(q), T = TYPES[q.type], cadre = clamp(1 + q.cadre * 0.03, 0.5, 1.25);
+    const v = V.get(q), T = TYPES[q.type], cadre = clamp(1 + q.cadre * 0.03, 0.5, 1.25), eau = Env.effetEau(m, q); // (eau polluée : plages, pêche, dessalement)
     t.logement += v.logement; t.transport += v.transport; t.hotel += v.hotel; t.loisir += v.loisir;
-    t.attrait += v.attrait * (T.genre === 'loisir' ? clamp(1 + q.cadre * 0.04, 0.3, 1.3) : 1);
+    t.attrait += v.attrait * (T.genre === 'loisir' ? clamp(1 + q.cadre * 0.04, 0.3, 1.3) : 1) * (eau?.attrait ?? 1);
     t.recherche += v.recherche * (T.genre === 'savoir' ? clamp(1 + q.cadre * 0.04, 0.4, 1.3) : 1);
     t.trafic += q.recu.trafic || 0;
     const f = (v.emplois ? occupationEmplois : 1) * cadre * (T.cat === 'zones' && T.genre === 'industrie' ? 1 + (bonus.production || 0) : 1);
-    const p = {}; for (const [r, x] of Object.entries(v.prod)) p[r] = x * (r === 'elec' ? 1 + (bonus.energie || 0) : f);
+    const p = {}; for (const [r, x] of Object.entries(v.prod)) p[r] = x * (r === 'elec' ? 1 + (bonus.energie || 0) : f) * (eau?.prod[r] ?? 1);
     brut.set(q, p);
     for (const [r, x] of Object.entries(v.conso)) t.conso[r] += x * (r === 'elec' || r === 'eau' ? Math.max(0.3, 1 + (bonus.conso || 0)) : 1);
     for (const [r, x] of Object.entries(v.besoin)) t.besoin[r] += x;
@@ -145,7 +157,8 @@ export function calculer(m, ile) {
 /** Le voisinage reçu en une case de l'île (bâtie ou non), d'après ses quartiers en service : { genre: intensité }. */
 export function voisinageEn(m, ile, c) {
   const C = m.carte.cases, t = ile._t, out = {};
-  for (const s of t.actifs) for (const [g, [I, R]] of Object.entries(t.V.get(s).voisinage)) { const d = dist(C[s.c], C[c]); if (d <= R) out[g] = (out[g] || 0) + I * (d <= 1 ? 1 : 1 - (d - 1) / R); }
+  for (const s of t.actifs) for (const [g, [I, R]] of Object.entries(t.V.get(s).voisinage)) { const d = dist(C[s.c], C[c]); if (g !== 'pollution' && d <= R) out[g] = (out[g] || 0) + I * (d <= 1 ? 1 : 1 - (d - 1) / R); }
+  const p = (ile._air?.get(c) || 0) + Env.ENV.solCadre * (Env.etat(m).sol[c] || 0); if (p) out.pollution = p; // (l'air : ce que le stock vaudra, vent du mois compris)
   for (const g of ['pollution', 'odeurs']) if (out[g]) out[g] = Math.max(0, out[g] - NATURE_EFFACE * (out.nature || 0));
   return out;
 }
@@ -162,6 +175,7 @@ export function peutConstruire(m, ile, type, c) {
   if (!C || C.ile !== ile.id) return 'Hors de votre île';
   if (!C.sol) return C.fleuve ? 'Sur le fleuve' : 'Terrain trop accidenté';
   if (!libre(m, c)) return 'Case occupée';
+  const sol = Env.raisonSol(m, type, c); if (sol) return sol;
   if (T.cote && !C.cote) return 'Doit être sur la côte';
   if (T.fleuve && !C.bordFleuve) return 'Doit être au bord d’un fleuve';
   if (T.unique && ile.quartiers.some(q => q.type === type)) return 'Un seul par île';
@@ -200,9 +214,11 @@ export function despecialiser(m, ile, c, id) { const q = ile.quartiers.find(x =>
 export function demolir(m, ile, c) {
   const k = ile.quartiers.findIndex(x => x.c === c);
   if (k === 0) return 'On ne démolit pas le centre-ville';
-  if (k > 0) ile.quartiers.splice(k, 1); else if (ile.routes.includes(c)) ile.routes = ile.routes.filter(x => x !== c); else return 'Rien à démolir';
+  if (k > 0) Env.polluerSol(m, ile.quartiers.splice(k, 1)[0]); else if (ile.routes.includes(c)) ile.routes = ile.routes.filter(x => x !== c); else return 'Rien à démolir';
   changer(m); calculer(m, ile); return '';
 }
+/** Dépolluer le sol d'une case libre (coût et durée : coutDepollution) ; on ne peut rien y bâtir pendant les travaux. */
+export const depolluer = (m, ile, c) => Env.depolluer(m, ile, c, !libre(m, c));
 export function poserRoute(m, ile, c) {
   const C = m.carte.cases[c];
   if (!C || C.ile !== ile.id) return 'Hors de votre île';
@@ -215,6 +231,8 @@ export function reconstruire(m, ile, c) {
   const cout = Math.round(TYPES[q.type].cout * 0.4); if (ile.tresor < cout) return 'Pas assez d’argent';
   ile.tresor -= cout; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; return '';
 }
+/** Répare un quartier endommagé (q.degats : mois de production réduite restants) ; coût : coutReparation(q). */
+export function reparer(m, ile, c) { const r = G.reparer(m, ile, c); if (!r) calculer(m, ile); return r; }
 export const fixerImpots = (ile, taux) => { ile.taux = clamp(Math.round(taux), 0, 25); };
 export function choisirRecherche(ile, id) { const T = TECHS.find(x => x.id === id); if (!T || ile.techs.includes(id) || !(T.requiert || []).every(r => ile.techs.includes(r))) return 'Indisponible'; ile.recherche = id; return ''; }
 export const techsDispo = (ile) => TECHS.filter(T => !ile.techs.includes(T.id) && (T.requiert || []).every(r => ile.techs.includes(r)));
@@ -291,7 +309,11 @@ export function annulerContrat(m, id, par = m.joueur) {
 // ── Le mois ──────────────────────────────────────────────────
 export function avancer(m) {
   m.mois++;
+  G.evenements(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (météo, alertes, tempêtes, crues, canicule, grèves…)
   for (const ile of m.iles) { ile.finances = {}; calculer(m, ile); }
+  const env = Env.moisEnvironnement(m, () => alea(m)); // (environnement.js : stocks d'air et d'eau, sols, malades, CO₂, vent)
+  for (const p of env.plaintes) modRel(m, p.de, p.contre, p.d);
+  for (const n of env.notes) noter(m, n.texte, n.genre, n.ile);
   tourisme(m);
   // les contrats : on paie, on compte les mois
   for (const c of [...m.contrats]) {
@@ -308,7 +330,7 @@ export function avancer(m) {
   const j = m.iles[m.joueur];
   for (const o of OBJECTIFS) if (!m.objectifs.includes(o.id) && o.test(m, j)) { m.objectifs.push(o.id); noter(m, `Objectif atteint : ${o.nom}`, 'bon'); }
   if (!m.victoire && m.objectifs.length === OBJECTIFS.length) { m.victoire = true; noter(m, 'Tous les objectifs sont atteints : victoire !', 'bon'); }
-  if (!m.faillite && j.tresor < FAILLITE) { m.faillite = true; noter(m, 'Faillite : la dette est trop lourde.', 'mal'); }
+  if (!m.faillite && G.enFaillite(j)) { m.faillite = true; noter(m, 'Faillite : la dette est trop lourde.', 'mal'); }
 }
 
 function tourisme(m) {
@@ -330,7 +352,8 @@ function moisIle(m, ile) {
   for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) ? 0.4 : 0.15)); // le surplus vendu au marché libre
   F.entretien = -Math.round(t.entretien);
   F.interets = ile.tresor < 0 ? Math.round(ile.tresor * 0.02) : 0;
-  ile.tresor += F.impots + F.ventes + (F.tourisme || 0) + F.entretien + F.interets;
+  F.emprunts = G.prelever(ile); if (ile.evts.greve) F.impots = Math.round(F.impots * 0.8);
+  ile.tresor += F.impots + F.ventes + (F.tourisme || 0) + F.entretien + F.interets + F.emprunts;
   // le bonheur
   const loisir = Math.min(15, t.loisir * 4000 / Math.max(ile.pop, 2000)), congestion = clamp((t.congestion - 1) * 40, 0, 25);
   const cible = 52 + clamp(t.cadreHabitat * 1.2, -25, 25) + loisir - (ile.taux - 8) * 2.5 - (1 - Math.min(1, r.elec)) * 40 - (1 - Math.min(1, r.eau)) * 40
@@ -374,8 +397,8 @@ const specialitesDeProfil = (p) => Object.keys(TYPES).flatMap(b => specialitesDe
 /** La meilleure case pour un quartier de l'IA : collée à la ville, compacte ; les quartiers gênants loin des logements. */
 function caseIA(m, ile, type) {
   const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c];
-  const genant = Object.entries(T.voisinage || {}).some(([g]) => VOISINAGE[g].mal), habitat = ile.quartiers.filter(q => TYPES[q.type].genre === 'habitat').map(q => C[q.c]);
-  const polluants = ile.quartiers.filter(q => Object.keys(TYPES[q.type].voisinage || {}).some(g => VOISINAGE[g].mal)).map(q => C[q.c]);
+  const genant = Object.entries(T.voisinage || {}).some(([g, [I]]) => VOISINAGE[g].mal && I > 0), habitat = ile.quartiers.filter(q => TYPES[q.type].genre === 'habitat').map(q => C[q.c]);
+  const polluants = ile.quartiers.filter(q => Object.entries(TYPES[q.type].voisinage || {}).some(([g, [I]]) => VOISINAGE[g].mal && I > 0)).map(q => C[q.c]);
   let best = null, score = Infinity;
   for (const c of C) {
     if (c.ile !== ile.id || !c.sol || occ.has(c.i) || (T.cote && !c.cote) || (T.fleuve && !c.bordFleuve)) continue;
@@ -405,12 +428,12 @@ function iaJouer(m, ile) {
   else if (ile.bonheur > 70 && ile.taux < 14) ile.taux++;
   else if ((ile.bonheur < 50 || ile.tresor > 60000) && ile.taux > 5) ile.taux--; // (trop riche : on rend aux habitants)
   for (const q of ile.quartiers) if (q.etat === 'ruine' && ile.tresor > TYPES[q.type].cout) reconstruire(m, ile, q.c);
-  if (ile.tresor < 1500) return;
+  if (G.iaGestion(m, ile, net) || ile.tresor < 1500) return; // (budget, réparations ; en facile, un mois de pause sur quatre)
   const a = (type) => ile.quartiers.some(q => q.type === type), P = PROFILS[ile.profil] || { prefere: [] };
   // spécialiser un quartier qui a un emplacement libre
   for (const q of ile.quartiers) {
     if (q.etat !== 'actif' || q.specs.length >= slots(q)) continue;
-    const choix = choixSpecialites(m, ile, q.c).filter(x => !x.raison && ile.tresor > x.s.cout + 3000).map(x => x.s); if (!choix.length) continue;
+    const choix = choixSpecialites(m, ile, q.c).filter(x => !x.raison && ile.tresor > x.s.cout + 3000).map(x => x.s).filter((s, _, l) => !ile.malVue || Env.propre(s) || !l.some(Env.propre)); if (!choix.length) continue; // (mal vue pour son CO₂ : du propre)
     const s = q.type === 'energie' ? choix.sort((x, y) => (y.effets?.prod?.elec || 0) - (x.effets?.prod?.elec || 0))[0] : choix.find(x => (x.profils || []).includes(ile.profil)) || choix[Math.floor(alea(m) * choix.length)];
     if (!specialiser(m, ile, q.c, s.id)) return;
   }
@@ -425,6 +448,7 @@ function iaJouer(m, ile) {
   for (const q of ile.quartiers) if (q.etat === 'actif' && !TYPES[q.type].croit && q.type !== 'centre' && q.niveau < 3 && (P.prefere.includes(q.type) || ile.tresor > 60000) && ile.tresor > coutAmelioration(q) + 8000) voeux.push(['ameliorer', q.c]);
   if (ile.profil === 'tourisme' && (!a('tourisme') || ile.touristes > t.hotel * 0.8)) voeux.push('tourisme');
   voeux.push(t.emplois < t.actifsPop ? (alea(m) < 0.6 && P.prefere[0] !== 'tourisme' ? 'industrie' : 'commerce') : 'residentiel');
+  if (ile.egouts > 2 && !ile.quartiers.some(q => q.type === 'epuration' && q.etat === 'chantier')) { const e = ile.quartiers.find(q => q.type === 'epuration' && q.etat === 'actif' && q.niveau < 3); voeux[ile.profil === 'tourisme' ? 'unshift' : 'push'](e ? ['ameliorer', e.c] : 'epuration'); } // (ses égouts salissent ses plages : urgent pour une île touristique)
   if (!a('gouvernement') && ile.tresor > 14000) voeux.push('gouvernement');
   if (!a('diplomatique') && ile.tresor > 16000 && ile.rivalite < 0.5) voeux.push('diplomatique');
   if (!a('spatioport') && ile.tresor > 45000 && ile.techs.includes('astronomie')) voeux.push('spatioport');
@@ -434,7 +458,7 @@ function iaJouer(m, ile) {
     if (Array.isArray(v)) { if (!ameliorer(m, ile, v[1]) && ++faits >= budget) return; continue; }
     if (v === 'route') { const c = caseIA(m, ile, 'residentiel') ?? sortieIA(m, ile); if (c != null && !poserRoute(m, ile, c) && ++faits >= budget) return; continue; }
     const T = TYPES[v]; if (T.unique && a(v)) continue;
-    if (ile.tresor < T.cout + 800) { if (++essais >= 2) return; continue; } // (on épargne pour les vœux les plus pressants)
+    if (ile.tresor < T.cout + 800 && !G.iaEmprunt(m, ile, T.cout)) { if (++essais >= 2) return; continue; } // (on épargne pour les vœux les plus pressants)
     const c = caseIA(m, ile, v);
     if (c == null) { const r = !T.cote && !T.fleuve && sortieIA(m, ile); if (r != null && r !== false && !poserRoute(m, ile, r)) return; continue; } // (enfermée : on s'ouvre un chemin)
     if (!construire(m, ile, v, c) && ++faits >= budget) return;

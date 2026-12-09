@@ -7,8 +7,9 @@ import campus from './campus.js';
 import services from './services.js';
 import loisirs from './loisirs.js';
 import transports from './transports.js';
+import mobilite from './mobilite.js';
 
-export const SPECIALITES = [...residentiel, ...commerce, ...industrie, ...energie, ...campus, ...services, ...loisirs, ...transports];
+export const SPECIALITES = [...residentiel, ...commerce, ...industrie, ...energie, ...campus, ...services, ...loisirs, ...transports, ...mobilite];
 /** Les spécialités d'un quartier de base. */
 export const specialitesDe = (base) => SPECIALITES.filter(s => s.base === base);
 /** Une spécialité par sa base et son identifiant. */
