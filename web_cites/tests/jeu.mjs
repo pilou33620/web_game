@@ -37,6 +37,22 @@ await p.evaluate(() => { const j = window.cites.monde.iles[window.cites.monde.jo
 await p.keyboard.press('v'); await p.waitForTimeout(800); await p.screenshot({ path: `${out}/jeu-voisinage.png` });
 await p.evaluate(() => { delete hexa.rig.apply; const c = hexa.grid.cells[Math.floor(hexa.grid.cells.length / 2)]; hexa.rig.focus(c.x, c.z, 260); });
 await p.keyboard.press('v'); await p.waitForTimeout(2000); await p.screenshot({ path: `${out}/jeu-archipel.png` });
+// partie longue : écrans de victoire et de faillite, puis sauvegarde à la fermeture et reprise
+const fins = await p.evaluate(async () => {
+  const { monde: m, moisSuivant } = window.cites, j = m.iles[m.joueur], { OBJECTIFS } = await import('./js/donnees.js'), vu = [];
+  m.objectifs = OBJECTIFS.map(o => o.id).filter(id => id !== 'tresor'); /* le dernier : le trésor */ j.tresor = 1e6; const avant = m.objectifs.length;
+  moisSuivant(); vu.push(document.querySelector('#fin').classList.contains('on') ? document.querySelector('#finTexte').textContent.slice(0, 12) : 'pas de victoire (' + avant + '→' + m.objectifs.length + ')');
+  document.querySelector('#fContinuer').click(); j.tresor = -40000; moisSuivant();
+  vu.push(document.querySelector('#fin').classList.contains('on') ? document.querySelector('#finTexte').textContent.slice(0, 12) : 'pas de faillite');
+  document.querySelector('#fContinuer').click(); j.tresor = 5000;
+  return { vu, mois: m.mois, quartiers: j.quartiers.length };
+});
+await p.reload(); await p.waitForSelector('#bReprendre', { timeout: 120000 });
+await p.evaluate(() => document.querySelector('#bReprendre').click()); await p.waitForTimeout(1500);
+const repris = await p.evaluate(() => { const m = window.cites.monde; return { mois: m.mois, quartiers: m.iles[m.joueur].quartiers.length }; });
+bilan.fins = fins.vu; bilan.reprise = repris;
+if (!/Victoire/.test(fins.vu[0]) || !/Faillite/.test(fins.vu[1])) errs.push('écrans de fin : ' + fins.vu.join(' / '));
+if (repris.mois !== fins.mois || repris.quartiers !== fins.quartiers) errs.push(`reprise : ${JSON.stringify(repris)} au lieu de ${JSON.stringify(fins)}`);
 if (bilan.arbres) errs.push(`${bilan.arbres} arbres sur des cases bâties`);
 console.log(errs.length ? 'ÉCHEC jeu' : 'OK  jeu', JSON.stringify(bilan), errs.slice(0, 4).join('\n'));
 await b.close(); srv.close();

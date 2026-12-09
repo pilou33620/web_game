@@ -28,6 +28,15 @@ console.log(S.classement(m).map(i => `${i.nom} ${i.pop} hab ${Math.round(i.treso
 console.log(`contrats ${m.contrats.length}, propositions ${m.propositions.length}, journal : ${m.journal.slice(0, 5).map(x => x.texte).join(' / ')}`);
 assert.ok(popIA > 3000, 'les îles IA grandissent');
 assert.ok(ia.every(i => i.quartiers.length > 5), 'chaque IA bâtit');
+// embargo : des relations exécrables finissent par un embargo, qui rompt les contrats et bloque les propositions
+const cible = ia.find(i => !S.embargo(m, i.id, 0)), k = `0|${cible.id}`;
+m.contrats.push({ id: 999999, de: cible.id, vers: 0, res: 'eau', qte: 1, prix: 1, mois: 12 });
+let n = 0; while (!S.embargo(m, cible.id, 0) && n++ < 60) { m.rel[k] = -90; S.avancer(m); }
+assert.ok(S.embargo(m, cible.id, 0), 'embargo décrété');
+assert.ok(!m.contrats.some(c => c.id === 999999), 'contrats rompus par l’embargo');
+assert.match(S.proposer(m, { de: 0, vers: cible.id, res: 'eau', qte: 5, prix: 10, mois: 6 }).raison || '', /embargo/i, 'proposition refusée');
+// faillite
+j.tresor = -40000; S.avancer(m); assert.ok(m.faillite, 'faillite déclarée');
 const m2 = S.charger(S.sauver(m), carte); assert.equal(S.sauver(m2), S.sauver(m), 'sauvegarde relue à l’identique');
 S.avancer(m); S.avancer(m2); assert.equal(S.sauver(m2), S.sauver(m), 'même suite après relecture');
 console.log('OK  simulation');
