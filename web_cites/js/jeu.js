@@ -20,6 +20,7 @@ import { QuartiersVie, ICONES } from '../graphismes/engine/QuartiersVie.js';
 import { Rivers } from '../graphismes/engine/Rivers.js';
 import { STYLE } from '../graphismes/engine/models.js';
 import { CORNERS } from '../graphismes/engine/hex.js';
+import { makeRng } from '../graphismes/engine/noise.js';
 import { ETATS } from '../graphismes/engine/Quartiers.js';
 import { typeSpecialise } from '../graphismes/engine/Specialites.js'; // (inscrit les spécialités au catalogue, avant Buildings)
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
@@ -80,6 +81,7 @@ let calque = null, genreCalque = null;
 
 // ── L'état ───────────────────────────────────────────────────
 let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false;
+const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
 const appliques = new Map(); // case → { type, etat } posé dans le moteur
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12 };
 
@@ -108,14 +110,14 @@ function synchroniser() {
     }
     for (const r of ile.routes) { vus.add(r); if (!grid.cells[r].road) { grid.cells[r].road = true; routes = true; defricher(grid.cells[r]); } }
   }
-  const repousser = (cell) => { V.populateCell(cell, Math.random); arbres = true; }; // une case rendue à la nature reverdit
+  const repousser = (cell) => { V.populateCell(cell, rngVue); arbres = true; }; // une case rendue à la nature reverdit
   for (const c of [...appliques.keys()]) if (!vus.has(c)) { B.remove(grid.cells[c]); appliques.delete(c); if (!grid.cells[c].road) repousser(grid.cells[c]); }
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) { c.road = false; routes = true; repousser(c); }
   if (arbres) V.rebuild();
   if (routes) { e.roads.rebuild(); e.emit('roads'); }
   e.liaisons.dirty = true;
   const voulues = Math.round(grid.cells.filter(c => c.road).length / 4) + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6;
-  if ((e.vehicles.cars?.length ?? voulues) < voulues - 4) e.vehicles.addCars(Math.round(voulues - (e.vehicles.cars?.length || 0)), Math.random);
+  if ((e.vehicles.cars?.length ?? voulues) < voulues - 4) e.vehicles.addCars(Math.round(voulues - (e.vehicles.cars?.length || 0)), rngVue);
   if (calque) dessinerCalque();
 }
 
