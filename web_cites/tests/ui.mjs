@@ -99,10 +99,11 @@ const gestion = await p.evaluate(async () => {
   taper(j().quartiers.find(x => x.type === 'residentiel').c); r.ficheEducation = /Éducation (aucune|de base|supérieure)/.test($('#fiche').textContent);
   sc.value = 'education'; sc.dispatchEvent(new Event('change')); r.calqueEducation = window.cites.calque === 'education';
   $('#pRCI').click(); r.besoinsEducation = /🎓 Éducation/.test($('#contenu').textContent) && /🥖 Alimentation/.test($('#contenu').textContent);
-  // le quartier agricole : le calque Fertilité, la fiche (récolte du mois) ; posé et dessiné un mois
+  // le quartier agricole : le calque Fertilité ; posé depuis la palette (et dessiné), sa fiche (récolte du mois)
   sc.value = 'fertile'; sc.dispatchEvent(new Event('change')); r.calqueFertile = window.cites.calque === 'fertile';
-  const fe = libre(j(), x => x.fertile) ?? M().carte.cases.find(x => x.ile === j().id && x.sol && x.fertile && !S.quartierEn(M(), x.i)).i;
-  r.ferme = S.construire(M(), j(), 'agricole', fe) === ''; window.cites.moisSuivant(); taper(fe); r.ficheFerme = /Récolte du mois/.test($('#fiche').textContent);
+  const fe = libre(j(), x => x.fertile);
+  $('#palette [data-type="agricole"]').click(); taper(fe); r.ferme = j().quartiers.some(q => q.c === fe && q.type === 'agricole') && !!hexa.grid.cells[fe].building;
+  $('#palette [data-outil="inspecter"]').click(); taper(fe); r.ficheFerme = /Récolte du mois/.test($('#fiche').textContent);
   // météo : celle de la simulation, chaque mois
   r.meteo = [];
   for (let k = 0; k < 4; k++) { window.cites.moisSuivant(); r.meteo.push(hexa.weather.current === M().meteo); }
@@ -206,6 +207,7 @@ ok(/Grande crue/.test(crue.annonce) && crue.vague && crue.journal, 'grande crue 
 // trois emplacements : sauver, supprimer ; couper le conseiller ; recharger la page, charger
 const avant = await p.evaluate(() => {
   const $ = (s) => document.querySelector(s), m = window.cites.monde;
+  if (window.cites.S.saison(m.mois % 12) === 'ete') m.mois += 3; // (hors de l'été, la saison par défaut du moteur : sinon le chargement ne prouverait rien)
   $('#fiche [data-f="fermer"]')?.click(); $('#bMenu').click();
   const info = $('#mInfo').textContent;
   $('[data-sauver="web_cites:emplacement2"]').click(); $('[data-sauver="web_cites:emplacement3"]').click(); $('#mSauvegardes [data-supprimer="web_cites:emplacement3"]').click();
