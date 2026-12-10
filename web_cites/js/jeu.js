@@ -41,6 +41,12 @@ const qualite = localStorage.getItem('web_cites:qualite') || 'haute';
 const METEO = { clair: '☀️ Clair', nuageux: '☁️ Nuageux', pluie: '🌧️ Pluie', brume: '🌫️ Brume', neige: '🌨️ Neige', gel: '❄️ Gel', canicule: '🥵 Canicule', orage: '⛈️ Orage', tempete: '🌪️ Tempête' };
 const VENTS = ['du nord', 'du nord-est', 'd’est', 'du sud-est', 'du sud', 'du sud-ouest', 'd’ouest', 'du nord-ouest'];
 const dateTxt = (mois) => `${MOIS[mois % 12]} ${2030 + Math.floor(mois / 12)}`;
+const JOURS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** La date complète de la barre : le jour d'après l'avancement du mois, l'heure celle de la lumière (cycle jour/nuit), par dix minutes. */
+const dateHeure = () => {
+  const n = JOURS[m.mois % 12], jour = Math.min(n, 1 + Math.floor(acc / DUREE_MOIS * n)), h = ((e.ambiance.hour % 24) + 24) % 24;
+  return `📅 ${jour === 1 ? '1er' : jour} ${dateTxt(m.mois)} · 🕐 ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`;
+};
 
 // ── Le moteur ────────────────────────────────────────────────
 const e = new Engine($('#app'), { quality: qualite, contenu: 'quartiers' });
@@ -178,6 +184,7 @@ function moisSuivant() {
 function fin(html) { $('#finTexte').innerHTML = html; $('#fin').classList.add('on'); vitesse = 0; majVitesse(); }
 
 e.on('frame', (dt) => {
+  if (m) { const d = dateHeure(), el = $('#pDate'); if (el.textContent !== d) el.textContent = d; } // (le jour et l'heure avancent entre deux mois)
   if (!m || !vitesse) return;
   acc += Math.min(dt, 0.25) * vitesse;
   if (acc >= DUREE_MOIS) { acc = 0; moisSuivant(); }
@@ -319,7 +326,7 @@ function majBarre() {
   const r = j.ratio, t = j._t, F = j.finances, solde = Object.values(F).reduce((s, x) => s + (x || 0), 0);
   const pill = (id, html, mal, moyen) => { const el = $(id); el.innerHTML = html; el.className = 'pill' + (mal ? ' mal' : moyen ? ' moyen' : ''); };
   pill('#pIle', `🏝️ ${esc(j.nom)}`);
-  pill('#pDate', `📅 ${dateTxt(m.mois)}`);
+  pill('#pDate', dateHeure());
   pill('#pTresor', `💰 ${fmt(j.tresor)} € <small>${signe(solde)}</small>`, j.tresor < 0, solde < 0);
   pill('#pPop', `👥 ${fmt(j.pop)}`);
   pill('#pBonheur', `${j.bonheur >= 70 ? '😄' : j.bonheur >= 45 ? '🙂' : j.bonheur >= 25 ? '😟' : '😡'} ${Math.round(j.bonheur)}`, j.bonheur < 30, j.bonheur < 50);
