@@ -1629,6 +1629,13 @@ export function vehicleGeo(kind, rng = makeRng(kind)) {
     g.box(0.094, 0.01, 0.006, 0x8a8f99, { y: 0.02, z: 0.088 }); g.box(0.094, 0.01, 0.006, 0x8a8f99, { y: 0.02, z: -0.088 }); // pare-chocs
     win.box(0.018, 0.01, 0.004, HEAD, { x: -0.03, y: 0.035, z: 0.089 }); win.box(0.018, 0.01, 0.004, HEAD, { x: 0.03, y: 0.035, z: 0.089 });
     win.box(0.018, 0.01, 0.004, TAIL, { x: -0.03, y: 0.035, z: -0.089 }); win.box(0.018, 0.01, 0.004, TAIL, { x: 0.03, y: 0.035, z: -0.089 });
+  } else if (kind === 'bus') { // autobus : caisse longue, bandeau vitré tout du long, toit clair
+    const col = rng.pick([0x3a6fd8, 0xe0503a, 0x3fa86b, 0xf2b033]);
+    for (const x of [-0.046, 0.046]) for (const z of [-0.11, 0.11]) { g.cyl(0.018, 0.018, 0.014, 8, DK, { x, y: 0.018, z, rz: Math.PI / 2 }); g.cyl(0.008, 0.008, 0.016, 6, SILVER, { x, y: 0.018, z, rz: Math.PI / 2 }); }
+    g.box(0.092, 0.085, 0.3, col, { y: 0.016 }); g.box(0.086, 0.008, 0.28, 0xe8e4dc, { y: 0.101 });
+    win.box(0.094, 0.028, 0.26, GLASS, { y: 0.068, z: -0.01 }); win.box(0.08, 0.034, 0.004, GLASS, { y: 0.064, z: 0.151 });
+    win.box(0.018, 0.01, 0.004, HEAD, { x: -0.03, y: 0.032, z: 0.152 }); win.box(0.018, 0.01, 0.004, HEAD, { x: 0.03, y: 0.032, z: 0.152 });
+    win.box(0.018, 0.01, 0.004, TAIL, { x: -0.03, y: 0.032, z: -0.152 }); win.box(0.018, 0.01, 0.004, TAIL, { x: 0.03, y: 0.032, z: -0.152 });
   } else if (kind === 'cargo') {
     const hull = new THREE.CylinderGeometry(0.2, 0.2, 1.5, 6, 1); hull.rotateX(Math.PI / 2); hull.scale(1, 0.45, 1);
     g.add(hull, (x, y) => (y < -0.04 ? 0xb8323a : y < -0.02 ? 0xf4efe6 : 0x2f3a55), { y: 0.03 });

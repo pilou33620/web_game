@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  Véhicules animés : trains sur rails, camionnettes sur les routes,
+//  Véhicules animés : trains et trams sur rails, camionnettes et bus sur les routes,
 //  cargos et voiliers sur l'eau, montgolfières portées par le vent.
 // ─────────────────────────────────────────────────────────────
 import { voie, demiLargeurRoute } from './Buildings.js';
@@ -58,6 +58,7 @@ export class Vehicles {
     this.bodyMat = bodyMat?.userData.plain || bodyMat; this.winMat = winMat; // (sans les motifs des bâtiments : ils glisseraient sur les carrosseries)
     this.group = new THREE.Group(); this.group.name = 'vehicles';
     engine.scene.add(this.group);
+    this.charge = null; // la circulation, posée par le jeu : Map (indice de case → 0 vide … 2 bouchée) ; les voitures y vont plus et y roulent moins vite
     this.geos = {};
     for (const k of ['loco', 'wagon', 'van', 'cargo', 'voilier', 'ballon']) this.geos[k] = vehicleGeo(k);
     this.clear();
@@ -79,30 +80,37 @@ export class Vehicles {
   }
 
   /** Un train qui fait l'aller-retour sur la ligne : une rame Kenney (genre 'voyageurs' ou 'fret', voir RAMES) dès qu'elle est chargée,
-   *  le modèle dessiné en attendant (et hors navigateur). Il repart dans l'autre sens sans faire demi-tour (une motrice à chaque bout). */
+   *  le modèle dessiné en attendant (et hors navigateur). Il repart dans l'autre sens sans faire demi-tour (une motrice à chaque bout).
+   *  Genre 'tram' : la rame voyageurs à moitié taille, plus lente, pour la voie fine des trams (Rails, opts.tram). */
   addTrain(line, wagons = 4, genre = 'voyageurs') {
     const R = RAMES[genre] || RAMES.voyageurs, noms = genre === 'fret' ? [R[0], ...Array.from({ length: wagons }, (_, i) => R[1 + i % (R.length - 1)])] : [R[0], ...Array(Math.max(0, wagons - 1)).fill(R[1]), R[2]];
-    const parts = noms.map((_, i) => this.mesh(i ? 'wagon' : 'loco', i ? i : undefined)); for (const g of parts) g.scale.setScalar(0.42); // (le modèle dessiné, à l'échelle des rames)
-    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: 1.1, parts, wait: 0, fumee: true };
+    const k = genre === 'tram' ? 0.5 : 1, parts = noms.map((_, i) => this.mesh(i ? 'wagon' : 'loco', i ? i : undefined)); for (const g of parts) g.scale.setScalar(0.42 * k); // (le modèle dessiné, à l'échelle des rames)
+    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: k * 1.1, parts, wait: 0, fumee: genre !== 'tram', k };
     this.trains.push(tr);
     chargerRames().then(G => {
       if (!this.trains.includes(tr)) return;
-      parts.forEach((g, i) => { g.scale.setScalar(1); for (const o of [...g.children]) g.remove(o); const b = new THREE.Mesh(G[noms[i]], this.bodyMat); b.castShadow = true; b.receiveShadow = true; g.add(b); });
+      parts.forEach((g, i) => { g.scale.setScalar(k); for (const o of [...g.children]) g.remove(o); const b = new THREE.Mesh(G[noms[i]], this.bodyMat); b.castShadow = true; b.receiveShadow = true; g.add(b); });
       tr.fumee = genre === 'fret'; // (une rame électrique ne fume pas ; le diesel, un peu)
     }).catch(() => {});
     return tr;
   }
 
-  /** n véhicules sur les routes ; modele(i) : une géométrie à la place de la camionnette (un véhicule d'époque), mise à sa longueur. */
+  /** n véhicules sur les routes (plutôt les chargées, voir charge) ; modele(i) : une géométrie à la place de la camionnette (un véhicule d'époque), mise à sa longueur. */
   addCars(n, rng, modele) {
-    const roads = this.e.grid.cells.filter(c => c.road);
+    const roads = this.e.grid.cells.filter(c => c.road), w = c => 0.25 + (this.charge?.get(c.i) || 0), tot = roads.reduce((s, c) => s + w(c), 0);
     if (roads.length < 2) return;
     for (let i = 0; i < n; i++) {
-      const a = rng.pick(roads);
+      let r = rng() * tot; const a = this.charge ? roads.find(c => (r -= w(c)) < 0) || roads[0] : rng.pick(roads);
       const nbs = a.n.filter(x => voie(a, x));
       if (!nbs.length) continue;
       this.cars.push({ a, b: rng.pick(nbs), t: rng(), speed: (0.7 + rng() * 0.5) * (modele ? 0.6 : 1), g: modele ? this.meshGeo(modele(i)) : this.mesh('van', i) }); // (attelages : plus lents)
     }
+  }
+
+  /** Les bus : un par trajet (les cases de sa ligne, de quartier en quartier par les routes), en aller-retour ; remplace les précédents. */
+  setBus(lignes) {
+    this.cars = this.cars.filter(c => !c.ligne || void this.group.remove(c.g));
+    for (const cells of lignes) if (cells.length > 1) this.cars.push({ a: cells[0], b: cells[1], k: 1, dir: 1, ligne: cells, t: Math.random(), speed: 0.55, g: this.mesh('bus', this.cars.length) });
   }
 
   meshGeo(geo) {
@@ -138,14 +146,14 @@ export class Vehicles {
   update(dt, t) {
     // Trains : aller-retour avec arrêt en gare
     for (const tr of this.trains) {
-      const u0 = Math.min(0.5, (tr.parts.length - 1) * ECART / tr.L); // (la tête parcourt [u0, 1] : la rame entière reste sur la voie)
+      const E = ECART * (tr.k || 1), u0 = Math.min(0.5, (tr.parts.length - 1) * E / tr.L); // (la tête parcourt [u0, 1] : la rame entière reste sur la voie)
       if (tr.wait > 0) tr.wait -= dt;
       else {
         tr.u += tr.dir * tr.speed * dt / tr.L;
         if (tr.u > 1 || tr.u < u0) { tr.u = Math.min(1, Math.max(u0, tr.u)); tr.dir *= -1; tr.wait = 3; }
       }
       tr.parts.forEach((g, i) => {
-        const uu = Math.min(1, Math.max(0, tr.u - i * ECART / tr.L));
+        const uu = Math.min(1, Math.max(0, tr.u - i * E / tr.L));
         const p = tr.curve.getPointAt(uu), tg = tr.curve.getTangentAt(uu);
         g.position.copy(p);
         g.rotation.set(0, Math.atan2(tg.x, tg.z), 0);
@@ -163,14 +171,17 @@ export class Vehicles {
       }
     }
     // Camionnettes : de cellule en cellule sur le réseau routier
+    const charge = (x) => this.charge?.get(x.i) || 0;
     for (const c of this.cars) {
-      c.t += dt * c.speed / 1.73;
+      c.t += dt * c.speed / 1.73 / (1 + charge(c.t < 0.5 ? c.a : c.b)); // (bouchons : jusqu'à trois fois plus lent)
       if (c.t >= 1) {
         c.t -= 1;
-        const nbs = c.b.n.filter(x => voie(c.b, x)); // (y compris à travers les quartiers)
-        const fwd = nbs.filter(x => x !== c.a);
         const prev = c.b;
-        c.b = (fwd.length ? fwd : nbs)[Math.floor(Math.random() * (fwd.length || nbs.length || 1))] || c.a;
+        if (c.ligne) { if (!c.ligne[c.k + c.dir]) c.dir = -c.dir; c.k += c.dir; c.b = c.ligne[c.k]; } // (le bus suit sa ligne, demi-tour aux terminus)
+        else {
+          const nbs = c.b.n.filter(x => voie(c.b, x)), fwd = nbs.filter(x => x !== c.a), L = fwd.length ? fwd : nbs; // (y compris à travers les quartiers)
+          let r = Math.random() * L.reduce((s, x) => s + 0.25 + charge(x), 0); c.b = L.find(x => (r -= 0.25 + charge(x)) < 0) || L[0] || c.a; // (plutôt vers les routes chargées)
+        }
         c.a = prev;
       }
       if (c.seg !== c.a.i + ':' + c.b.i) { c.seg = c.a.i + ':' + c.b.i; c.pa = this.rueVers(c.a, c.b); c.pb = this.rueVers(c.b, c.a); } // les rues des quartiers traversés

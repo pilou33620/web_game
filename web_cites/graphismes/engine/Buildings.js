@@ -473,7 +473,7 @@ export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.t
 const dSeg = (x, z, [x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); };
 /** Liaisons.banlieues pose-t-il sa banlieue sur la case c (voisine de plain-pied d'un quartier de niveau 2 ou 3) ? Le décor des routes la lui laisse. */
 const BOCAGE = new Set(['grass', 'meadow', 'savanna', 'swamp']); // les sols où la campagne fait des champs
-const banlieue = c => !c.rail && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
+const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
   && c.n.some(v => quartierVoisin(c, v) && CATALOG[v.building.type].epoque && (v.building.variant === 1 || v.building.variant === 2));
 
 const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
@@ -527,7 +527,7 @@ export class Roads {
     this.decorCases = 0;
     if (!this.traces.size) return;
     const g = new Geo(), win = new Geo(), m = { body: g, win }, W = demiLargeurRoute(), BORD = W + BORDURE_ROUTE + 0.01, dirt = STYLE.roads === 'terre', V = SAISON.v;
-    const voies = (this.e.rails?.lines || []).map(l => l.curve.getSpacedPoints(Math.max(2, Math.ceil(l.curve.getLength() / 0.1))));
+    const voies = [...(this.e.rails?.lines || []), ...(this.e.trams?.lines || [])].map(l => l.curve.getSpacedPoints(Math.max(2, Math.ceil(l.curve.getLength() / 0.1))));
     const nrm = k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)];
     const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xe8e04a, 0x9fd35a], [0x8a6a3a, 0x9fd35a]],
       [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]][V];
@@ -860,10 +860,12 @@ export class Roads {
 //  Rails : courbe lissée passant par les centres des cellules
 // ─────────────────────────────────────────────────────────────
 export class Rails {
-  constructor(engine) {
-    this.e = engine;
+  /** opts.tram : la voie fine d'un tram (moins de moitié de la largeur), au ras du trottoir des routes qu'elle longe (derrière la voie ferrée
+   *  quand un train longe aussi la case), dans l'axe des rues des quartiers qu'elle traverse ; ses cases portent cell.tram, pas cell.rail. */
+  constructor(engine, opts = {}) {
+    this.e = engine; this.tram = !!opts.tram; this.drapeau = this.tram ? 'tram' : 'rail';
     this.mat = surfaceMaterial({ snow: true, roughness: 0.9 });
-    this.group = new THREE.Group(); this.group.name = 'rails';
+    this.group = new THREE.Group(); this.group.name = this.tram ? 'trams' : 'rails';
     engine.scene.add(this.group);
     this.lines = [];
     engine.on?.('roads', () => this.suivreRoutes());
@@ -871,7 +873,7 @@ export class Rails {
   /** Retire toutes les lignes (et rend leurs cases : cell.rail = false). */
   clear() {
     for (const o of [...this.group.children]) { this.group.remove(o); o.geometry.dispose(); }
-    for (const l of this.lines) for (const c of l.cells) c.rail = false;
+    for (const l of this.lines) for (const c of l.cells) c[this.drapeau] = false;
     this.lines = [];
     this.e.emit?.('rails');
   }
@@ -879,7 +881,7 @@ export class Rails {
    *  haute : la voie y arrive de plain-pied et descend en rampe (sur talus) dans la case basse. Sur une case de route en style 'bords' que la
    *  route traverse dans le même sens, la voie longe la chaussée côté intérieur au lieu de la croiser. Voie à l'échelle des routes fines. */
   add(cells) {
-    for (const c of cells) c.rail = true;
+    for (const c of cells) c[this.drapeau] = true;
     const line = { cells }; this.lines.push(line); this.dessiner(line);
     this.e.emit?.('rails'); // (le décor des routes laisse la place au rail)
     return line;
@@ -900,7 +902,7 @@ export class Rails {
     const n = Math.max(2, Math.ceil(Math.abs(d) / 0.06)), pts = [...(A.branche || [])].reverse();
     for (let k = 0; k <= n; k++) { const s = A.s + d * k / n, p = pl.at(ferme ? (s % L + L) % L : s); pts.push([p.x, p.z]); }
     pts.push(...(B.branche || []));
-    const D = demiLargeurRoute() + BORDURE_ROUTE + 0.075, o = []; // (la voie à côté du trottoir : ballast de 0,055)
+    const D = demiLargeurRoute() + BORDURE_ROUTE + (this.tram ? (c.rail ? 0.165 : 0.03) : 0.075), o = []; // (la voie à côté du trottoir : ballast de 0,055)
     pts.forEach((p, i) => {
       const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], tx = r[0] - q[0], tz = r[1] - q[1], l = Math.hypot(tx, tz) || 1;
       let nx = -tz / l, nz = tx / l; if (nx * (c.x - p[0]) + nz * (c.z - p[1]) < 0) { nx = -nx; nz = -nz; }
@@ -908,11 +910,16 @@ export class Rails {
     });
     return o.length >= 2 ? o : null;
   }
+  /** Tram : le chemin dans le quartier de la case c, de sa voisine a à sa voisine b par ses rues (Vehicles.rueVers ; le centre au bout de ligne). */
+  parRue(c, a, b) {
+    const V = this.e.vehicles, A = a && V?.rueVers(c, a), B = b && V?.rueVers(c, b);
+    return A || B ? [...(A ? [...A].reverse() : [[c.x, c.z]]), ...(B || [[c.x, c.z]])] : null;
+  }
   dessiner(line) {
-    const { cells } = line, pts = [], Y = 0.03;
+    const { cells } = line, pts = [], Y = this.tram ? 0.028 : 0.03, k = this.tram ? 0.45 : 1; // (tram : au-dessus des rues des quartiers)
     const pousse = (x, y, z) => { const v = pts.at(-1); if (!v || Math.hypot(v.x - x, v.z - z) > 0.03) pts.push(new THREE.Vector3(x, y, z)); };
     cells.forEach((c, i) => {
-      const v = cells[i - 1], w = cells[i + 1], P = this.longeRoute(c, v, w);
+      const v = cells[i - 1], w = cells[i + 1], P = this.longeRoute(c, v, w) || (this.tram && !c.road && this.parRue(c, v, w));
       if (P) { // (ses deux bouts sont sur les côtés : à la hauteur de la plus haute des deux cases)
         P.forEach((p, k) => { const nb = k === 0 ? v : k === P.length - 1 ? w : null; pousse(p[0], (nb ? Math.max(nb.h, c.h) : c.h) + Y, p[1]); });
         return;
@@ -924,7 +931,7 @@ export class Rails {
     // elle coupe au plus court (passage à niveau), sur un même palier
     const fin = []; pts.forEach((p, k) => { if (k) { const a = pts[k - 1], n = Math.ceil(a.distanceTo(p) / 0.04); for (let t = 1; t < n; t++) fin.push(a.clone().lerp(p, t / n)); } fin.push(p); });
     const plat = (i, j) => { for (let k = i; k < j; k++) if (Math.abs(fin[k].y - fin[k + 1].y) > 1e-3) return false; return true; };
-    for (let fini = false; !fini;) {
+    for (let fini = this.tram; !fini;) { // (le tram tourne dans les rues)
       fini = true;
       for (let k = 1; k < fin.length - 1; k++) {
         const i = Math.max(0, k - 6), j = Math.min(fin.length - 1, k + 6), a = fin[i], p = fin[k], b = fin[j];
@@ -937,18 +944,18 @@ export class Rails {
     const L = curve.getLength(), n = Math.ceil(L / 0.025);
     const mb = new MeshBuilder();
     const ballast = new THREE.Color(0x9a8f84), talus = new THREE.Color(0x7e746a), sleeper = new THREE.Color(0x6a4a36), rail = new THREE.Color(0xd8dce4);
-    const UP = [0, 1, 0], B = 0.055;
+    const UP = [0, 1, 0], B = 0.055 * k;
     const sol = (p) => { let best = Infinity, h = 0; for (const c of cells) { const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < best) { best = d; h = c.h; } } return h; }; // (le sol sous la voie : la case de la ligne la plus proche)
     let prev = null;
     for (let i = 0; i <= n; i++) {
       const u = i / n, p = curve.getPointAt(u), tg = curve.getTangentAt(u);
-      const side = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), haut = Math.max(0, p.y - 0.03 - sol(p));
+      const side = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), haut = Math.max(0, p.y - Y - sol(p));
       if (prev) {
         const strip = (w0, w1, dy, col) => mb.quad(
           [prev.p.x + prev.s.x * w0, prev.p.y + dy, prev.p.z + prev.s.z * w0], [p.x + side.x * w0, p.y + dy, p.z + side.z * w0],
           [p.x + side.x * w1, p.y + dy, p.z + side.z * w1], [prev.p.x + prev.s.x * w1, prev.p.y + dy, prev.p.z + prev.s.z * w1], col, col, col, col, UP);
-        strip(-B, B, -0.005, ballast);
-        strip(0.026, 0.034, 0.018, rail); strip(-0.034, -0.026, 0.018, rail);
+        strip(-B, B, -0.005 * k, ballast);
+        strip(0.026 * k, 0.034 * k, 0.018 * k, rail); strip(-0.034 * k, -0.026 * k, 0.018 * k, rail);
         if (haut > 0.004 || prev.haut > 0.004) for (const k of [-1, 1]) { // talus : le flanc du ballast descend jusqu'au sol, en s'évasant
           const A = (q, s, h, w) => [q.x + s.x * k * w, q.y - 0.005 - h, q.z + s.z * k * w];
           const quad = [A(prev.p, prev.s, 0, B), A(p, side, 0, B), A(p, side, haut, B + haut * 0.35), A(prev.p, prev.s, prev.haut, B + prev.haut * 0.35)];
@@ -957,8 +964,8 @@ export class Rails {
       }
       if (i % 2 === 0) {
         const f = new THREE.Vector3().copy(tg).multiplyScalar(0.005);
-        const a = p.clone().addScaledVector(side, -0.045), b = p.clone().addScaledVector(side, 0.045);
-        mb.quad([a.x - f.x, a.y + 0.008, a.z - f.z], [b.x - f.x, b.y + 0.008, b.z - f.z], [b.x + f.x, b.y + 0.008, b.z + f.z], [a.x + f.x, a.y + 0.008, a.z + f.z], sleeper, sleeper, sleeper, sleeper, UP);
+        const a = p.clone().addScaledVector(side, -0.045 * k), b = p.clone().addScaledVector(side, 0.045 * k), y = 0.008 * k;
+        mb.quad([a.x - f.x, a.y + y, a.z - f.z], [b.x - f.x, b.y + y, b.z - f.z], [b.x + f.x, b.y + y, b.z + f.z], [a.x + f.x, a.y + y, a.z + f.z], sleeper, sleeper, sleeper, sleeper, UP);
       }
       prev = { p, s: side, haut };
     }
