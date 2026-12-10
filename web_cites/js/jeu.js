@@ -308,6 +308,7 @@ function majBarre() {
   for (const [id, res] of [['#pElec', 'elec'], ['#pEau', 'eau'], ['#pDechets', 'dechets']]) { const b = j.bilan[res]; pill(id, `${RES[res].icone} ${fmt(b.prod + b.imp)}/${fmt(b.conso + b.exp)}`, r[res] < 1, r[res] < 1.1); }
   pill('#pTrafic', `🚗 ${Math.round(t.congestion * 100)} %`, t.congestion > 1.1, t.congestion > 0.9);
   pill('#pTour', `🧳 ${fmt(j.touristes)}/${fmt(t.hotel)}`);
+  $('#pRCI').innerHTML = jauges(S.demandeRCI(j));
   // la météo et le vent (la flèche tourne avec la caméra, voir la boucle des noms)
   const v = m.vent || { angle: 0, force: 0 }, d = VENTS[Math.round(((v.angle + Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8];
   $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air`;
@@ -318,15 +319,43 @@ function majBarre() {
     + Object.entries(j.evts).map(([k, n]) => `<span class="pill moyen">${EV[k] || k} · ${n} mois</span>`).join('');
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
+/** Les trois jauges de la demande RCI : la barre monte au-dessus du trait si la demande est forte, descend dessous s'il y a trop de ce type. */
+const RCI = [['r', 'R', 'var(--vert)', 'Résidentiel'], ['c', 'C', 'var(--bleu)', 'Commerce'], ['i', 'I', 'var(--or)', 'Industrie']];
+const jauges = (d) => RCI.map(([k, l, coul, nom]) => { const v = d[k], h = Math.abs(v) * 50; return `<span class="l" style="color:${coul}">${l}</span><span class="j" title="${nom} : ${v > 0.15 ? 'demandé' : v < -0.15 ? 'en trop' : 'équilibré'}"><b style="background:${coul};height:${h}%;${v >= 0 ? 'bottom' : 'top'}:50%"></b></span>`; }).join('');
+$('#pRCI').onclick = () => { onglet = 'besoins'; basculer('sans-cote', false); majCote(); };
 
 // ── Le panneau de droite ─────────────────────────────────────
-const ONGLETS = { ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal' };
+const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal' };
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
-  const f = { ville, budget, commerce, recherche, archipel, objectifs, journal }[onglet];
+  const f = { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
+}
+/** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis tout ce que le conseiller recommande en ce moment. */
+function besoins() {
+  const t = j._t, r = j.ratio, d = S.demandeRCI(j), traite = j.traite ?? 1, mot = (v) => v > 0.15 ? '<b class="bon">demandé</b>' : v < -0.15 ? '<b class="mal">en trop</b>' : 'équilibré';
+  const ligne = (ok, moyen, nom, val, aide) => `<tr><td>${ok ? '✅' : moyen ? '🟠' : '❌'}</td><td>${nom}${ok ? '' : `<br><small>${aide}</small>`}</td><td class="${ok ? '' : moyen ? '' : 'mal'}">${val}</td></tr>`;
+  const res = (k, nom, aide) => ligne(r[k] >= 1.1, r[k] >= 1, `${RES[k].icone} ${nom}`, `${Math.round(Math.min(r[k], 2) * 100)} %`, aide);
+  const afaire = conseils().filter(([, ok]) => ok);
+  return `<h3>Demande RCI</h3><div class="ligne"><span class="pill rci grand">${jauges(d)}</span><small>
+    <b style="color:var(--vert)">R</b> logements : ${mot(d.r)}<br><b style="color:var(--bleu)">C</b> commerces : ${mot(d.c)}<br><b style="color:var(--or)">I</b> industries : ${mot(d.i)}</small></div>
+  <small>Une barre au-dessus du trait : ce type de zone est demandé, il grandira vite. En dessous : il y en a trop, il restera vide.</small>
+  <h3>Besoins de la ville</h3><table class="besoin">
+  ${res('elec', 'Électricité', 'Zone énergétique, amélioration ou achat de courant.')}
+  ${res('eau', 'Eau', 'Château d’eau, dessalement ou contrat.')}
+  ${res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.')}
+  ${ligne(t.chomage <= 0.08, t.chomage <= 0.15, '💼 Emplois', `chômage ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.')}
+  ${ligne(j.pop <= t.logement * 0.85, j.pop <= t.logement, '🏠 Logements', `${fmt(j.pop)} / ${fmt(t.logement)}`, 'Quartiers résidentiels, loin des nuisances.')}
+  ${ligne(t.satisf >= 0.95, t.satisf >= 0.7, '📦 Produits', `${Math.round(t.satisf * 100)} %`, 'Industrie, fermes, chais… ou achats aux autres îles.')}
+  ${ligne(t.congestion <= 0.9, t.congestion <= 1.1, '🚗 Transports', `${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes.')}
+  ${ligne(traite >= 0.95 || j.pop < 2000, traite >= 0.8, '🚽 Égouts traités', j.pop < 2000 ? 'pas encore utile' : `${Math.round(traite * 100)} %`, 'Station d’épuration.')}
+  ${ligne((j.malades || 0) <= j.pop * 0.01, (j.malades || 0) <= j.pop * 0.02, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.')}
+  ${ligne(j.bonheur >= 60, j.bonheur >= 45, '😊 Bonheur', `${Math.round(j.bonheur)}`, 'Parcs et loisirs, impôts doux, moins de nuisances.')}
+  ${ligne(t.serv.size >= j.quartiers.length, false, '🛣️ Desserte', (n => n ? `${n} isolé${n > 1 ? 's' : ''}` : 'tout est relié')(j.quartiers.filter(q => !t.serv.has(q.c)).length), 'Reliez-les au centre-ville avec l’outil Route (R).')}
+  </table>
+  <h3>À faire</h3>${afaire.length ? afaire.map(([, , txt]) => `<div class="carte">${esc(txt)}</div>`).join('') : '<small class="bon">Rien d’urgent : la ville tourne bien.</small>'}`;
 }
 function ville() {
   const t = j._t, b = j.bonus || {}, traite = j.traite ?? 1;

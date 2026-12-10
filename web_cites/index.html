@@ -39,6 +39,12 @@
   #onglets { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 8px 0; } #onglets button { padding: 4px 8px; font-size: 12px; }
   #contenu { flex: 1; overflow-y: auto; padding: 8px 10px 10px; }
   .carte { background: var(--fond2); border: 1px solid var(--bord); border-radius: 10px; padding: 7px 9px; margin: 6px 0; }
+  .rci { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; } .rci .l { font-size: 10px; font-weight: 700; margin-left: 2px; }
+  .rci .j { position: relative; width: 8px; height: 20px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; }
+  .rci .j::after { content: ''; position: absolute; left: -1px; right: -1px; top: 50%; height: 1px; background: rgba(255, 255, 255, 0.4); }
+  .rci .j b { position: absolute; left: 0; right: 0; border-radius: 2px; }
+  .rci.grand { gap: 6px; padding: 6px 10px; } .rci.grand .j { width: 22px; height: 56px; } .rci.grand .l { font-size: 12px; }
+  .besoin td:first-child { width: 1.6em; } .besoin td:nth-child(2) { text-align: left; }
   .carte.alerte { border-color: rgba(255, 120, 90, 0.6); background: rgba(255, 90, 70, 0.15); }
   input[type=range] { width: 100%; accent-color: var(--or); }
   .curseur label { display: flex; justify-content: space-between; margin-top: 6px; }
@@ -95,7 +101,7 @@
 <header id="barre" class="panneau">
   <h1>🏝️ Cités de l'archipel</h1>
   <span class="pill" id="pIle"></span><span class="pill" id="pDate"></span><span class="pill" id="pTresor" title="Trésor (et solde du dernier mois)"></span>
-  <span class="pill" id="pPop" title="Habitants"></span><span class="pill" id="pBonheur" title="Bonheur"></span>
+  <span class="pill" id="pPop" title="Habitants"></span><span class="pill" id="pBonheur" title="Bonheur"></span><button class="pill rci" id="pRCI" title="Demande en logements (R), commerces (C) et industries (I) : touchez pour voir les besoins de la ville" aria-label="Demande RCI et besoins de la ville"></button>
   <span class="pill" id="pElec" title="Électricité : production / besoins"></span><span class="pill" id="pEau" title="Eau"></span><span class="pill" id="pDechets" title="Traitement des déchets"></span>
   <span class="pill" id="pTrafic" title="Transports : demande / capacité"></span><span class="pill" id="pTour" title="Touristes ce mois-ci / lits"></span>
   <span class="pill" id="pMeteo"><span id="meteoTxt"></span> 💨<span id="flecheVent">↑</span> <small id="forceVent"></small></span><span id="pAlertes" style="display:contents"></span>

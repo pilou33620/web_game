@@ -28,6 +28,9 @@ console.log(`${MOIS} mois : IA ${Math.round(popIA)} hab. en moyenne, ${Math.roun
 console.log(S.classement(m).map(i => `${i.nom} ${i.pop} hab ${Math.round(i.tresor)} € ☺${Math.round(i.bonheur)} q${i.quartiers.length} t${i.touristes} ${i.techs.length}🔬`).join('\n'));
 console.log(`contrats ${m.contrats.length}, propositions ${m.propositions.length}, journal : ${m.journal.slice(0, 5).map(x => x.texte).join(' / ')}`);
 assert.ok(popIA > 3000, 'les îles IA grandissent');
+// la demande RCI : bornée, et au départ (centre seul, emplois libres) ce sont des logements qu'il faut
+for (const i of m.iles) for (const v of Object.values(S.demandeRCI(i))) assert.ok(v >= -1 && v <= 1, `${i.nom} : RCI borné`);
+{ const d = S.demandeRCI(S.creerMonde(carte, 0, 7).iles[0]); assert.ok(d.r > 0.3 && d.c < 0 && d.i < 0, 'RCI de départ : R demandé'); }
 assert.ok(ia.every(i => i.quartiers.length > 5), 'chaque IA bâtit');
 // embargo : des relations exécrables finissent par un embargo, qui rompt les contrats et bloque les propositions
 const cible = ia.find(i => !S.embargo(m, i.id, 0)), k = `0|${cible.id}`;

@@ -155,6 +155,18 @@ export function calculer(m, ile) {
   return ile._t;
 }
 
+/** La demande RCI de l'île (chaque valeur entre −1 et 1), d'après les totaux du mois :
+ *  R monte quand les logements se remplissent ou que des emplois attendent des actifs ; C et I quand des actifs cherchent du travail
+ *  (la moins représentée des deux est préférée), I aussi quand les biens manufacturés manquent. */
+export function demandeRCI(ile) {
+  const t = ile._t, E = { commerce: 0, industrie: 0 };
+  for (const q of t.actifs) { const T = TYPES[q.type]; if (T.cat === 'zones' && T.genre in E) E[T.genre] += t.V.get(q).emplois; }
+  const travail = t.actifsPop ? clamp((t.actifsPop - t.emplois) / t.actifsPop * 3, -1, 1) : (t.emplois ? -1 : 0); // > 0 : des actifs sans emploi
+  const plein = t.logement ? clamp((ile.pop / t.logement - 0.6) / 0.4, -1, 1) : 1;
+  const partC = E.commerce + E.industrie ? E.commerce / (E.commerce + E.industrie) : 0.5, b = ile.bilan.biens, manque = clamp(-b.solde / Math.max(1, b.conso), 0, 1);
+  return { r: clamp(0.6 * plein - 0.4 * travail, -1, 1), c: clamp(travail + (0.5 - partC) * 0.6, -1, 1), i: clamp(travail + (partC - 0.5) * 0.6 + manque * 0.5, -1, 1) };
+}
+
 /** Le voisinage reçu en une case de l'île (bâtie ou non), d'après ses quartiers en service : { genre: intensité }. */
 export function voisinageEn(m, ile, c) {
   const C = m.carte.cases, t = ile._t, out = {};
