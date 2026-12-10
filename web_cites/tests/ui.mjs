@@ -120,6 +120,24 @@ const ferry = await p.evaluate(() => {
 ok(ferry.ligne && ferry.poses >= 1 && ferry.texte, 'ferry : ' + JSON.stringify(ferry));
 await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/ui-ferry.png` });
 
+// le train : deux gares (la seconde à quelques cases, reliée par une route), la ligne ouverte depuis la fiche, la voie et le train posés
+const train = await p.evaluate(async () => {
+  const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], C = M().carte.cases, $ = (s) => document.querySelector(s);
+  j().tresor += 60000; const centre = j().quartiers[0].c;
+  const g1 = libre(j(), x => !S.peutConstruire(M(), j(), 'gare', x.i)); S.construire(M(), j(), 'gare', g1);
+  const loin = C.find(x => x.ile === j().id && x.sol && S.dist(x, C[centre]) >= 4 && !S.peutConstruire(M(), j(), 'gare', x.i) && (S.voieTrain(M(), j(), g1, x.i)?.length || 0) > 3).i;
+  for (const c of S.voieTrain(M(), j(), g1, loin).slice(1, -1)) S.poserRoute(M(), j(), c);
+  S.construire(M(), j(), 'gare', loin); for (const q of j().quartiers) if (q.type === 'gare') q.etat = 'actif';
+  window.cites.moisSuivant();
+  $('#palette [data-outil="inspecter"]').click(); taper(g1);
+  const offre = $('#fiche [data-f="ouvrirTrain"]'); offre?.click();
+  window.cites.moisSuivant();
+  const a = hexa.grid.cells[g1], z = hexa.grid.cells[loin]; hexa.rig.focus((a.x + z.x) / 2, (a.z + z.z) / 2, 14);
+  return { offre: !!offre, ligne: j().trains.length === 1, voie: hexa.rails.lines.length === 1, train: hexa.vehicles.trains.length === 1, fiche: /Lignes de train/.test($('#fiche').textContent), bonus: (j()._t.V.get(j().quartiers.find(q => q.c === loin)).voisinage.train || [0])[0] > 0 };
+});
+for (const [k, v] of Object.entries(train)) ok(v, `train : ${k} (${JSON.stringify(train)})`);
+await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/ui-train.png` });
+
 // les panneaux budget et la fiche avec dégâts, pour les yeux
 await p.evaluate(() => {
   const { S } = window.cites, M = window.cites.monde, j = M.iles[M.joueur], c = hexa.grid.cells[j.quartiers[0].c];

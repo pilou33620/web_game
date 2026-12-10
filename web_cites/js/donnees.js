@@ -33,17 +33,18 @@ export const VOISINAGE = {
   education: { nom: 'Éducation', icone: '🎓', desc: 'Emplois qualifiés : la ville grandit plus haut.' },
   nature: { nom: 'Nature', icone: '🌳', desc: 'Verdure : efface une partie de la pollution et des odeurs.' },
   prestige: { nom: 'Prestige', icone: '✨', desc: 'Belles adresses : les résidences et les commerces montent en gamme.' },
+  train: { nom: 'Train', icone: '🚆', desc: 'Autour d’une gare desservie : l’industrie produit plus, le tourisme attire plus, les habitants vont plus vite au travail.' },
   lumiere: { nom: 'Lumière', icone: '💡', mal: true, desc: 'Éclairage nocturne : il gêne l’observatoire et la faune des parcs et réserves.' },
 };
 /** Ce que chaque genre de quartier ressent de son voisinage (coefficient par point reçu ; négatif = gêné). */
 export const SENSIBILITE = {
-  habitat: { pollution: -3, bruit: -2, odeurs: -2, trafic: -1, risque: -2, securite: 1.5, sante: 1.5, education: 1, nature: 1.5, prestige: 1 },
-  commerce: { odeurs: -2, pollution: -1, trafic: 0.5, securite: 1, prestige: 1.5, nature: 0.5 },
-  industrie: { securite: 0.5, education: 0.5 },
+  habitat: { pollution: -3, bruit: -2, odeurs: -2, trafic: -1, risque: -2, securite: 1.5, sante: 1.5, education: 1, nature: 1.5, prestige: 1, train: 1.5 },
+  commerce: { odeurs: -2, pollution: -1, trafic: 0.5, securite: 1, prestige: 1.5, nature: 0.5, train: 1 },
+  industrie: { securite: 0.5, education: 0.5, train: 2.5 },
   agriculture: { pollution: -3, odeurs: -0.5, nature: 1 },
   savoir: { bruit: -2, pollution: -1, education: 1, prestige: 1, nature: 0.5 },
   soin: { bruit: -2, pollution: -2, odeurs: -1, nature: 1, securite: 0.5 },
-  loisir: { pollution: -2, odeurs: -2, bruit: -0.5, risque: -1, nature: 1.5, prestige: 1, securite: 0.5, lumiere: -0.5 },
+  loisir: { pollution: -2, odeurs: -2, bruit: -0.5, risque: -1, nature: 1.5, prestige: 1, securite: 0.5, lumiere: -0.5, train: 2.5 },
   equipement: {},
 };
 /** Ce que la nature efface de la pollution et des odeurs reçues (par point de nature). */
@@ -66,6 +67,7 @@ export const TYPES = {
   dechets: { nom: 'Pôle déchets', cat: 'reseaux', genre: 'equipement', cout: 3500, entretien: 90, emplois: 120, prod: { dechets: 60 }, conso: { elec: 3 }, voisinage: { odeurs: [2, 1], trafic: [1, 1], pollution: [1, 1] }, desc: 'Traite les déchets ♻️. Odeurs et camions.' },
   port: { nom: 'Port', cat: 'transport', genre: 'equipement', cout: 5000, entretien: 110, cote: true, emplois: 400, transport: 3000, voisinage: { bruit: [1, 1], trafic: [1, 1], lumiere: [1, 1] }, desc: 'Le commerce par cargo avec les autres îles.' },
   aerodrome: { nom: 'Aéroport', cat: 'transport', genre: 'equipement', cout: 8000, entretien: 180, unique: true, emplois: 500, transport: 6000, voisinage: { bruit: [3, 2], lumiere: [2, 2] }, desc: 'Transports ; les touristes viennent 1,5 fois plus. Très bruyant.' },
+  gare: { nom: 'Gare', cat: 'transport', genre: 'equipement', cout: 5000, entretien: 90, emplois: 250, conso: { elec: 4 }, voisinage: { bruit: [1, 1] }, desc: 'Reliez deux gares par une ligne de train (fiche de la gare). Autour d’une gare desservie (2 cases) : l’industrie produit plus, le tourisme attire plus et les habitants vont plus vite au travail ; et de la capacité de transport.' },
   transports: { nom: 'Pôle de transports', cat: 'transport', genre: 'equipement', cout: 4000, entretien: 80, emplois: 200, transport: 2500, conso: { elec: 3 }, voisinage: { trafic: [-1, 2] }, desc: 'Gare routière et parc relais : de la capacité de transport, et moins de camions et de voitures autour (trafic négatif).' },
   hopital: { nom: 'Centre hospitalier', cat: 'services', genre: 'soin', cout: 5000, entretien: 130, emplois: 300, voisinage: { sante: [3, 3], securite: [1, 2] }, desc: 'Santé autour de lui, et un peu de sécurité.' },
   campus: { nom: 'Campus', cat: 'services', genre: 'savoir', cout: 4500, entretien: 110, emplois: 300, recherche: 2, voisinage: { education: [3, 3], prestige: [1, 1] }, desc: 'Éducation autour de lui et recherche 🔬 ; ses spécialités orientent la recherche.' },

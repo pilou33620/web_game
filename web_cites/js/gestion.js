@@ -21,7 +21,7 @@ export const difficulte = (m) => DIFFICULTES[m.difficulte] || DIFFICULTES.normal
 export function normaliser(m) {
   m.difficulte = DIFFICULTES[m.difficulte] ? m.difficulte : 'normal';
   m.meteo ??= 'clair'; m.alertes ??= []; m.evenements ??= [];
-  for (const ile of m.iles) { ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; }
+  for (const ile of m.iles) { ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= []; }
 }
 
 // ── Le budget des services ───────────────────────────────────

@@ -37,7 +37,7 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
     const ia = id !== joueur;
     m.iles.push({ id, nom: v.nom, ia, profil: ia ? PROFIL_DE[v.nom] || 'industrie' : null, rivalite: ia ? clamp(0.2 + alea(m) * 0.7 + D.rivalite, 0, 1) : 0,
       tresor: ia ? Math.round(TRESOR_DEPART * D.tresorIA) : D.tresor, taux: 10, pop: 600, bonheur: 60, quartiers: [{ type: 'centre', c: v.centre, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }],
-      routes: [], techs: [], rp: 0, recherche: null, touristes: 0, moisHeureux: 0, bilan: {}, finances: {} });
+      routes: [], trains: [], techs: [], rp: 0, recherche: null, touristes: 0, moisHeureux: 0, bilan: {}, finances: {} });
   });
   for (const a of m.iles) for (const b of m.iles) if (a.id < b.id) m.rel[cle(a.id, b.id)] = Math.round(-10 + alea(m) * 30);
   G.normaliser(m);
@@ -94,6 +94,7 @@ export function valeurs(q, ile) {
 export function calculer(m, ile) {
   const C = m.carte.cases, serv = desservis(m, ile), actifs = ile.quartiers.filter(q => q.etat === 'actif' && serv.has(q.c));
   const V = new Map(ile.quartiers.map(q => [q, valeurs(q, ile)]));
+  for (const q of actifs) if (gareDesservie(ile, q, serv)) { const v = V.get(q); v.transport += 2500 * q.niveau; v.voisinage.train = [2, 2]; v.voisinage.trafic = [(v.voisinage.trafic?.[0] || 0) - 1, 2]; } // (le train : moins de camions et de voitures autour)
   const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
   // le voisinage : ce que chaque quartier reçoit des autres (et de lui-même)
   for (const q of ile.quartiers) q.recu = {};
@@ -114,7 +115,8 @@ export function calculer(m, ile) {
   const t = { logement: 0, emplois: 0, transport: ROUTE.transport * ile.routes.length * G.efficacite(G.budgetDe(ile, 'transports')), hotel: 0, attrait: 0, loisir: 0, recherche: 0, entretien: ROUTE.entretien * ile.routes.length * G.budgetDe(ile, 'transports'), prod: {}, conso: {}, besoin: {}, impotsEnt: 0, trafic: 0 };
   for (const r in RES) { t.prod[r] = 0; t.conso[r] = 0; t.besoin[r] = 0; }
   for (const q of ile.quartiers) if (q.etat !== 'ruine') t.entretien += V.get(q).entretien;
-  for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b); // (chaque bout paie l'entretien de la ligne)
+  for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b);
+  for (const l of ile.trains) t.entretien += entretienTrain(l); // (chaque bout paie l'entretien de la ligne)
   const actifsPop = ile.pop * 0.55;
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
@@ -188,6 +190,7 @@ export function peutConstruire(m, ile, type, c) {
   if (!C || C.ile !== ile.id) return 'Hors de votre île';
   if (!C.sol) return C.fleuve ? 'Sur le fleuve' : 'Terrain trop accidenté';
   if (!libre(m, c)) return 'Case occupée';
+  if (railEn(m, c)) return 'Sur une voie ferrée';
   const sol = Env.raisonSol(m, type, c); if (sol) return sol;
   if (T.cote && !C.cote) return 'Doit être sur la côte';
   if (T.fleuve && !C.bordFleuve) return 'Doit être au bord d’un fleuve';
@@ -227,7 +230,7 @@ export function despecialiser(m, ile, c, id) { const q = ile.quartiers.find(x =>
 export function demolir(m, ile, c) {
   const k = ile.quartiers.findIndex(x => x.c === c);
   if (k === 0) return 'On ne démolit pas le centre-ville';
-  if (k > 0) Env.polluerSol(m, ile.quartiers.splice(k, 1)[0]); else if (ile.routes.includes(c)) ile.routes = ile.routes.filter(x => x !== c); else return 'Rien à démolir';
+  if (k > 0) { Env.polluerSol(m, ile.quartiers.splice(k, 1)[0]); ile.trains = ile.trains.filter(l => l.a !== c && l.b !== c); } // (une gare démolie : ses lignes ferment) else if (ile.routes.includes(c)) ile.routes = ile.routes.filter(x => x !== c); else return 'Rien à démolir';
   changer(m); calculer(m, ile); return '';
 }
 /** Dépolluer le sol d'une case libre (coût et durée : coutDepollution) ; on ne peut rien y bâtir pendant les travaux. */
@@ -310,6 +313,50 @@ export function accepterProposition(m, id) {
   const k = signer(m, p, p.auteur);
   noter(m, `Contrat signé avec ${nom(m, p.auteur)} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} €`, 'bon'); return '';
 }
+// ── Les trains ───────────────────────────────────────────────
+// Une ligne de train (ile.trains : { a, b, cases }) relie deux gares de la même île ; cases : les gares et la voie entre elles. La voie
+// prend le chemin le moins cher sur la terre ferme de l'île : elle évite les quartiers, peut longer une route ou une autre voie (sur les
+// mêmes cases) et franchit le fleuve sur un pont, plus cher. On paie la pose, puis l'entretien par case. Une gare desservie (ses deux
+// bouts en service et reliés au centre) répand le voisinage « train » sur 2 cases (industrie, tourisme, trajets des habitants).
+export const TRAIN = { base: 2000, parCase: 300, pont: 4, entretienCase: 8 };
+export const entretienTrain = (l) => l.cases.length * TRAIN.entretienCase;
+export const coutTrain = (m, cases) => TRAIN.base + cases.reduce((s, c) => s + TRAIN.parCase * (m.carte.cases[c].fleuve ? TRAIN.pont : 1), 0);
+/** Une voie ferrée passe en c (hors des gares elles-mêmes). */
+export const railEn = (m, c) => m.iles.some(i => i.trains?.some(l => l.a !== c && l.b !== c && l.cases.includes(c)));
+const gareDesservie = (ile, q, serv) => q.type === 'gare' && ile.trains.some(l => (l.a === q.c || l.b === q.c) && [l.a, l.b].every(g => serv.has(g) && ile.quartiers.some(x => x.c === g && x.etat === 'actif')));
+/** Le tracé de la voie de la gare a à la gare b (Dijkstra sur les cases de l'île), ou null. */
+export function voieTrain(m, ile, a, b) {
+  const C = m.carte.cases, occ = occupation(m), d = new Map([[a, 0]]), de = new Map(), file = [a], fait = new Set();
+  while (file.length) {
+    let k = 0; for (let i = 1; i < file.length; i++) if (d.get(file[i]) < d.get(file[k])) k = i;
+    const c = file.splice(k, 1)[0]; if (c === b) break; if (fait.has(c)) continue; fait.add(c);
+    for (const n of C[c].v) {
+      const N = C[n], o = occ.get(n);
+      if (N.ile !== ile.id || !(N.sol || N.fleuve) || (o?.q && n !== b)) continue; // (pas à travers un quartier ; une route, oui : la voie la longe)
+      const x = d.get(c) + (N.fleuve ? TRAIN.pont : 1);
+      if (x < (d.get(n) ?? Infinity)) { d.set(n, x); de.set(n, c); file.push(n); }
+    }
+  }
+  if (!de.has(b)) return null;
+  const l = [b]; while (l[0] !== a) l.unshift(de.get(l[0]));
+  return l;
+}
+export function ouvrirTrain(m, ile, a, b) {
+  const gare = (c) => ile.quartiers.find(q => q.c === c && q.type === 'gare');
+  if (a === b || !gare(a) || !gare(b)) return 'Il faut deux gares de votre île';
+  if (ile.trains.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return 'La ligne existe déjà';
+  const cases = voieTrain(m, ile, a, b); if (!cases) return 'Pas de passage : la voie ne traverse ni les quartiers ni la mer';
+  const cout = coutTrain(m, cases); if (ile.tresor < cout) return `Pas assez d’argent (${fmtE(cout)} €)`;
+  ile.tresor -= cout; ile.trains.push({ a, b, cases }); changer(m);
+  noter(m, `Ligne de train ouverte à ${ile.nom} (${cases.length} cases)`, 'bon', ile.id === m.joueur ? m.joueur : -1);
+  calculer(m, ile); return '';
+}
+export function fermerTrain(m, ile, a, b) {
+  const n = ile.trains.length; ile.trains = ile.trains.filter(l => !((l.a === a && l.b === b) || (l.a === b && l.b === a)));
+  if (ile.trains.length === n) return 'Pas de ligne'; changer(m); calculer(m, ile); return '';
+}
+const fmtE = (n) => Math.round(n).toLocaleString('fr-FR');
+
 // ── Les ferries ──────────────────────────────────────────────
 // Une ligne de ferry (m.ferries : clés 'a|b') relie deux îles qui ont chacune un port en service. Elle se paie une fois (coutFerry, par
 // celle qui l'ouvre), puis chaque bout paie son entretien ; tant que les deux ports marchent, les touristes de chaque île choisissent

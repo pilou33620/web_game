@@ -73,3 +73,34 @@ assert.ok(avec > sans * 1.4, `le ferry amène des touristes (${sans} → ${avec}
 const m2 = S.charger(S.sauver(m), carte); assert.equal(S.sauver(m2), S.sauver(m), 'sauvegarde relue à l’identique');
 S.avancer(m); S.avancer(m2); assert.equal(S.sauver(m2), S.sauver(m), 'même suite après relecture');
 console.log('OK  simulation');
+
+// les trains : deux gares, une ligne entre elles (la voie évite les quartiers, longe les routes), son entretien, ses bonus ; démolir ferme la ligne
+{
+  const m = S.creerMonde(carte, 0, 11), j = m.iles[0], C = carte.cases; j.tresor = 1e6;
+  const centre = j.quartiers[0].c, terre = C.filter(c => c.ile === 0 && c.sol).map(c => c.i);
+  const g1 = C[centre].v.find(n => C[n].ile === 0 && C[n].sol);
+  assert.equal(S.construire(m, j, 'gare', g1), '', 'gare 1');
+  // la seconde gare à 5 cases, reliée au centre par une route (sinon non desservie)
+  const loin = terre.find(c => S.dist(C[c], C[centre]) >= 5 && (S.voieTrain(m, j, g1, c)?.length || 0) > 3), chemin = S.voieTrain(m, j, g1, loin) || [];
+  assert.ok(chemin.length > 2, 'un chemin vers la case lointaine');
+  for (const c of chemin.slice(1, -1)) S.poserRoute(m, j, c);
+  assert.equal(S.construire(m, j, 'gare', loin), '', 'gare 2');
+  const ind = C[loin].v.find(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(m, n));
+  assert.equal(S.construire(m, j, 'industrie', ind), '', 'industrie près de la gare 2');
+  for (const q of j.quartiers) q.etat = 'actif';
+  S.calculer(m, j); const cadre0 = j.quartiers.find(q => q.c === ind).cadre, transp0 = j._t.transport, t0 = j.tresor;
+  assert.match(S.ouvrirTrain(m, j, g1, g1), /deux gares/);
+  assert.equal(S.ouvrirTrain(m, j, g1, loin), '', 'ligne ouverte');
+  const l = j.trains[0]; assert.ok(l.cases[0] === g1 && l.cases.at(-1) === loin && j.tresor === t0 - S.coutTrain(m, l.cases), 'tracé et coût');
+  assert.ok(l.cases.slice(1, -1).every(c => !S.quartierEn(m, c)?.q), 'la voie évite les quartiers');
+  assert.ok(l.cases.some(c => j.routes.includes(c)), 'la voie peut longer une route');
+  assert.ok(S.railEn(m, l.cases[1]) && !S.railEn(m, g1), 'railEn');
+  if (l.cases.length > 2) assert.equal(S.peutConstruire(m, j, 'residentiel', l.cases.find(c => !j.routes.includes(c) && c !== g1 && c !== loin) ?? -1) !== '', true);
+  const q = j.quartiers.find(x => x.c === ind);
+  assert.ok(q.cadre > cadre0 && j._t.transport > transp0, `bonus : cadre ${cadre0} → ${q.cadre}, transport ${transp0} → ${j._t.transport}`);
+  const bilanTrain = `cadre de l’industrie ${cadre0.toFixed(1)} → ${q.cadre.toFixed(1)}, transport ${transp0} → ${j._t.transport}`;
+  assert.match(S.ouvrirTrain(m, j, loin, g1), /existe/);
+  assert.equal(S.demolir(m, j, loin), '', 'démolir la gare'); assert.equal(j.trains.length, 0, 'la ligne ferme avec sa gare');
+  const sv = S.charger(S.sauver(m), carte); assert.deepEqual(sv.iles[0].trains, []);
+  console.log(`OK  trains : ${l.cases.length} cases, ${S.coutTrain(m, l.cases)} €, ${bilanTrain}`);
+}

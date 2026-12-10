@@ -89,7 +89,7 @@ const hexGeo = new THREE.CircleGeometry(0.9, 6).rotateX(-Math.PI / 2).rotateY(Ma
 let calque = null, modeCalque = '';
 
 // ── L'état ───────────────────────────────────────────────────
-let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false, ferriesPoses = '';
+let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false, ferriesPoses = '', trainsPoses = '';
 const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
 const appliques = new Map(); // case → { type, etat } posé dans le moteur
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
@@ -147,6 +147,8 @@ function synchroniser() {
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
+  const tr = m.iles.flatMap(i => i.trains || []), kt = JSON.stringify(tr.map(l => l.cases));
+  if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr); }
   if (calque) dessinerCalque();
 }
 
@@ -295,6 +297,20 @@ function majPalette() {
   $('#palette').innerHTML = h;
 }
 $('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.outil) choisirOutil(b.dataset.outil); else if (b.dataset.type) choisirOutil('construire', b.dataset.type); };
+
+/** Repose toutes les voies ferrées et leurs trains (le moteur : Rails, Vehicles.addTrain) ; les cases de la voie sont défrichées. */
+function poserTrains(lignes) {
+  const R = e.rails, Ve = e.vehicles, avant = new Set(R.lines.flatMap(l => l.cells));
+  R.clear(); for (const t of Ve.trains) for (const g of t.parts) Ve.group.remove(g); Ve.trains = [];
+  let arbres = false;
+  for (const l of lignes) {
+    const cells = l.cases.map(c => grid.cells[c]);
+    for (const c of cells) { avant.delete(c); if (!c.building && e.vegetation.items.some(it => it.cell === c)) { e.vegetation.clearCell(c); arbres = true; } }
+    Ve.addTrain(R.add(cells), 3);
+  }
+  for (const c of avant) if (!c.building && !c.road) { e.vegetation.populateCell(c, rngVue); arbres = true; } // (une voie retirée : la case reverdit)
+  if (arbres) e.vegetation.rebuild();
+}
 
 // ── La barre du haut ─────────────────────────────────────────
 function majBarre() {
@@ -481,6 +497,7 @@ function ficheQuartier({ q, ile }) {
       else h += `<div class="slot doux">Emplacement ${k + 1} : ouvert au niveau ${k + 2}${T.croit ? ' (le quartier grandit quand la ville va bien)' : ''}</div>`;
     }
   }
+  if (moi && q.type === 'gare') h += ficheGare(q);
   if (moi && q.type !== 'centre') {
     h += `<div class="ligne" style="margin-top:8px"><span></span><span>`;
     if (!T.croit && q.niveau < 3) h += `<button data-f="ameliorer" ${q.etat !== 'actif' || j.tresor < S.coutAmelioration(q) ? 'disabled' : ''}>⬆️ Améliorer (${fmt(S.coutAmelioration(q))} €)</button> `;
@@ -488,6 +505,19 @@ function ficheQuartier({ q, ile }) {
     h += `<button data-f="demolir">🧨 Démolir</button></span></div>`;
   }
   return h;
+}
+/** Les lignes de train d'une gare du joueur : celles qui partent d'ici (Fermer), et l'offre vers chaque autre gare (tracé, coût). */
+function ficheGare(q) {
+  const gares = j.quartiers.filter(x => x.type === 'gare'), nom = (c) => `gare n° ${gares.findIndex(x => x.c === c) + 1}`, relie = (c) => j.trains.find(l => (l.a === q.c && l.b === c) || (l.b === q.c && l.a === c));
+  let h = `<h3>🚆 Lignes de train <small>(${nom(q.c)})</small></h3>`;
+  for (const g of gares) {
+    if (g.c === q.c) continue;
+    const l = relie(g.c), v = l ? l.cases : S.voieTrain(m, j, q.c, g.c), cout = v && S.coutTrain(m, v);
+    h += l ? `<div class="carte ligne"><span>Vers la ${nom(g.c)}<br><small>${l.cases.length} cases · entretien ${fmt(S.entretienTrain(l))} €/mois</small></span><button data-f="fermerTrain" data-c="${g.c}">Fermer</button></div>`
+      : `<div class="carte ligne"><span>Vers la ${nom(g.c)}<br><small>${v ? `${v.length} cases · ${fmt(cout)} €, puis ${fmt(v.length * S.TRAIN.entretienCase)} €/mois` : '<span class="mal">pas de passage (ni quartier ni mer sur la voie)</span>'}</small></span><button data-f="ouvrirTrain" data-c="${g.c}" ${!v || j.tresor < cout ? 'disabled' : ''}>🚆 Ouvrir</button></div>`;
+  }
+  if (gares.length < 2) h += '<p><small>Bâtissez une seconde gare sur votre île pour ouvrir une ligne.</small></p>';
+  return h + '<small>La voie se trace toute seule : elle contourne les quartiers et peut longer les routes. Autour d’une gare desservie (2 cases) : l’industrie produit plus, le tourisme attire plus, les habitants vont plus vite au travail.</small>';
 }
 function ficheCase(c, o) {
   const C = carte.cases[c], ile = m.iles[C.ile], moi = ile === j, env = S.environnementEn(m, c), dp = S.coutDepollution(m, j, c);
@@ -513,6 +543,8 @@ $('#fiche').onclick = (ev) => {
   else if (a === 'depolluer') agir(() => S.depolluer(m, j, sel), 'Dépollution lancée');
   else if (a === 'specialiser') agir(() => S.specialiser(m, j, sel, b.dataset.id), 'Spécialité en travaux');
   else if (a === 'retirer') agir(() => S.despecialiser(m, j, sel, b.dataset.id));
+  else if (a === 'ouvrirTrain') agir(() => S.ouvrirTrain(m, j, sel, Number(b.dataset.c)), 'Ligne de train ouverte');
+  else if (a === 'fermerTrain' && confirm('Fermer la ligne ? La voie n’est pas remboursée.')) agir(() => S.fermerTrain(m, j, sel, Number(b.dataset.c)));
   else if (a === 'demolir' && confirm('Démolir ? Rien n’est remboursé (Ctrl+Z pour annuler).')) agir(() => S.demolir(m, j, sel));
 };
 
