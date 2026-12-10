@@ -182,7 +182,7 @@ e.on('frame', (dt) => {
   acc += Math.min(dt, 0.25) * vitesse;
   if (acc >= DUREE_MOIS) { acc = 0; moisSuivant(); }
 });
-function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); e.ambiance.speed = vitesse * 1.5; }
+function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); e.ambiance.speed = vitesse ? 0.3 : 0; } // (une journée en 80 s, quelle que soit la vitesse : à 1,5 h/s elle filait en 16 s)
 for (const b of document.querySelectorAll('#barre [data-v]')) b.onclick = () => { vitesse = Number(b.dataset.v); majVitesse(); };
 
 // ── Les noms des îles ────────────────────────────────────────
@@ -631,6 +631,9 @@ function disposer() {
   r.setProperty('--haut', $('#barre').offsetHeight + 16 + 'px');
   r.setProperty('--sr', (b.contains('sans-cote') ? 0 : $('#cote').offsetWidth + 16) + 'px'); // (la bulle de caméra reste à gauche du panneau)
   r.setProperty('--sl', (b.contains('sans-palette') ? 8 : $('#palette').offsetWidth + 16) + 'px');
+  for (const [id, c, ouvert, ferme, nom] of [['#tPalette', 'sans-palette', '‹', '›', 'la palette'], ['#tCote', 'sans-cote', '›', '‹', 'le panneau']]) {
+    const t = $(id), replie = b.contains(c); t.textContent = replie ? ferme : ouvert; t.title = (replie ? 'Déplier ' : 'Replier ') + nom; t.setAttribute('aria-label', t.title);
+  }
   const f = $('#fiche'), fb = f.getBoundingClientRect(); // (une fiche ouverte sous la bulle de caméra la fait monter au-dessus)
   r.setProperty('--sb', (f.classList.contains('on') && fb.right > innerWidth - $('#cote').offsetWidth - 120 ? Math.max(0, innerHeight - fb.top - 142) : 0) + 'px');
 }
@@ -641,7 +644,7 @@ function basculer(c, replier) {
   disposer();
 }
 if (innerWidth < 900) document.body.classList.add('sans-cote');
-$('#bPalette').onclick = () => basculer('sans-palette'); $('#bCote').onclick = () => basculer('sans-cote');
+$('#bPalette').onclick = $('#tPalette').onclick = () => basculer('sans-palette'); $('#bCote').onclick = $('#tCote').onclick = () => basculer('sans-cote');
 new ResizeObserver(disposer).observe($('#barre')); addEventListener('resize', disposer); disposer();
 
 // ── Clavier, menu, écrans ────────────────────────────────────

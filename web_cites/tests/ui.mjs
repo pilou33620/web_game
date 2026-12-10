@@ -184,6 +184,7 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
     r.coarse = matchMedia('(pointer: coarse)').matches;
     r.panneaux = innerWidth < 900 ? vu($('#palette')) && !vu($('#cote')) : vu($('#palette')) && vu($('#cote'));
     if (innerWidth < 900) { $('#bCote').click(); r.bascule = vu($('#cote')) && !vu($('#palette')); $('#bPalette').click(); r.bascule &&= vu($('#palette')) && !vu($('#cote')); }
+    $('#tPalette').click(); r.languette = !vu($('#palette')) && $('#tPalette').textContent === '›'; $('#tPalette').click(); r.languette &&= vu($('#palette')) && $('#tPalette').textContent === '‹'; // (la languette au bord replie et déplie)
     // toucher = l'outil : une route au doigt
     $('#palette [data-outil="route"]').click();
     const c = libre(j); taper(c, 'touch'); r.route = window.cites.monde.iles[m.joueur].routes.includes(c); r.bulle = getComputedStyle($('#bulle')).display === 'block';

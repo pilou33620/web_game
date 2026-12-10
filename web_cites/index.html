@@ -78,6 +78,8 @@
   #conseil p { margin: 4px 0 8px; }
   /* panneaux repliés */
   body.sans-palette #palette, body.sans-cote #cote { display: none; }
+  .languette { position: fixed; top: 50%; transform: translateY(-50%); z-index: 6; width: 26px; min-width: 0; height: 64px; padding: 0; font-size: 22px; font-weight: 700; line-height: 1; color: var(--or); cursor: pointer; }
+  #tPalette { left: max(0px, calc(var(--sl) - 16px)); border-radius: 0 9px 9px 0; } #tCote { right: max(0px, calc(var(--sr) - 8px)); border-radius: 9px 0 0 9px; }
   #accueil .ligne label { display: flex; gap: 6px; align-items: center; }
   #chargement { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: #1b2230; font-size: 16px; }
   @media (min-width: 1001px) and (pointer: fine) { #bPalette, #bCote { display: none; } } /* (replier sert aux écrans étroits ou tactiles) */
@@ -113,6 +115,7 @@
 </header>
 <aside id="palette" class="panneau"></aside>
 <aside id="cote" class="panneau"><nav id="onglets"></nav><div id="contenu"></div></aside>
+<button id="tPalette" class="panneau languette"></button><button id="tCote" class="panneau languette"></button>
 <section id="fiche" class="panneau" aria-live="polite"></section>
 <div id="conseil" class="panneau" role="status"><b>🧭 Conseiller</b><p id="conseilTxt"></p><div class="ligne"><button data-c="couper">Couper le conseiller</button><button data-c="compris" class="on">Compris</button></div></div>
 <div id="bulle"></div>
