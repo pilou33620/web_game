@@ -16,10 +16,13 @@ export const DIFFICULTES = {
   difficile: { nom: 'Difficile', tresor: 15000, tresorIA: 1.4, rivalite: 0.15, freq: 1.6, force: 1.4, taux: 4.5, plafond: 0.7, pause: 0 },
 };
 export const difficulte = (m) => DIFFICULTES[m.difficulte] || DIFFICULTES.normal;
+/** Les catastrophes naturelles (catastrophes.js), choisies au début de la partie : freq multiplie leur fréquence (0 : jamais). */
+export const CATASTROPHES = { aucune: { nom: 'Aucune', freq: 0 }, rares: { nom: 'Rares', freq: 0.5 }, normales: { nom: 'Normales', freq: 1 }, frequentes: { nom: 'Fréquentes', freq: 2 } };
 
 /** Les champs de gestion d'un monde, avec leurs valeurs par défaut (nouvelle partie ou ancienne sauvegarde). */
 export function normaliser(m) {
   m.difficulte = DIFFICULTES[m.difficulte] ? m.difficulte : 'normal';
+  m.catastrophes = CATASTROPHES[m.catastrophes] ? m.catastrophes : 'normales'; // (une vieille sauvegarde : normales)
   m.meteo ??= 'clair'; m.alertes ??= []; m.evenements ??= [];
   for (const ile of m.iles) { ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= []; }
 }
@@ -129,6 +132,24 @@ const tirer = (A, l) => l[Math.floor(A() * l.length)];
 const nomIle = (m, id) => m.iles[id].nom;
 const protegeTempete = (ile) => ile.quartiers.some(q => q.etat === 'actif' && q.specs?.includes('gardecotes'));
 const protegeCrue = (q) => (q.recu?.nature || 0) >= 1; // (une réserve naturelle, un parc tout près : les berges absorbent la crue)
+/** Une digue (spécialité) en service sur la case c ou sur une case voisine : elle arrête la crue et le raz-de-marée. */
+export const protegeDigue = (m, ile, c) => ile.quartiers.some(q => q.etat === 'actif' && q.specs?.includes('digue') && (q.c === c || m.carte.cases[q.c].v.includes(c)));
+const NOMS = { tempete: 'Tempête', crue: 'Crue', inondation: 'Grande crue', seisme: 'Séisme', tornade: 'Tornade', razdemaree: 'Raz-de-marée', eruption: 'Éruption' };
+/** Un quartier frappé : en ruine (probabilité pRuine), sinon endommagé (production réduite `duree` mois, réparable) ; noté au journal. */
+export function endommager(m, A, N, ile, q, type, pRuine = type === 'tempete' ? 0.08 : 0.03, duree) {
+  const D = difficulte(m);
+  if (A() < pRuine * D.force) { q.etat = 'ruine'; delete q.degats; }
+  else q.degats = Math.max(q.degats || 0, Math.round((duree ?? 2 + A() * 2) * D.force));
+  m.evenements.push({ type, ile: ile.id, c: q.c });
+  N(`${NOMS[type]} : ${q.etat === 'ruine' ? `${TYPES[q.type].nom} en ruine` : `dégâts sur ${TYPES[q.type].nom} (production réduite ${q.degats} mois, réparable)`}`, 'mal', ile.id);
+}
+/** Les blessés d'une catastrophe qui a touché n quartiers : le bonheur baisse, moitié moins avec un hôpital en service. */
+export function blesses(m, N, ile, n, type) {
+  if (!n) return;
+  const hop = ile.quartiers.some(q => q.etat === 'actif' && q.type === 'hopital'), perte = Math.min(10, 2 + n) / (hop ? 2 : 1);
+  ile.bonheur = Math.max(0, ile.bonheur - perte);
+  N(`${NOMS[type]} : ${n} quartier${n > 1 ? 's' : ''} touché${n > 1 ? 's' : ''}, bonheur −${perte}${hop ? ' (l’hôpital soigne les blessés)' : ' (sans hôpital, les blessés attendent les secours)'}`, 'mal', ile.id);
+}
 
 /** Le mois qui commence : la météo (m.meteo), les alertes à venir (m.alertes), les événements du mois (m.evenements).
  *  A() : le hasard à graine ; N(texte, genre, ile) : le journal. */
@@ -140,31 +161,28 @@ export function evenements(m, A, N) {
   }
   m.evenements = [];
   m.meteo = tirer(A, METEO[saison(s)]);
-  const endommager = (ile, q, type) => {
-    if (A() < (type === 'tempete' ? 0.08 : 0.03) * D.force) { q.etat = 'ruine'; delete q.degats; }
-    else q.degats = Math.max(q.degats || 0, Math.round((2 + A() * 2) * D.force));
-    m.evenements.push({ type, ile: ile.id, c: q.c });
-    N(`${type === 'tempete' ? 'Tempête' : 'Crue'} : ${q.etat === 'ruine' ? `${TYPES[q.type].nom} en ruine` : `dégâts sur ${TYPES[q.type].nom} (production réduite ${q.degats} mois, réparable)`}`, 'mal', ile.id);
-  };
-  // les tempêtes et les crues annoncées arrivent
-  for (const a of m.alertes.filter(a => a.mois <= m.mois)) {
+  // les tempêtes et les crues annoncées arrivent (l'éruption annoncée : catastrophes.js)
+  for (const a of m.alertes.filter(a => a.mois <= m.mois && a.type !== 'eruption')) {
     m.meteo = a.type === 'tempete' ? 'tempete' : 'pluie';
     for (const id of a.iles) {
       const ile = m.iles[id];
       if (a.type === 'tempete') {
         if (protegeTempete(ile) && A() < 0.6) { N('Tempête : les garde-côtes ont mis la côte à l’abri', 'bon', id); continue; }
         const cands = ile.quartiers.filter(q => q.etat === 'actif' && q.type !== 'centre' && C[q.c].cote).flatMap(q => (q.type === 'port' || q.type === 'tourisme' ? [q, q, q] : [q]));
-        for (let k = 0; k < (D.force > 1.2 ? 2 : 1) && cands.length; k++) endommager(ile, tirer(A, cands), 'tempete');
+        for (let k = 0; k < (D.force > 1.2 ? 2 : 1) && cands.length; k++) endommager(m, A, N, ile, tirer(A, cands), 'tempete');
         if (!cands.length) N('La tempête passe sans dégâts', 'info', id);
-      } else {
-        let n = 0;
-        for (const q of ile.quartiers) if (q.etat === 'actif' && q.type !== 'centre' && C[q.c].bordFleuve && n < 3 && A() < 0.5) {
-          if (protegeCrue(q)) N(`Crue : ${TYPES[q.type].nom} épargné grâce à la nature toute proche`, 'bon', id); else { endommager(ile, q, 'crue'); n++; }
+      } else { // (la grande crue, a.forte : catastrophes.js l'annonce ; plus de quartiers noyés, plus gravement, et la nature n'y suffit plus)
+        let n = 0; const F = a.forte, nom = F ? 'Grande crue' : 'Crue';
+        for (const q of ile.quartiers) if (q.etat === 'actif' && q.type !== 'centre' && C[q.c].bordFleuve && n < (F ? 6 : 3) && A() < (F ? 0.8 : 0.5)) {
+          if (protegeDigue(m, ile, q.c)) N(`${nom} : ${TYPES[q.type].nom} épargné grâce à la digue`, 'bon', id);
+          else if (protegeCrue(q) && (!F || A() < 0.5)) N(`${nom} : ${TYPES[q.type].nom} épargné grâce à la nature toute proche`, 'bon', id);
+          else { if (F) endommager(m, A, N, ile, q, 'inondation', 0.12, 3 + A() * 2); else endommager(m, A, N, ile, q, 'crue'); n++; }
         }
+        if (F) { if (n) blesses(m, N, ile, n, 'inondation'); else N('La grande crue passe sans noyer de quartier', 'bon', id); }
       }
     }
   }
-  m.alertes = m.alertes.filter(a => a.mois > m.mois);
+  m.alertes = m.alertes.filter(a => a.mois > m.mois || a.type === 'eruption');
   // la canicule (l'été) : tout l'archipel
   if (s >= 5 && s <= 7 && m.meteo !== 'tempete' && A() < 0.15 * D.freq) {
     m.meteo = 'canicule';
@@ -192,7 +210,7 @@ export function evenements(m, A, N) {
   const annoncer = (type, iles) => {
     if (!iles.length) return;
     const a = { type, mois: m.mois + 1 + (A() < 0.5 ? 1 : 0), iles }; m.alertes.push(a);
-    if (iles.includes(m.joueur)) N(`Alerte : ${type === 'tempete' ? 'tempête attendue sur vos côtes' : 'crue du fleuve attendue'} dans ${a.mois - m.mois} mois${type === 'tempete' ? ' (des garde-côtes protègent la côte)' : ' (la nature au bord du fleuve protège les quartiers)'}`, 'mal');
+    if (iles.includes(m.joueur)) N(`Alerte : ${type === 'tempete' ? 'tempête attendue sur vos côtes' : 'crue du fleuve attendue'} dans ${a.mois - m.mois} mois${type === 'tempete' ? ' (des garde-côtes protègent la côte)' : ' (la nature ou une digue au bord du fleuve protège les quartiers)'}`, 'mal');
     else N(`Météo : ${type === 'tempete' ? 'tempête' : 'crue'} annoncée sur ${iles.map(i => nomIle(m, i)).join(', ')}`, 'info');
   };
   if (!m.alertes.some(a => a.type === 'tempete') && A() < ([9, 10, 11, 0, 1, 2].includes(s) ? 0.07 : s >= 5 && s <= 7 ? 0 : 0.015) * D.freq) {

@@ -7,8 +7,9 @@ import { RES, DEMANDE, VOISINAGE, SENSIBILITE, NATURE_EFFACE, TYPES, ROUTE, TECH
 import { specialitesDe, specialite } from './specialites/index.js';
 import * as G from './gestion.js';
 import * as Env from './environnement.js';
+import { catastrophes } from './catastrophes.js';
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement } from './environnement.js';
-export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES } from './gestion.js';
+export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
@@ -22,15 +23,16 @@ const nom = (m, id) => m.iles[id].nom;
 export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
   const villes = ILES.filter(v => v.cell && !v.decor), idx = new Map(villes.map((v, k) => [v, k]));
   const cases = grid.cells.map(c => ({ i: c.i, q: c.q, r: c.r, x: c.x, z: c.z, ile: idx.has(c.owner) ? idx.get(c.owner) : -1,
-    sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), mer: c.h < 0, v: c.n.filter(Boolean).map(n => n.i) }));
+    sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), mer: c.h < 0, volcan: !!c.volcan || c === grid.volcano, v: c.n.filter(Boolean).map(n => n.i) }));
   for (const c of cases) c.bordFleuve = c.v.some(i => cases[i].fleuve);
-  return { cases, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i) })) };
+  return { cases, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i), volcans: cases.filter(c => c.ile === k && c.volcan).map(c => c.i) })) };
 }
 
 // ── Le monde ─────────────────────────────────────────────────
-/** options.difficulte : 'facile', 'normal' (défaut) ou 'difficile' (gestion.js, DIFFICULTES). */
+/** options.difficulte : 'facile', 'normal' (défaut) ou 'difficile' (gestion.js, DIFFICULTES) ; options.catastrophes : 'aucune', 'rares',
+ *  'normales' (défaut) ou 'frequentes' (gestion.js, CATASTROPHES), fixé pour toute la partie. */
 export function creerMonde(carte, joueur, graine = 1, options = {}) {
-  const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], ferries: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte };
+  const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], ferries: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte, catastrophes: options.catastrophes };
   const D = G.difficulte(m);
   Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false });
   carte.iles.forEach((v, id) => {
@@ -219,7 +221,8 @@ export function ameliorer(m, ile, c) {
 /** Les spécialités possibles pour le quartier de la case (avec, pour chacune, la raison si elle ne l'est pas). */
 export function choixSpecialites(m, ile, c) {
   const q = ile.quartiers.find(x => x.c === c); if (!q) return [];
-  return specialitesDe(q.type).map(s => ({ s, raison: q.specs.includes(s.id) ? 'Déjà là' : q.specs.length >= slots(q) ? (slots(q) ? 'Plus d’emplacement libre' : 'Niveau 2 nécessaire') : !aDesTechs(ile, s.tech) ? `Recherche : ${TECHS.find(x => x.id === s.tech)?.nom}` : q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < s.cout ? 'Pas assez d’argent' : '' }));
+  const bord = m.carte.cases[c].cote || m.carte.cases[c].bordFleuve; // (la digue : seulement en bord de mer ou de fleuve)
+  return specialitesDe(q.type).map(s => ({ s, raison: s.bord && !bord ? 'Seulement en bord de mer ou de fleuve' : q.specs.includes(s.id) ? 'Déjà là' : q.specs.length >= slots(q) ? (slots(q) ? 'Plus d’emplacement libre' : 'Niveau 2 nécessaire') : !aDesTechs(ile, s.tech) ? `Recherche : ${TECHS.find(x => x.id === s.tech)?.nom}` : q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < s.cout ? 'Pas assez d’argent' : '' }));
 }
 export function specialiser(m, ile, c, id) {
   const ch = choixSpecialites(m, ile, c).find(x => x.s.id === id); if (!ch) return 'Spécialité inconnue';
@@ -395,6 +398,7 @@ export function annulerContrat(m, id, par = m.joueur) {
 export function avancer(m) {
   m.mois++;
   G.evenements(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (météo, alertes, tempêtes, crues, canicule, grèves…)
+  catastrophes(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (éruption, raz-de-marée, grande crue, séisme, tornade)
   for (const ile of m.iles) { ile.finances = {}; calculer(m, ile); }
   const env = Env.moisEnvironnement(m, () => alea(m)); // (environnement.js : stocks d'air et d'eau, sols, malades, CO₂, vent)
   for (const p of env.plaintes) modRel(m, p.de, p.contre, p.d);
