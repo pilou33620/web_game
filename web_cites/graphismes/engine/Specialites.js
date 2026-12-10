@@ -7,6 +7,7 @@ import './Quartiers.js';
 import './specialites/residentiel.js';
 import './specialites/commerce.js';
 import './specialites/industrie.js';
+import './specialites/agricole.js';
 import './specialites/energie.js';
 import './specialites/campus.js';
 import './specialites/services.js';
@@ -20,6 +21,7 @@ export const FAMILLES = {
   residentiel: ['residentiel'],
   commerce: ['commerce'],
   industrie: ['industrie'],
+  agricole: ['agricole'],
   energie: ['energie'],
   campus: ['campus'],
   services: ['hopital', 'securite', 'dechets'],

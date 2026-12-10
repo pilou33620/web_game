@@ -89,36 +89,3 @@ specialite('industrie', 'chimie', {
     const p = s(-0.11, 0.08); B.box(0.026, 0.026, 0.004, 0xf2c94c, { ...p, y: O.Y0 + 0.014, rz: 0 }); B.box(0.004, 0.014, 0.004, SOMBRE, p); // panneau « danger »
   },
 });
-
-// ── Agroalimentaire et chai : rangs de vigne, chai de pierre à cuves inox et barriques, conserverie à silos et camions frigorifiques
-specialite('industrie', 'chai', {
-  nom: 'Agroalimentaire et chai',
-  r: ['-', '-', '-'],
-  dessin(m, rng, k, niveau, O) {
-    const [s0, s1, s2] = O.secteurs(k).map(repere), B = m.body;
-    // la vigne : des rangs de ceps palissés (haies basses, terre entre les rangs), piquets aux bouts, un chemin enherbé
-    B.box(0.3, 0.003, 0.24, 0x9a8458, s0(0, -0.01));
-    for (let r = 0; r < 8; r++) { const lz = -0.115 + r * 0.03;
-      B.box(0.26, 0.014, 0.011, r % 2 ? 0x4e7a2e : 0x5e8a34, s0(0, lz, O.Y0 + 0.006));
-      for (let lx = -0.12; lx <= 0.12; lx += 0.04) B.ball(0.008, 0x6a9a3a, s0(lx + (rng() - 0.5) * 0.01, lz, O.Y0 + 0.02)); // (les touffes de feuilles)
-      for (const lx of [-0.135, 0.135]) B.box(0.003, 0.026, 0.003, 0x6a5a4a, s0(lx, lz));
-    }
-    B.box(0.3, 0.004, 0.024, 0x7fa83c, s0(0, 0.125));
-    O.arbre(m, s0(0.15, 0.12).x, s0(0.15, 0.12).z, 'moderne', rng, 1.1);
-    // le chai : long bâtiment de pierre blonde à toit de tuiles, porte cochère, barriques devant, cuves inox derrière
-    B.box(0.2, 0.06, 0.1, 0xe6d8b8, s1(-0.02, -0.02)); B.roof(0.21, 0.11, 0.04, 0xb5523a, s1(-0.02, -0.02, O.Y0 + 0.06));
-    B.box(0.09, 0.05, 0.08, 0xdccca8, s1(0.11, 0.03)); B.roof(0.08, 0.09, 0.035, 0xa8483a, s1(0.11, 0.03, O.Y0 + 0.05, Math.PI / 2));
-    B.box(0.03, 0.035, 0.004, 0x6a4a32, s1(-0.02, 0.031)); for (const lz of [0.031, -0.071]) m.win.box(0.12, 0.012, 0.004, 0xffe2a8, s1(-0.02, lz, O.Y0 + 0.04));
-    m.win.box(0.092, 0.01, 0.082, 0xffe2a8, s1(0.11, 0.03, O.Y0 + 0.025)); // (fenêtres éclairées des deux côtés)
-    for (let i = 0; i < 5; i++) { const p = s1(-0.1 + i * 0.022, 0.06, O.Y0 + 0.008); B.cyl(0.009, 0.009, 0.02, 8, 0x8a5a32, { x: p.x, y: p.y, z: p.z, ry: p.ry + Math.PI / 2, rz: Math.PI / 2 }); } // (couchées côte à côte)
-    for (let i = 0; i < 4; i++) { const p = s1(-0.09 + i * 0.04, -0.1); B.cyl(0.014, 0.014, 0.06, 10, 0xdfe3e8, p); B.cone(0.014, 0.012, 10, 0xc8ccd2, { ...p, y: O.Y0 + 0.06 }); }
-    // la conserverie : halle blanche à bandeau rouge, silos à grain et leur tour d'élévation, convoyeur incliné, camions frigorifiques à quai
-    B.box(0.18, 0.06, 0.13, 0xf4f2ee, s2(0.04, -0.01)); B.box(0.184, 0.01, 0.134, 0xd8433a, s2(0.04, -0.01, O.Y0 + 0.044)); // (sous l'acrotère : le toit reste blanc)
-    for (let i = 0; i < 3; i++) B.box(0.03, 0.035, 0.004, 0x6a6f78, s2(-0.01 + i * 0.045, 0.057));
-    m.win.box(0.184, 0.01, 0.134, 0xfff0c8, s2(0.04, -0.01, O.Y0 + 0.03));
-    for (let i = 0; i < 3; i++) { const p = s2(-0.11, -0.09 + i * 0.045); B.cyl(0.02, 0.02, 0.13, 12, 0xd8d8d0, p); B.cone(0.021, 0.02, 12, 0xbfc2c4, { ...p, y: O.Y0 + 0.13 }); B.cyl(0.0205, 0.0205, 0.004, 12, 0xd8433a, { ...p, y: O.Y0 + 0.1 }); }
-    B.box(0.022, 0.18, 0.022, 0xbfc2c4, s2(-0.11, 0.05)); const a = s2(-0.11, 0.05, O.Y0 + 0.17), b = s2(-0.04, 0.0, O.Y0 + 0.06);
-    B.seg([a.x, a.y, a.z], [b.x, b.y, b.z], 0.004, ACIER);
-    for (let i = 0; i < 2; i++) { const p = s2(0.0 + i * 0.07, 0.1, O.Y0 + 0.003); O.incruster(m, { body: O.taille(O.camion(0xf4f6f8), O.MOB) }, p.x, p.z, 1, p.ry, p.y); } // (à quai, cabine vers la rue)
-  },
-});

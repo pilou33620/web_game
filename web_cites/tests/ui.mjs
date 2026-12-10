@@ -209,7 +209,6 @@ const avant = await p.evaluate(() => {
   const $ = (s) => document.querySelector(s), m = window.cites.monde;
   if (window.cites.S.saison(m.mois % 12) === 'ete') m.mois += 3; // (hors de l'été, la saison par défaut du moteur : sinon le chargement ne prouverait rien)
   $('#fiche [data-f="fermer"]')?.click(); $('#bMenu').click();
-  if (window.cites.S.saison(m.mois % 12) === 'ete') m.mois += 3; // (sauvée hors de l'été, la saison par défaut du moteur : le chargement doit la changer)
   const info = $('#mInfo').textContent;
   $('[data-sauver="web_cites:emplacement2"]').click(); $('[data-sauver="web_cites:emplacement3"]').click(); $('#mSauvegardes [data-supprimer="web_cites:emplacement3"]').click();
   $('#mReprendre').click();

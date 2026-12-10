@@ -11,6 +11,7 @@ import { ENERGIE } from './InstallationsEnergie.js';
 import { EAU } from './InstallationsEau.js';
 import './Epoques.js'; // (les bâtiments des époques passées doivent être inscrits avant)
 import { feuillage } from './shared.js';
+import { dessinAgricole, solAgricole } from './Agricole.js';
 
 const XVIII = ['ancien', 'lumieres', 'empire', 'industrie'];
 const Y0 = 0.022; // le dessus du sol du quartier
@@ -598,6 +599,7 @@ export const QUARTIERS = [
   { id: 'tourisme', nom: 'Station balnéaire', couleur: 0xf0c878, cote: true, par: { moderne: { d: 'plage', p: [['n:gratteciel', -0.45, -0.35], ['n:gratteciel', 0.1, -0.5], ['n:immeuble', 0.55, -0.2]] } } },
   { id: 'transports', nom: 'Pôle de transports', couleur: 0x2f8fd0, par: { moderne: { c: 'd:gareRoutiere', cs: 0.4, r: [null, 'm:immeubles', 'd:parcRelais', 'm:immeubles', null, 'm:immeubles'], rs: 0.42, d: 'degage' } } }, // (rs : l'échelle des décors de la couronne : le parc relais, ceux des spécialités, voir specialites/mobilite.js)
   { id: 'gare', nom: 'Gare', couleur: 0x2f5f9f, par: { moderne: { rues: false, d: 'gare' } } }, // (pas de rues : la voie ferrée du jeu arrive par le milieu d'un côté, voir DECOR.gare)
+  { id: 'agricole', nom: 'Quartier agricole', couleur: 0xb8862e, par: { moderne: { c: '-', r: ['-', '-', '-', '-', '-', '-'], get sol() { return solAgricole(); }, dessin: dessinAgricole } } }, // (ses six secteurs : champs, fermes, serres, tours selon le niveau, voir Agricole.js ; sol : l'herbe de la saison)
 ];
 
 // ── Mode dense (STYLE.quartiers = 'dense', quartiers modernes seulement) ─────────────────────────────
@@ -915,7 +917,7 @@ const chevauche = (A, B) => ![A, B].some(P => P.some(([px, pz], i) => {
 /** Assemble le quartier q (une ligne de QUARTIERS) à l'époque ep. */
 function construire(q, s, ep, rng, niveau = 3, liens = 63) {
   const m = M(), P = palDe(ep), dense = ep === 'moderne' && STYLE.quartiers === 'dense';
-  m.body.hexp(0.9, Y0, dense ? SOLS_DENSES[GENRE[q.id]] ?? SOL_DENSE : P.sol); m.body.hexRing(0.9, 0.82, Y0 + 0.001, q.couleur);
+  m.body.hexp(0.9, Y0, s.sol ?? (dense ? SOLS_DENSES[GENRE[q.id]] ?? SOL_DENSE : P.sol)); m.body.hexRing(0.9, 0.82, Y0 + 0.001, q.couleur);
   m.height = 0.2;
   if (q.cote) { // l'eau devant le quai (+z : côté de la mer), et une barque qui y croise
     if (s.d !== 'quaiRomain') { eau(m, 1.5, 0.22, 0, 0.72, ep); box(m, 1.5, 0.03, 0.05, P.pierre, 0, 0.6, Y0 - 0.005); }
@@ -984,7 +986,7 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
   // remplir : des petits bâtiments le long des rues, dans ce qui reste libre (ni rue, ni bâtiment, ni eau)
   const decors = [].concat(s.d || []);
   if (dense) { if (decors.every(d => REMPLIT.includes(d) || CENTRAUX.includes(d) || ZONES[d] || ZONES_DENSES[d])) densifier(m, q, decors, rng, niveau, pris, voies); }
-  else if (voies.length && decors.every(d => REMPLIT.includes(d) || CENTRAUX.includes(d) || ZONES[d])) {
+  else if (voies.length && !s.dessin && decors.every(d => REMPLIT.includes(d) || CENTRAUX.includes(d) || ZONES[d])) { // (pas chez un quartier qui dessine ses secteurs)
     const entrepot = q.id === 'industrie' || q.id === 'camp', grand = entrepot || ep === 'moderne', pas = grand ? 0.12 : 0.075, ray = grand ? 0.055 : 0.034;
     const dense = (q.id === 'centre' || q.id === 'residentiel') && niveau === 3; // ailleurs : un seul rang, des trous et des arbres, pour laisser voir le monument
     const libre = (x, z, off) => Math.hypot(x, z) < 0.8 && !(q.cote && z > 0.42) && !(decors.includes('riviere') && Math.abs(x - XR) < 0.2) && !decors.some(d => ZONES[d]?.(x, z))
@@ -1007,6 +1009,7 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
   const vif = { centre: [7, 2], residentiel: [6, 2], commerce: [8, 1], gouvernement: [4, 1], industrie: [3, 2], port: [4, 1] }[q.id] || [4, 1];
   circulation(m, ep, voies, rng, ...vif.map(n => Math.max(1, Math.round(n * niveau / 3))));
   for (const [sp, k] of s._dessins || []) sp.dessin?.(m, rng, k, niveau, OUTILS); // les spécialités qui dessinent elles-mêmes (Specialites.js)
+  if (s.dessin) for (const k of [0, 1]) if (!s._dessins?.some(([, j]) => j === k)) s.dessin(m, rng, k, niveau, OUTILS); // (un quartier qui dessine lui-même ses emplacements libres : l'agricole)
   for (const rf of m.roofs) roofProps(m, rf, rng); // les toits des bâtiments natifs : clims, antennes, comme dans la démo
   m.height = Math.max(m.height, ...m.roofs.map(rf => rf.y));
   return m;

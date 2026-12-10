@@ -473,6 +473,10 @@ export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.t
 const dSeg = (x, z, [x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); };
 /** Liaisons.banlieues pose-t-il sa banlieue sur la case c (voisine de plain-pied d'un quartier de niveau 2 ou 3) ? Le décor des routes la lui laisse. */
 const BOCAGE = new Set(['grass', 'meadow', 'savanna', 'swamp']); // les sols où la campagne fait des champs
+/** Les cultures des champs, par saison (0 hiver : labours ; 1 printemps : pousses ; 2 été : blés mûrs, prairies, lavande ; 3 automne : chaumes) :
+ *  des paires de couleurs (lanières alternées), pour le bocage du décor des routes et le quartier agricole (Agricole.js). */
+export const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xe8e04a, 0x9fd35a], [0x8a6a3a, 0x9fd35a]],
+  [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]];
 const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
   && c.n.some(v => quartierVoisin(c, v) && CATALOG[v.building.type].epoque && (v.building.variant === 1 || v.building.variant === 2));
 
@@ -529,8 +533,6 @@ export class Roads {
     const g = new Geo(), win = new Geo(), m = { body: g, win }, W = demiLargeurRoute(), BORD = W + BORDURE_ROUTE + 0.01, dirt = STYLE.roads === 'terre', V = SAISON.v;
     const voies = [...(this.e.rails?.lines || []), ...(this.e.trams?.lines || [])].map(l => l.curve.getSpacedPoints(Math.max(2, Math.ceil(l.curve.getLength() / 0.1))));
     const nrm = k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)];
-    const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xe8e04a, 0x9fd35a], [0x8a6a3a, 0x9fd35a]],
-      [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]][V];
     for (const [c, T] of this.traces) {
       if (c.building || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
       const rng = makeRng('decor:' + c.i), y = c.h, routes = [], segs = [], pris = []; // segments [x0, z0, x1, z1, marge] ; pris : [x, z, rayon]
@@ -615,7 +617,7 @@ export class Roads {
           }
           cotes.push(ok); if (!ok) { prec = null; continue; }
           const g0 = 0.022 / ok, P1 = mix(coin(k, ok), coin(k + 1, ok), g0), P2 = mix(coin(k + 1, ok), coin(k, ok), g0), Q1 = mix(coin(k, ri), coin(k + 1, ri), 0.1), Q2 = mix(coin(k + 1, ri), coin(k, ri), 0.1); // (un passage entre deux champs)
-          const pre = rng() < 0.22, [A, B] = prec && rng() < 0.45 ? prec : rng.pick(CULTURES); prec = [A, B];
+          const pre = rng() < 0.22, [A, B] = prec && rng() < 0.45 ? prec : rng.pick(CULTURES[V]); prec = [A, B];
           if (pre) { plaque([P1, P2, Q2, Q1], V ? 0x9cc456 : 0xb8b07a, 0.003); continue; } // pré
           plaque([P1, P2, Q2, Q1], 0x7a5a3a, 0.003);
           const n = Math.max(3, Math.round(Math.hypot(P1[0] - Q1[0], P1[1] - Q1[1]) / 0.045));
