@@ -73,6 +73,31 @@ class Lot {
 }
 
 const UPV = new THREE.Vector3(0, 1, 0);
+
+/** Vitres : reflet du ciel et du sol selon le regard (uniformes uWinZen, uWinHor, uWinRefl), calculé sans carte d'environnement
+ *  (three.js n'applique pas un PMREM à un MeshBasicMaterial) ; la nuit, uWinRefl tombe à 0 et les fenêtres restent lumineuses. */
+function vitres(mat, u) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'varying vec3 vWinN, vWinP;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec3 wn = normal; vec4 wp = vec4(transformed, 1.0);
+      #ifdef USE_BATCHING
+        wn = mat3(batchingMatrix) * wn; wp = batchingMatrix * wp;
+      #endif
+      #ifdef USE_INSTANCING
+        wn = mat3(instanceMatrix) * wn; wp = instanceMatrix * wp;
+      #endif
+      vWinN = mat3(modelMatrix) * wn; vWinP = (modelMatrix * wp).xyz;`);
+    sh.fragmentShader = 'uniform vec3 uWinZen, uWinHor; uniform float uWinRefl; varying vec3 vWinN, vWinP;\n' + sh.fragmentShader.replace('#include <envmap_fragment>', `#include <envmap_fragment>
+      if (uWinRefl > 0.001) {
+        vec3 V = normalize(vWinP - cameraPosition), N = normalize(vWinN + vec3(0.0, 1e-4, 0.0)), R = reflect(V, N);
+        vec3 env = R.y > 0.0 ? mix(uWinHor, uWinZen, pow(smoothstep(0.0, 0.6, R.y), 0.7)) : mix(uWinHor * 0.7, vec3(0.1, 0.11, 0.09), smoothstep(0.0, -0.3, R.y));
+        outgoingLight = mix(outgoingLight, env, uWinRefl * (0.45 + 0.55 * pow(1.0 - abs(dot(V, N)), 3.0)));
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'vitres1';
+  return mat;
+}
 /** L'indice du modèle d'un élément dans meshes[type] : sa variante ; en mode dense, au-delà des variantes, selon ses liens (Buildings.liensDe). */
 const cle = it => it.liens == null ? it.variant : it.variant + (CATALOG[it.type].variants || 1) * (1 + it.liens);
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -93,8 +118,10 @@ export class Buildings {
     this.meshes = {};             // type → [variante] → { body, win, neon, parts, cap }
     this.models = {};             // type → [variante] → modèle
     this.dirty = new Set();
-    this.bodyMat = surfaceMaterial({ snow: true, roughness: 0.7, rim: true });
-    this.winMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    this.bodyMat = surfaceMaterial({ snow: true, roughness: 0.7, rim: true, tex: 'bati' });
+    this.bodyMat.userData.plain = surfaceMaterial({ snow: true, roughness: 0.7, rim: true }); // (ce qui roule ou vogue : des motifs en coordonnées monde y glisseraient)
+    this.winU = { uWinZen: { value: new THREE.Color() }, uWinHor: { value: new THREE.Color() }, uWinRefl: { value: 0 } };
+    this.winMat = vitres(new THREE.MeshBasicMaterial({ vertexColors: true }), this.winU);
     this.neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     // un lot par matériau : corps et pièces (ombres portées), fenêtres et pièces lumineuses, liserés
     this.lots = { body: new Lot(this.group, this.bodyMat, true), win: new Lot(this.group, this.winMat, false), neon: new Lot(this.group, this.neonMat, false) };
@@ -286,7 +313,7 @@ export class Buildings {
   // ── Fusées : décollage au toucher
   _addRocket(it) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(this.rocketGeo.body, this.bodyMat); body.castShadow = true;
+    const body = new THREE.Mesh(this.rocketGeo.body, this.bodyMat.userData.plain); body.castShadow = true;
     g.add(body);
     this.group.add(g);
     this.rockets.set(it, { g, state: 'pad', t: 0, y: 0, v: 0 });
@@ -302,6 +329,9 @@ export class Buildings {
     const night = U.uNight.value;
     // Fenêtres : bleutées le jour, chaudes et lumineuses la nuit (au-delà de 1 → halo)
     this.winMat.color.setRGB(0.42 + night * 1.5, 0.5 + night * 1.2, 0.6 + night * 0.7);
+    const A = this.e.ambiance?.s;
+    if (A?.zen) { this.winU.uWinZen.value.copy(A.zen); this.winU.uWinHor.value.copy(A.hor); }
+    this.winU.uWinRefl.value = 0.45 * (1 - night);
     this.neonMat.color.setScalar(1 + night * 1.6);
     // Animation de construction ; fin d'un chantier (it.fin, it.apres : QuartiersVie.batir)
     for (const it of this.items.values()) {
@@ -445,7 +475,7 @@ const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 c
 export class Roads {
   constructor(engine, neonMat, winMat) {
     this.e = engine;
-    this.mat = surfaceMaterial({ snow: true, roughness: 0.95 });
+    this.mat = surfaceMaterial({ snow: true, roughness: 0.95, tex: 'route' });
     this.neonMat = neonMat; this.winMat = winMat || neonMat;
     this.group = new THREE.Group(); this.group.name = 'roads';
     engine.scene.add(this.group);

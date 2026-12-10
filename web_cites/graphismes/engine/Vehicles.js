@@ -10,7 +10,7 @@ import { makeRng } from './noise.js';
 export class Vehicles {
   constructor(engine, bodyMat, winMat) {
     this.e = engine;
-    this.bodyMat = bodyMat; this.winMat = winMat;
+    this.bodyMat = bodyMat?.userData.plain || bodyMat; this.winMat = winMat; // (sans les motifs des bâtiments : ils glisseraient sur les carrosseries)
     this.group = new THREE.Group(); this.group.name = 'vehicles';
     engine.scene.add(this.group);
     this.geos = {};

@@ -8,12 +8,25 @@ import { U } from './shared.js';
 import { CameraRig } from './CameraRig.js';
 import { PostFX } from './PostFX.js';
 
+// edges : arêtes en espace écran (une passe normales + profondeur de plus) ; ibl : éclairage d'environnement (ciel cuit en PMREM) ;
+// taps : échantillons du filtrage des ombres (5 : celui de three.js)
 export const QUALITY = {
-  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, bloom: true, ao: true, rays: true, dof: true, grass: 1 },
-  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, bloom: true, ao: true, rays: true, dof: true, grass: 0.85 },
-  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, bloom: true, ao: false, rays: true, dof: true, grass: 0.6 },
-  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, bloom: false, ao: false, rays: false, dof: false, grass: 0.4 },
+  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, ibl: true, taps: 16 },
+  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, bloom: true, ao: true, rays: true, dof: true, grass: 0.85, edges: true, ibl: true, taps: 16 },
+  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, bloom: true, ao: false, rays: true, dof: true, grass: 0.6, edges: false, ibl: true, taps: 16 },
+  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, bloom: false, ao: false, rays: false, dof: false, grass: 0.4, edges: false, ibl: false, taps: 5 },
 };
+
+/** Ombres : n échantillons de Vogel au lieu des 5 de three.js (bords doux sans grain). Modifie le morceau de shader commun à tous les matériaux.
+ *  shortcut: vaut pour les programmes compilés ensuite ; un changement de qualité en cours de partie garde le réglage du chargement. */
+const OMBRES = THREE.ShaderChunk.shadowmap_pars_fragment;
+const PCF5 = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5,[\s\S]*?\) \* 0\.2;/;
+function ombres(n) {
+  if (!PCF5.test(OMBRES)) { console.warn('[Engine] filtrage des ombres de three.js introuvable : 5 échantillons'); return; }
+  THREE.ShaderChunk.shadowmap_pars_fragment = n === 5 ? OMBRES : OMBRES.replace(PCF5, `shadow = 0.0;
+				for ( int i = 0; i < ${n}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${n}, phi ) * radius, shadowCoord.z ) );
+				shadow /= ${n}.0;`);
+}
 
 export class Engine {
   /** container : l'élément qui reçoit le canevas ; ou, avec canvas (un canevas déjà dans la page), son parent, et la taille
@@ -30,7 +43,7 @@ export class Engine {
     this.sizeEl = canvas || container;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: canvas || undefined, antialias: false, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMapping = THREE.NeutralToneMapping;
+    r.toneMapping = THREE.ACESFilmicToneMapping; // (expositions des images-clés d'Ambiance réglées pour lui)
     r.toneMappingExposure = 1;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap; // (PCFSoftShadowMap n'existe plus dans three.js 0.187 : il retombait déjà sur celui-ci)
@@ -42,6 +55,7 @@ export class Engine {
     this.clock = new THREE.Timer();
     this.qualityId = quality;
     this.q = { ...QUALITY[quality] };
+    ombres(this.q.taps);
     this._resize();
     this.post = new PostFX(this, this.q);
     new ResizeObserver(() => this._resize()).observe(this.sizeEl);

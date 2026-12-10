@@ -11,7 +11,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
 await new Promise(ok => srv.listen(0, ok));
 const b = await chromium.launch();
-const p = await b.newPage({ viewport: { width: 1440, height: 860 } });
+const p = await b.newPage({ viewport: { width: 1440, height: 860 } }); p.setDefaultTimeout(120000); // (sans GPU, une capture attend plusieurs images de quelques secondes)
 const errs = [];
 p.on('pageerror', e => errs.push(String(e.stack || e)));
 p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });

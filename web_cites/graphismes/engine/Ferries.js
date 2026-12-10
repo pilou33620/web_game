@@ -44,7 +44,7 @@ export class Ferries {
   set(liens) {
     this.vider();
     const G = this.e.grid; if (!G) return 0;
-    const B = this.e.buildings, body = B?.bodyMat || new THREE.MeshLambertMaterial({ vertexColors: true }), winM = B?.winMat || body;
+    const B = this.e.buildings, body = B?.bodyMat.userData.plain || B?.bodyMat || new THREE.MeshLambertMaterial({ vertexColors: true }), winM = B?.winMat || body;
     this.geo ||= ferryGeo();
     for (const [iA, iB] of liens || []) {
       const pts = route(G, G.cells[iA], G.cells[iB]); if (!pts) continue;

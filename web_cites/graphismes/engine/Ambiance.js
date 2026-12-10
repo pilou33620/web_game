@@ -8,15 +8,16 @@ import { U } from './shared.js';
 import { clamp, lerp, smoothstep } from './noise.js';
 
 const K = (h, o) => ({ h, ...o });
+// exp : exposition pour le tonemapping ACES (Engine) ; sat : saturation (ACES ternit un peu verts et ocres)
 export const KEYS = [
-  K(0,  { zen: 0x100c3a, hor: 0x3a2c8c, fog: 0x3a2f8a, sun: 0x8c9cff, sunI: 0.95, hs: 0x7a70e8, hg: 0x2a1e5c, hi: 1.5, deep: 0x141c66, shal: 0x2d58a8, night: 1, bloom: 0.85, tint: 0x9088ff, sat: 1.25, exp: 1.2 }),
-  K(5,  { zen: 0x5d62b4, hor: 0xd59cc2, fog: 0xd3a2c6, sun: 0xff9e86, sunI: 1.3, hs: 0xd6a8d8, hg: 0x553a66, hi: 1.1, deep: 0x34509e, shal: 0x6fc8d2, night: 0.5, bloom: 0.55, tint: 0xffb0d0, sat: 1.08, exp: 1.0 }),
-  K(7,  { zen: 0x9fb2e6, hor: 0xf8c6d8, fog: 0xf6c0d6, sun: 0xffc4a2, sunI: 2.4, hs: 0xf8c8e4, hg: 0x7a5a70, hi: 1.2, deep: 0x2f62b0, shal: 0x7fd8d2, night: 0.04, bloom: 0.5, tint: 0xffc0dc, sat: 1.06, exp: 1.0, haze: 0.28 }),
-  K(10, { zen: 0x3f8eea, hor: 0xa8ccf4, fog: 0x9cc6f2, sun: 0xffecc8, sunI: 3.0, hs: 0xc6c8ff, hg: 0xb0a8a0, hi: 1.9, deep: 0x1d60b8, shal: 0x5cd8d0, night: 0, bloom: 0.3, tint: 0xe2ecff, sat: 1.08, exp: 1.0, haze: 0.4 }),
-  K(13, { zen: 0x2f80ea, hor: 0xbcdcf8, fog: 0xd8e8f6, sun: 0xfff2d2, sunI: 3.0, hs: 0xccccff, hg: 0xb8b0a6, hi: 2.0, deep: 0x1a5fb6, shal: 0x58dccf, night: 0, bloom: 0.28, tint: 0xffffff, sat: 1.05, exp: 1.0 }),
-  K(17, { zen: 0x8fa8d8, hor: 0xffd88c, fog: 0xffd488, sun: 0xffb040, sunI: 3.3, hs: 0xd0b0ff, hg: 0xa08878, hi: 1.6, deep: 0x5458c4, shal: 0x86b8d8, night: 0, bloom: 0.5, tint: 0xffd488, sat: 1.2, exp: 1.0, haze: 0.3 }),
-  K(19, { zen: 0x6a6ab8, hor: 0xf5a98a, fog: 0xe8a890, sun: 0xff8a5a, sunI: 1.8, hs: 0xe8a8b8, hg: 0x5a3a58, hi: 1.05, deep: 0x3a64a8, shal: 0x6cc4cc, night: 0.3, bloom: 0.6, tint: 0xffb8a0, sat: 1.12, exp: 1.0 }),
-  K(21, { zen: 0x2c2c86, hor: 0x7466c8, fog: 0x7060c8, sun: 0xb07aff, sunI: 0.9, hs: 0x9080f0, hg: 0x2c2458, hi: 1.3, deep: 0x1e2a82, shal: 0x3a6ab8, night: 0.85, bloom: 0.75, tint: 0xa090ff, sat: 1.22, exp: 1.12 }),
+  K(0,  { zen: 0x100c3a, hor: 0x3a2c8c, fog: 0x3a2f8a, sun: 0x8c9cff, sunI: 0.95, hs: 0x7a70e8, hg: 0x2a1e5c, hi: 1.5, deep: 0x141c66, shal: 0x2d58a8, night: 1, bloom: 0.85, tint: 0x9088ff, sat: 1.34, exp: 0.86 }),
+  K(5,  { zen: 0x5d62b4, hor: 0xd59cc2, fog: 0xd3a2c6, sun: 0xff9e86, sunI: 1.3, hs: 0xd6a8d8, hg: 0x553a66, hi: 1.1, deep: 0x34509e, shal: 0x6fc8d2, night: 0.5, bloom: 0.55, tint: 0xffb0d0, sat: 1.16, exp: 0.72 }),
+  K(7,  { zen: 0x9fb2e6, hor: 0xf8c6d8, fog: 0xf6c0d6, sun: 0xffc4a2, sunI: 2.4, hs: 0xf8c8e4, hg: 0x7a5a70, hi: 1.2, deep: 0x2f62b0, shal: 0x7fd8d2, night: 0.04, bloom: 0.5, tint: 0xffc0dc, sat: 1.13, exp: 0.72, haze: 0.28 }),
+  K(10, { zen: 0x3f8eea, hor: 0xa8ccf4, fog: 0x9cc6f2, sun: 0xffecc8, sunI: 3.0, hs: 0xc6c8ff, hg: 0xb0a8a0, hi: 1.9, deep: 0x1d60b8, shal: 0x5cd8d0, night: 0, bloom: 0.3, tint: 0xe2ecff, sat: 1.16, exp: 0.72, haze: 0.4 }),
+  K(13, { zen: 0x2f80ea, hor: 0xbcdcf8, fog: 0xd8e8f6, sun: 0xfff2d2, sunI: 3.0, hs: 0xccccff, hg: 0xb8b0a6, hi: 2.0, deep: 0x1a5fb6, shal: 0x58dccf, night: 0, bloom: 0.28, tint: 0xffffff, sat: 1.12, exp: 0.72 }),
+  K(17, { zen: 0x8fa8d8, hor: 0xffd88c, fog: 0xffd488, sun: 0xffb040, sunI: 3.3, hs: 0xd0b0ff, hg: 0xa08878, hi: 1.6, deep: 0x5458c4, shal: 0x86b8d8, night: 0, bloom: 0.5, tint: 0xffd488, sat: 1.28, exp: 0.72, haze: 0.3 }),
+  K(19, { zen: 0x6a6ab8, hor: 0xf5a98a, fog: 0xe8a890, sun: 0xff8a5a, sunI: 1.8, hs: 0xe8a8b8, hg: 0x5a3a58, hi: 1.05, deep: 0x3a64a8, shal: 0x6cc4cc, night: 0.3, bloom: 0.6, tint: 0xffb8a0, sat: 1.2, exp: 0.72 }),
+  K(21, { zen: 0x2c2c86, hor: 0x7466c8, fog: 0x7060c8, sun: 0xb07aff, sunI: 0.9, hs: 0x9080f0, hg: 0x2c2458, hi: 1.3, deep: 0x1e2a82, shal: 0x3a6ab8, night: 0.85, bloom: 0.75, tint: 0xa090ff, sat: 1.31, exp: 0.81 }),
 ];
 KEYS.push({ ...KEYS[0], h: 24 });
 
@@ -31,6 +32,7 @@ export const PRESETS = [
   { id: 'nuit', name: 'Nuit', hour: 0.5 },
 ];
 
+const _c = new THREE.Color(), _blanc = new THREE.Color(1, 1, 1);
 const COLOR_KEYS = ['zen', 'hor', 'fog', 'sun', 'hs', 'hg', 'deep', 'shal', 'tint'];
 const NUM_KEYS = ['sunI', 'hi', 'night', 'bloom', 'sat', 'exp', 'haze']; // haze : voile d'air (lointains noyés dans la couleur de la brume)
 
@@ -46,9 +48,9 @@ export class Ambiance {
     const scene = engine.scene;
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
-    this.sun.shadow.radius = 6;
+    this.sun.shadow.bias = -0.0002;
+    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.radius = (engine.q?.taps ?? 16) >= 16 ? 3.5 : 2; // (en texels, sur le cadre resserré : voir update ; 5 échantillons sur un grand rayon font du grain)
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.2);
     scene.add(this.hemi);
@@ -72,8 +74,45 @@ export class Ambiance {
     }));
     sky.renderOrder = -10; sky.frustumCulled = false; sky.userData.noAO = true;
     this.sky = sky; scene.add(sky);
+
+    // Éclairage d'environnement (qualité ibl) : le même ciel en dégradé au-dessus d'un sol d'herbe, cuit en PMREM ;
+    // il remplace les trois quarts de la lumière d'hémisphère et n'est recuit que quand ses couleurs changent
+    this.envU = { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3() } };
+    this.envScene = new THREE.Scene();
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), new THREE.ShaderMaterial({
+      uniforms: this.envU, side: THREE.BackSide, depthWrite: false,
+      vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 uZen, uHor, uGnd, uSun, uSunDir; varying vec3 vD;
+        void main(){ vec3 d = normalize(vD);
+          vec3 c = d.y > 0.0 ? mix(uHor, uZen, pow(smoothstep(0.0, 0.6, d.y), 0.7)) : mix(uHor * 0.8, uGnd, smoothstep(0.0, -0.25, d.y));
+          float s = max(dot(d, normalize(uSunDir)), 0.0);
+          c += uSun * (pow(s, 200.0) * 18.0 + pow(s, 8.0) * 0.35) * step(0.0, d.y + 0.05);
+          gl_FragColor = vec4(c, 1.0); }`,
+    })));
+    this.envRT = null; this.envSig = new Float32Array(15); this.envT = 0;
     this.flash = 0;
     this.update(0);
+  }
+
+  /** Éclairage d'environnement : recuit le ciel (au plus 4 fois par seconde, et seulement s'il a changé de façon visible). */
+  majEnv(on, overcast) {
+    const sc = this.e.scene;
+    if (!on) { if (this.envRT && sc.environment === this.envRT.texture) sc.environment = null; return; }
+    const u = this.envU, s = this.s;
+    u.uZen.value.copy(s.zen); u.uHor.value.copy(s.hor);
+    u.uGnd.value.setRGB(0.32, 0.36, 0.24).multiply(_c.copy(s.hg).lerp(_blanc, 0.5)); // herbe vue d'en haut, teintée par l'heure
+    u.uSun.value.copy(s.sun).multiplyScalar(s.sunI * (1 - overcast * 0.85) * 0.35 * (1 - s.night));
+    u.uSunDir.value.copy(this.sunDir);
+    const sig = this.envSig, now = performance.now();
+    const vals = [u.uZen.value, u.uHor.value, u.uGnd.value, u.uSun.value, u.uSunDir.value].flatMap(v => v.toArray());
+    const ecart = vals.reduce((t, x, k) => t + Math.abs(x - sig[k]), 0);
+    if (this.envRT && (ecart < 0.02 || now - this.envT < 250)) { sc.environment = this.envRT.texture; return; }
+    sig.set(vals); this.envT = now;
+    this.pmrem ||= new THREE.PMREMGenerator(this.e.renderer);
+    const old = this.envRT;
+    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 50);
+    sc.environment = this.envRT.texture; sc.environmentIntensity = 0.6;
+    old?.dispose();
   }
 
   setHour(h) { this.hour = ((h % 24) + 24) % 24; }
@@ -143,15 +182,19 @@ export class Ambiance {
 
     // Lumières
     const flash = this.flash; this.flash = Math.max(0, this.flash - dt * 4);
+    // avec l'éclairage d'environnement, l'hémisphère n'en garde qu'un quart (davantage la nuit, où le ciel cuit est presque noir)
+    const ibl = !!e.q?.ibl;
     this.sun.color.copy(s.sun);
-    this.sun.intensity = s.sunI * (1 - overcast * 0.85) + flash * 2;
+    this.sun.intensity = (s.sunI * (1 - overcast * 0.85) + flash * 2) * (ibl ? 1.15 : 1);
     this.hemi.color.copy(s.hs).lerp(grey, overcast * 0.3);
     this.hemi.groundColor.copy(s.hg);
-    this.hemi.intensity = s.hi * (1 - overcast * 0.3) + flash * 6;
+    this.hemiI = s.hi * (1 - overcast * 0.3) + flash * 6; // (la lumière du ciel sans IBL : lue par les fumées)
+    this.hemi.intensity = this.hemiI * (ibl ? lerp(0.25, 0.6, s.night) : 1);
+    this.majEnv(ibl, overcast);
 
     // Ombres qui suivent la caméra (cadre accroché à la grille de texels pour éviter le scintillement)
     const tgt = rig ? rig.target : new THREE.Vector3();
-    const half = clamp((rig ? rig.dist : 40) * 0.95, 14, 70);
+    const half = clamp((rig ? rig.dist : 40) * 1.05, 5, 70); // (serré : les ombres des petits bâtiments restent nettes de près)
     const sc = this.sun.shadow.camera;
     if (sc.right !== half) { sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix(); }
     const texel = (2 * half) / this.sun.shadow.mapSize.x;

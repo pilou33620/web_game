@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  Post-traitement : occlusion ambiante (GTAO, qualités Haute/Ultra), rayons de soleil,
+//  Post-traitement : occlusion ambiante (GTAO, qualités Haute/Ultra), arêtes en espace écran (qualité edges), rayons de soleil,
 //  halo (bloom), tonemapping, puis finition : saturation, teinte d'ambiance,
 //  voile (sable/chaleur/froid), ondulation de chaleur, vignette, grain.
 //  Flou de maquette (objectif à bascule) : net autour du point visé, flou devant et derrière.
@@ -12,6 +12,7 @@ import { ShaderPass } from '../three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../three/examples/jsm/postprocessing/OutputPass.js';
 import { GTAOPass } from '../three/examples/jsm/postprocessing/GTAOPass.js';
+import { Pass, FullScreenQuad } from '../three/examples/jsm/postprocessing/Pass.js';
 
 /** GTAO à demi-résolution qui ignore aussi le ciel, les nuages et les objets transparents. */
 class HexaAOPass extends GTAOPass {
@@ -26,6 +27,73 @@ class HexaAOPass extends GTAOPass {
   }
 }
 
+/** Arêtes en espace écran : courbure des normales (« cavité ») ; saillantes éclaircies, rentrantes assombries, rien sur le fond ni sur le
+ *  feuillage (normale nulle), estompées au-delà de la mise au point (uFoc) pour ne pas cerner tout le décor lointain. */
+const EdgeShader = {
+  uniforms: { tDiffuse: { value: null }, tNormal: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() },
+    uNear: { value: 0.5 }, uFar: { value: 1000 }, uPx: { value: 2 }, uHi: { value: 0.55 }, uLo: { value: 0.45 }, uFoc: { value: 20 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `#include <packing>
+    uniform sampler2D tDiffuse, tNormal, tDepth; uniform vec2 uTexel; uniform float uNear, uFar, uPx, uHi, uLo, uFoc; varying vec2 vUv;
+    vec4 N(vec2 uv){ vec3 n = texture2D(tNormal, uv).xyz; return vec4(n * 2.0 - 1.0, step(0.01, n.z)); } // w = 0 : feuillage ou vide
+    float D(vec2 uv){ return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, uNear, uFar); }
+    void main(){
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec2 ox = vec2(uTexel.x * uPx, 0.0), oy = vec2(0.0, uTexel.y * uPx);
+      vec4 c = N(vUv), l = N(vUv - ox), r = N(vUv + ox), d = N(vUv - oy), u = N(vUv + oy);
+      if (c.w * l.w * r.w * d.w * u.w < 0.5) { gl_FragColor = base; return; }
+      float dc = D(vUv), dl = D(vUv - ox), dr = D(vUv + ox), dd = D(vUv - oy), du = D(vUv + oy);
+      float curv = (r.x - l.x) + (u.y - d.y); // > 0 saillant, < 0 rentrant
+      // une discontinuité de profondeur (silhouette) ne compte que du côté du premier plan, en liseré plus faible
+      float jump = max(max(abs(dl - dc), abs(dr - dc)), max(abs(dd - dc), abs(du - dc))) / dc;
+      float sil = smoothstep(0.004, 0.012, jump);
+      float front = step(dc, min(min(dl, dr), min(dd, du)) + 0.0005 * dc);
+      curv *= 1.0 - sil * (1.0 - 0.5 * front);
+      if (sil > 0.5 && front > 0.5) curv = max(curv, 0.6);
+      float far = 1.0 - smoothstep(uFoc * 1.1, uFoc * 2.2, dc);
+      float hi = clamp(curv, 0.0, 1.0) * uHi * far, lo = clamp(-curv, 0.0, 1.0) * uLo * far;
+      gl_FragColor = vec4((base.rgb * (1.0 + hi) + hi * 0.05) * (1.0 - lo), base.a);
+    }`,
+};
+
+/** La passe des arêtes : rend la scène en normales + profondeur (pleine résolution), puis EdgeShader sur l'image. */
+class EdgePass extends Pass {
+  constructor(engine) {
+    super();
+    this.e = engine;
+    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.rt.depthTexture = new THREE.DepthTexture(1, 1);
+    this.nMat = new THREE.MeshNormalMaterial();
+    this.flag = new THREE.MeshBasicMaterial({ color: 0x000000 }); // feuillage : normale nulle, ignoré
+    this.q = new FullScreenQuad(new THREE.ShaderMaterial(EdgeShader));
+    this.u = this.q.material.uniforms;
+    this._cache = []; this._c = new THREE.Color();
+  }
+  setSize(w, h) { this.rt.setSize(w, h); this.u.uTexel.value.set(1 / w, 1 / h); }
+  render(renderer, writeBuffer, readBuffer) {
+    const { scene, camera } = this.e, veg = this.e.vegetation?.group, cache = this._cache;
+    scene.traverse((o) => {
+      if (!o.visible) return;
+      const m = o.material;
+      if (o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && m.transparent && !o.userData.ao)) { o.visible = false; cache.push(o, null); return; }
+      if (o.isMesh) { let p = o; while (p && p !== veg) p = p.parent; cache.push(o, m); o.material = p ? this.flag : this.nMat; }
+    });
+    const bg = scene.background, fog = scene.fog, cc = renderer.getClearColor(this._c), ca = renderer.getClearAlpha();
+    scene.background = null; scene.fog = null;
+    renderer.setRenderTarget(this.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, camera);
+    renderer.setClearColor(cc, ca); scene.background = bg; scene.fog = fog;
+    for (let i = 0; i < cache.length; i += 2) { if (cache[i + 1] === null) cache[i].visible = true; else cache[i].material = cache[i + 1]; }
+    cache.length = 0;
+    const u = this.u;
+    u.tDiffuse.value = readBuffer.texture; u.tNormal.value = this.rt.texture; u.tDepth.value = this.rt.depthTexture;
+    u.uNear.value = camera.near; u.uFar.value = camera.far; u.uPx.value = Math.max(1, renderer.getPixelRatio() * 0.75);
+    u.uFoc.value = camera.position.distanceTo(this.e.rig.target);
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.q.render(renderer);
+  }
+  dispose() { this.rt.depthTexture.dispose(); this.rt.dispose(); this.nMat.dispose(); this.flag.dispose(); this.q.dispose(); }
+}
+
 /** Rayons de soleil : diffusion le long de la direction du soleil, seulement sur les zones très claires. */
 const RaysShader = {
   uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 1.5) }, uStrength: { value: 0 }, uColor: { value: new THREE.Color(1, 0.9, 0.7) } },
@@ -35,14 +103,15 @@ const RaysShader = {
       vec4 base = texture2D(tDiffuse, vUv);
       if (uStrength < 0.005) { gl_FragColor = base; return; }
       vec2 d = (uSun - vUv); float L = length(d); d = d / max(L, 1e-4) * min(L, 0.9) / 24.0;
-      vec2 uv = vUv; float w = 1.0; vec3 acc = vec3(0.0);
+      vec2 uv = vUv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); // départ tramé par pixel : pas de bandes
+      float w = 1.0; vec3 acc = vec3(0.0);
       for (int i = 0; i < 24; i++) {
         uv += d;
         vec3 s = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
         float l = max(dot(s, vec3(0.333)) - 0.85, 0.0);
         acc += l * w; w *= 0.92;
       }
-      gl_FragColor = vec4(base.rgb + uColor * acc * uStrength * 0.09, base.a);
+      gl_FragColor = vec4(base.rgb + uColor * acc * uStrength * 0.055, base.a);
     }`,
 };
 
@@ -75,9 +144,9 @@ const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionM
 const FinishShader = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
-    uSat: { value: 1.08 }, uContrast: { value: 1.04 }, uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmt: { value: 0.08 },
-    uVig: { value: 0.2 }, uGrain: { value: 0.025 }, uHeat: { value: 0 },
-    uVeil: { value: new THREE.Color(1, 1, 1) }, uVeilAmt: { value: 0 }, uSplit: { value: 0.85 },
+    uSat: { value: 1.08 }, uContrast: { value: 1.06 }, uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmt: { value: 0.08 },
+    uVig: { value: 0.22 }, uGrain: { value: 0.012 }, uHeat: { value: 0 },
+    uVeil: { value: new THREE.Color(1, 1, 1) }, uVeilAmt: { value: 0 }, uSplit: { value: 0.35 },
   },
   vertexShader: VERT,
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uSat, uContrast, uTintAmt, uVig, uGrain, uHeat, uVeilAmt, uSplit; uniform vec3 uTint, uVeil; uniform vec2 uRes; varying vec2 vUv;
@@ -123,11 +192,13 @@ export class PostFX {
     if (this.q.ao && this.aoEnabled !== false) {
       this.ao = new HexaAOPass(scene, camera, size.x, size.y);
       this.ao.output = GTAOPass.OUTPUT.Default;
-      this.ao.blendIntensity = 0.85;
+      this.ao.blendIntensity = 1.0;
       this.ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12, distanceFallOff: 1 });
       this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
       this.composer.addPass(this.ao);
     }
+    this.edge?.dispose(); this.edge = null;
+    if (this.q.edges && this.edgesEnabled !== false) { this.edge = new EdgePass(this.e); this.composer.addPass(this.edge); }
     this.tilt = new ShaderPass(TiltShader);
     this.tilt.enabled = !!this.q.dof && this.dofEnabled !== false;
     this.composer.addPass(this.tilt);

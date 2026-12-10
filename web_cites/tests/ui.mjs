@@ -15,7 +15,7 @@ const URL_JEU = `http://localhost:${srv.address().port}/index.html`;
 const b = await chromium.launch();
 const errs = [], ok = (cond, texte) => { if (!cond) errs.push(texte); };
 const ouvrir = async (options) => {
-  const ctx = await b.newContext(options), p = await ctx.newPage();
+  const ctx = await b.newContext(options), p = await ctx.newPage(); p.setDefaultTimeout(120000); // (sans GPU, une capture attend plusieurs images de quelques secondes)
   p.on('pageerror', e => errs.push(String(e.stack || e)));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   p.on('dialog', d => d.accept());

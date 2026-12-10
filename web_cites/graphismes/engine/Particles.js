@@ -100,7 +100,7 @@ export class Particles {
     if (A) {
       // Couleur éclairée de la vapeur : ciel + soleil
       const amb = this.e.ambiance; // intensités réelles (déjà réduites par les nuages)
-      const lit = this.cols[0].copy(A.hs).multiplyScalar(amb.hemi.intensity * 0.32).add(new THREE.Color().copy(A.sun).multiplyScalar(amb.sun.intensity * 0.16));
+      const lit = this.cols[0].copy(A.hs).multiplyScalar((amb.hemiI ?? amb.hemi.intensity) * 0.32).add(new THREE.Color().copy(A.sun).multiplyScalar(amb.sun.intensity * 0.16));
       lit.multiplyScalar(1.25).lerp(new THREE.Color(1, 1, 1).multiplyScalar(1 - A.night * 0.8), 0.2);
       lit.r = Math.min(lit.r, 1.15); lit.g = Math.min(lit.g, 1.15); lit.b = Math.min(lit.b, 1.2);
       this.cols[1].copy(lit).multiplyScalar(0.62);
