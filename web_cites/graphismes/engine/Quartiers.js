@@ -738,7 +738,10 @@ function chaussees(m, p, rng, liens = 63) {
   const asph = terre ? 0xb39a72 : herbe ? 0x807b76 : PAL.asph, peinture = herbe ? 0xf2c84a : 0xf4efe6, lisere = herbe ? 0xd8a070 : 0xffb36b; // (les couleurs de Roads)
   const R = (liens ? Math.max(p, s0 + 0.09) : p) + 0.05, voies = [];
   m.liens = liens;
-  m.body.hexp(R, 0.004, PAVE_DENSE, { y: Y0 }); // la place
+  m.body.hexp(R, 0.004, PAVE_DENSE, { y: Y0 }); m.body.hexp(R - 0.03, 0.005, 0x76a84e, { y: Y0 }); // la place : un square planté (pelouse, bancs ; une fontaine sans chaussée)
+  if (liens) m.body.hexp(s0 + 0.03, 0.006, PAVE_DENSE, { y: Y0 }); // (le carrefour, pavé)
+  else { m.body.cyl(0.04, 0.044, 0.012, 12, 0xe8e4dc, { y: Y0 }); m.body.cyl(0.034, 0.034, 0.004, 12, 0x48b8e0, { y: Y0 + 0.011 }); m.neon.cyl(0.003, 0.003, 0.04, 4, 0xe8f8ff, { y: Y0 + 0.011 }); }
+  for (let k = 0; k < 6; k++) if (!(liens >> k & 1) && (k % 2 || liens)) { const b = (k + 0.5) * Math.PI / 3, d = R * 0.62; m.body.box(0.03, 0.008, 0.008, 0x8a6a4a, { x: Math.sin(b) * d, y: Y0 + 0.004, z: Math.cos(b) * d, ry: b }); }
   for (let k = 0; k < 6; k++) {
     const b = k * Math.PI / 3; if (!liens || (liens >> k & 1 && liens >> (k + 5) % 6 & 1)) arbre(m, Math.sin(b) * (R - 0.04), Math.cos(b) * (R - 0.04), 'moderne', rng, 1.3); // (entre deux chaussées, ou autour de la petite place)
     if (!(liens >> k & 1)) continue; // (ni route ni quartier de ce côté : des îlots à la place)
@@ -780,7 +783,7 @@ function densifier(m, q, decors, rng, n, pris, voies) {
     if (coins.some(([u, v]) => DEDANS.some(([nx, nz]) => u * nx + v * nz > APO + 0.002)) || pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + rl)) return false;
     if ([...coins, [x, z]].some(([u, v]) => zone(u, v) || voies.some(s => dSeg(u, v, s) < (s.w ?? ALLEE / 2) + 0.004)) || faits.some(f => chevauche(f, coins))) return false;
     faits.push(coins);
-    if (jardin || rng() > remplir) { if (!jardin || rng() < 0.4) arbre(m, x, z, 'moderne', rng, 1.2 + rng() * 0.4); return true; } // (un jardin)
+    if (jardin || rng() > remplir) { jardinDense(m, x, z, ry, w, dd, g, rng); return true; } // (un lot libre : jardin ou parking, jamais un trou)
     m.body.box(w + 0.012, 0.005, dd + 0.012, PAVE_DENSE, { x, y: Y0, z, ry }); // le trottoir
     const h = hauteurDense(g, n, Math.hypot(x, z), rng); F(m, repere(x, z, ry), w, dd, h, rng); m.height = Math.max(m.height, Y0 + h + 0.1);
     return true;
@@ -792,12 +795,12 @@ function densifier(m, q, decors, rng, n, pris, voies) {
       const t0 = v.w + 0.008 + i * (2 * hd + 0.03);
       for (let d = 0.12; d < L;) {
         const w = w0 * (0.8 + rng() * 0.4), e = d + w / 2, dd = Math.min(2 * hd, d * T30 - t0 - 0.006), t = t0 + dd / 2; // (moins profond vers le carrefour : la moitié du coin entre deux chaussées)
-        if (dd > 0.07 && lot(x0 + s * e + o * c * t, z0 + c * e - o * s * t, Math.atan2(-o * c, o * s), w, dd, i >= n)) d += w + 0.014; else d += 0.03;
+        if (dd > 0.07 && lot(x0 + s * e + o * c * t, z0 + c * e - o * s * t, Math.atan2(-o * c, o * s), w, dd, i > n)) d += w + 0.014; else d += 0.03;
       }
     }
   }
   // les rangs : profondeur du milieu du lot, et s'il tourne le dos au bord (deux rangs dos à dos, une desserte, deux autres)
-  const rangs = []; for (let i = 0, d = APO - hd; i < 4; i++) { rangs.push([d, i % 2, i > n]); d -= 2 * hd + (i % 2 ? 0.05 : 0.012); } // (au-delà du niveau : des jardins)
+  const rangs = []; for (let i = 0, d = APO - hd; i < 4; i++) { rangs.push([d, i % 2, i > n + 1]); d -= 2 * hd + (i % 2 ? 0.05 : 0.012); } // (au-delà du niveau : des jardins)
   for (let e = 0; e < 6; e++) {
     const a = (e + 0.5) * Math.PI / 3, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
     for (const [d, dos, jardin] of rangs) {
@@ -812,6 +815,30 @@ function densifier(m, q, decors, rng, n, pris, voies) {
       }
     }
   }
+}
+const ACTIVITES = ['com', 'ind', 'nrj', 'dechets', 'eau', 'port', 'transport', 'tour', 'sante', 'secu'];
+/** Mode dense : un lot libre de w × dd en (x, z), tourné de ry. Chez les activités, un parking (enrobé, places, voitures) ;
+ *  ailleurs un jardin : pelouse, haie au fond, un ou deux arbres, et parfois une piscine, un potager ou des jeux. */
+function jardinDense(m, x, z, ry, w, dd, g, rng) {
+  const T = repere(x, z, ry);
+  if (ACTIVITES.includes(g)) {
+    m.body.box(w, 0.004, dd, 0x5f6268, T(0, 0, 0.001));
+    const n = Math.max(2, Math.floor(w / 0.034)), p = w / n;
+    for (let i = 0; i < n; i++) {
+      const lx = -w / 2 + (i + 0.5) * p;
+      m.body.box(0.003, 0.002, dd * 0.42, 0xe6e6e0, T(lx - p / 2, dd * 0.25, 0.005)); m.body.box(0.003, 0.002, dd * 0.42, 0xe6e6e0, T(lx - p / 2, -dd * 0.25, 0.005));
+      for (const lz of [-dd * 0.25, dd * 0.25]) if (rng() < 0.55) { const c = choix(rng, [...VIFS, 0xe8e8ea, 0x30343a, 0x9aa0a8]); m.body.box(p * 0.55, 0.011, dd * 0.3, c, T(lx, lz, 0.005)); m.body.box(p * 0.48, 0.008, dd * 0.16, c, T(lx, lz, 0.016)); }
+    }
+    return;
+  }
+  m.body.box(w, 0.004, dd, 0x76a84e, T(0, 0, 0.001)); // la pelouse
+  m.body.box(w, 0.016, 0.012, 0x3f6a32, T(0, -dd / 2 + 0.006, 0.005)); // la haie au fond
+  const r = rng();
+  if (r < 0.3 && g === 'res') { m.body.box(w * 0.44, 0.003, dd * 0.4, 0xe2d6bc, T(-w * 0.12, dd * 0.06, 0.005)); m.body.box(w * 0.36, 0.004, dd * 0.3, 0x48b6e2, T(-w * 0.12, dd * 0.06, 0.006)); } // une piscine et sa plage
+  else if (r < 0.5) for (let i = 0; i < 3; i++) m.body.box(w * 0.4, 0.006, 0.008, i % 2 ? 0x5e8a3a : 0x7a5a3c, T(-w * 0.15, -dd * 0.12 + i * 0.016, 0.005)); // un potager
+  else if (r < 0.65) { m.body.box(0.024, 0.003, 0.024, 0xd8b878, T(-w * 0.14, 0, 0.005)); m.body.box(0.004, 0.026, 0.024, choix(rng, VIFS), T(-w * 0.14 - 0.012, 0, 0.005)); m.body.box(0.02, 0.004, 0.004, choix(rng, VIFS), T(-w * 0.14, 0, 0.026)); } // des jeux : bac à sable, portique
+  arbre(m, T(w * 0.28, 0).x, T(w * 0.28, 0).z, 'moderne', rng, 1 + rng() * 0.4);
+  if (w > 0.1 && rng() < 0.5) arbre(m, T(-w * 0.34, -dd * 0.2).x, T(-w * 0.34, -dd * 0.2).z, 'moderne', rng, 0.8 + rng() * 0.3);
 }
 /** Les normales des six bords de la case (un point p est dedans si p · n <= apothème pour chacune). */
 const DEDANS = [0, 1, 2, 3, 4, 5].map(e => [Math.sin((e + 0.5) * Math.PI / 3), Math.cos((e + 0.5) * Math.PI / 3)]);
