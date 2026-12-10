@@ -154,7 +154,7 @@ export function moisEnvironnement(m, hasard) {
     let cible = 0;
     for (const q of hab) {
       const r = q.recu || {}, expo = Math.max(0, (E.air[q.c] || 0) - NATURE_EFFACE * (r.nature || 0)) + 0.5 * eauProche(m, q.c) + 3 * (E.sol[q.c] || 0);
-      cible += ile.pop * V.get(q).logement / log * Math.min(0.2, 0.01 * expo) / (1 + 0.4 * Math.max(0, r.sante || 0) * (1 + (ile.bonus.sante || 0)));
+      cible += ile.pop * V.get(q).logement / log * Math.min(0.2, 0.01 * expo) / (1 + 0.4 * Math.max(0, r.sante || 0) * (1 + (ile.bonus.sante || 0))) * (q._eq?.hopital ? 0.6 : 1); // (un hôpital à portée soigne aussi les maux de la pollution)
     }
     ile.malades = Math.round((ile.malades || 0) + (cible - (ile.malades || 0)) * 0.3);
     ile.pop = Math.max(0, ile.pop - Math.round(ile.malades * 0.03)); // (décès et départs)

@@ -212,7 +212,7 @@ export function evenements(m, A, N) {
     m.meteo = 'canicule';
     for (const ile of m.iles) {
       const nature = ile.quartiers.some(q => q.etat === 'actif' && (q.type === 'parc' || q.type === 'reserve'));
-      ile.evts.canicule = 1; ile.bonheur = Math.max(0, ile.bonheur - (nature ? 2 : 5));
+      ile.evts.canicule = 1; ile.bonheur = Math.max(0, ile.bonheur - (nature ? 2 : 5) * (1 - 0.5 * (ile._t?.educ?.soin || 0))); // (les logements près d'un hôpital souffrent moins)
       m.evenements.push({ type: 'canicule', ile: ile.id });
     }
     N(`Canicule : l’électricité et l’eau consommées grimpent de 20 % ce mois-ci${m.iles[m.joueur].quartiers.some(q => q.type === 'parc' || q.type === 'reserve') ? '' : ' ; sans parc ni réserve naturelle, les habitants souffrent'}`, 'mal');

@@ -116,4 +116,15 @@ const mois = (m, n, pop) => { for (let k = 0; k < n; k++) { for (const i of m.il
   assert.ok(sale.rel < propre.rel - 3, `relations dégradées (${propre.rel.toFixed(1)} → ${sale.rel.toFixed(1)})`);
   assert.ok(sale.m.journal.some(x => /CO₂/.test(x.texte)), 'une entrée au journal');
 }
+// L'hôpital à portée des logements soigne aussi les maux de la pollution : moins de malades à côté d'une industrie
+{
+  const malades = (avecHopital) => {
+    const m = monde(9), j = m.iles[0], r = libres(m, j.quartiers[0].c)[0]; poser(m, 'residentiel', r, 3);
+    poser(m, 'industrie', libres(m, r)[0], 3);
+    if (avecHopital) { const h = libres(m, j.quartiers[0].c).find(c => S.dist(C[c], C[r]) >= 2) ?? libres(m, r)[0]; poser(m, 'hopital', h); assert.ok(j.quartiers.find(q => q.c === r)._eq.hopital, 'hôpital à portée'); }
+    mois(m, 24, 20000); return j.malades;
+  };
+  const sans = malades(false), avec = malades(true);
+  assert.ok(sans > 0 && avec < sans * 0.7, `l'hôpital réduit les malades (${sans} → ${avec})`);
+}
 console.log('OK  environnement');

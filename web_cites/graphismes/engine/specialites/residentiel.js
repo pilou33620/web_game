@@ -144,8 +144,39 @@ decor('resLuxVilla', (m, rng) => { // villa d'architecte : deux volumes blancs e
   voiture(m, -0.01, 0.1, 0, 0x1e1e24); palmier(m, -0.17, -0.03); palmier(m, 0.17, -0.06, 0.13);
 });
 
+// ── École : un petit bâtiment à toit de tuiles, sa cour (préau, marelle, platanes), un terrain de sport ──
+const ENDUIT = 0xf2e6c8, TUILE = 0xc0573e, BITUME = 0xb4b0a8, GRILLE = 0x3f6a4a;
+/** L'école : deux niveaux, horloge et drapeau au fronton, auvent d'entrée. */
+function ecole(m, x, z, w) {
+  const d = 0.11, h = 0.13;
+  B(m, w, h, d, ENDUIT, x, z); m.body.roof(w + 0.02, d + 0.03, 0.05, TUILE, { x, y: h, z }); windows(m, w, h, d, 0, Math.round(w / 0.04), 2, { x, z });
+  B(m, 0.07, 0.03, 0.03, ENDUIT, x, z + d / 2 + 0.01, h - 0.035); m.body.cyl(0.011, 0.011, 0.004, 12, 0xf4f4f0, { x, y: h - 0.022, z: z + d / 2 + 0.028, rx: Math.PI / 2 }); // fronton et horloge
+  B(m, 0.06, 0.004, 0.035, 0x6a6e7a, x, z + d / 2 + 0.017, 0.045); B(m, 0.03, 0.04, 0.004, 0x7a4a2e, x, z + d / 2 + 0.002); // auvent, porte
+  m.body.cyl(0.002, 0.002, 0.1, 4, 0xd8dce4, { x: x + w / 2 - 0.02, y: h, z: z + d / 2 - 0.01 });
+  for (const [k, c] of [[0, 0x2f4fa8], [1, 0xf4f4f0], [2, 0xd8403a]]) B(m, 0.012, 0.022, 0.002, c, x + w / 2 - 0.012 + k * 0.012, z + d / 2 - 0.01, h + 0.072); // drapeau
+}
+function cour(m, x, z, w, d) { // bitume, marelle, préau, platanes, grille
+  B(m, w, 0.004, d, BITUME, x, z);
+  for (let k = 0; k < 4; k++) B(m, 0.016, 0.001, 0.016, 0xf4f4f0, x - w / 4, z - 0.03 + k * 0.02, 0.004);
+  B(m, w * 0.4, 0.004, 0.05, 0x6a6e7a, x + w / 4, z - d / 2 + 0.03, 0.05); for (const s of [-1, 1]) m.body.cyl(0.003, 0.003, 0.05, 4, 0xd8dce4, { x: x + w / 4 + s * w * 0.18, y: 0, z: z - d / 2 + 0.05 }); // préau
+  for (const s of [-1, 1]) arbre(m, x + s * w * 0.35, z + d * 0.25, 1.1, 0x5e9a3a);
+  B(m, w, 0.022, 0.003, GRILLE, x, z + d / 2, 0.004);
+}
+decor('resEcole', (m, rng) => { sol(m, 0x9cc24a); ecole(m, 0, -0.1, 0.26); cour(m, 0, 0.07, 0.24, 0.14); });
+decor('resEcoleCour', (m, rng) => { // école en équerre autour de la cour
+  sol(m, 0x9cc24a); ecole(m, -0.04, -0.12, 0.2); cour(m, 0, 0.05, 0.24, 0.16);
+  B(m, 0.07, 0.09, 0.14, ENDUIT, 0.13, -0.05); m.body.box(0.08, 0.006, 0.15, TUILE, { x: 0.13, y: 0.09, z: -0.05 }); windows(m, 0.14, 0.09, 0.07, 0, 3, 1, { x: 0.13, z: -0.05, ry: Math.PI / 2 }); // la cantine
+});
+decor('resEcoleSport', (m, rng) => { // gymnase et terrain de sport
+  sol(m, 0x9cc24a); B(m, 0.2, 0.08, 0.11, 0xd8dce4, 0, -0.12); m.body.cyl(0.055, 0.055, 0.2, 10, 0x7fb0d8, { x: 0.1, y: 0.06, z: -0.12, rz: Math.PI / 2 }); // gymnase à toit cintré (le cylindre couché part de x vers −x)
+  B(m, 0.22, 0.004, 0.13, 0x3a8a5a, 0, 0.06); B(m, 0.17, 0.002, 0.09, 0xc8603a, 0, 0.06, 0.004); B(m, 0.002, 0.001, 0.09, 0xf4f4f0, 0, 0.06, 0.006);
+  for (const s of [-1, 1]) { m.body.cyl(0.002, 0.002, 0.05, 4, 0xf4f4f0, { x: s * 0.095, y: 0, z: 0.06 }); B(m, 0.004, 0.02, 0.03, 0xf4f4f0, s * 0.092, 0.06, 0.04); } // paniers
+  arbre(m, -0.15, 0.1); arbre(m, 0.15, 0.1);
+});
+
 // ── Inscription : mêmes identifiants, dans le même ordre, que les règles (web_cites/js/specialites/residentiel.js) ──
 specialite('residentiel', 'ecoquartier', { nom: 'Écoquartier', r: ['d:resEcoBois', 'd:resEcoJardin', 'd:resEcoGradins'] });
 specialite('residentiel', 'social', { nom: 'Logements sociaux', r: ['d:resSocBarre', 'd:resSocTour', 'd:resSocEquerre'] });
 specialite('residentiel', 'pavillons', { nom: 'Lotissement pavillonnaire', r: ['d:resPav3', 'd:resPavImpasse', 'd:resPavPiscine'] });
 specialite('residentiel', 'luxe', { nom: 'Résidence de luxe', r: ['d:resLuxTour', 'd:resLuxJardin', 'd:resLuxVilla'] });
+specialite('residentiel', 'ecole', { nom: 'École', r: ['d:resEcole', 'd:resEcoleSport', 'd:resEcoleCour'] });

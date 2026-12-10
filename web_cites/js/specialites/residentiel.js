@@ -40,4 +40,12 @@ export default [
     voisinage: { prestige: [2, 2] },
     profils: ['tourisme', 'savoir'],
   },
+  {
+    base: 'residentiel', id: 'ecole', nom: 'École', icone: '🏫',
+    cout: 2000, entretien: 35, tech: null,
+    plus: 'Éducation de base pour le quartier et ses voisins (1 case) : sans école à portée, un quartier ne passe pas au niveau 3 ; avec un campus à 3 cases, l’éducation devient supérieure (travailleurs qualifiés, recherche 🔬).',
+    moins: 'Prend un emplacement de spécialité, sans un logement de plus.',
+    effets: { emplois: 60, bonheur: 1, conso: { elec: 1, eau: 1 } },
+    voisinage: { education: [1, 1] },
+  },
 ];
