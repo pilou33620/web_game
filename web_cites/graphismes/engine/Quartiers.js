@@ -275,6 +275,68 @@ function parcRelais(m, rng) {
   lamp(t, -0.15, 0.12, 0, 0.1); lamp(t, 0.15, 0.12, 0, 0.1);
   incruster(m, t, 0, 0, 1.3 / 0.42, 0, 0);
 }
+/** La gare (quartier « gare ») : la voie du jeu (Rails : ballast ±0,17, à 0,03 au-dessus du sol) entre par le milieu d'un côté, n'importe
+ *  lequel, et le train (rames Kenney : hautes de 0,30 au-dessus des rails, larges de 0,21) s'arrête au milieu de la case. Tout est donc hors des six couloirs qui vont du
+ *  milieu de la case au milieu des côtés : la halle hexagonale de verre et d'acier, haute de 0,36, sur six piliers arborescents aux coins,
+ *  ses six quais en losange entre les couloirs ; dans les coins de la couronne, le bâtiment voyageurs et son parvis (coin 0), la station de
+ *  taxis (coin 2), l'arrêt de bus et les vélos (coin 4) ; des arbres ailleurs (mode dense : des îlots). n : le niveau (étages, horloge, bureaux). */
+const GARE = { halle: 0.6, couloir: 0.19, coins: pres(...[0, 1, 2, 3, 4, 5].map(k => [Math.sin(k * Math.PI / 3) * 0.7, Math.cos(k * Math.PI / 3) * 0.7, 0.17])) };
+/** (x, z) est-il à moins de w de l'axe d'un des six couloirs (du milieu de la case au milieu d'un côté) ? */
+const surVoie = (x, z, w) => [0, 1, 2, 3, 4, 5].some(k => { const a = (k + 0.5) * Math.PI / 3, s = Math.sin(a), c = Math.cos(a); return x * s + z * c > 0 && Math.abs(x * c - z * s) < w; });
+function gare(m, rng, n = 3) {
+  const H = 0.36, Rp = 0.5, Rt = 0.58, g = 0.115, hq = 0.024, ACIER = 0xeef1f4, VERRE = 0x9cc8de, BLEU = 0x2f5f9f, dense = STYLE.quartiers === 'dense';
+  /** Un point du coin k (repère : +z vers le coin, à la distance z du milieu ; x de côté), et sa rotation. */
+  const L = (k, x, z, y = Y0, ry = 0) => { const a = k * Math.PI / 3, c = Math.cos(a), s = Math.sin(a); return { x: x * c + z * s, y, z: -x * s + z * c, ry: a + ry }; };
+  const xz = p => [p.x, p.z], lathe = (pts, c, geo = m.body) => geo.lathe([...pts, pts[0]], 6, c, { y: Y0 }); // (6 côtés : sommets vers les coins, comme la case)
+  // les quais : losanges entre deux couloirs, à 0,115 de leur axe (rails à ±0,095, rames à ±0,106), plus hauts que les traverses (0,042)
+  const u = [0.5, 0.866], nv = [-0.866, 0.5], s1 = Rp * 0.866 - 0.012, P1 = [g * nv[0] + s1 * u[0], g * nv[1] + s1 * u[1]], s0 = 2 * g * 0.866;
+  const quai = new THREE.Shape([[0, 2 * g], P1, [0, Rp - 0.01], [-P1[0], P1[1]]].map(([x, z]) => new THREE.Vector2(x, -z)));
+  for (let k = 0; k < 6; k++) {
+    m.body.add(new THREE.ExtrudeGeometry(quai, { depth: hq, bevelEnabled: false }).rotateX(-Math.PI / 2), 0xd8d4cc, L(k, 0, 0));
+    for (const o of [-1, 1]) { const sm = (s0 + s1) / 2 + 0.01, d = g + 0.008; m.body.box(0.006, 0.001, s1 - s0 - 0.03, 0xf2c230, L(k, o * (d * nv[0] + sm * u[0]), d * nv[1] + sm * u[1], Y0 + hq, o * Math.PI / 6)); } // la bande d'éveil jaune
+    m.body.box(0.004, 0.05, 0.004, 0x5a5f68, L(k, 0, 0.27, Y0 + hq)); m.neon.box(0.036, 0.014, 0.006, 0xffb020, L(k, 0, 0.27, Y0 + hq + 0.044)); // le tableau des départs
+    for (const z of [0.33, 0.38]) m.body.box(0.008, 0.006, 0.03, 0x6a6e78, L(k, 0, z, Y0 + hq));                                              // les bancs
+    lamp(m, L(k, 0, 0.44).x, L(k, 0, 0.44).z, Y0 + hq, 0.07);                                                                                // (la nuit, sous la halle)
+    anime(m, taille(passant([0xe0503a, 0x3a6fd8, 0xf2c94c, 0x6bbf59, 0xb48ce0, 0x2f3446][k]), MOB), [xz(L(k, 0.03, 0.24)), xz(L(k, -0.03, 0.46))], 0.012, {}, k * 2.5, Y0 + hq);
+    // le pilier arborescent du coin : un fût, trois branches vers la toiture (deux le long des bords, au-dessus du gabarit du train ; une vers le milieu)
+    const p = L(k, 0, Rp), b = (x, z) => { const q = L(k, x, z); return [q.x, Y0 + H, q.z]; };
+    m.body.cyl(0.016, 0.02, 0.01, 6, 0xb8bcc6, p); m.body.cyl(0.007, 0.009, H * 0.72, 8, ACIER, p);
+    for (const q of [b(0.11, Rp - 0.065), b(-0.11, Rp - 0.065), b(0, Rp - 0.14)]) m.body.seg([p.x, Y0 + H * 0.7, p.z], q, 0.004, ACIER, 6);
+    for (const [r, a] of [[Rt, k * Math.PI / 3], [Rt * 0.866, (k + 0.5) * Math.PI / 3]]) m.body.seg([Math.sin(a) * r, Y0 + H + 0.013, Math.cos(a) * r], [Math.sin(a) * 0.17 * r / Rt, Y0 + H + 0.043, Math.cos(a) * 0.17 * r / Rt], 0.004, ACIER); // les nervures
+  }
+  // la toiture de verre qui monte vers l'oculus (on voit le train arrêté au milieu), sa rive d'acier éclairée la nuit
+  lathe([[0.17, H + 0.03], [Rt, H], [Rt, H + 0.012], [0.17, H + 0.042]], VERRE);
+  lathe([[Rt - 0.004, H - 0.01], [Rt + 0.008, H - 0.01], [Rt + 0.008, H + 0.016], [Rt - 0.004, H + 0.016]], ACIER);
+  lathe([[Rt - 0.03, H - 0.012], [Rt - 0.004, H - 0.012], [Rt - 0.004, H - 0.008], [Rt - 0.03, H - 0.008]], 0xfff0c8, m.win);
+  lathe([[0.15, H + 0.028], [0.175, H + 0.028], [0.175, H + 0.056], [0.15, H + 0.056]], ACIER);
+  lathe([[0.176, H + 0.036], [0.18, H + 0.036], [0.18, H + 0.05], [0.176, H + 0.05]], BLEU);
+  // coin 0 : le bâtiment voyageurs, façade vitrée vers la halle, son auvent, l'enseigne ; une horloge sur un mât (niveau 2), des bureaux (niveau 3)
+  const h = 0.045 + 0.03 * n;
+  m.body.box(0.3, 0.002, 0.24, PAVE_DENSE, L(0, 0, 0.7));
+  m.body.box(0.22, h, 0.13, 0xe6e8ea, L(0, 0, 0.7)); m.win.box(0.2, h - 0.03, 0.004, 0xbfe2f2, L(0, 0, 0.633, Y0 + 0.008));
+  for (let y = 0.045; y < h - 0.01; y += 0.03) m.body.box(0.222, 0.004, 0.132, 0xb8bcc6, L(0, 0, 0.7, Y0 + y));
+  m.body.box(0.232, 0.008, 0.14, ACIER, L(0, 0, 0.7, Y0 + h)); m.body.box(0.26, 0.006, 0.05, ACIER, L(0, 0, 0.615, Y0 + 0.05));
+  m.neon.box(0.1, 0.016, 0.004, 0x3fa0ff, L(0, 0, 0.633, Y0 + h - 0.022)); m.body.box(0.104, 0.02, 0.003, BLEU, L(0, 0, 0.6345, Y0 + h - 0.024));
+  if (n >= 2) { const c = L(0, 0.14, 0.64); m.body.box(0.014, 0.2, 0.014, 0xd8dce2, c); m.body.box(0.03, 0.03, 0.03, ACIER, { ...c, y: Y0 + 0.2 }); m.win.box(0.022, 0.022, 0.032, 0xfff6e0, { ...c, y: Y0 + 0.204 }); m.win.box(0.032, 0.022, 0.022, 0xfff6e0, { ...c, y: Y0 + 0.204 }); }
+  if (n >= 3) { const t = L(0, -0.02, 0.8); m.body.box(0.16, 0.16, 0.07, 0x8fb8d8, t); etages(m, repere(t.x, t.z, 0), 0.16, 0.07, 0.01, 0.16, 0xdff0ff); m.body.box(0.164, 0.008, 0.074, ACIER, { ...t, y: Y0 + 0.16 }); }
+  for (const x of [-0.13, 0.13]) lamp(m, L(0, x, 0.79).x, L(0, x, 0.79).z, Y0, 0.07);
+  for (let i = 0; i < 2; i++) anime(m, taille(passant([0x3a6fd8, 0xd8433a][i]), MOB), [xz(L(0, -0.12, 0.6)), xz(L(0, 0.12, 0.6))], 0.015, {}, i * 9);
+  // coin 2 : la station de taxis (des voitures jaunes en file, la borne) ; coin 4 : l'arrêt de bus, l'abri et les vélos
+  m.body.box(0.24, 0.002, 0.13, 0x5f6268, L(2, 0, 0.7)); m.body.box(0.22, 0.001, 0.004, 0xf0ece4, L(2, 0, 0.7, Y0 + 0.002));
+  for (let i = 0; i < 1 + n; i++) incruster(m, { body: auto(0xf2c94c) }, L(2, -0.08 + i * 0.055, 0.735).x, L(2, -0.08 + i * 0.055, 0.735).z, MOB * 1.2, L(2, 0, 0, 0, Math.PI / 2).ry, Y0 + 0.002);
+  { const c = L(2, 0.1, 0.645); m.body.box(0.004, 0.05, 0.004, 0x5a5f68, c); m.neon.box(0.026, 0.012, 0.006, 0xf2c94c, { ...c, y: Y0 + 0.044 }); }
+  m.body.box(0.24, 0.002, 0.13, 0x5f6268, L(4, 0, 0.7)); incruster(m, { body: bus(BLEU) }, L(4, 0, 0.735).x, L(4, 0, 0.735).z, 1.3, L(4, 0, 0, 0, -Math.PI / 2).ry, Y0 + 0.002);
+  m.body.box(0.08, 0.004, 0.03, ACIER, L(4, -0.04, 0.645, Y0 + 0.04)); m.win.box(0.076, 0.03, 0.003, 0xbfe2f2, L(4, -0.04, 0.632, Y0 + 0.008));
+  for (const x of [-0.075, -0.005]) m.body.box(0.004, 0.04, 0.004, 0x5a5f68, L(4, x, 0.658));
+  for (let i = 0; i < 5; i++) m.body.box(0.004, 0.012, 0.022, [0x3fa86b, 0xd8433a, 0x2f3446, 0xf2c94c, 0x3a6fd8][i], L(4, 0.05 + i * 0.012, 0.645, Y0 + 0.004)); // les vélos en libre-service
+  // coins 1, 3, 5 : des arbres et un réverbère ; en mode dense, un îlot bas du genre transport (dépôt ou parking à étages, FACADES) devant ses arbres
+  for (const k of [1, 3, 5]) {
+    if (dense) { const t = L(k, 0, 0.68, Y0, Math.PI); m.body.box(0.21, 0.005, 0.12, PAVE_DENSE, t); FACADES.transport(m, repere(t.x, t.z, t.ry), 0.2, 0.11, 0.06 + 0.03 * n, rng); }
+    for (const [x, z] of dense ? [[-0.08, 0.74], [0.08, 0.74]] : [[-0.07, 0.64], [0.07, 0.66], [0, 0.76]]) arbre(m, L(k, x, z).x, L(k, x, z).z, 'moderne', rng, 1.2 + rng() * 0.4);
+    if (!dense) lamp(m, L(k, 0, 0.58).x, L(k, 0, 0.58).z, Y0, 0.07);
+  }
+  m.height = Math.max(m.height, Y0 + H + 0.06);
+}
 const DECOR = {
   riviere,
   menhirs: (m, ep) => menhirs(m, ep, 0, 0.5, 0.14, 6),
@@ -288,6 +350,7 @@ const DECOR = {
   parking: (m) => { parking(m, 0, 0.62, Y0, 0, 4); parking(m, 0, -0.62, Y0, 0, 4); },
   gareRoutiere: (m) => gareRoutiere(m),
   parcRelais: (m, ep, rng) => parcRelais(m, rng),
+  gare: (m, ep, rng, n) => gare(m, rng, n),
   degage: () => {}, // (ne dessine rien : un quartier sans les petits bâtiments de remplissage le long des rues)
   stade: (m) => { stade(m); for (let k = 0; k < 6; k++) anime(m, taille(passant(k % 2 ? 0xd8433a : 0x3a6fd8), MOB), [[-0.25 + (k % 3) * 0.1, -0.14 + (k >> 1) * 0.05], [0.25 - (k % 3) * 0.1, 0.14 - (k >> 1) * 0.05]], 0.06 + k * 0.01, {}, k * 3, Y0 + 0.008); }, // les joueurs
   quaiRomain: (m, ep) => { const P = palDe(ep); box(m, 1.5, 0.04, 0.12, P.pierre, 0, 0.5); eau(m, 1.5, 0.3, 0, 0.72, ep); incruster(m, { body: (kitStyle(ep), KIT.navire('galere')) }, 0.1, 0.72, 0.8, Math.PI / 2); portique(m, ep, 0, 0.12, 0.4, 0.22, 0.1); },
@@ -534,6 +597,7 @@ export const QUARTIERS = [
   { id: 'securite', nom: 'Police et pompiers', couleur: 0x3a4ab8, par: { moderne: { c: 'industrie:caserne', cs: 0.4, r: ['w:garage', 'n:immeuble', null, 'n:immeuble', 'w:garage', null] } } },
   { id: 'tourisme', nom: 'Station balnéaire', couleur: 0xf0c878, cote: true, par: { moderne: { d: 'plage', p: [['n:gratteciel', -0.45, -0.35], ['n:gratteciel', 0.1, -0.5], ['n:immeuble', 0.55, -0.2]] } } },
   { id: 'transports', nom: 'Pôle de transports', couleur: 0x2f8fd0, par: { moderne: { c: 'd:gareRoutiere', cs: 0.4, r: [null, 'm:immeubles', 'd:parcRelais', 'm:immeubles', null, 'm:immeubles'], rs: 0.42, d: 'degage' } } }, // (rs : l'échelle des décors de la couronne : le parc relais, ceux des spécialités, voir specialites/mobilite.js)
+  { id: 'gare', nom: 'Gare', couleur: 0x2f5f9f, par: { moderne: { rues: false, d: 'gare' } } }, // (pas de rues : la voie ferrée du jeu arrive par le milieu d'un côté, voir DECOR.gare)
 ];
 
 // ── Mode dense (STYLE.quartiers = 'dense', quartiers modernes seulement) ─────────────────────────────
@@ -545,11 +609,11 @@ const APO = 0.7, ALLEE = 0.06, T30 = Math.tan(Math.PI / 6); // l'apothème des f
 /** La place du milieu (rayon) : celle du marché au centre-ville (QuartiersVie), du cortège au gouvernement. */
 const PLACE = { centre: 0.3, gouvernement: 0.2 };
 /** Les décors qui laissent poser des îlots autour d'eux en mode dense (en plus de REMPLIT, CENTRAUX, ZONES) : (x, z) → réservé. */
-const ZONES_DENSES = { parking: () => false, degage: () => false, siteEnergie: () => false, svcDegage: () => false, plageStation: (x, z) => z > 0.2, pelouseParc: (x, z) => Math.hypot(x, z / 0.85) < 0.5 };
+const ZONES_DENSES = { parking: () => false, degage: () => false, siteEnergie: () => false, svcDegage: () => false, gare: (x, z) => Math.hypot(x, z) < GARE.halle || surVoie(x, z, GARE.couloir) || GARE.coins(x, z), plageStation: (x, z) => z > 0.2, pelouseParc: (x, z) => Math.hypot(x, z / 0.85) < 0.5 };
 /** Le genre d'îlots de chaque quartier (FACADES) ; aucun pour le barrage et la réserve (un seul grand sujet). */
 const GENRE = { residentiel: 'res', canal: 'res', centre: 'tour', commerce: 'com', industrie: 'ind', campus: 'campus', spatioport: 'campus',
   energie: 'nrj', hopital: 'sante', securite: 'secu', dechets: 'dechets', aqueduc: 'eau', dessalement: 'eau', epuration: 'eau', divertissement: 'loisir', tourisme: 'loisir',
-  parc: 'loisir', transports: 'transport', aerodrome: 'transport', port: 'port', camp: 'camp', gouvernement: 'civique', diplomatique: 'civique', culte: 'civique', theatre: 'civique' };
+  parc: 'loisir', transports: 'transport', gare: 'transport', aerodrome: 'transport', port: 'port', camp: 'camp', gouvernement: 'civique', diplomatique: 'civique', culte: 'civique', theatre: 'civique' };
 const LARGES = ['ind', 'nrj', 'dechets', 'eau', 'port', 'transport', 'camp']; // des lots plus larges
 const choix = (rng, l) => l[Math.floor(rng() * l.length)];
 const MURS_RES = [0xf2e6d0, 0xe0a888, 0xe8c690, 0xbcd2e2, 0xf4efe6, 0xeec2b8, 0xd8e4c8, 0xc9a48a], TUILES = [0xc0573e, 0xb8653e, 0x8a5a4a, 0x6a6e7a];
@@ -859,7 +923,7 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
     if (!s._dessins) anime(m, b, [[-0.65, 0.76], [0.65, 0.76]], 0.03, {}, 5, Y0 - 0.006); // (pas avec des spécialités : elle traverserait leurs navires et leurs pontons)
   }
   const centre = s.c === '-' && s.r?.length ? [].concat(s.d || []).find(d => CENTRAUX.includes(d)) : null; // un monument du milieu de la place : posé dans un secteur, comme les autres
-  for (const d of [].concat(s.d || [])) if (d !== centre && !(dense && d === 'parking')) DECOR[d](m, ep, rng); // (mode dense : des îlots à la place des parkings)
+  for (const d of [].concat(s.d || [])) if (d !== centre && !(dense && d === 'parking')) DECOR[d](m, ep, rng, niveau); // (mode dense : des îlots à la place des parkings)
   let k = 0;
   const pris = []; // ce qui occupe le sol (x, z, rayon), pour les petits bâtiments de remplissage
   const poser = (e, x, z, sc, ry, princ) => {

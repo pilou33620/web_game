@@ -2,10 +2,10 @@
 //  Bâtiments (catalogue + couche instanciée), routes, rails, lignes électriques, ponts.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
-import { MODELS, Geo, vehicleGeo, PAL, STYLE } from './models.js';
+import { MODELS, Geo, vehicleGeo, PAL, STYLE, bench, rot } from './models.js';
 import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
-import { surfaceMaterial, U } from './shared.js';
+import { surfaceMaterial, U, SAISON, feuillage } from './shared.js';
 import { CORNERS, HEX_INNER as HEX_IN, routeLiee } from './hex.js';
 
 /** Catalogue : tout ce qui peut être posé. energy > 0 = production. */
@@ -469,6 +469,12 @@ export const voie = (a, b) => routeLiee(a, b) || (!!b && (a.road || traverse(a))
 /** La case voisine nb porte-t-elle un quartier (Quartiers.js) de plain-pied avec c ? */
 export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.type]?.cat === 'quartiers' && Math.abs(nb.h - c.h) < 0.05;
 
+/** Distance du point (x, z) au segment [x0, z0, x1, z1]. */
+const dSeg = (x, z, [x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); };
+/** Liaisons.banlieues pose-t-il sa banlieue sur la case c (voisine de plain-pied d'un quartier de niveau 2 ou 3) ? Le décor des routes la lui laisse. */
+const banlieue = c => !c.rail && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
+  && c.n.some(v => quartierVoisin(c, v) && CATALOG[v.building.type].epoque && (v.building.variant === 1 || v.building.variant === 2));
+
 const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
 const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 cm) : à la mesure des rues fines, la tête au-dessus de la voie
 
@@ -488,6 +494,12 @@ export class Roads {
     this.stopGeo = new THREE.PlaneGeometry(0.1, 0.05).rotateX(-Math.PI / 2); // mis à la largeur d'une voie (LARG, voir rebuild)
     this.style = 'centre'; // 'centre' : chaussée du centre vers le milieu des côtés ; 'bords' : chaussée le long des bords de la case (voir setStyle)
     this.traces = new Map(); // style 'bords' : case → tracé de sa chaussée (véhicules, Liaisons)
+    // décor du reste des cases de route (style 'bords', voir decorer) : refait à l'image suivante quand routes, bâtiments, rails ou saison changent
+    this.decor = new THREE.Group(); this.decor.name = 'decor-routes'; engine.scene.add(this.decor);
+    this.decorMat = surfaceMaterial({ snow: true, roughness: 0.9 });
+    const sale = () => { this.decorSale = true; };
+    for (const ev of ['roads', 'buildings', 'rails']) engine.on?.(ev, sale);
+    engine.on?.('frame', () => { if (this.decorSale || this.decorSaison !== SAISON.v) this.decorer(); this.decor.visible = !(this.e.rig?.dist > 150); });
   }
 
   /** Dessin des routes : 'centre' (par défaut, en étoile depuis le centre des cases) ou 'bords' (la chaussée longe les bords des hexagones,
@@ -502,6 +514,114 @@ export class Roads {
     const n = Math.max(1, Math.ceil(Math.abs(d) / 0.08)), pts = [];
     for (let k = 0; k <= n; k++) { const s = T.hub + d * k / n, p = pl.at(ferme ? (s % L + L) % L : s); pts.push([p.x, p.z]); }
     return a.branche ? pts.concat(a.branche) : pts;
+  }
+
+  /** Style 'bords' : le reste des cases de route sans bâtiment, selon l'endroit. Près d'un bâtiment : pavillons avec jardin, abribus, kiosque,
+   *  square, massifs de fleurs, arbres ; à la campagne : champs en bandes, vergers, haies, bosquets ; partout, un banc et (là où la route
+   *  n'en a pas) un réverbère au bord de la chaussée. Jamais sur la chaussée ni son trottoir, ni sur la voie ferrée (bande libre autour du
+   *  rail) ; rien sur les cases où Liaisons pose déjà sa banlieue. Déterministe (graine : la case) ; un maillage et ses fenêtres. */
+  decorer() {
+    this.decorSale = false; this.decorSaison = SAISON.v;
+    for (const o of [...this.decor.children]) { this.decor.remove(o); o.geometry.dispose(); }
+    this.decorCases = 0;
+    if (!this.traces.size) return;
+    const g = new Geo(), win = new Geo(), m = { body: g, win }, W = demiLargeurRoute(), BORD = W + BORDURE_ROUTE + 0.01, dirt = STYLE.roads === 'terre', V = SAISON.v;
+    const voies = (this.e.rails?.lines || []).map(l => l.curve.getSpacedPoints(Math.max(2, Math.ceil(l.curve.getLength() / 0.1))));
+    const nrm = k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)];
+    const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xe8e04a, 0x9fd35a], [0x8a6a3a, 0x9fd35a]],
+      [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]][V];
+    for (const [c, T] of this.traces) {
+      if (c.building || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
+      const rng = makeRng('decor:' + c.i), y = c.h, routes = [], segs = [], pris = []; // segments [x0, z0, x1, z1, marge] ; pris : [x, z, rayon]
+      for (const pts of T.pieces) for (let k = 1; k < pts.length; k++) routes.push([...pts[k - 1], ...pts[k], BORD]);
+      if (T.raquette) routes.push([...T.raquette, ...T.raquette, W + 0.02 + BORD]);
+      segs.push(...routes);
+      for (const P of voies) for (let k = 1; k < P.length; k++) if (Math.hypot(P[k].x - c.x, P[k].z - c.z) < 1.3) segs.push([P[k - 1].x, P[k - 1].z, P[k].x, P[k].z, 0.08 + Math.max(0, P[k].y - 0.03 - c.h) * 0.35]); // (ballast : 0,055 de part et d'autre du rail, plus le talus d'une rampe)
+      c.n.forEach((v, j) => { if (v?.building && !quartierVoisin(c, v)) { const [nx, nz] = nrm(j); segs.push([c.x + nx * 0.87, c.z + nz * 0.87, c.x + nx * 0.3, c.z + nz * 0.3, W + 0.02]); } }); // (la ruelle de Liaisons qui rejoint la route)
+      for (const l of this.lamps) if (Math.hypot(l.x - c.x, l.z - c.z) < 0.9) pris.push([l.x, l.z, 0.03]); // (le lampadaire de la route)
+      const libre = (x, z, r) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * nrm(k)[0] + (z - c.z) * nrm(k)[1] < HEX_IN - 0.03 - r)
+        && segs.every(s => dSeg(x, z, s) > s[4] + r) && pris.every(([px, pz, pr]) => Math.hypot(x - px, z - pz) > r + pr);
+      const poser = (x, z, r) => libre(x, z, r) && !!pris.push([x, z, r]);
+      const place = (r, n = 16) => { for (let t = 0; t < n; t++) { const a = rng() * 6.283, d = Math.sqrt(rng()) * 0.75, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (poser(x, z, r)) return [x, z]; } return null; };
+      // l'angle (ry de Geo) qui tourne le z local vers la chaussée la plus proche (façades, bandes des champs le long de la route)
+      const versRoute = (x, z) => { let best = Infinity, ry = 0; for (const [x0, z0, x1, z1] of routes) { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = x0 + dx * t - x, pz = z0 + dz * t - z, d = Math.hypot(px, pz); if (d < best) { best = d; ry = Math.atan2(px, pz); } } return ry; };
+      const loc = (x, z, ry, lx, lz) => { const o = rot(lx, lz, ry); return { x: x + o.x, y, z: z + o.z, ry }; };
+      const arbre = (x, z, s = 1, col = 0x6aa548) => { g.cyl(0.005 * s, 0.008 * s, 0.05 * s, 4, 0x7a5236, { x, y, z }); const [cf, k] = feuillage(col, x, z); g.ball(0.036 * s * k, cf, { x, y: y + 0.065 * s, z }); };
+      // au bord de la chaussée, côté intérieur de la case (z local vers la route), au premier des points (part de la longueur du tracé) qui est libre
+      const auBord = (r, parts) => {
+        for (const f of parts) {
+          const p = T.pl.at(T.pl.L * f); let ox = -p.tz, oz = p.tx; if (ox * (c.x - p.x) + oz * (c.z - p.z) < 0) { ox = -ox; oz = -oz; }
+          const d = BORD + r + 0.004, x = p.x + ox * d, z = p.z + oz * d;
+          if (poser(x, z, r)) return { x, z, ry: Math.atan2(-ox, -oz) };
+        }
+        return null;
+      };
+      const ville = c.n.some(v => v?.building);
+      let b = auBord(0.03, [0.3, 0.2, 0.4]); if (b) bench(m, b.x, b.z, y, b.ry);
+      if ((c.q + c.r) % 2 && !dirt && (b = auBord(0.03, [0.6, 0.7, 0.5]))) { g.add(this.poleGeo.clone(), 0x4a4654, { ...b, y, s: LAMPE }); win.add(this.headGeo.clone(), 0xffe0a8, { ...b, y, s: LAMPE }); }
+      if (ville) {
+        if (rng() < 0.6 && (b = auBord(0.055, [0.8, 0.12, 0.9]))) { // abribus : dalle, paroi vitrée, toit, banc, poteau
+          const L = (lx, lz) => loc(b.x, b.z, b.ry, lx, lz);
+          g.box(0.1, 0.004, 0.04, 0xd2cfc8, L(0, 0)); g.box(0.09, 0.05, 0.003, PAL.glass, L(0, -0.016));
+          for (const lx of [-0.045, 0.045]) g.box(0.004, 0.056, 0.004, PAL.dark, L(lx, -0.016));
+          g.box(0.104, 0.005, 0.044, PAL.blue, { ...L(0, -0.002), y: y + 0.056 }); bench(m, L(0, -0.006).x, L(0, -0.006).z, y, b.ry);
+          g.box(0.003, 0.07, 0.003, PAL.dark, L(0.065, 0.012)); win.box(0.014, 0.014, 0.004, 0xffe0a8, { ...L(0.065, 0.012), y: y + 0.06 });
+        }
+        const lots = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].sort(() => rng() - 0.5);
+        for (let n = rng.int(2, 4); n--;) { // pavillon avec jardin au bord de la route, façade sur la rue : pelouse, allée, haie au fond, un arbre
+          const p = auBord(0.12, lots); if (!p) break;
+          const L = (lx, lz) => loc(p.x, p.z, p.ry, lx * 1.4, lz * 1.4), w = 0.058 + rng() * 0.012, d = 0.048, h = 0.034 + rng() * 0.012, M = L(0.015, -0.012);
+          g.box(0.18, 0.004, 0.154, 0x7fb848, L(0, 0)); g.box(0.017, 0.005, 0.05, 0xd2cfc8, L(0.015, 0.037));
+          g.box(w * 1.4, h * 1.4, d * 1.4, rng.pick([0xf2efe8, 0xe8dcc4, 0xdce4ea, 0xf0e0d0]), M); g.roof(w * 1.4 + 0.014, d * 1.4 + 0.017, 0.039, rng.pick([0xa8553a, 0x6a6a72, 0xb86a48]), { ...M, y: y + h * 1.4 });
+          win.box(w * 0.77, 0.012, d * 1.4 + 0.003, 0xfff0c0, { ...M, y: y + h * 0.63 });
+          g.box(0.18, 0.03, 0.017, 0x4f7a32, L(0, -0.05)); const t = L(-0.045, 0.02); arbre(t.x, t.z, 1.1, rng.pick([0x6aa548, 0x8fbf4a]));
+        }
+        if (rng() < 0.4 && (b = place(0.05))) { // kiosque à musique
+          const [x, z] = b; g.cyl(0.042, 0.044, 0.008, 6, 0xd2cfc8, { x, y, z });
+          for (let k = 0; k < 6; k++) g.box(0.004, 0.04, 0.004, PAL.white, { x: x + Math.cos(k * Math.PI / 3) * 0.034, y, z: z + Math.sin(k * Math.PI / 3) * 0.034 });
+          g.cone(0.052, 0.032, 6, 0x4f8f7a, { x, y: y + 0.046, z });
+        }
+        if (rng() < 0.6 && (b = place(0.08))) { // square : pelouse bordée d'une allée, un arbre au milieu, un banc
+          const [x, z] = b; g.cyl(0.078, 0.078, 0.004, 10, 0xd2cfc8, { x, y, z }); g.cyl(0.064, 0.064, 0.006, 10, V ? 0x86c552 : 0xb5a878, { x, y, z }); arbre(x, z, 1.3);
+          bench(m, x, z + 0.045, y + 0.006, Math.PI);
+        }
+        for (let n = rng.int(0, 2); n--;) { // massif de fleurs (terre nue l'hiver)
+          const p = place(0.035); if (!p) break;
+          g.cyl(0.03, 0.032, 0.008, 8, 0x7a5a3a, { x: p[0], y, z: p[1] });
+          if (V) for (let k = 0; k < 5; k++) { const a = k * 1.257 + rng(), r = k ? 0.018 : 0; g.box(0.011, 0.012, 0.011, rng.pick([0xe2504a, 0xf2c94c, 0xe878b0, 0xf4f0e8, 0xb57ae0]), { x: p[0] + Math.cos(a) * r, y: y + 0.006, z: p[1] + Math.sin(a) * r }); }
+        }
+        for (let n = rng.int(1, 3); n--;) { const p = place(0.04); if (p) arbre(p[0], p[1], 1 + rng() * 0.4, rng.pick([0x6aa548, 0x8fbf4a, 0x7aa63e])); }
+      } else {
+        for (const r of [0.26, 0.22, 0.18, 0.15].slice(0, rng.int(2, 4))) {
+          if (rng() < 0.7) { // champ : bandes de cultures le long de la route, sillons de terre, haie au fond
+            const p = place(r, 24) || place(0.13, 24); if (!p) continue;
+            const R = pris.at(-1)[2], ry = versRoute(...p), L = (lx, lz) => loc(p[0], p[1], ry, lx, lz), w = R * 1.62, d = R * 1.1, k = Math.round(d / 0.04), e = d / k, [A, B] = rng.pick(CULTURES);
+            g.box(w + 0.01, 0.004, d + 0.01, 0x8a6a3a, L(0, 0));
+            for (let i = 0; i < k; i++) g.box(w, 0.009, e * 0.75, i % 2 ? A : B, L(0, -d / 2 + e * (i + 0.5)));
+            if (rng() < 0.6) g.box(w, 0.026, 0.016, 0x4f7a32, L(0, -d / 2 - 0.014));
+          } else { // verger : arbres fruitiers en rangs
+            const p = place(0.135, 24); if (!p) continue;
+            const ry = versRoute(...p), L = (lx, lz) => loc(p[0], p[1], ry, lx, lz), fruit = V === 2 ? rng.pick([0xe2504a, 0xf2c94c, 0xf08a3a]) : 0;
+            g.box(0.19, 0.003, 0.19, V ? 0x8fb050 : 0xb5a878, L(0, 0));
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const t = L(i * 0.065, j * 0.065); arbre(t.x, t.z, 0.9, 0x5f9e3a); if (fruit) g.box(0.012, 0.012, 0.012, fruit, { x: t.x + 0.014, y: y + 0.07, z: t.z + 0.014 }); }
+          }
+        }
+        if (rng() < 0.6) for (let f = 0.12; f < 0.55; f += 0.05) { b = auBord(0.02, [f]); if (b) g.box(0.06, 0.028, 0.02, 0x4f7a32, { ...b, y }); } // haie le long de la route
+        if (rng() < 0.8 && (b = place(0.13))) for (let n = rng.int(3, 6); n--;) { const a = rng() * 6.283, r = rng() * 0.08; arbre(b[0] + Math.cos(a) * r, b[1] + Math.sin(a) * r, 1.5 + rng() * 0.9, rng.pick([0x6aa548, 0x7aa63e, 0x8fb63c, 0x5f9e3a])); } // bosquet
+      }
+      // ce qui reste libre : quelques arbres isolés, buissons (campagne) ou massifs de fleurs (près des bâtiments)
+      for (let gx = -0.7; gx <= 0.7; gx += 0.14) for (let gz = -0.7; gz <= 0.7; gz += 0.14) {
+        if (rng() > 0.3) continue;
+        const x = c.x + gx + (rng() - 0.5) * 0.06, z = c.z + gz + (rng() - 0.5) * 0.06;
+        if (!poser(x, z, 0.035)) continue;
+        if (rng() < 0.45) arbre(x, z, 1.2 + rng() * 0.6, rng.pick([0x6aa548, 0x8fbf4a, 0x7aa63e]));
+        else if (ville) continue;
+        else { const [cf, k] = feuillage(0x5e8a3a, x, z); g.ball(0.026 * Math.max(k, 0.6), cf, { x, y: y + 0.012, z }); }
+      }
+      this.decorCases++;
+    }
+    if (!g.empty) { const o = new THREE.Mesh(g.build(), this.decorMat); o.castShadow = o.receiveShadow = true; this.decor.add(o); }
+    if (!win.empty) this.decor.add(new THREE.Mesh(win.build(), this.winMat));
   }
 
   rebuild() {
@@ -716,36 +836,56 @@ export class Rails {
     engine.scene.add(this.group);
     this.lines = [];
   }
-  clear() { for (const o of [...this.group.children]) { this.group.remove(o); o.geometry.dispose(); } this.lines = []; }
+  /** Retire toutes les lignes (et rend leurs cases : cell.rail = false). */
+  clear() {
+    for (const o of [...this.group.children]) { this.group.remove(o); o.geometry.dispose(); }
+    for (const l of this.lines) for (const c of l.cells) c.rail = false;
+    this.lines = [];
+    this.e.emit?.('rails');
+  }
+  /** Une ligne par les centres des cases ; entre deux cases de hauteurs différentes, un point sur leur frontière à la hauteur de la plus
+   *  haute : la voie y arrive de plain-pied et descend en rampe (sur talus) dans la case basse. Voie à l'échelle des routes fines. */
   add(cells) {
     for (const c of cells) c.rail = true;
-    const pts = cells.map(c => new THREE.Vector3(c.x, c.h + 0.03, c.z));
+    const pts = [];
+    cells.forEach((c, i) => {
+      const v = cells[i - 1];
+      if (v && Math.abs(v.h - c.h) > 1e-3) pts.push(new THREE.Vector3((v.x + c.x) / 2, Math.max(v.h, c.h) + 0.03, (v.z + c.z) / 2));
+      pts.push(new THREE.Vector3(c.x, c.h + 0.03, c.z));
+    });
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
     this.lines.push({ cells, curve });
-    const L = curve.getLength(), n = Math.ceil(L / 0.06);
+    const L = curve.getLength(), n = Math.ceil(L / 0.025);
     const mb = new MeshBuilder();
-    const ballast = new THREE.Color(0x9a8f84), sleeper = new THREE.Color(0x6a4a36), rail = new THREE.Color(0xd8dce4);
-    const UP = [0, 1, 0];
+    const ballast = new THREE.Color(0x9a8f84), talus = new THREE.Color(0x7e746a), sleeper = new THREE.Color(0x6a4a36), rail = new THREE.Color(0xd8dce4);
+    const UP = [0, 1, 0], B = 0.055;
+    const sol = (p) => { let best = Infinity, h = 0; for (const c of cells) { const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < best) { best = d; h = c.h; } } return h; }; // (le sol sous la voie : la case de la ligne la plus proche)
     let prev = null;
     for (let i = 0; i <= n; i++) {
       const u = i / n, p = curve.getPointAt(u), tg = curve.getTangentAt(u);
-      const side = new THREE.Vector3(-tg.z, 0, tg.x).normalize();
+      const side = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), haut = Math.max(0, p.y - 0.03 - sol(p));
       if (prev) {
         const strip = (w0, w1, dy, col) => mb.quad(
           [prev.p.x + prev.s.x * w0, prev.p.y + dy, prev.p.z + prev.s.z * w0], [p.x + side.x * w0, p.y + dy, p.z + side.z * w0],
           [p.x + side.x * w1, p.y + dy, p.z + side.z * w1], [prev.p.x + prev.s.x * w1, prev.p.y + dy, prev.p.z + prev.s.z * w1], col, col, col, col, UP);
-        strip(-0.17, 0.17, -0.005, ballast);
-        strip(0.07, 0.095, 0.03, rail); strip(-0.095, -0.07, 0.03, rail);
+        strip(-B, B, -0.005, ballast);
+        strip(0.026, 0.034, 0.018, rail); strip(-0.034, -0.026, 0.018, rail);
+        if (haut > 0.004 || prev.haut > 0.004) for (const k of [-1, 1]) { // talus : le flanc du ballast descend jusqu'au sol, en s'évasant
+          const A = (q, s, h, w) => [q.x + s.x * k * w, q.y - 0.005 - h, q.z + s.z * k * w];
+          const quad = [A(prev.p, prev.s, 0, B), A(p, side, 0, B), A(p, side, haut, B + haut * 0.35), A(prev.p, prev.s, prev.haut, B + prev.haut * 0.35)];
+          mb.quad(...quad, talus, talus, talus, talus, [side.x * k, 0.5, side.z * k]);
+        }
       }
       if (i % 2 === 0) {
-        const f = new THREE.Vector3().copy(tg).multiplyScalar(0.022);
-        const a = p.clone().addScaledVector(side, -0.14), b = p.clone().addScaledVector(side, 0.14);
-        mb.quad([a.x - f.x, a.y + 0.012, a.z - f.z], [b.x - f.x, b.y + 0.012, b.z - f.z], [b.x + f.x, b.y + 0.012, b.z + f.z], [a.x + f.x, a.y + 0.012, a.z + f.z], sleeper, sleeper, sleeper, sleeper, UP);
+        const f = new THREE.Vector3().copy(tg).multiplyScalar(0.005);
+        const a = p.clone().addScaledVector(side, -0.045), b = p.clone().addScaledVector(side, 0.045);
+        mb.quad([a.x - f.x, a.y + 0.008, a.z - f.z], [b.x - f.x, b.y + 0.008, b.z - f.z], [b.x + f.x, b.y + 0.008, b.z + f.z], [a.x + f.x, a.y + 0.008, a.z + f.z], sleeper, sleeper, sleeper, sleeper, UP);
       }
-      prev = { p, s: side };
+      prev = { p, s: side, haut };
     }
     const m = new THREE.Mesh(mb.build(), this.mat); m.receiveShadow = true;
     this.group.add(m);
+    this.e.emit?.('rails'); // (le décor des routes laisse la place au rail)
     return this.lines[this.lines.length - 1];
   }
 }

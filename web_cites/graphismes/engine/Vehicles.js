@@ -6,6 +6,51 @@ import { voie, demiLargeurRoute } from './Buildings.js';
 import * as THREE from '../three/three.module.js';
 import { vehicleGeo } from './models.js';
 import { makeRng } from './noise.js';
+import { GLTFLoader } from '../three/examples/jsm/loaders/GLTFLoader.js';
+
+// ── Les rames Kenney (train-kit, CC0 : assets/kenney/train-kit, recopiées dans lib/assets par outils/lib.mjs) ──
+/** Les modèles d'une rame : voyageurs (motrice, voitures, motrice arrière) ou fret (diesel, wagons). */
+export const RAMES = { voyageurs: ['train-electric-city-a', 'train-electric-city-b', 'train-electric-city-c'], fret: ['train-diesel-a', 'train-carriage-container-red', 'train-carriage-tank', 'train-carriage-container-blue', 'train-carriage-box'] };
+const LONGUEUR = 0.22, ECART = 0.235, MINCE = 0.75; // la longueur d'une voiture à l'échelle des routes et des quartiers, l'écart entre deux voitures, la largeur gardée (les rames du kit sont trapues)
+const DOSSIERS = ['../assets/kenney/train-kit/', '../../assets/kenney/train-kit/']; // (lib/engine → lib/assets ; src/engine → assets/ à la racine)
+let rames = null;
+/** Les rames en géométries du moteur (couleurs de sommet lues dans l'atlas colormap à l'UV, comme les bâtiments) : { nom: BufferGeometry }.
+ *  Hors navigateur, ou sans les fichiers : rejet (les trains gardent leur modèle dessiné). */
+function chargerRames() {
+  return rames ||= (async () => {
+    if (typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') throw new Error('sans navigateur');
+    let base = null, px = null;
+    for (const d of DOSSIERS) { const u = new URL(d, import.meta.url), r = await fetch(new URL('Textures/colormap.png', u)).catch(() => null); if (r?.ok) { base = u; px = await r.blob(); break; } }
+    if (!base) throw new Error('rames Kenney introuvables');
+    const im = await createImageBitmap(px), cv = new OffscreenCanvas(im.width, im.height).getContext('2d'); cv.drawImage(im, 0, 0);
+    const A = { w: im.width, h: im.height, d: cv.getImageData(0, 0, im.width, im.height).data }, loader = new GLTFLoader(), out = {};
+    await Promise.all([...new Set(Object.values(RAMES).flat())].map(async nom => { out[nom] = convertir(await loader.loadAsync(new URL(nom + '.glb', base).href), A); }));
+    return out;
+  })();
+}
+function convertir(g, A) {
+  const pos = [], nor = [], col = [], c = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+  g.scene.updateMatrixWorld(true);
+  g.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const b = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = b.attributes.position, N = b.attributes.normal, U = b.attributes.uv;
+    const mc = o.material.color || new THREE.Color(1, 1, 1), miroir = o.matrixWorld.determinant() < 0; nm.getNormalMatrix(o.matrixWorld);
+    for (let j = 0; j < P.count; j++) {
+      const i = miroir ? j - j % 3 + [0, 2, 1][j % 3] : j;
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z);
+      n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(n.x, n.y, n.z);
+      if (U) { const x = Math.min(A.w - 1, Math.floor((U.getX(i) % 1 + 1) % 1 * A.w)), y = Math.min(A.h - 1, Math.floor((U.getY(i) % 1 + 1) % 1 * A.h)), k = (y * A.w + x) * 4; c.setRGB(A.d[k] / 255, A.d[k + 1] / 255, A.d[k + 2] / 255, THREE.SRGBColorSpace).multiply(mc); }
+      else c.copy(mc);
+      col.push(c.r, c.g, c.b);
+    }
+  });
+  // posée au sol, centrée, la longueur (z) à l'échelle des cases, un peu tassée en hauteur (les rames du kit sont hautes pour la voie)
+  const bb = new THREE.Box3().setFromArray(pos), cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2, s = LONGUEUR / (bb.max.z - bb.min.z);
+  for (let i = 0; i < pos.length; i += 3) { pos[i] = (pos[i] - cx) * s * MINCE; pos[i + 1] = (pos[i + 1] - bb.min.y) * s * 0.8 + 0.008; pos[i + 2] = (pos[i + 2] - cz) * s; }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeBoundingSphere(); return geo;
+}
 
 export class Vehicles {
   constructor(engine, bodyMat, winMat) {
@@ -33,11 +78,19 @@ export class Vehicles {
     return g;
   }
 
-  addTrain(line, wagons = 4) {
-    const parts = [this.mesh('loco')];
-    for (let i = 0; i < wagons; i++) parts.push(this.mesh('wagon', i));
-    const L = line.curve.getLength();
-    this.trains.push({ curve: line.curve, L, u: 0.3, dir: 1, speed: 1.1, parts, wait: 0 });
+  /** Un train qui fait l'aller-retour sur la ligne : une rame Kenney (genre 'voyageurs' ou 'fret', voir RAMES) dès qu'elle est chargée,
+   *  le modèle dessiné en attendant (et hors navigateur). Il repart dans l'autre sens sans faire demi-tour (une motrice à chaque bout). */
+  addTrain(line, wagons = 4, genre = 'voyageurs') {
+    const R = RAMES[genre] || RAMES.voyageurs, noms = genre === 'fret' ? [R[0], ...Array.from({ length: wagons }, (_, i) => R[1 + i % (R.length - 1)])] : [R[0], ...Array(Math.max(0, wagons - 1)).fill(R[1]), R[2]];
+    const parts = noms.map((_, i) => this.mesh(i ? 'wagon' : 'loco', i ? i : undefined)); for (const g of parts) g.scale.setScalar(0.42); // (le modèle dessiné, à l'échelle des rames)
+    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: 1.1, parts, wait: 0, fumee: true };
+    this.trains.push(tr);
+    chargerRames().then(G => {
+      if (!this.trains.includes(tr)) return;
+      parts.forEach((g, i) => { g.scale.setScalar(1); for (const o of [...g.children]) g.remove(o); const b = new THREE.Mesh(G[noms[i]], this.bodyMat); b.castShadow = true; b.receiveShadow = true; g.add(b); });
+      tr.fumee = genre === 'fret'; // (une rame électrique ne fume pas ; le diesel, un peu)
+    }).catch(() => {});
+    return tr;
   }
 
   /** n véhicules sur les routes ; modele(i) : une géométrie à la place de la camionnette (un véhicule d'époque), mise à sa longueur. */
@@ -85,20 +138,21 @@ export class Vehicles {
   update(dt, t) {
     // Trains : aller-retour avec arrêt en gare
     for (const tr of this.trains) {
+      const u0 = Math.min(0.5, (tr.parts.length - 1) * ECART / tr.L); // (la tête parcourt [u0, 1] : la rame entière reste sur la voie)
       if (tr.wait > 0) tr.wait -= dt;
       else {
         tr.u += tr.dir * tr.speed * dt / tr.L;
-        if (tr.u > 1 || tr.u < 0) { tr.u = Math.min(1, Math.max(0, tr.u)); tr.dir *= -1; tr.wait = 3; }
+        if (tr.u > 1 || tr.u < u0) { tr.u = Math.min(1, Math.max(u0, tr.u)); tr.dir *= -1; tr.wait = 3; }
       }
       tr.parts.forEach((g, i) => {
-        const uu = Math.min(1, Math.max(0, tr.u - tr.dir * i * 0.46 / tr.L));
+        const uu = Math.min(1, Math.max(0, tr.u - i * ECART / tr.L));
         const p = tr.curve.getPointAt(uu), tg = tr.curve.getTangentAt(uu);
         g.position.copy(p);
-        g.rotation.set(0, Math.atan2(tg.x, tg.z) + (tr.dir < 0 ? Math.PI : 0), 0);
+        g.rotation.set(0, Math.atan2(tg.x, tg.z), 0);
       });
       // Fumée d'échappement de la locomotive (plus dense au démarrage)
       const P = this.e.particles;
-      if (P) {
+      if (P && tr.fumee) {
         tr.smk = (tr.smk || 0) + dt * (tr.wait > 0 ? 1.5 : 6);
         if (tr.smk >= 1) {
           tr.smk = 0;
