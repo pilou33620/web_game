@@ -54,12 +54,17 @@ export const NATURE_EFFACE = 0.5;
  *  cat : rangée de la palette · genre : sa sensibilité au voisinage (SENSIBILITE) · croit : grandit seul quand la ville va bien (sinon
  *  « Améliorer », payant : 60 % du coût par niveau) · logement, emplois · prod / conso / besoin : ressources par mois (besoin : sans lui,
  *  la production baisse) · transport : capacité · loisir : bonheur · attrait : tourisme · hotel : lits · recherche : points par mois ·
- *  voisinage : ce qu'il répand · cote / fleuve : où le poser · unique : un par île · tech : la recherche qui le débloque. */
+ *  voisinage : ce qu'il répand · cote / fleuve / fertile : où le poser (fertile : prairie, herbe ou savane) · unique : un par île · tech : la
+ *  recherche qui le débloque · niveaux : valeurs propres à chaque niveau (au lieu de base × niveau), et la recherche qu'il faut pour l'atteindre. */
 export const TYPES = {
   centre: { nom: 'Centre-ville', cat: null, genre: 'commerce', cout: 0, entretien: 0, unique: true, logement: 800, emplois: 700, transport: 4000, hotel: 300, attrait: 6, conso: { elec: 6, eau: 6, dechets: 5 }, voisinage: { prestige: [1, 1], lumiere: [1, 1] } },
   residentiel: { nom: 'Quartier résidentiel', cat: 'zones', genre: 'habitat', cout: 1500, entretien: 30, croit: true, logement: 1500, conso: { elec: 8, eau: 8, dechets: 7 }, desc: 'Des logements : la population et les impôts.' },
   commerce: { nom: 'Zone commerciale', cat: 'zones', genre: 'commerce', cout: 2000, entretien: 40, croit: true, emplois: 900, impots: 1.3, conso: { elec: 7, eau: 4, dechets: 6 }, voisinage: { trafic: [1, 1], lumiere: [1, 1] }, desc: 'Des emplois et des impôts sur les entreprises.' },
   industrie: { nom: 'Zone industrielle', cat: 'zones', genre: 'industrie', cout: 2500, entretien: 50, croit: true, emplois: 1100, prod: { biens: 10 }, conso: { elec: 12, eau: 8, dechets: 10 }, voisinage: { pollution: [2, 2], bruit: [2, 1], trafic: [2, 1] }, desc: 'Biens manufacturés 📦 et beaucoup d’emplois. Pollue et fait du bruit.' },
+  agricole: { nom: 'Quartier agricole', cat: 'zones', genre: 'agriculture', cout: 1200, entretien: 15, croit: true, fertile: true, desc: 'Beaucoup d’alimentation 🥖, peu cher et peu polluant ; sur terre fertile. Les récoltes suivent les saisons et la météo ; gourmand en eau.',
+    niveaux: [{ emplois: 600, prod: { alimentation: 16 }, conso: { eau: 12, elec: 1 } }, // champs et ferme
+      { emplois: 350, prod: { alimentation: 36 }, conso: { eau: 20, elec: 4 }, tech: 'mecanisation' }, // agriculture moderne : machines et engrais (environnement.js)
+      { emplois: 450, impots: 1.4, prod: { alimentation: 60 }, conso: { eau: 8, elec: 24 }, tech: 'agriverticale' }] }, // tours agricoles : à l'abri du temps, emplois qualifiés
   energie: { nom: 'Zone énergétique', cat: 'reseaux', genre: 'equipement', cout: 3000, entretien: 60, emplois: 80, prod: { elec: 20 }, voisinage: { bruit: [1, 1] }, desc: 'Un poste électrique et une petite turbine ; ses spécialités font les vraies centrales.' },
   aqueduc: { nom: 'Château d’eau et réseau', cat: 'reseaux', genre: 'equipement', cout: 3000, entretien: 70, prod: { eau: 60 }, conso: { elec: 5 }, desc: 'L’eau potable.' },
   dessalement: { nom: 'Usine de dessalement', cat: 'reseaux', genre: 'equipement', cout: 5000, entretien: 130, cote: true, prod: { eau: 100 }, conso: { elec: 18 }, voisinage: { bruit: [1, 1] }, desc: 'Sur la côte : beaucoup d’eau, gourmande en électricité.' },
@@ -91,7 +96,7 @@ export const ARRETS = {
   tram: { nom: 'Station de tram', icone: '🚋', cout: 5000, entretien: 70, transport: 800, trafic: 1 },
 };
 /** Familles de spécialités (un fichier js/specialites/<famille>.js chacune) et leurs quartiers de base : comme FAMILLES du moteur. */
-export const FAMILLES = { residentiel: ['residentiel'], commerce: ['commerce'], industrie: ['industrie'], energie: ['energie'], campus: ['campus'], services: ['hopital', 'securite', 'dechets'], loisirs: ['divertissement', 'tourisme', 'parc'], transports: ['port', 'aerodrome'], mobilite: ['transports'] };
+export const FAMILLES = { residentiel: ['residentiel'], commerce: ['commerce'], industrie: ['industrie'], agricole: ['agricole'], energie: ['energie'], campus: ['campus'], services: ['hopital', 'securite', 'dechets'], loisirs: ['divertissement', 'tourisme', 'parc'], transports: ['port', 'aerodrome'], mobilite: ['transports'] };
 
 /** La recherche : les points 🔬 des campus (et de leurs spécialités) s'accumulent ; chaque technologie débloque des spécialités (champ `tech`). */
 export const TECHS = [
@@ -100,6 +105,8 @@ export const TECHS = [
   { id: 'informatique', nom: 'Technologies numériques', cout: 80, desc: 'Électronique, bureaux, services en ligne.' },
   { id: 'medecine', nom: 'Recherche médicale', cout: 80, desc: 'Soins de pointe.' },
   { id: 'luxe', nom: 'Art de vivre', cout: 100, desc: 'Le haut de gamme : résidences, boutiques, hôtels de luxe.' },
+  { id: 'mecanisation', nom: 'Mécanisation', cout: 70, desc: 'Tracteurs et engrais : les quartiers agricoles passent au niveau 2.' },
+  { id: 'agriverticale', nom: 'Agriculture verticale', cout: 140, requiert: ['mecanisation'], desc: 'Tours agricoles à l’abri du temps : les quartiers agricoles passent au niveau 3.' },
   { id: 'automatisation', nom: 'Robotique et automatisation', cout: 120, requiert: ['informatique'], desc: 'Usines et ports automatisés.' },
   { id: 'energie_av', nom: 'Énergies avancées', cout: 120, desc: 'Nucléaire, éolien en mer, stockage.' },
   { id: 'astronomie', nom: 'Astronomie et espace', cout: 150, requiert: ['informatique'], desc: 'Le spatioport.' },
@@ -109,12 +116,12 @@ export const TECHS = [
 export const BONUS_ILE = {
   production: 'Production des zones industrielles', energie: 'Électricité produite', tourisme: 'Attrait touristique', sante: 'Effet de la santé',
   recherche: 'Points de recherche', impots: 'Impôts encaissés', pollution: 'Pollution émise (négatif : moins)', conso: 'Consommation d’eau et d’électricité (négatif : moins)',
-  bonheur: 'Bonheur (en points, pas en fraction)', commerce: 'Prix obtenus dans les contrats',
+  bonheur: 'Bonheur (en points, pas en fraction)', commerce: 'Prix obtenus dans les contrats et au marché libre',
 };
 
 /** Les profils des îles tenues par l'IA : ce qu'elles préfèrent bâtir et spécialiser (les spécialités qui portent ce profil dans `profils`). */
 export const PROFILS = {
-  vin: { nom: 'Vins et terroir', prefere: ['industrie', 'tourisme'] },
+  vin: { nom: 'Vins et terroir', prefere: ['agricole', 'tourisme'] },
   chimie: { nom: 'Chimie', prefere: ['industrie', 'port'] },
   electronique: { nom: 'Haute technologie', prefere: ['industrie', 'campus'] },
   industrie: { nom: 'Industrie lourde', prefere: ['industrie', 'energie'] },

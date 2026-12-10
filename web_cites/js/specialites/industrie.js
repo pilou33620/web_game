@@ -25,21 +25,10 @@ export default [
     base: 'industrie', id: 'chimie', nom: 'Pôle chimique', icone: '⚗️',
     cout: 3500, entretien: 55, tech: null,
     plus: 'Chimie ⚗️, dont ont besoin l’électronique et bien des usines de l’archipel.',
-    moins: 'Pollution, odeurs et risque industriel ☢️ en plus : à tenir loin des logements, des vignes et des plages.',
+    moins: 'Pollution, odeurs et risque industriel ☢️ en plus : à tenir loin des logements, des vignobles et des plages.',
     effets: { emplois: 400, prod: { chimie: 8 }, conso: { elec: 8, eau: 10 } },
     pointe: true,
     voisinage: { pollution: [2, 2], odeurs: [2, 1], risque: [2, 2] },
     profils: ['chimie', 'industrie'],
-  },
-  {
-    base: 'industrie', id: 'chai', nom: 'Agroalimentaire et chai', icone: '🍷',
-    cout: 3000, entretien: 40, tech: null,
-    plus: 'Vin 🍷 et alimentation 🥖, un peu de tourisme ; ses vignes mettent un peu de verdure dans la zone.',
-    moins: 'Biens 📦 du quartier −30 % ; les vignes souffrent de la pollution (la sienne et celle des voisins) : à placer à l’écart de la chimie.',
-    effets: { emplois: 300, prod: { vin: 4, alimentation: 6 }, conso: { eau: 8 }, attrait: 3 },
-    mult: { prod: 0.7 },
-    voisinage: { nature: [1, 1], odeurs: [1, 0] },
-    sensibilite: { pollution: -3 }, // les vignes : la pollution reçue (la sienne comprise) fait baisser toute la production du quartier
-    profils: ['vin'],
   },
 ];

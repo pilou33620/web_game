@@ -8,9 +8,9 @@ import { specialitesDe, specialite } from './specialites/index.js';
 import * as G from './gestion.js';
 import * as Env from './environnement.js';
 import { catastrophes } from './catastrophes.js';
-export { coutDepollution, pollutionCases, environnementEn, etat as environnement } from './environnement.js';
+export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
-export { effetsMeteo, saison, SAISONS } from './gestion.js';
+export { effetsMeteo, saison, SAISONS, recolte } from './gestion.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
@@ -40,15 +40,19 @@ export const equipementsEn = (m, ile, c) => equip(m.carte.cases, enService(ile, 
 export const niveauEducation = (q) => (q._eq?.ecole ? (q._eq.campus ? 2 : 1) : 0);
 /** '' si le quartier peut passer au niveau 3 (pour un logement au niveau 2), sinon ce qui lui manque. */
 export const raisonNiveau3 = (q) => TYPES[q.type].genre !== 'habitat' || q.niveau !== 2 ? '' : !q._eq?.ecole ? 'il faut une école dans le quartier ou un voisin' : !q._eq.campus && !q._eq.hopital ? 'il faut un campus ou un centre hospitalier à 3 cases au plus' : '';
+/** '' si la recherche permet au quartier de passer au niveau suivant (TYPES[…].niveaux[n].tech), sinon ce qui lui manque. */
+export const raisonTech = (q, ile) => { const t = TYPES[q.type].niveaux?.[q.niveau]?.tech; return t && !ile.techs.includes(t) ? `il faut la recherche « ${TECHS.find(x => x.id === t).nom} »` : ''; };
 /** L'industrie de pointe de ce quartier tourne à 50 % faute de travailleurs qualifiés. */
 export const pointeBridee = (q, ile) => q.type === 'industrie' && (ile._qualifies ?? 1) < EDUC.qualifies && (q.niveau >= 3 || (q.specs || []).slice(0, slots(q)).some(id => specialite(q.type, id)?.pointe));
 
 // ── La carte ─────────────────────────────────────────────────
-/** La carte de la simulation depuis la grille du moteur (carteArchipel) et ses îles (ILES). fleuve(c) : la case est un fleuve. */
+/** La carte de la simulation depuis la grille du moteur (carteArchipel) et ses îles (ILES). fleuve(c) : la case est un fleuve.
+ *  fertile : prairie, herbe ou savane (biomes du moteur), où se posent les quartiers agricoles. */
+const FERTILES = ['grass', 'meadow', 'savanna'];
 export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
   const villes = ILES.filter(v => v.cell && !v.decor), idx = new Map(villes.map((v, k) => [v, k]));
   const cases = grid.cells.map(c => ({ i: c.i, q: c.q, r: c.r, x: c.x, z: c.z, ile: idx.has(c.owner) ? idx.get(c.owner) : -1,
-    sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), mer: c.h < 0, volcan: !!c.volcan || c === grid.volcano, v: c.n.filter(Boolean).map(n => n.i) }));
+    sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), mer: c.h < 0, fertile: FERTILES.includes(c.biome), volcan: !!c.volcan || c === grid.volcano, v: c.n.filter(Boolean).map(n => n.i) }));
   for (const c of cases) c.bordFleuve = c.v.some(i => cases[i].fleuve);
   return { cases, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i), volcans: cases.filter(c => c.ile === k && c.volcan).map(c => c.i) })) };
 }
@@ -103,10 +107,11 @@ const CHAMPS = ['logement', 'emplois', 'loisir', 'attrait', 'hotel', 'transport'
 export function valeurs(q, ile) {
   const T = TYPES[q.type], n = q.niveau, specs = (q.specs || []).slice(0, slots(q)).map(id => specialite(q.type, id)).filter(Boolean);
   const mult = {}; for (const s of specs) for (const [k, f] of Object.entries(s.mult || {})) mult[k] = (mult[k] ?? 1) * f;
-  const M = (k) => mult[k] ?? 1, v = { prod: {}, conso: {}, besoin: {}, voisinage: {}, bonus: {}, impots: T.impots || 1, bonheur: 0, specs }, bride = ile && pointeBridee(q, ile); // (sans qualifiés : 3e niveau et spécialités de pointe à moitié)
-  for (const k of CHAMPS) v[k] = (T[k] || 0) * n * M(k) + specs.reduce((s, x) => s + (x.effets?.[k] || 0), 0);
+  const N = T.niveaux?.[n - 1], B = N || T, fois = N ? 1 : n; // (des valeurs propres à chaque niveau, ou la base × le niveau)
+  const M = (k) => mult[k] ?? 1, v = { prod: {}, conso: {}, besoin: {}, voisinage: {}, bonus: {}, impots: B.impots || 1, bonheur: 0, specs }, bride = ile && pointeBridee(q, ile); // (sans qualifiés : 3e niveau et spécialités de pointe à moitié)
+  for (const k of CHAMPS) v[k] = (B[k] || 0) * fois * M(k) + specs.reduce((s, x) => s + (x.effets?.[k] || 0), 0);
   for (const k of ['prod', 'conso', 'besoin']) {
-    for (const [r, x] of Object.entries(T[k] || {})) v[k][r] = x * (bride && k === 'prod' && n >= 3 ? n - 0.5 : n) * (k === 'besoin' ? 1 : M(k));
+    for (const [r, x] of Object.entries(B[k] || {})) v[k][r] = x * (bride && k === 'prod' && n >= 3 ? n - 0.5 : fois) * (k === 'besoin' ? 1 : M(k));
     for (const s of specs) for (const [r, x] of Object.entries(s.effets?.[k] || {})) v[k][r] = (v[k][r] || 0) + x * (bride && k === 'prod' && s.pointe ? 0.5 : 1);
   }
   v.entretien = (T.entretien || 0) * (1 + 0.5 * (n - 1)) * M('entretien') + specs.reduce((s, x) => s + (x.entretien || 0), 0);
@@ -144,7 +149,7 @@ export function calculer(m, ile) {
   }
   for (const q of ile.quartiers) {
     const r = q.recu, nat = r.nature || 0, sens = { ...SENSIBILITE[TYPES[q.type].genre] };
-    for (const [g, k] of Object.entries(V.get(q).sensibilite)) sens[g] = (sens[g] || 0) + k; // (les vignes du chai craignent la pollution…)
+    for (const [g, k] of Object.entries(V.get(q).sensibilite)) sens[g] = (sens[g] || 0) + k; // (les vignes du vignoble craignent la pollution…)
     for (const g of ['pollution', 'odeurs']) if (r[g]) r[g] = Math.max(0, r[g] - NATURE_EFFACE * nat);
     q.cadre = Object.entries(sens).reduce((s, [g, k]) => s + k * (g === 'sante' ? 1 + (bonus.sante || 0) : 1) * Math.min(r[g] || 0, 8), 0) + V.get(q).bonheur;
   }
@@ -235,6 +240,7 @@ export function peutConstruire(m, ile, type, c) {
   const sol = Env.raisonSol(m, type, c); if (sol) return sol;
   if (T.cote && !C.cote) return 'Doit être sur la côte';
   if (T.fleuve && !C.bordFleuve) return 'Doit être au bord d’un fleuve';
+  if (T.fertile && !C.fertile) return 'Terre non fertile : un quartier agricole se pose sur la prairie, l’herbe ou la savane (calque « Fertilité »)';
   if (T.unique && ile.quartiers.some(q => q.type === type)) return 'Un seul par île';
   if (!aDesTechs(ile, T.tech)) return `Recherche nécessaire : ${TECHS.find(x => x.id === T.tech)?.nom}`;
   if (ile.tresor < T.cout) return 'Pas assez d’argent';
@@ -251,10 +257,11 @@ export function ameliorer(m, ile, c) {
   const q = ile.quartiers.find(x => x.c === c); if (!q) return 'Pas de quartier';
   const T = TYPES[q.type];
   if (q.type === 'centre') return 'Le centre-ville grandit avec la ville';
-  if (T.croit) return 'Ce quartier grandit tout seul quand la ville va bien' + (raisonNiveau3(q) ? ` ; pour le niveau 3, ${raisonNiveau3(q)}` : '');
+  const bloque = raisonNiveau3(q) || raisonTech(q, ile);
+  if (T.croit) return 'Ce quartier grandit tout seul quand la ville va bien' + (bloque ? ` ; pour le niveau ${q.niveau + 1}, ${bloque}` : '');
   if (q.etat !== 'actif') return 'Le quartier doit être en service';
   if (q.niveau >= 3) return 'Déjà au niveau maximum';
-  if (raisonNiveau3(q)) return `Pour le niveau 3, ${raisonNiveau3(q)}`;
+  if (bloque) return `Pour le niveau ${q.niveau + 1}, ${bloque}`;
   const cout = coutAmelioration(q); if (ile.tresor < cout) return 'Pas assez d’argent';
   ile.tresor -= cout; q.niveau++; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; calculer(m, ile); return '';
 }
@@ -530,7 +537,7 @@ function moisIle(m, ile) {
   const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
   F.impots = Math.round((ile.pop * 0.03 + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
   F.ventes = 0;
-  for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) ? 0.4 : 0.15)); // le surplus vendu au marché libre
+  for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); // le surplus vendu au marché libre
   F.entretien = -Math.round(t.entretien);
   F.interets = ile.tresor < 0 ? Math.round(ile.tresor * 0.02) : 0;
   F.emprunts = G.prelever(ile); if (ile.evts.greve) F.impots = Math.round(F.impots * 0.8);
@@ -559,7 +566,7 @@ function moisIle(m, ile) {
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
       if (++q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
     } else q.malus = 0;
-    const grandit = q.type === 'centre' ? ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) && !raisonNiveau3(q) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
+    const grandit = q.type === 'centre' ? ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && !raisonTech(q, ile) && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) && !raisonNiveau3(q) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
     if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
     if (q.type !== 'centre' && alea(m) < 0.003 * (ile.pop < 3000 ? 0.3 : 1) / (1 + (recu.securite || 0))) { q.etat = 'ruine'; noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
     const risque = t.V.get(q).voisinage.risque?.[0] || 0;
@@ -571,7 +578,7 @@ function moisIle(m, ile) {
 // ── Les îles IA ──────────────────────────────────────────────
 function choixTechIA(m, ile) {
   const d = techsDispo(ile); if (!d.length) return null;
-  const voulues = new Set(specialitesDeProfil(ile.profil).map(s => s.tech).filter(Boolean));
+  const voulues = new Set([...specialitesDeProfil(ile.profil).map(s => s.tech).filter(Boolean), ...(ile.quartiers.some(q => q.type === 'agricole') ? ['mecanisation', 'agriverticale'] : [])]); // (des champs : les tracteurs, puis les tours)
   return (d.find(x => voulues.has(x.id)) || d.sort((a, b) => a.cout - b.cout)[0]).id;
 }
 const specialitesDeProfil = (p) => Object.keys(TYPES).flatMap(b => specialitesDe(b)).filter(s => (s.profils || []).includes(p));
@@ -583,7 +590,7 @@ function caseIA(m, ile, type) {
   const bloques = type === 'campus' || type === 'hopital' ? ile.quartiers.filter(q => q._eq && q.niveau === 2 && !q._eq.campus && !q._eq.hopital).map(q => C[q.c]) : []; // (à portée du plus grand nombre)
   let best = null, score = Infinity;
   for (const c of C) {
-    if (c.ile !== ile.id || !c.sol || occ.has(c.i) || (T.cote && !c.cote) || (T.fleuve && !c.bordFleuve)) continue;
+    if (c.ile !== ile.id || !c.sol || occ.has(c.i) || (T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile)) continue;
     if (!c.v.some(n => occ.get(n)?.ile === ile)) continue;
     let s = dist(c, centre) + alea(m) * 1.5;
     if (genant) s = -Math.min(9, ...habitat.map(h => dist(c, h))) * 2 + dist(c, centre) * 0.3;
@@ -627,6 +634,7 @@ function iaJouer(m, ile) {
   if (r.elec < 1.15 && !attend('elec')) { const e = ile.quartiers.find(q => q.type === 'energie' && q.etat === 'actif' && q.niveau < 3); voeux.push(e ? ['ameliorer', e.c] : 'energie'); }
   if (r.eau < 1.15 && !attend('eau')) voeux.push(alea(m) < 0.3 ? 'dessalement' : 'aqueduc');
   if (r.dechets < 1.1 && !attend('dechets')) voeux.push('dechets');
+  if (r.alimentation < 1 && ile._meteo.saison !== 'hiver' && !attend('alimentation')) voeux.push('agricole'); // (l'hiver, les champs ne donnent rien : on n'en bâtit pas pour autant)
   if (t.congestion > 1 && ile.tresor > 15000 && ile.quartiers.filter(q => q.arret).length < 2 + ile.quartiers.length / 6) { const q = t.actifs.filter(q => !q.arret).sort((a, b) => b.niveau - a.niveau)[0]; if (q) poserArret(m, ile, q.c, ile.tresor > 40000 ? 'tram' : 'bus'); } // (les bouchons : un arrêt de plus)
   if (t.congestion > 0.85) voeux.push(!a('port') ? 'port' : !a('aerodrome') && ile.tresor > 12000 ? 'aerodrome' : 'route');
   if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => g === 'education' ? q._eq.campus : (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
@@ -651,7 +659,7 @@ function iaJouer(m, ile) {
     const T = TYPES[v]; if (T.unique && a(v)) continue;
     if (ile.tresor < T.cout + 800 && !G.iaEmprunt(m, ile, T.cout)) { if (++essais >= 2) return; continue; } // (on épargne pour les vœux les plus pressants)
     const c = caseIA(m, ile, v);
-    if (c == null) { const r = !T.cote && !T.fleuve && sortieIA(m, ile); if (r != null && r !== false && !poserRoute(m, ile, r)) return; continue; } // (enfermée : on s'ouvre un chemin)
+    if (c == null) { const r = !T.cote && !T.fleuve && !T.fertile && sortieIA(m, ile); if (r != null && r !== false && !poserRoute(m, ile, r)) return; continue; } // (enfermée : on s'ouvre un chemin)
     if (!construire(m, ile, v, c) && ++faits >= budget) return;
   }
 }

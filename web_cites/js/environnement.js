@@ -16,9 +16,13 @@ import { TYPES, NATURE_EFFACE } from './donnees.js';
 
 export const ENV = { monte: 0.2, descend: 0.05, vent: 0.5, epuration: 12000, egouts: 0.5, solDecroit: 0.99, solMax: 0.3, solCadre: 10 };
 /** Rejets dans l'eau par mois : base × niveau, spécialité en plus (clé `base~spécialité`). */
-export const REJETS = { industrie: 1, port: 0.4, dechets: 0.5, 'industrie~chimie': 2.5, 'industrie~electronique': 1.5, 'industrie~chai': 0.5, 'port~conteneurs': 0.8, 'port~chantier': 1.5, 'port~peche': 0.3, 'dechets~decharge': 1.5 };
+export const REJETS = { industrie: 1, port: 0.4, dechets: 0.5, 'industrie~chimie': 2.5, 'industrie~electronique': 1.5, 'port~conteneurs': 0.8, 'port~chantier': 1.5, 'port~peche': 0.3, 'dechets~decharge': 1.5 };
+/** Les engrais des quartiers agricoles au niveau 2 (sans l'agriculture biologique) : rejets dans l'eau, et sol pollué chaque mois (vers
+ *  sol / (1 − solDecroit) = 0,35 à la longue, au-delà du seuil où l'on ne bâtit plus de logements : solMax). */
+export const ENGRAIS = { eau: 1.5, sol: 0.0035 };
+export const engrais = (q, ids) => q.type === 'agricole' && q.niveau === 2 && !ids.includes('bio');
 /** CO₂ (kt par mois) : base × niveau, spécialité en plus ; et le trafic (camions reçus, voitures des habitants). */
-export const CO2 = { energie: 0.5, industrie: 1, port: 1, aerodrome: 3, 'energie~thermique': 8, 'dechets~incinerateur': 2, 'dechets~decharge': 2, 'dechets~methanisation': -1, 'industrie~chimie': 2, 'aerodrome~hub': 3, 'aerodrome~lowcost': 2, 'aerodrome~fret': 2, 'port~conteneurs': 1, 'port~croisieres': 2 };
+export const CO2 = { agricole: 0.1, 'agricole~elevage': 1, energie: 0.5, industrie: 1, port: 1, aerodrome: 3, 'energie~thermique': 8, 'dechets~incinerateur': 2, 'dechets~decharge': 2, 'dechets~methanisation': -1, 'industrie~chimie': 2, 'aerodrome~hub': 3, 'aerodrome~lowcost': 2, 'aerodrome~fret': 2, 'port~conteneurs': 1, 'port~croisieres': 2 };
 /** Le sol pollué laissé par une démolition (0 à 1) : base × niveau, spécialité en plus. */
 export const SOL = { industrie: 0.15, dechets: 0.3, 'industrie~chimie': 0.6, 'industrie~electronique': 0.2, 'dechets~decharge': 0.6, 'dechets~incinerateur': 0.2, 'energie~thermique': 0.5, 'energie~nucleaire': 0.9, 'port~chantier': 0.3 };
 const SENSIBLES_SOL = ['habitat', 'soin', 'savoir'];
@@ -142,11 +146,13 @@ export function moisEnvironnement(m, hasard) {
     ile.traite = ile.pop ? r3(Math.min(1, cap / ile.pop)) : 1; ile.egouts = r1(ile.pop * (1 - ile.traite) / 1000 * ENV.egouts);
     const hab = t.actifs.filter(q => V.get(q).logement > 0), log = hab.reduce((s, q) => s + V.get(q).logement, 0), k = Math.max(0, 1 + (ile.bonus.pollution || 0));
     for (const q of hab) deverser(m, G, q.c, ile.egouts * V.get(q).logement / log, eauI, ile.id, depot);
-    for (const q of t.actifs) deverser(m, G, q.c, somme(REJETS, q.type, q.niveau, V.get(q).specs.map(s => s.id)) * k, eauI, ile.id, depot);
+    for (const q of t.actifs) { const ids = V.get(q).specs.map(s => s.id); deverser(m, G, q.c, (somme(REJETS, q.type, q.niveau, ids) + (engrais(q, ids) ? ENGRAIS.eau : 0)) * k, eauI, ile.id, depot); }
   }
   tendre(E.eau, eauI);
   // les sols
-  for (const c in E.sol) { const v = bas(E.sol[c] * ENV.solDecroit, 1000); if (v >= 0.01) E.sol[c] = v; else delete E.sol[c]; }
+  const engraisses = new Set(m.iles.flatMap(ile => ile._t.actifs.filter(q => engrais(q, ile._t.V.get(q).specs.map(s => s.id))).map(q => String(q.c))));
+  for (const c in E.sol) { if (engraisses.has(c)) continue; const v = bas(E.sol[c] * ENV.solDecroit, 1000); if (v >= 0.01) E.sol[c] = v; else delete E.sol[c]; }
+  for (const c of engraisses) E.sol[c] = r3(Math.min(1, (E.sol[c] || 0) * ENV.solDecroit + ENGRAIS.sol)); // (sans le seuil d'effacement : le sol s'encrasse peu à peu)
   for (const c in E.depol) if (--E.depol[c] <= 0) { delete E.depol[c]; delete E.sol[c]; notes.push({ texte: 'Dépollution terminée : le terrain est constructible', genre: 'bon', ile: C[c].ile }); }
   // la santé : l'exposition des habitants (air, eau des rives, sol), soignée par la santé reçue
   for (const ile of m.iles) {
