@@ -83,6 +83,10 @@ def demarrer_serveurs(racine=RACINE):
 
 
 class Requete(SimpleHTTPRequestHandler):
+    def end_headers(self):  # le navigateur revérifie chaque fichier (304 si inchangé) : sinon il rejoue d'anciens modules du jeu après une mise à jour
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def envoyer(self, code, corps, type_="text/html; charset=utf-8"):
         self.send_response(code)
         self.send_header("Content-Type", type_)
