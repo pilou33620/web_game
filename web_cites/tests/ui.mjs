@@ -1,5 +1,5 @@
 // L'interface dans Chromium : difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
-// ferry, météo, trois emplacements de sauvegarde, puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
+// ferry, train, bus et tram, météo, trois emplacements de sauvegarde, puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
 //   node tests/ui.mjs [dossier des captures]
 import { createRequire } from 'module';
 import { createServer } from 'http';
@@ -137,6 +137,22 @@ const train = await p.evaluate(async () => {
 });
 for (const [k, v] of Object.entries(train)) ok(v, `train : ${k} (${JSON.stringify(train)})`);
 await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/ui-train.png` });
+
+// bus et tram : depuis la fiche, une station de tram sur chaque gare (reliées par la route) et un arrêt de bus au centre ; voie fine, rames, bus, circulation
+const transports = await p.evaluate(async () => {
+  const M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), r = {};
+  j().tresor += 20000; const [g1, g2] = j().quartiers.filter(q => q.type === 'gare').map(q => q.c), centre = j().quartiers[0].c;
+  taper(g1); r.fiche = /Transports en commun/.test($('#fiche').textContent) && !!$('#fiche [data-f="poserArret"][data-id="bus"]') && !!$('#fiche [data-f="poserArret"][data-id="tram"]');
+  $('#fiche [data-f="poserArret"][data-id="tram"]')?.click(); taper(g2); $('#fiche [data-f="poserArret"][data-id="tram"]')?.click(); taper(centre); $('#fiche [data-f="poserArret"][data-id="bus"]')?.click();
+  r.arrets = j().quartiers.filter(q => q.arret).length === 3 && /Retirer/.test($('#fiche').textContent);
+  r.reseau = j()._t.tram.length === 1 && j()._t.bus.length === 2;
+  r.voieTram = hexa.trams.lines.length === 1 && hexa.grid.cells[g1].tram; r.rames = hexa.vehicles.trains.filter(t => t.k === 0.5).length === 1; r.trains = hexa.vehicles.trains.length === 2;
+  r.bus = hexa.vehicles.cars.filter(c => c.ligne).length === 2; r.circulation = hexa.vehicles.charge?.size > 0;
+  const a = hexa.grid.cells[g1], z = hexa.grid.cells[g2]; hexa.rig.focus((a.x + z.x) / 2, (a.z + z.z) / 2, 14);
+  return r;
+});
+for (const [k, v] of Object.entries(transports)) ok(v, `bus et tram : ${k} (${JSON.stringify(transports)})`);
+await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/ui-tram.png` });
 
 // les panneaux budget et la fiche avec dégâts, pour les yeux
 await p.evaluate(() => {

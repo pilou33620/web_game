@@ -3,7 +3,7 @@
 //  Le monde : les îles (joueur et IA), leurs quartiers et spécialités, le voisinage, la recherche, les contrats entre îles.
 //  Le rendu (jeu.js) lit l'état et le reporte sur le moteur ; il appelle les actions (construire, ameliorer, proposer…).
 // ─────────────────────────────────────────────────────────────
-import { RES, DEMANDE, VOISINAGE, SENSIBILITE, NATURE_EFFACE, TYPES, ROUTE, TECHS, PROFILS, PROFIL_DE, OBJECTIFS, TRESOR_DEPART, FAILLITE } from './donnees.js';
+import { RES, DEMANDE, VOISINAGE, SENSIBILITE, NATURE_EFFACE, TYPES, ROUTE, ARRETS, TECHS, PROFILS, PROFIL_DE, OBJECTIFS, TRESOR_DEPART, FAILLITE } from './donnees.js';
 import { specialitesDe, specialite } from './specialites/index.js';
 import * as G from './gestion.js';
 import * as Env from './environnement.js';
@@ -95,6 +95,11 @@ export function calculer(m, ile) {
   const C = m.carte.cases, serv = desservis(m, ile), actifs = ile.quartiers.filter(q => q.etat === 'actif' && serv.has(q.c));
   const V = new Map(ile.quartiers.map(q => [q, valeurs(q, ile)]));
   for (const q of actifs) if (gareDesservie(ile, q, serv)) { const v = V.get(q); v.transport += 2500 * q.niveau; v.voisinage.train = [2, 2]; v.voisinage.trafic = [(v.voisinage.trafic?.[0] || 0) - 1, 2]; } // (le train : moins de camions et de voitures autour)
+  const bus = reseau(m, ile, serv, ['bus', 'tram']), tram = reseau(m, ile, serv, ['tram']), le = (L) => new Set(L.flatMap(l => l.cases)), sb = le(bus), st = le(tram);
+  for (const q of actifs) { // (le long d'une ligne, à 1 case : plus de capacité et moins de trafic, davantage avec le tram)
+    const pres = (S) => S.has(q.c) || C[q.c].v.some(n => S.has(n)), A = ARRETS[pres(st) ? 'tram' : pres(sb) ? 'bus' : ''];
+    if (A) { const v = V.get(q), o = v.voisinage.trafic || [0, 0]; v.transport += A.transport * q.niveau * G.efficacite(G.budgetDe(ile, 'transports')); v.voisinage.trafic = [o[0] - A.trafic, o[1]]; }
+  }
   const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
   // le voisinage : ce que chaque quartier reçoit des autres (et de lui-même)
   for (const q of ile.quartiers) q.recu = {};
@@ -117,6 +122,7 @@ export function calculer(m, ile) {
   for (const q of ile.quartiers) if (q.etat !== 'ruine') t.entretien += V.get(q).entretien;
   for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b);
   for (const l of ile.trains) t.entretien += entretienTrain(l); // (chaque bout paie l'entretien de la ligne)
+  for (const q of ile.quartiers) if (q.arret) t.entretien += ARRETS[q.arret].entretien * G.budgetDe(ile, 'transports');
   const actifsPop = ile.pop * 0.55;
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
@@ -152,8 +158,8 @@ export function calculer(m, ile) {
   const habitat = ile.quartiers.filter(q => actifs.includes(q) && TYPES[q.type].genre === 'habitat'), logH = habitat.reduce((s, q) => s + V.get(q).logement, 0);
   const cadreHabitat = logH ? habitat.reduce((s, q) => s + q.cadre * V.get(q).logement, 0) / logH : 0;
   ile.bilan = bilan; ile.ratio = ratio; ile.bonus = bonus;
-  ile._t = { ...t, actifs, serv, V, occupationEmplois, satisf: satisf.reduce((a, b) => a + b, 0) / satisf.length, cadreHabitat, actifsPop,
-    congestion: (ile.pop + t.trafic * 250) / Math.max(1, t.transport), chomage: actifsPop > 0 ? Math.max(0, 1 - t.emplois / actifsPop) : 0 };
+  ile._t = { ...t, actifs, serv, V, bus, tram, occupationEmplois, satisf: satisf.reduce((a, b) => a + b, 0) / satisf.length, cadreHabitat, actifsPop,
+    congestion: Math.max(0, ile.pop + t.trafic * 250) / Math.max(1, t.transport), chomage: actifsPop > 0 ? Math.max(0, 1 - t.emplois / actifsPop) : 0 };
   return ile._t;
 }
 
@@ -230,7 +236,7 @@ export function despecialiser(m, ile, c, id) { const q = ile.quartiers.find(x =>
 export function demolir(m, ile, c) {
   const k = ile.quartiers.findIndex(x => x.c === c);
   if (k === 0) return 'On ne démolit pas le centre-ville';
-  if (k > 0) { Env.polluerSol(m, ile.quartiers.splice(k, 1)[0]); ile.trains = ile.trains.filter(l => l.a !== c && l.b !== c); } // (une gare démolie : ses lignes ferment) else if (ile.routes.includes(c)) ile.routes = ile.routes.filter(x => x !== c); else return 'Rien à démolir';
+  if (k > 0) { Env.polluerSol(m, ile.quartiers.splice(k, 1)[0]); ile.trains = ile.trains.filter(l => l.a !== c && l.b !== c); } else if (ile.routes.includes(c)) ile.routes = ile.routes.filter(x => x !== c); else return 'Rien à démolir'; // (une gare démolie : ses lignes ferment)
   changer(m); calculer(m, ile); return '';
 }
 /** Dépolluer le sol d'une case libre (coût et durée : coutDepollution) ; on ne peut rien y bâtir pendant les travaux. */
@@ -356,6 +362,56 @@ export function fermerTrain(m, ile, a, b) {
   if (ile.trains.length === n) return 'Pas de ligne'; changer(m); calculer(m, ile); return '';
 }
 const fmtE = (n) => Math.round(n).toLocaleString('fr-FR');
+
+// ── Les bus et les trams ─────────────────────────────────────
+// Un quartier reçoit un arrêt de bus ou une station de tram (q.arret, depuis sa fiche ; pas d'emplacement de spécialité pris, le tram
+// remplace le bus). Le réseau se forme tout seul, refait à chaque calcul : un arbre couvrant relie chaque arrêt au plus proche de ceux
+// déjà reliés, par le plus court chemin sur les routes et les quartiers reliés au centre (les routes d'abord). Les bus passent par tous
+// les arrêts, les trams d'une station de tram à l'autre ; les quartiers à 1 case d'une ligne en profitent (calculer, ARRETS).
+/** Le réseau des arrêts dont le genre est dans genres : [{ a, b, cases }…] (cases : le trajet de a à b, les deux bouts compris). */
+function reseau(m, ile, serv, genres) {
+  const C = m.carte.cases, occ = occupation(m), arrets = ile.quartiers.filter(q => genres.includes(q.arret) && q.etat !== 'ruine' && q.etat !== 'friche' && serv.has(q.c)).map(q => q.c);
+  if (arrets.length < 2) return [];
+  const chemins = (a) => { // (Dijkstra depuis a, file par seaux de distance : une route coûte 1, la traversée d'un quartier 2)
+    const d = new Map([[a, 0]]), de = new Map(), seaux = [[a]];
+    for (let x = 0; x < seaux.length; x++) for (const c of seaux[x] || []) if (d.get(c) === x) for (const n of C[c].v) {
+      const y = x + (occ.get(n)?.q ? 2 : 1); if (serv.has(n) && y < (d.get(n) ?? Infinity)) { d.set(n, y); de.set(n, c); (seaux[y] ||= []).push(n); }
+    }
+    return { d, de };
+  };
+  const P = new Map(arrets.map(c => [c, chemins(c)])), dans = [arrets[0]], hors = new Set(arrets.slice(1)), lignes = [];
+  while (hors.size) {
+    let best = null; for (const a of dans) for (const b of hors) { const x = P.get(a).d.get(b); if (x != null && (!best || x < best[2])) best = [a, b, x]; }
+    if (!best) break;
+    const [a, b] = best, cases = [b]; while (cases[0] !== a) cases.unshift(P.get(a).de.get(cases[0]));
+    lignes.push({ a, b, cases }); dans.push(b); hors.delete(b);
+  }
+  return lignes;
+}
+/** '' si l'arrêt (genre 'bus' ou 'tram') peut être posé sur le quartier de la case c, sinon la raison. */
+export function peutPoserArret(m, ile, c, genre) {
+  const q = ile.quartiers.find(x => x.c === c), A = ARRETS[genre];
+  if (!q || !A) return 'Pas de quartier';
+  if (q.arret === genre) return 'Déjà là';
+  if (q.arret === 'tram') return 'Une station de tram dessert déjà le quartier';
+  if (q.etat === 'ruine') return 'Le quartier est en ruine';
+  return ile.tresor < A.cout ? 'Pas assez d’argent' : '';
+}
+export function poserArret(m, ile, c, genre) {
+  const r = peutPoserArret(m, ile, c, genre); if (r) return r;
+  ile.tresor -= ARRETS[genre].cout; ile.quartiers.find(x => x.c === c).arret = genre; calculer(m, ile); return '';
+}
+export function retirerArret(m, ile, c) { const q = ile.quartiers.find(x => x.c === c); if (!q?.arret) return 'Pas d’arrêt'; delete q.arret; calculer(m, ile); return ''; }
+/** La charge des routes et des quartiers reliés de l'île, pour la circulation visible : case → 0 (vide) à 2 (bouchée). La congestion de
+ *  l'île, plus forte près des quartiers (selon leur niveau) et de leurs camions (voisinage trafic), allégée le long des lignes de bus et de tram. */
+export function chargeRoutes(m, ile) {
+  const C = m.carte.cases, t = ile._t, sb = new Set(t.bus.flatMap(l => l.cases)), st = new Set(t.tram.flatMap(l => l.cases)), out = new Map();
+  for (const c of t.serv) {
+    let x = 0; for (const q of t.actifs) { const d = dist(C[q.c], C[c]), f = d <= 1 ? 1 : d <= 2 ? 0.4 : 0; if (f) x += f * (0.25 * q.niveau + 0.3 * Math.max(0, t.V.get(q).voisinage.trafic?.[0] || 0)); }
+    out.set(c, clamp(t.congestion * x / 4 * (st.has(c) ? 0.4 : sb.has(c) ? 0.6 : 1), 0, 2));
+  }
+  return out;
+}
 
 // ── Les ferries ──────────────────────────────────────────────
 // Une ligne de ferry (m.ferries : clés 'a|b') relie deux îles qui ont chacune un port en service. Elle se paie une fois (coutFerry, par
@@ -527,6 +583,7 @@ function iaJouer(m, ile) {
   if (r.elec < 1.15 && !attend('elec')) { const e = ile.quartiers.find(q => q.type === 'energie' && q.etat === 'actif' && q.niveau < 3); voeux.push(e ? ['ameliorer', e.c] : 'energie'); }
   if (r.eau < 1.15 && !attend('eau')) voeux.push(alea(m) < 0.3 ? 'dessalement' : 'aqueduc');
   if (r.dechets < 1.1 && !attend('dechets')) voeux.push('dechets');
+  if (t.congestion > 1 && ile.tresor > 15000 && ile.quartiers.filter(q => q.arret).length < 2 + ile.quartiers.length / 6) { const q = t.actifs.filter(q => !q.arret).sort((a, b) => b.niveau - a.niveau)[0]; if (q) poserArret(m, ile, q.c, ile.tresor > 40000 ? 'tram' : 'bus'); } // (les bouchons : un arrêt de plus)
   if (t.congestion > 0.85) voeux.push(!a('port') ? 'port' : !a('aerodrome') && ile.tresor > 12000 ? 'aerodrome' : 'route');
   if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
   const nb = (g) => ile.quartiers.filter(q => TYPES[q.type].genre === g).length, loisirsOk = nb('loisir') < Math.max(1, nb('habitat')); // (pas plus de loisirs que de logements)

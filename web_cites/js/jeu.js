@@ -26,7 +26,7 @@ import { makeRng } from '../graphismes/engine/noise.js';
 import { ETATS } from '../graphismes/engine/Quartiers.js';
 import { typeSpecialise } from '../graphismes/engine/Specialites.js'; // (inscrit les spécialités au catalogue, avant Buildings)
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
-import { RES, TYPES, CATEGORIES, ROUTE, VOISINAGE, TECHS, PROFILS, OBJECTIFS, BONUS_ILE } from './donnees.js';
+import { RES, TYPES, CATEGORIES, ROUTE, ARRETS, VOISINAGE, TECHS, PROFILS, OBJECTIFS, BONUS_ILE } from './donnees.js';
 import { specialitesDe } from './specialites/index.js';
 import * as S from './simulation.js';
 
@@ -57,6 +57,7 @@ e.vegetation = new Vegetation(e);
 e.buildings = e.add(new Buildings(e));
 e.roads = new Roads(e, e.buildings.neonMat, e.buildings.winMat);
 e.rails = new Rails(e);
+e.trams = new Rails(e, { tram: true }); // (la voie fine des trams, au ras des routes)
 e.power = e.add(new PowerLines(e, e.buildings.bodyMat));
 e.vehicles = e.add(new Vehicles(e, e.buildings.bodyMat, e.buildings.winMat));
 e.particles = e.add(new Particles(e));
@@ -146,15 +147,18 @@ function synchroniser() {
   if (arbres) V.rebuild();
   if (routes) { e.roads.rebuild(); e.emit('roads'); }
   e.liaisons.dirty = true;
-  const voulues = Math.round(grid.cells.filter(c => c.road).length / 4) + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6;
-  if ((e.vehicles.cars?.length ?? voulues) < voulues - 4) e.vehicles.addCars(Math.round(voulues - (e.vehicles.cars?.length || 0)), rngVue);
+  const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
+  const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
+  if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
+  else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) Ve.group.remove(c.g); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
   // la météo, la pollution et le vent, les ferries : l'état du mois (pas à chaque image)
   if (e.weather.current !== m.meteo) e.weather.set(m.meteo);
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
-  const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), kt = JSON.stringify(tr.map(l => [l.cases, l.genre]));
-  if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr); }
+  const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => i._t.tram.map(l => l.cases)), bus = m.iles.flatMap(i => i._t.bus.map(l => l.cases));
+  const kt = JSON.stringify([tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
+  if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus); }
   if (calque) dessinerCalque();
 }
 
@@ -307,16 +311,19 @@ $('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b)
 
 /** La rame d'une ligne : du fret si ses gares desservent surtout de l'industrie, des voyageurs sinon. */
 const genreLigne = (ile, l) => ile.quartiers.reduce((f, q) => f + ([l.a, l.b].some(g => S.dist(carte.cases[q.c], carte.cases[g]) <= 2) ? { industrie: 1, habitat: -1, loisir: -1 }[TYPES[q.type].genre] || 0 : 0), 0) > 0 ? 'fret' : 'voyageurs';
-/** Repose toutes les voies ferrées et leurs trains (le moteur : Rails, Vehicles.addTrain) ; les cases de la voie sont défrichées. */
-function poserTrains(lignes) {
+/** Repose toutes les voies ferrées et leurs trains (le moteur : Rails, Vehicles.addTrain) ; les cases de la voie sont défrichées.
+ *  Puis les voies des trams (après les trains : elles s'écartent de la voie ferrée qui longe la même route), leurs rames, et les bus. */
+function poserTrains(lignes, trams, bus) {
   const R = e.rails, Ve = e.vehicles, avant = new Set(R.lines.flatMap(l => l.cells));
-  R.clear(); for (const t of Ve.trains) for (const g of t.parts) Ve.group.remove(g); Ve.trains = [];
+  R.clear(); e.trams.clear(); for (const t of Ve.trains) for (const g of t.parts) Ve.group.remove(g); Ve.trains = [];
   let arbres = false;
   for (const l of lignes) {
     const cells = l.cases.map(c => grid.cells[c]);
     for (const c of cells) { avant.delete(c); if (!c.building && e.vegetation.items.some(it => it.cell === c)) { e.vegetation.clearCell(c); arbres = true; } }
     Ve.addTrain(R.add(cells), 3, l.genre);
   }
+  for (const l of trams) Ve.addTrain(e.trams.add(l.map(c => grid.cells[c])), 1, 'tram'); // (deux voitures)
+  Ve.setBus(bus.map(l => l.map(c => grid.cells[c])));
   for (const c of avant) if (!c.building && !c.road) { e.vegetation.populateCell(c, rngVue); arbres = true; } // (une voie retirée : la case reverdit)
   if (arbres) e.vegetation.rebuild();
 }
@@ -374,7 +381,7 @@ function besoins() {
   ${ligne(t.chomage <= 0.08, t.chomage <= 0.15, '💼 Emplois', `chômage ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.')}
   ${ligne(j.pop <= t.logement * 0.85, j.pop <= t.logement, '🏠 Logements', `${fmt(j.pop)} / ${fmt(t.logement)}`, 'Quartiers résidentiels, loin des nuisances.')}
   ${ligne(t.satisf >= 0.95, t.satisf >= 0.7, '📦 Produits', `${Math.round(t.satisf * 100)} %`, 'Industrie, fermes, chais… ou achats aux autres îles.')}
-  ${ligne(t.congestion <= 0.9, t.congestion <= 1.1, '🚗 Transports', `${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes.')}
+  ${ligne(t.congestion <= 0.9, t.congestion <= 1.1, '🚗 Transports', `${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier).')}
   ${ligne(traite >= 0.95 || j.pop < 2000, traite >= 0.8, '🚽 Égouts traités', j.pop < 2000 ? 'pas encore utile' : `${Math.round(traite * 100)} %`, 'Station d’épuration.')}
   ${ligne((j.malades || 0) <= j.pop * 0.01, (j.malades || 0) <= j.pop * 0.02, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.')}
   ${ligne(j.bonheur >= 60, j.bonheur >= 45, '😊 Bonheur', `${Math.round(j.bonheur)}`, 'Parcs et loisirs, impôts doux, moins de nuisances.')}
@@ -388,7 +395,7 @@ function ville() {
   <small>Les produits en surplus se vendent au marché libre (40 % du prix avec un port, 15 % sans) ; les contrats rapportent le prix plein.</small>
   <h3>La ville</h3><table>
   <tr><td>Logements</td><td>${fmt(t.logement)}</td></tr><tr><td>Emplois</td><td>${fmt(t.emplois)} <small>(${fmt(t.actifsPop)} actifs)</small></td></tr>
-  <tr><td>Chômage</td><td class="${t.chomage > 0.1 ? 'mal' : ''}">${Math.round(t.chomage * 100)} %</td></tr><tr><td>Transports</td><td class="${t.congestion > 1 ? 'mal' : ''}">${fmt(j.pop + t.trafic * 250)} / ${fmt(t.transport)}</td></tr>
+  <tr><td>Chômage</td><td class="${t.chomage > 0.1 ? 'mal' : ''}">${Math.round(t.chomage * 100)} %</td></tr><tr><td>Transports</td><td class="${t.congestion > 1 ? 'mal' : ''}">${fmt(Math.max(0, j.pop + t.trafic * 250))} / ${fmt(t.transport)}</td></tr>
   <tr><td>Cadre de vie des logements</td><td class="${t.cadreHabitat < 0 ? 'mal' : 'bon'}">${signe(t.cadreHabitat)}</td></tr><tr><td>Produits disponibles</td><td>${Math.round(t.satisf * 100)} %</td></tr>
   <tr><td>Quartiers non desservis</td><td class="${j.quartiers.length - t.serv.size > 0 ? 'mal' : ''}">${j.quartiers.filter(q => !t.serv.has(q.c)).length}</td></tr></table>
   <h3>Environnement et santé</h3><table>
@@ -506,6 +513,7 @@ function ficheQuartier({ q, ile }) {
       else h += `<div class="slot doux">Emplacement ${k + 1} : ouvert au niveau ${k + 2}${T.croit ? ' (le quartier grandit quand la ville va bien)' : ''}</div>`;
     }
   }
+  if (moi && q.etat !== 'ruine') h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
   if (moi && q.type !== 'centre') {
     h += `<div class="ligne" style="margin-top:8px"><span></span><span>`;
@@ -514,6 +522,17 @@ function ficheQuartier({ q, ile }) {
     h += `<button data-f="demolir">🧨 Démolir</button></span></div>`;
   }
   return h;
+}
+/** Les transports en commun d'un quartier du joueur : l'arrêt posé (Retirer) ou les offres, et ce que la desserte lui apporte. */
+function ficheArret(q) {
+  const t = j._t, pres = (L) => L.some(l => l.cases.some(c => c === q.c || carte.cases[q.c].v.includes(c))), d = pres(t.tram) ? 'tram' : pres(t.bus) ? 'bus' : '';
+  let h = `<h3>🚏 Transports en commun</h3>`;
+  if (q.arret) h += `<div class="carte ligne"><span>${ARRETS[q.arret].icone} <b>${ARRETS[q.arret].nom}</b><br><small>entretien ${fmt(ARRETS[q.arret].entretien)} €/mois</small></span><button data-f="retirerArret" title="Retirer (sans remboursement)">Retirer</button></div>`;
+  for (const [g, A] of Object.entries(ARRETS)) if (g !== q.arret && q.arret !== 'tram') {
+    const raison = S.peutPoserArret(m, j, q.c, g);
+    h += `<div class="choix"><span><b>${A.icone} ${A.nom}</b> · ${fmt(A.cout)} € · ${fmt(A.entretien)} €/mois${q.arret ? ' (remplace le bus)' : ''}<br><small><span class="bon">+ ${fmt(A.transport)} de capacité de transport par niveau et ${String(A.trafic).replace('.', ',')} camion de moins pour chaque quartier à 1 case de ${g === 'tram' ? 'la ligne de tram' : 'la ligne'}</span>${raison ? `<br><i>${esc(raison)}</i>` : ''}</small></span><button data-f="poserArret" data-id="${g}" ${raison ? 'disabled' : ''}>Poser</button></div>`;
+  }
+  return h + `<small>${d ? `<b class="bon">Desservi par une ligne de ${d}</b> : +${fmt(ARRETS[d].transport * q.niveau)} de capacité de transport, moins de trafic. ` : 'Aucune ligne ne passe ici. '}Les lignes se tracent toutes seules par les routes, de chaque arrêt aux plus proches : les bus passent par tous les arrêts, les trams d’une station de tram à l’autre (il en faut deux).</small>`;
 }
 /** Les lignes de train d'une gare du joueur : celles qui partent d'ici (Fermer), et l'offre vers chaque autre gare (tracé, coût). */
 function ficheGare(q) {
@@ -552,6 +571,8 @@ $('#fiche').onclick = (ev) => {
   else if (a === 'depolluer') agir(() => S.depolluer(m, j, sel), 'Dépollution lancée');
   else if (a === 'specialiser') agir(() => S.specialiser(m, j, sel, b.dataset.id), 'Spécialité en travaux');
   else if (a === 'retirer') agir(() => S.despecialiser(m, j, sel, b.dataset.id));
+  else if (a === 'poserArret') agir(() => S.poserArret(m, j, sel, b.dataset.id), `${ARRETS[b.dataset.id].nom} : le réseau se redessine`);
+  else if (a === 'retirerArret') agir(() => S.retirerArret(m, j, sel));
   else if (a === 'ouvrirTrain') agir(() => S.ouvrirTrain(m, j, sel, Number(b.dataset.c)), 'Ligne de train ouverte');
   else if (a === 'fermerTrain' && confirm('Fermer la ligne ? La voie n’est pas remboursée.')) agir(() => S.fermerTrain(m, j, sel, Number(b.dataset.c)));
   else if (a === 'demolir' && confirm('Démolir ? Rien n’est remboursé (Ctrl+Z pour annuler).')) agir(() => S.demolir(m, j, sel));
@@ -612,7 +633,7 @@ function conseils() {
     ['malades', j.pop > 1000 && (j.malades || 0) > j.pop * 0.02, `${fmt(j.malades || 0)} malades : un centre hospitalier, de la nature près des logements, moins de fumées.`],
     ['malVue', !!j.malVue, 'Vos émissions de CO₂ indignent l’archipel : énergies propres, pôle de transports, moins d’industrie lourde.'],
     ['bonheur', j.bonheur < 45, 'Les habitants sont mécontents : parcs et loisirs, impôts plus doux, moins de nuisances près des logements.'],
-    ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port ou des routes en plus.'],
+    ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port, des routes, ou des arrêts de bus et de tram (fiche d’un quartier).'],
   ];
 }
 function majConseil() {
