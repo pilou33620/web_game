@@ -147,7 +147,7 @@ function synchroniser() {
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
-  const tr = m.iles.flatMap(i => i.trains || []), kt = JSON.stringify(tr.map(l => l.cases));
+  const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), kt = JSON.stringify(tr.map(l => [l.cases, l.genre]));
   if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr); }
   if (calque) dessinerCalque();
 }
@@ -298,6 +298,8 @@ function majPalette() {
 }
 $('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.outil) choisirOutil(b.dataset.outil); else if (b.dataset.type) choisirOutil('construire', b.dataset.type); };
 
+/** La rame d'une ligne : du fret si ses gares desservent surtout de l'industrie, des voyageurs sinon. */
+const genreLigne = (ile, l) => ile.quartiers.reduce((f, q) => f + ([l.a, l.b].some(g => S.dist(carte.cases[q.c], carte.cases[g]) <= 2) ? { industrie: 1, habitat: -1, loisir: -1 }[TYPES[q.type].genre] || 0 : 0), 0) > 0 ? 'fret' : 'voyageurs';
 /** Repose toutes les voies ferrées et leurs trains (le moteur : Rails, Vehicles.addTrain) ; les cases de la voie sont défrichées. */
 function poserTrains(lignes) {
   const R = e.rails, Ve = e.vehicles, avant = new Set(R.lines.flatMap(l => l.cells));
@@ -306,7 +308,7 @@ function poserTrains(lignes) {
   for (const l of lignes) {
     const cells = l.cases.map(c => grid.cells[c]);
     for (const c of cells) { avant.delete(c); if (!c.building && e.vegetation.items.some(it => it.cell === c)) { e.vegetation.clearCell(c); arbres = true; } }
-    Ve.addTrain(R.add(cells), 3);
+    Ve.addTrain(R.add(cells), 3, l.genre);
   }
   for (const c of avant) if (!c.building && !c.road) { e.vegetation.populateCell(c, rngVue); arbres = true; } // (une voie retirée : la case reverdit)
   if (arbres) e.vegetation.rebuild();
