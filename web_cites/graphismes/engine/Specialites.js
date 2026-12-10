@@ -13,6 +13,7 @@ import './specialites/services.js';
 import './specialites/loisirs.js';
 import './specialites/transports.js';
 import './specialites/mobilite.js';
+import './specialites/digues.js'; // (la digue, commune à plusieurs familles : en dernier)
 export { SPECIALITES, specialite, typeSpecialise, baseModerne, OUTILS } from './Quartiers.js';
 /** Les familles et leurs quartiers de base. */
 export const FAMILLES = {

@@ -34,4 +34,5 @@ export default [
   Ordres de grandeur : un quartier de base au niveau 3 vaut 3 fois ses valeurs de `TYPES` ; une spécialité vaut environ un niveau de plus,
   orienté. Coût : 1 500 à 6 000 € (jusqu'à 15 000 € pour une spécialité débloquée par une technologie chère). 3 ou 4 spécialités par base,
   dont 1 ou 2 débloquées par une technologie.
+- **La digue** (`digues.js`) est commune à plusieurs bases et compte en plus des 3 ou 4 ; `bord: true` : posée seulement en bord de mer ou de fleuve.
 - **Vérifier.** `node tests/specialites.mjs <famille>` (depuis web_cites) : format, valeurs connues, et mêmes identifiants que le moteur.

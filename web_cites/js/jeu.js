@@ -10,6 +10,7 @@ import { Buildings, Roads, Rails, PowerLines, CATALOG } from '../graphismes/engi
 import { Ambiance } from '../graphismes/engine/Ambiance.js';
 import { Weather } from '../graphismes/engine/Weather.js';
 import { Particles } from '../graphismes/engine/Particles.js';
+import { Catastrophes } from '../graphismes/engine/Catastrophes.js';
 import { Clouds } from '../graphismes/engine/Clouds.js';
 import { Vehicles } from '../graphismes/engine/Vehicles.js';
 import { LightPools } from '../graphismes/engine/Lights.js';
@@ -62,6 +63,7 @@ e.rails = new Rails(e);
 e.power = e.add(new PowerLines(e, e.buildings.bodyMat));
 e.vehicles = e.add(new Vehicles(e, e.buildings.bodyMat, e.buildings.winMat));
 e.particles = e.add(new Particles(e));
+e.catastrophes = e.add(new Catastrophes(e)); // (éruption, tornade, vague : jouerCatastrophes)
 e.clouds = e.add(new Clouds(e));
 e.props = new THREE.Group(); e.scene.add(e.props);
 e.lights = e.add(new LightPools(e));
@@ -175,7 +177,7 @@ addEventListener('beforeunload', sauvegarder);
 
 function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null;
-  S.avancer(m); pile.length = refaits.length = 0; synchroniser(); majTout();
+  S.avancer(m); pile.length = refaits.length = 0; synchroniser(); majTout(); jouerCatastrophes();
   for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) message(x.texte, x.genre);
   if (m.mois % 3 === 0) sauvegarder();
   const gouv = j.quartiers.find(q => q.type === 'gouvernement' && q.etat === 'actif'); // (le cortège part de la place du gouvernement)
@@ -183,6 +185,15 @@ function moisSuivant() {
   else if (Math.random() < 0.2) e.quartiersVie.evenement('match');
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>La dette de ${esc(j.nom)} dépasse 30 000 €. Les créanciers prennent le pouvoir… Vous pouvez continuer pour tenter de redresser l'île, ou recommencer.</p>`); }
+}
+/** Les catastrophes du mois à l'image (m.evenements : la zone de chacune, les quartiers noyés ou secoués). */
+function jouerCatastrophes() {
+  const K = e.catastrophes, cell = (c) => grid.cells[c], noyes = m.evenements.filter(x => x.type === 'inondation').map(x => cell(x.c));
+  for (const x of m.evenements) {
+    if (x.zone?.length) { const z = x.zone.map(cell); if (x.type === 'eruption') K.eruption(z[0]); else if (x.type === 'grondement') K.eruption(z[0], { force: 0.4, duree: 8 }); else if (x.type === 'tornade') K.tornade(z); else if (x.type === 'razdemaree') K.vague(z); }
+    else if (x.type === 'seisme') { const c = cell(x.c); for (let k = 0; k < 14; k++) e.particles.emit('dust', c.x + (Math.random() - 0.5), c.h + 0.1, c.z + (Math.random() - 0.5)); } // (un nuage de gravats)
+  }
+  if (noyes.length) K.vague(noyes);
 }
 function fin(html) { $('#finTexte').innerHTML = html; $('#fin').classList.add('on'); vitesse = 0; majVitesse(); }
 
@@ -343,10 +354,13 @@ function majBarre() {
   $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
   // les alertes et les événements en cours
   const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation' };
-  $('#pAlertes').innerHTML = m.alertes.filter(a => a.iles.includes(j.id)).map(a => `<span class="pill mal" title="${a.type === 'tempete' ? 'Des garde-côtes (spécialité du port) protègent la côte' : 'Un parc ou une réserve au bord du fleuve protège les quartiers'}">⚠️ ${a.type === 'tempete' ? 'Tempête' : 'Crue'} dans ${a.mois - m.mois} mois</span>`).join('')
+  $('#pAlertes').innerHTML = m.alertes.filter(a => a.iles.includes(j.id)).map(a => `<span class="pill mal" title="${ALERTE(a)[1]}">⚠️ ${ALERTE(a)[0]} dans ${a.mois - m.mois} mois</span>`).join('')
     + Object.entries(j.evts).map(([k, n]) => `<span class="pill moyen">${EV[k] || k} · ${n} mois</span>`).join('');
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
+/** Une alerte : [son nom, ce qui protège]. */
+const ALERTE = (a) => a.type === 'tempete' ? ['Tempête', 'Des garde-côtes (spécialité de Police et pompiers) protègent la côte'] : a.type === 'eruption' ? ['Éruption', 'Le volcan gronde : coulée au pied du volcan (3 cases), cendres jusqu’à 5 cases ; un hôpital soigne les blessés']
+  : a.forte ? ['Grande crue', 'Une digue (spécialité d’un quartier du bord) protège son quartier et ses voisins'] : ['Crue', 'Un parc ou une réserve au bord du fleuve, ou une digue, protège les quartiers'];
 /** Les trois jauges de la demande RCI : la barre monte au-dessus du trait si la demande est forte, descend dessous s'il y a trop de ce type. */
 const RCI = [['r', 'R', 'var(--vert)', 'Résidentiel'], ['c', 'C', 'var(--bleu)', 'Commerce'], ['i', 'I', 'var(--or)', 'Industrie']];
 const jauges = (d) => RCI.map(([k, l, coul, nom]) => { const v = d[k], h = Math.abs(v) * 50; return `<span class="l" style="color:${coul}">${l}</span><span class="j" title="${nom} : ${v > 0.15 ? 'demandé' : v < -0.15 ? 'en trop' : 'équilibré'}"><b style="background:${coul};height:${h}%;${v >= 0 ? 'bottom' : 'top'}:50%"></b></span>`; }).join('');
@@ -605,7 +619,7 @@ function conseils() {
     ['logements', !a('residentiel'), 'Des habitants : posez des quartiers résidentiels, loin des usines et des déchets.'],
     ['emplois', !a('commerce', 'industrie'), 'Des emplois : une zone commerciale (propre) ou industrielle (plus d’emplois, mais polluante).'],
     ['route', j.quartiers.some(q => !t.serv.has(q.c)), 'Un quartier n’est pas relié au centre-ville : prenez l’outil Route (R) et touchez les cases qui les séparent.'],
-    ['alerte', !!alerte, alerte && `${alerte.type === 'tempete' ? 'Une tempête arrive' : 'Une crue arrive'} dans ${alerte.mois - m.mois} mois : ${alerte.type === 'tempete' ? 'un port spécialisé « garde-côtes » protège la côte' : 'un parc ou une réserve au bord du fleuve protège les quartiers'}. Les dégâts se réparent depuis la fiche du quartier.`],
+    ['alerte', !!alerte, alerte && `${ALERTE(alerte)[0]} dans ${alerte.mois - m.mois} mois : ${ALERTE(alerte)[1].replace(/^./, x => x.toLowerCase())}. Les dégâts se réparent depuis la fiche du quartier.`],
     ['elec', r.elec < 1, 'Pénurie d’électricité : améliorez et spécialisez la zone énergétique, ou achetez du courant (onglet Commerce).'],
     ['eauP', r.eau < 1, 'Pénurie d’eau : un second château d’eau, du dessalement, ou un contrat avec une île voisine.'],
     ['dechetsP', r.dechets < 1, 'Les déchets débordent : un pôle déchets de plus, ou achetez du traitement à une autre île.'],
@@ -672,7 +686,7 @@ addEventListener('keydown', (ev) => {
   else if (k === 'i') choisirOutil('inspecter');
 });
 $('#bAnnuler').onclick = annuler; $('#bRefaire').onclick = refaire;
-$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${esc(j.nom)} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
+$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${esc(j.nom)} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
 $('#mReprendre').onclick = () => $('#menu').classList.remove('on');
 $('#mQualite').value = qualite; $('#mQualite').onchange = (ev) => localStorage.setItem('web_cites:qualite', ev.target.value);
 const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { localStorage.removeItem(CLE); m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
@@ -707,13 +721,14 @@ function accueil() {
   if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => demarrer(S.charger(sauve, carte)); } else localStorage.removeItem(CLE);
   majSauvegardes();
   $('#aDifficulte').innerHTML = Object.entries(S.DIFFICULTES).map(([k, D]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${D.nom} (${fmt(D.tresor)} € au départ)</option>`).join('');
+  $('#aCatastrophes').innerHTML = Object.entries(S.CATASTROPHES).map(([k, K]) => `<option value="${k}" ${k === 'normales' ? 'selected' : ''}>${K.nom}</option>`).join('');
   $('#choixIles').innerHTML = carte.iles.map((v, k) => {
     const cases = v.cases.map(c => carte.cases[c]), sol = cases.filter(c => c.sol).length, cote = cases.filter(c => c.sol && c.cote).length, fleuve = cases.some(c => c.bordFleuve);
-    return `<button data-ile="${k}"><b>${esc(v.nom)}</b><br><small>${sol} cases constructibles · ${cote} sur la côte${fleuve ? ' · un fleuve (barrage possible… et des ponts)' : ''}${sol < 150 ? ' · petite île' : sol > 220 ? ' · grande île' : ''}</small></button>`;
+    return `<button data-ile="${k}"><b>${esc(v.nom)}</b><br><small>${sol} cases constructibles · ${cote} sur la côte${fleuve ? ' · un fleuve (barrage possible… et des ponts)' : ''}${v.volcans.length ? ' · un volcan endormi' : ''}${sol < 150 ? ' · petite île' : sol > 220 ? ' · grande île' : ''}</small></button>`;
   }).join('');
   $('#choixIles').onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
-    const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value });
+    const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value });
     monde.graine = graine; demarrer(monde);
   };
   $('#accueil').classList.add('on');

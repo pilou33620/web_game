@@ -34,10 +34,11 @@ const OUTILS = () => {
 // ── Bureau ───────────────────────────────────────────────────
 const p = await ouvrir({ viewport: { width: 1440, height: 860 } });
 await p.evaluate(OUTILS);
-await p.evaluate(() => { localStorage.removeItem('web_cites:conseiller'); document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aGraine').value = '12345'; document.querySelector('#choixIles button:nth-child(9)').click(); });
+await p.evaluate(() => { localStorage.removeItem('web_cites:conseiller'); document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aCatastrophes').value = 'frequentes'; document.querySelector('#aGraine').value = '12345'; document.querySelector('#choixIles button:nth-child(9)').click(); });
 await p.waitForTimeout(1500);
-const debut = await p.evaluate(() => { const m = window.cites.monde, j = m.iles[m.joueur]; return { diff: m.difficulte, graine: m.graine, tresor: j.tresor, conseil: document.querySelector('#conseil.on #conseilTxt')?.textContent || '' }; });
+const debut = await p.evaluate(() => { const m = window.cites.monde, j = m.iles[m.joueur]; return { diff: m.difficulte, cata: m.catastrophes, graine: m.graine, tresor: j.tresor, conseil: document.querySelector('#conseil.on #conseilTxt')?.textContent || '' }; });
 ok(debut.diff === 'difficile' && debut.graine === 12345 && debut.tresor === 15000, 'accueil : difficulté et graine ' + JSON.stringify(debut));
+ok(debut.cata === 'frequentes', 'accueil : catastrophes fréquentes ' + JSON.stringify(debut));
 ok(/électricité/.test(debut.conseil), 'conseiller : premier pas (électricité) : ' + debut.conseil);
 await p.screenshot({ path: `${out}/ui-debut.png` });
 
@@ -166,6 +167,18 @@ await p.evaluate(() => {
 });
 await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/ui-budget-fiche.png` });
 
+// une grande crue annoncée arrive : les quartiers du bord sont noyés à l'image (une vague), le journal le dit
+const crue = await p.evaluate(() => {
+  const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c = C.find(x => x.ile === j.id && x.sol && x.bordFleuve && !window.cites.S.quartierEn(m, x.i));
+  j.quartiers.push({ type: 'residentiel', c: c.i, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }); m._occ = null;
+  const pill = () => document.querySelector('#pAlertes').textContent;
+  m.alertes.push({ type: 'crue', forte: true, mois: m.mois + 2, iles: [j.id] }); window.cites.moisSuivant(); const annonce = pill(); // (moisSuivant met la barre à jour)
+  let n = 0; window.cites.moisSuivant(); while (!m.evenements.some(e => e.type === 'inondation') && n++ < 8) { Object.assign(j.quartiers.find(q => q.c === c.i), { etat: 'actif', malus: 0 }); m.alertes = [{ type: 'crue', forte: true, mois: m.mois + 1, iles: [j.id] }]; window.cites.moisSuivant(); }
+  const r = { annonce, vague: hexa.catastrophes.actifs.some(a => a.type === 'vague'), journal: m.journal.some(x => /Grande crue/.test(x.texte)) };
+  j.quartiers = j.quartiers.filter(q => q.c !== c.i); m._occ = null; return r;
+});
+ok(/Grande crue/.test(crue.annonce) && crue.vague && crue.journal, 'grande crue : alerte, vague à l’image, journal ' + JSON.stringify(crue));
+
 // trois emplacements : sauver, supprimer ; couper le conseiller ; recharger la page, charger
 const avant = await p.evaluate(() => {
   const $ = (s) => document.querySelector(s), m = window.cites.monde;
@@ -176,7 +189,7 @@ const avant = await p.evaluate(() => {
   $('#conseil [data-c="couper"]')?.click();
   return { mois: m.mois, quartiers: m.iles[m.joueur].quartiers.length, info, e2: !!localStorage.getItem('web_cites:emplacement2'), e3: !!localStorage.getItem('web_cites:emplacement3'), conseil: document.querySelector('#conseil').classList.contains('on') || localStorage.getItem('web_cites:conseiller') !== 'non' };
 });
-ok(/12345/.test(avant.info) && /Difficile/.test(avant.info), 'menu : graine et difficulté ' + avant.info);
+ok(/12345/.test(avant.info) && /Difficile/.test(avant.info) && /catastrophes fréquentes/.test(avant.info), 'menu : graine, difficulté et catastrophes ' + avant.info);
 ok(avant.e2 && !avant.e3, 'emplacements : sauver et supprimer');
 ok(!avant.conseil, 'conseiller coupé');
 await p.evaluate(() => window.cites.moisSuivant()); // (la sauvegarde automatique, elle, aura un mois de plus)

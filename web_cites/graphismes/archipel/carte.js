@@ -16,7 +16,7 @@ import { makeRng, makeNoise2D, fbm, clamp, smoothstep } from '../engine/noise.js
 
 const GRAINE = 'archipel-france';
 
-// ── Les villes : [nom, longitude, latitude, population (M), rotation de l'île, aspect, massifs [dx, dz, rayon, hauteur, neige]]
+// ── Les villes : [nom, longitude, latitude, population (M), rotation de l'île, aspect, massifs [dx, dz, rayon, hauteur, neige, volcan]]
 const ECH = 21, COS = Math.cos(46.2 * Math.PI / 180), LON0 = 1.8, LAT0 = 46.2;
 const place = (lon, lat) => ({ x: (lon - LON0) * COS * ECH, z: (LAT0 - lat) * ECH });
 const VILLES = [
@@ -31,7 +31,7 @@ const VILLES = [
   ['Bordeaux', -0.58, 44.84, 0.26, 1, [1.1, 0.85], []],
   ['Lille', 3.06, 50.63, 0.23, 0.4, [1.1, 0.85], []],
   ['Bayonne', -1.475, 43.49, 0.052, 0.5, [1.1, 0.85], [[0.1, 0.65, 0.5, 2, 0]]],
-  ['Clermont-Ferrand', 3.09, 45.78, 0.147, 0.9, [1.1, 0.85], [[-0.3, -0.1, 0.3, 1.7, 0], [0.15, 0.25, 0.28, 1.4, 0], [-0.05, 0.5, 0.25, 1.5, 0]]],
+  ['Clermont-Ferrand', 3.09, 45.78, 0.147, 0.9, [1.1, 0.85], [[-0.3, -0.1, 0.3, 1.7, 0, 1], [0.15, 0.25, 0.28, 1.4, 0], [-0.05, 0.5, 0.25, 1.5, 0]]], // (le puy de Dôme : un volcan endormi),
 ];
 // ── Les fleuves : points [dx, dz, largeur] en rayons d'île ; m = à partir de quel tronçon l'estuaire s'ouvre
 const FLEUVES = {
@@ -82,15 +82,18 @@ export function carteArchipel({ terrasses: paliers = false } = {}) {
     const a = rng() * 6.283, d = v.rad * (1.5 + rng() * 0.6), c = g.at(v.x + Math.cos(a) * d * 1.15, v.z + Math.sin(a) * d * 0.9);
     if (c && c.h < 0 && g.within(c, 1).every(n => n.h < 0 || n === c)) { c.h = 0.14; c.owner = null; c.islet = true; }
   }
-  // massifs
-  for (const v of ILES) for (const [dx, dz, r, haut, neige] of v.mont) {
-    const o = { x: v.x + dx * v.rad, z: v.z + dz * v.rad }, R = r * v.rad;
+  // massifs (un massif volcan : son sommet est le cratère, `volcan`, dans g.volcans ; endormi, sans lave : les jeux le réveillent)
+  const volcans = [];
+  for (const v of ILES) for (const [dx, dz, r, haut, neige, volcan] of v.mont) {
+    const o = { x: v.x + dx * v.rad, z: v.z + dz * v.rad }, R = r * v.rad; let sommet = null;
     for (const c of g.cells) {
       if (c.h < 0 || c.owner !== v) continue;
       const d = Math.hypot(c.x - o.x, c.z - o.z) / R; if (d > 1) continue;
       const h = 0.28 + (haut - 0.28) * Math.pow(1 - d, 0.9) + bruitX(c.x * 0.4, c.z * 0.4) * 0.2;
       c.h = Math.max(c.h, Math.round(h / 0.28) * 0.28); c.neige = neige; c.mont = true;
+      if (volcan && (!sommet || c.h > sommet.h)) sommet = c;
     }
+    if (sommet) volcans.push(sommet);
   }
   // fleuves : la suite des cases traversées, et l'estuaire creusé dans l'île
   const chaines = [];
@@ -116,6 +119,8 @@ export function carteArchipel({ terrasses: paliers = false } = {}) {
     if (c.mont) c.biome = c.h >= 2.4 ? (c.neige ? 'snow' : 'rock') : c.h >= 1.6 && (c.neige || bruitX(c.x * 0.3, c.z * 0.3) > 0) ? 'rock' : 'forest';
     else if (c.coast && c.h < 0.3) c.biome = 'beach';
   }
+  for (const s of volcans) { s.volcan = true; for (const c of [s, ...s.n]) if (c?.mont) c.biome = 'volcanic'; } // (le cratère et ses flancs : roche volcanique)
+  g.volcans = volcans;
   // profondeur de la mer d'après la distance à la terre
   const dist = new Map(), file = [];
   for (const c of g.cells) if (c.h >= 0) { dist.set(c.i, 0); file.push(c); }

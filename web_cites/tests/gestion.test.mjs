@@ -3,6 +3,8 @@
 import assert from 'assert/strict';
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
 import * as S from '../js/simulation.js';
+import * as G from '../js/gestion.js';
+import { catastrophes, frapper, trajetTornade, volcanDe } from '../js/catastrophes.js';
 const grid = carteArchipel(), fl = new Set(grid.chains.flat());
 const carte = S.carteDepuisGrille(grid, ILES, c => fl.has(c.i)), C = carte.cases;
 const monde = (graine = 7, options) => S.creerMonde(carte, 0, graine, options);
@@ -91,10 +93,10 @@ const poser = (m, ile, type, c) => { assert.equal(S.construire(m, ile, type, c),
   const m2 = S.charger(S.sauver(m), carte); assert.equal(S.sauver(m2), S.sauver(m), 'sauvegarde relue à l’identique');
   assert.equal(m2.difficulte, 'difficile'); assert.equal(m2.iles[0].budget.education, 0.7);
   S.avancer(m); S.avancer(m2); assert.equal(S.sauver(m2), S.sauver(m), 'même suite après relecture');
-  const vieux = JSON.parse(S.sauver(m)); for (const k of ['difficulte', 'meteo', 'alertes', 'evenements']) delete vieux[k];
+  const vieux = JSON.parse(S.sauver(m)); for (const k of ['difficulte', 'catastrophes', 'meteo', 'alertes', 'evenements']) delete vieux[k];
   for (const i of vieux.iles) { delete i.budget; delete i.prets; delete i.evts; for (const q of i.quartiers) delete q.degats; }
   const m3 = S.charger(JSON.stringify(vieux), carte);
-  assert.equal(m3.difficulte, 'normal'); assert.deepEqual(m3.iles[0].prets, []); assert.equal(m3.iles[0].budget.sante, 1); assert.deepEqual(m3.alertes, []);
+  assert.equal(m3.difficulte, 'normal'); assert.equal(m3.catastrophes, 'normales', 'vieille sauvegarde : catastrophes normales'); assert.deepEqual(m3.iles[0].prets, []); assert.equal(m3.iles[0].budget.sante, 1); assert.deepEqual(m3.alertes, []);
   for (let k = 0; k < 12; k++) S.avancer(m3);
   assert.ok(m3.iles.every(i => Number.isFinite(i.tresor) && Number.isFinite(i.pop)), 'ancienne sauvegarde jouable');
   assert.equal(S.sauver(S.charger(S.sauver(m3), carte)), S.sauver(m3));
@@ -127,5 +129,53 @@ const poser = (m, ile, type, c) => { assert.equal(S.construire(m, ile, type, c),
   const tEte = touristes(6), tHiver = touristes(0); assert.ok(tEte > tHiver * 1.4, `touristes : été ${tEte}, hiver ${tHiver}`);
   // une vieille sauvegarde sans vent ni météo : effets neutres pour le vent
   const v = JSON.parse(S.sauver(m)); delete v.vent; delete v.meteo; const mv = S.charger(JSON.stringify(v), carte); assert.equal(mv.iles[0]._meteo.eolien, 0.95);
+}
+// 7. catastrophes naturelles : le réglage, chacune peut arriver, la digue, la sécurité et l'hôpital protègent
+{
+  const N = () => {}, zero = () => 0, vols = carte.iles.filter(i => i.volcans.length);
+  assert.deepEqual(vols.map(i => i.nom), ['Clermont-Ferrand'], 'un volcan, à Clermont-Ferrand'); const kv = carte.iles.indexOf(vols[0]);
+  assert.equal(monde(1).catastrophes, 'normales'); assert.equal(monde(1, { catastrophes: 'frequentes' }).catastrophes, 'frequentes'); assert.equal(monde(1, { catastrophes: 'nimporte' }).catastrophes, 'normales');
+  const actif = (ile, type, c, specs = [], niveau = 1) => { const q = { type, c, niveau, etat: 'actif', specs, bon: 0, malus: 0 }; ile.quartiers.push(q); return q; };
+  const garnir = (m) => { for (const ile of m.iles) for (const c of carte.iles[ile.id].cases.filter(c => C[c].sol && (C[c].cote || C[c].bordFleuve)).slice(0, 4)) if (!S.quartierEn(m, c)) actif(ile, 'residentiel', c); m._occ = null; };
+  // « Aucune » : jamais, même quand le hasard dit oui à tout ; sinon, le hasard qui dit oui déclenche
+  const ma = monde(2, { catastrophes: 'aucune' }); garnir(ma);
+  for (let k = 0; k < 300; k++) { ma.mois++; ma.evenements = []; catastrophes(ma, zero, N); assert.ok(!ma.evenements.length && !ma.alertes.length, '« Aucune » : pas de catastrophe'); }
+  const mn = monde(2); garnir(mn); mn.mois++; mn.evenements = []; catastrophes(mn, zero, N);
+  assert.ok(mn.alertes.some(a => a.type === 'eruption' && a.iles[0] === kv) && mn.evenements.some(e => e.type === 'grondement'), 'le volcan gronde un mois avant');
+  assert.ok(mn.iles.every(i => i.calme > mn.mois), 'puis un répit');
+  // sur cent ans en « Fréquentes » : les cinq catastrophes, et pas une par mois
+  const mf = monde(8, { catastrophes: 'frequentes' }); garnir(mf); let x = 5; const A = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; const vu = {}; let joueur = 0;
+  for (let k = 0; k < 1200; k++) { mf.mois++; mf.evenements = []; catastrophes(mf, A, N); for (const e of mf.evenements) if (e.zone) { vu[e.type] = 1; if (e.ile === 0) joueur++; } for (const a of mf.alertes) if (a.forte) { vu.inondation = 1; a.mois = 0; } mf.alertes = mf.alertes.filter(a => a.mois > mf.mois || a.type === 'eruption'); }
+  assert.deepEqual(Object.keys(vu).sort(), ['eruption', 'grondement', 'inondation', 'razdemaree', 'seisme', 'tornade'], 'toutes peuvent arriver : ' + Object.keys(vu));
+  assert.ok(joueur >= 10 && joueur <= 100, `fréquentes mais pas mensuelles : ${joueur} en cent ans sur l’île du joueur`);
+  // l'éruption : la coulée au pied du volcan
+  const me = monde(3), ie = me.iles[kv], v = volcanDe(me, kv), pied = C.find(c => c.ile === kv && c.sol && S.dist(c, C[v]) <= 3 && !S.quartierEn(me, c.i)), qe = actif(ie, 'industrie', pied.i); me._occ = null;
+  me.evenements = []; frapper(me, A, N, 'eruption', ie); assert.ok(qe.etat === 'ruine' || qe.degats >= 4, 'éruption : la coulée');
+  // le raz-de-marée et la digue (spécialité d'un quartier du bord, niveau 2) : son quartier et ses voisins sont à l'abri
+  const mr = monde(4), jr = mr.iles[0], cotes = C.filter(c => c.ile === 0 && c.sol && c.cote && !S.quartierEn(mr, c.i));
+  const a0 = cotes.find(c => c.v.some(n => cotes.includes(C[n]))), a1 = C[a0.v.find(n => cotes.includes(C[n]))], loin = cotes.find(c => S.dist(c, a0) > 3);
+  const qd = actif(jr, 'residentiel', a0.i, [], 2), qv = actif(jr, 'commerce', a1.i), ql = actif(jr, 'residentiel', loin.i); mr._occ = null;
+  assert.equal(S.specialiser(mr, jr, a0.i, 'digue'), ''); qd.etat = 'actif';
+  const terre = C.find(c => c.ile === 0 && c.sol && !c.cote && !c.bordFleuve && !S.quartierEn(mr, c.i)), qt = actif(jr, 'residentiel', terre.i, [], 2); mr._occ = null;
+  assert.match(S.choixSpecialites(mr, jr, terre.i).find(x => x.s.id === 'digue').raison, /bord de mer ou de fleuve/, 'pas de digue dans les terres'); qt.etat = 'friche';
+  mr.evenements = []; frapper(mr, zero, N, 'razdemaree', jr);
+  assert.ok(qd.etat === 'actif' && !qd.degats && qv.etat === 'actif' && !qv.degats, 'la digue protège son quartier et ses voisins'); assert.equal(ql.etat, 'ruine', 'sans digue : en ruine');
+  // la grande crue (la crue existante, renforcée) : la digue aussi
+  const fl = C.filter(c => c.ile === 0 && c.sol && c.bordFleuve && !c.cote && !S.quartierEn(mr, c.i)), f0 = fl.find(c => c.v.some(n => fl.includes(C[n])) && !S.quartierEn(mr, c.i));
+  const qf = actif(jr, 'industrie', f0.i, ['digue'], 2), qf2 = actif(jr, 'residentiel', f0.v.find(n => fl.includes(C[n]))); mr._occ = null;
+  for (let k = 0; k < 6; k++) { mr.alertes = [{ type: 'crue', forte: true, mois: mr.mois + 1, iles: [0] }]; S.avancer(mr); for (const q of [qf, qf2]) Object.assign(q, { etat: 'actif', malus: 0 }); } // (non desservis : on les remet en service)
+  assert.ok(!qf.degats && !qf2.degats && qf.etat === 'actif' && mr.journal.some(x => /Grande crue : .* épargné grâce à la digue/.test(x.texte)), 'grande crue arrêtée par la digue');
+  // séisme et tornade : police et pompiers (la sécurité reçue) limitent les dégâts
+  const ms = monde(5), js = ms.iles[0], cs = C.filter(c => c.ile === 0 && c.sol && !S.quartierEn(ms, c.i)), q1 = actif(js, 'residentiel', cs[0].i), q2 = actif(js, 'residentiel', cs[5].i); ms._occ = null;
+  q1.recu = { securite: 3 }; q2.recu = {}; ms.evenements = []; frapper(ms, () => 0.2, N, 'seisme', js);
+  assert.ok(!q1.degats && q2.degats > 0, 'séisme : épargné près de la caserne');
+  const demi = () => 0.5, tr = trajetTornade(ms, demi, 0);
+  assert.ok(C[tr[0]].cote && C[tr.at(-1)].cote && S.dist(C[tr[0]], C[tr.at(-1)]) >= 5 && tr.every((c, k) => !k || C[c].v.includes(tr[k - 1])), 'tornade : d’une côte à l’autre, case à case');
+  const surTrajet = tr.filter(c => C[c].sol && !S.quartierEn(ms, c)), q3 = actif(js, 'residentiel', surTrajet[0]), q4 = actif(js, 'residentiel', surTrajet.at(-1)); ms._occ = null;
+  q3.recu = { securite: 3 }; q4.recu = {}; ms.evenements = []; frapper(ms, demi, N, 'tornade', js);
+  assert.ok(!q3.degats && q4.degats > 0 && ms.evenements.some(e => e.type === 'tornade' && e.zone.length === tr.length), 'tornade : sur son passage, sauf près de la caserne');
+  // l'hôpital : les blessés coûtent moitié moins de bonheur
+  const mh = monde(6), jh = mh.iles[0]; jh.bonheur = 60; G.blesses(mh, N, jh, 4, 'seisme'); const sans = 60 - jh.bonheur;
+  actif(jh, 'hopital', cs[9].i); jh.bonheur = 60; G.blesses(mh, N, jh, 4, 'seisme'); assert.equal(60 - jh.bonheur, sans / 2, 'hôpital : moins de bonheur perdu');
 }
 console.log('OK  gestion');
