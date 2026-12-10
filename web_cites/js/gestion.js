@@ -24,8 +24,15 @@ export function normaliser(m) {
   m.difficulte = DIFFICULTES[m.difficulte] ? m.difficulte : 'normal';
   m.catastrophes = CATASTROPHES[m.catastrophes] ? m.catastrophes : 'normales'; // (une vieille sauvegarde : normales)
   m.meteo ??= 'clair'; m.alertes ??= []; m.evenements ??= [];
-  for (const ile of m.iles) { ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= []; }
+  for (const ile of m.iles) {
+    ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= [];
+    for (const q of ile.quartiers) if (q.type === 'industrie' && q.specs?.includes('chai')) { // (une vieille sauvegarde : le chai a quitté l'industrie, le vignoble agricole le remplace)
+      q.specs = q.specs.filter(x => x !== 'chai'); ile.tresor += CHAI_REMBOURSE;
+      if (ile.id === m.joueur) m.journal.unshift({ mois: m.mois, texte: `Le chai de votre zone industrielle ferme : le vin 🍷 vient désormais du Vignoble des quartiers agricoles. ${CHAI_REMBOURSE.toLocaleString('fr-FR')} € remboursés.`, genre: 'info' });
+    }
+  }
 }
+const CHAI_REMBOURSE = 3000; // (ce que coûtait la spécialité « Agroalimentaire et chai »)
 
 // ── Le budget des services ───────────────────────────────────
 export const SERVICES = { sante: 'Santé', securite: 'Sécurité', education: 'Éducation', transports: 'Transports', dechets: 'Déchets', reseaux: 'Énergie et eau' };
@@ -58,6 +65,7 @@ export function ajuster(v, q, ile) {
   const M = ile._meteo; if (!M) return; // (la saison et la météo du mois : effetsMeteo, posé par calculer)
   for (const s of v.specs || []) if (s.base === 'energie' && M[s.id]) v.prod.elec = (v.prod.elec || 0) + (s.effets?.prod?.elec || 0) * (M[s.id] - 1); // (éolien, solaire)
   if (TYPES[q.type].genre === 'habitat' && v.conso.elec) v.conso.elec *= M.chauffage;
+  if (q.type === 'agricole' && q.niveau < 3) for (const r in v.prod) v.prod[r] *= recolte(M, v.specs);
 }
 
 /** Les îles IA : budget (serré dans le rouge, large quand elles sont riches), réparations. Renvoie true si l'IA ne bâtit pas ce mois-ci (facile). */
@@ -137,6 +145,9 @@ const NOM_SAISON = { hiver: 'Hiver', printemps: 'Printemps', ete: 'Été', autom
 const CIEL = { clair: 'ciel clair', nuageux: 'nuageux', pluie: 'pluie', brume: 'brume', neige: 'neige', gel: 'gel', canicule: 'canicule', orage: 'orage', tempete: 'tempête' };
 const SOLEIL = { hiver: 0.75, printemps: 1, ete: 1.2, automne: 0.9 }, NUAGES = { clair: 1.1, canicule: 1.15, gel: 1.05, nuageux: 0.85, brume: 0.85, pluie: 0.75, orage: 0.75, neige: 0.7, tempete: 0.7 };
 const VACANCES = { hiver: 0.75, printemps: 1, ete: 1.3, automne: 1 }, PLAGE = { hiver: 0.8, ete: 1.25 }; // (sur l'année : ≈ 1)
+/** Les récoltes des quartiers agricoles (niveaux 1 et 2) : la saison (sur l'année : ≈ 1), puis la météo ; l'irrigation et les serres réduisent les pertes. */
+const RECOLTE = { hiver: 0.1, printemps: 0.8, ete: 1.4, automne: 1.7 }, RECOLTE_METEO = { canicule: 0.5, gel: 0.6, neige: 0.8, orage: 0.85, tempete: 0.7 };
+export const IRRIGATION = 0.5; // (part des pertes qui reste avec l'irrigation et les serres)
 const pct = (f) => `${f >= 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)} %`;
 /** Ce que la saison (du mois affiché) et la météo font à l'économie, en multiplicateurs : eolien et solaire (la part de ces spécialités dans
  *  la production), tourisme (touristes au départ de chaque île), plage (attrait des loisirs côtiers), chauffage (électricité des logements) ;
@@ -144,14 +155,17 @@ const pct = (f) => `${f >= 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)} 
 export function effetsMeteo(m) {
   const s = saison(m.mois % 12), f = m.vent?.force ?? 0.5, froid = m.meteo === 'gel' || m.meteo === 'neige';
   const e = { saison: s, eolien: Math.round((0.65 + 0.6 * f) * 100) / 100, solaire: clamp(Math.round(SOLEIL[s] * (NUAGES[m.meteo] ?? 1) * 100) / 100, 0.7, 1.3),
-    tourisme: VACANCES[s], plage: PLAGE[s] ?? 1, chauffage: froid ? 1.25 : s === 'hiver' ? 1.15 : 1 };
+    tourisme: VACANCES[s], plage: PLAGE[s] ?? 1, chauffage: froid ? 1.25 : s === 'hiver' ? 1.15 : 1, recolte: Math.round(RECOLTE[s] * (RECOLTE_METEO[m.meteo] ?? 1) * 100) / 100 };
   const N = NOM_SAISON[s], fort = f >= 0.7 ? 'Vent fort' : f <= 0.4 ? 'Vent faible' : 'Vent modéré', loin = (x) => Math.abs(x - 1) >= 0.05;
   e.textes = [loin(e.chauffage) && `${N}${froid ? `, ${CIEL[m.meteo]}` : ''} : chauffage ${pct(e.chauffage)} d’électricité dans les logements`,
     loin(e.eolien) && `${fort} (${Math.round(f * 100)} %) : éoliennes ${pct(e.eolien)}`,
     loin(e.solaire) && `${N}, ${CIEL[m.meteo] || m.meteo} : fermes solaires ${pct(e.solaire)}`,
+    loin(e.recolte) && `${N}${RECOLTE_METEO[m.meteo] ? `, ${CIEL[m.meteo]}${m.meteo === 'canicule' ? ' et sécheresse' : ''}` : ''} : récoltes des quartiers agricoles ${pct(e.recolte)} (les tours agricoles n’y sont pas sensibles)`,
     loin(e.tourisme) && `${N} : touristes ${pct(e.tourisme)}${loin(e.plage) ? `, plages et loisirs côtiers ${pct(e.plage)} d’attrait` : ''}`].filter(Boolean);
   return e;
 }
+/** Le multiplicateur des récoltes d'un quartier agricole (niveaux 1 et 2) ce mois-ci, selon ses spécialités. */
+export const recolte = (M, specs = []) => (M.recolte < 1 && specs.some(s => s.id === 'irrigation') ? 1 - (1 - M.recolte) * IRRIGATION : M.recolte);
 const tirer = (A, l) => l[Math.floor(A() * l.length)];
 const nomIle = (m, id) => m.iles[id].nom;
 const protegeTempete = (ile) => ile.quartiers.some(q => q.etat === 'actif' && q.specs?.includes('gardecotes'));

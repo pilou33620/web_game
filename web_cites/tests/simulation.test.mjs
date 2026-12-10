@@ -42,18 +42,6 @@ j.tresor = Math.max(j.tresor, 20000); // (le câble se paie avant de parler à l
 assert.match(S.proposer(m, { de: 0, vers: cible.id, res: 'eau', qte: 5, prix: 10, mois: 6 }).raison || '', /embargo/i, 'proposition refusée');
 // faillite
 j.tresor = -40000; S.avancer(m); assert.ok(m.faillite, 'faillite déclarée');
-// les vignes du chai craignent la pollution : moins de vin à côté d'un pôle chimique
-const vin = (avecChimie) => {
-  const mv = S.creerMonde(carte, 0, 3), jv = mv.iles[0]; jv.tresor = 1e6;
-  const libres = (c) => C[c].v.filter(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(mv, n));
-  const a = libres(jv.quartiers[0].c)[0]; S.construire(mv, jv, 'industrie', a);
-  const b = libres(a)[0]; if (avecChimie) S.construire(mv, jv, 'industrie', b);
-  const finir = () => { for (const q of jv.quartiers.filter(q => q.type === 'industrie')) { q.etat = 'actif'; q.niveau = 2; } };
-  finir(); S.specialiser(mv, jv, a, 'chai'); if (avecChimie) S.specialiser(mv, jv, b, 'chimie');
-  finir(); for (let k = 0; k < 30; k++) { S.calculer(mv, jv); E.moisEnvironnement(mv, () => 0.5); } // (la pollution de l'air s'accumule)
-  jv.pop = 20000; S.calculer(mv, jv); return jv._t.prod.vin; // (non arrondi)
-};
-assert.ok(vin(true) < vin(false), 'la pollution fait baisser le vin du chai');
 // les ferries : deux ports, une ligne payée une fois, l'entretien de chaque côté, deux fois plus de touristes de l'une vers l'autre
 const touristes = (avecFerry) => {
   const mf = S.creerMonde(carte, 0, 5), a = mf.iles[0], b = mf.iles[1]; a.tresor = b.tresor = 1e6;
@@ -187,4 +175,69 @@ console.log('OK  simulation');
   for (let k = 0; k < 3; k++) S.avancer(mv);
   assert.ok(av.niveau === 3 && S.niveauEducation(av) === 0 && Number.isFinite(mv.iles[0].pop), 'vieille sauvegarde');
   console.log(`OK  éducation : niveau 3 en ${n} mois avec école + hôpital, ${sup} quartier(s) en supérieure, hôpital à ${S.dist(C[h.c], C[a.c])} cases, campus à ${S.dist(C[ca.c], C[a.c])}`);
+}
+
+// le quartier agricole : terre fertile, niveaux bloqués par la recherche, saisons et météo, engrais ou agriculture biologique, vignoble,
+// et le chai des vieilles sauvegardes (retiré de l'industrie, remboursé)
+{
+  const C = carte.cases;
+  const monde = (graine) => {
+    const m = S.creerMonde(carte, 0, graine), j = m.iles[0], centre = j.quartiers[0].c; j.tresor = 1e6; m.meteo = 'clair';
+    const f = C.filter(c => c.ile === 0 && c.sol && c.fertile && !S.quartierEn(m, c.i)).sort((a, b) => S.dist(a, C[centre]) - S.dist(b, C[centre]))[0].i;
+    for (const c of S.voieTrain(m, j, f, centre).slice(1, -1)) S.poserRoute(m, j, c); // (reliée au centre)
+    assert.equal(S.construire(m, j, 'agricole', f), '', 'ferme sur terre fertile'); const q = j.quartiers.at(-1); q.etat = 'actif';
+    return { m, j, q };
+  };
+  const { m, j, q } = monde(31);
+  const sterile = C.find(c => c.ile === 0 && c.sol && !c.fertile && !S.quartierEn(m, c.i)).i;
+  assert.match(S.peutConstruire(m, j, 'agricole', sterile), /fertile/, 'terre non fertile refusée');
+  assert.equal(S.peutConstruire(m, j, 'residentiel', sterile), '', 'les autres quartiers s’y posent');
+  // la recherche : Mécanisation pour le niveau 2, Agriculture verticale pour le 3
+  assert.match(S.raisonTech(q, j), /Mécanisation/); assert.match(S.ameliorer(m, j, q.c), /niveau 2, il faut la recherche « Mécanisation »/);
+  assert.match(S.choisirRecherche(j, 'agriverticale'), /Indisponible/, 'agriculture verticale après la mécanisation');
+  j.techs.push('mecanisation'); assert.equal(S.raisonTech(q, j), ''); q.niveau = 2; assert.match(S.raisonTech(q, j), /Agriculture verticale/);
+  j.techs.push('agriverticale'); assert.equal(S.raisonTech(q, j), ''); q.niveau = 1;
+  // les saisons et la météo
+  const recolte = (mois, meteo = 'clair') => { m.mois = mois; m.meteo = meteo; S.calculer(m, j); return j._t.V.get(q).prod.alimentation; };
+  const hiver = recolte(0), printemps = recolte(3), ete = recolte(6), automne = recolte(9), canicule = recolte(6, 'canicule'), gel = recolte(0, 'gel');
+  assert.ok(hiver < 0.15 * automne && ete > printemps && automne > printemps, `saisons : hiver ${hiver}, printemps ${printemps}, été ${ete}, automne ${automne}`);
+  assert.ok(Math.abs((hiver + printemps + ete + automne) / 4 - 16) < 0.5, 'sur l’année, la récolte de base');
+  assert.ok(canicule < ete * 0.6 && gel < hiver, 'canicule et gel : des pertes');
+  m.mois = 0; m.meteo = 'clair'; S.calculer(m, j);
+  assert.ok(j.ratio.alimentation < 1 && j._meteo.textes.some(x => /récoltes/.test(x)), 'l’hiver, l’alimentation manque');
+  // l'irrigation et les serres : moins de pertes l'hiver (au niveau 2, avec l'agronomie)
+  q.niveau = 2; j.techs.push('agronomie');
+  const sans = recolte(0); assert.equal(S.specialiser(m, j, q.c, 'irrigation'), ''); q.etat = 'actif';
+  const avec = recolte(0), conso = j._t.V.get(q).conso;
+  assert.ok(avec > 4 * sans && conso.eau > 20 && conso.elec > 4, `irrigation : hiver ${sans} → ${avec}, plus d’eau et d’électricité`);
+  // le niveau 3 : à l'abri du temps, gourmand en électricité
+  q.niveau = 3; assert.equal(recolte(0, 'gel'), recolte(9)); assert.ok(j._t.V.get(q).conso.elec >= 24, 'les tours : de l’électricité');
+  // les engrais du niveau 2 : sol et fleuve pollués ; l'agriculture biologique les supprime (moins de rendement)
+  const engrais = (bio) => {
+    const { m, j, q } = monde(32); q.niveau = 2; if (bio) { assert.equal(S.specialiser(m, j, q.c, 'bio'), ''); q.etat = 'actif'; }
+    for (let k = 0; k < 24; k++) { S.calculer(m, j); E.moisEnvironnement(m, () => 0.5); }
+    S.calculer(m, j); return { sol: E.environnementEn(m, q.c).sol, eau: Object.values(S.environnement(m).eau).reduce((a, b) => a + b, 0), prod: j._t.V.get(q).prod.alimentation };
+  };
+  const chimique = engrais(false), bio = engrais(true);
+  assert.ok(chimique.sol > 0.05 && bio.sol === 0, `engrais : sol ${chimique.sol} (bio ${bio.sol})`);
+  assert.ok(chimique.eau > bio.eau, `engrais : eau ${chimique.eau.toFixed(1)} (bio ${bio.eau.toFixed(1)})`);
+  assert.ok(bio.prod < chimique.prod * 0.85, 'le bio rend moins');
+  // le vignoble : du vin, que la pollution d'un pôle chimique voisin fait baisser
+  const vin = (avecChimie) => {
+    const { m, j, q } = monde(33); q.niveau = 2; m.mois = 9;
+    assert.equal(S.specialiser(m, j, q.c, 'vignoble'), ''); q.etat = 'actif';
+    if (avecChimie) { const c = C[q.c].v.find(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(m, n)); S.construire(m, j, 'industrie', c); const i = j.quartiers.at(-1); i.etat = 'actif'; i.niveau = 2; assert.equal(S.specialiser(m, j, c, 'chimie'), ''); i.etat = 'actif'; }
+    for (let k = 0; k < 30; k++) { S.calculer(m, j); E.moisEnvironnement(m, () => 0.5); } // (la pollution de l'air s'accumule)
+    j.pop = 20000; S.calculer(m, j); return j._t.prod.vin;
+  };
+  const vinPropre = vin(false), vinPollue = vin(true);
+  assert.ok(vinPropre > 0 && vinPollue < vinPropre, `la pollution fait baisser le vin du vignoble (${vinPropre.toFixed(1)} → ${vinPollue.toFixed(1)})`);
+  // une vieille sauvegarde : le chai quitte la zone industrielle, son coût est remboursé, le journal le dit
+  const mc = S.creerMonde(carte, 0, 34), jc = mc.iles[0], c = C[jc.quartiers[0].c].v.find(n => C[n].ile === 0 && C[n].sol);
+  jc.quartiers.push({ type: 'industrie', c, niveau: 3, etat: 'actif', specs: ['chimie', 'chai'], bon: 0, malus: 0 });
+  const t0 = jc.tresor, mv = S.charger(S.sauver(mc), carte), jv = mv.iles[0];
+  assert.deepEqual(jv.quartiers.at(-1).specs, ['chimie'], 'le chai est retiré'); assert.equal(jv.tresor, t0 + 3000, 'son coût remboursé');
+  assert.match(mv.journal[0].texte, /chai/); S.avancer(mv); assert.ok(Number.isFinite(jv.tresor));
+  assert.equal(S.sauver(S.charger(S.sauver(mv), carte)), S.sauver(mv), 'converti une seule fois');
+  console.log(`OK  agricole : hiver ${hiver.toFixed(1)}, printemps ${printemps.toFixed(1)}, été ${ete.toFixed(1)}, automne ${automne.toFixed(1)} 🥖 ; irrigation l’hiver ${sans.toFixed(1)} → ${avec.toFixed(1)} ; engrais sol ${chimique.sol} ; vin ${vinPropre.toFixed(1)} → ${vinPollue.toFixed(1)} avec la chimie`);
 }

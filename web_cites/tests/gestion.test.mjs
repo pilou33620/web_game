@@ -120,7 +120,8 @@ const poser = (m, ile, type, c) => { assert.equal(S.construire(m, ile, type, c),
   assert.equal(S.calculer(m, j).V.get(j.quartiers[0]).conso.elec, 6, 'le centre-ville ne se chauffe pas (pas un quartier d’habitat)');
   assert.match(S.effetsMeteo({ mois: 0, meteo: 'gel', vent: { force: 0.5 } }).textes.join(' / '), /Hiver, gel : chauffage \+25 % d’électricité/);
   assert.match(S.effetsMeteo({ mois: 6, meteo: 'clair', vent: { force: 0.9 } }).textes.join(' / '), /Vent fort \(90 %\) : éoliennes \+19 %.*Été : touristes \+30 %/);
-  assert.deepEqual(S.effetsMeteo({ mois: 9, meteo: 'clair', vent: { force: 0.58 } }).textes, [], 'automne clair, vent moyen : rien à signaler');
+  assert.deepEqual(S.effetsMeteo({ mois: 9, meteo: 'clair', vent: { force: 0.58 } }).textes, ['Automne : récoltes des quartiers agricoles +70 % (les tours agricoles n’y sont pas sensibles)'], 'automne clair, vent moyen : rien d’autre que les récoltes');
+  assert.match(S.effetsMeteo({ mois: 6, meteo: 'canicule', vent: { force: 0.5 } }).textes.join(' / '), /Été, canicule et sécheresse : récoltes des quartiers agricoles −30 %/);
   assert.deepEqual([11, 2, 5, 8].map(k => S.SAISONS.indexOf(S.saison(k))), [0, 1, 2, 3], 'décembre hiver (0), mars printemps (1), juin été (2), septembre automne (3) : la numérotation du moteur');
   // la plage l'été : l'attrait d'une station balnéaire ; et les touristes de tout l'archipel
   const cote = C.find(c => c.ile === 0 && c.cote && c.sol && !S.quartierEn(m, c.i));

@@ -30,7 +30,7 @@ export default [
   education, nature, prestige). Pleine intensité sur sa case et à 1 case, décroissante jusqu'au rayon. Chaque genre de quartier y est plus ou
   moins sensible (SENSIBILITE) : c'est ce qui fait qu'une aciérie collée à des logements les fait fuir.
 - **sensibilite** (facultatif) : `{ genre: k }`, s'ajoute à la sensibilité du genre du quartier (k négatif : la nuisance fait baisser
-  son cadre, donc toute sa production). Exemple : le chai, `{ pollution: -3 }`, ses vignes craignent la pollution.
+  son cadre, donc toute sa production). Exemple : le vignoble (`agricole.js`), `{ pollution: -3 }`, ses vignes craignent la pollution.
 - **Équilibre.** Chaque spécialité a un vrai avantage et un vrai inconvénient (coût, entretien, nuisances, besoins, moins de logements…).
   Ordres de grandeur : un quartier de base au niveau 3 vaut 3 fois ses valeurs de `TYPES` ; une spécialité vaut environ un niveau de plus,
   orienté. Coût : 1 500 à 6 000 € (jusqu'à 15 000 € pour une spécialité débloquée par une technologie chère). 3 ou 4 spécialités par base,

@@ -134,6 +134,7 @@ function synchroniser() {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c);
       let type = typeSpecialise(q.type, q.specs.slice(0, S.slots(q))); if (!CATALOG[type]) type = `moderne_q_${q.type}`; // (une spécialité sans visuel : le quartier de base)
+      if (!CATALOG[type]) type = 'champ'; // (un quartier que ce moteur ne dessine pas encore : un champ)
       const etat = q.etat === 'actif' ? 'niveau' + q.niveau : q.etat, a = appliques.get(q.c);
       if (!a || a.type !== type) {
         if (cell.building) B.remove(cell);
@@ -314,7 +315,7 @@ function majPalette() {
     h += `<h3>${titre}</h3>`;
     for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat) {
       const verrou = T.tech && !j.techs.includes(T.tech), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
-      const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
+      const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${T.fertile ? ' Sur terre fertile (calque « Fertilité »).' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
       h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${verrou || fait ? 'disabled' : ''} title="${esc(titreB)}"><i>${verrou ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${trop ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
       if (outil.type === k) h += `<small class="desc">${esc(titreB)}</small>`; // (la description sans survol : sous l'outil choisi)
     }
@@ -397,7 +398,8 @@ function besoins() {
   ${res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.')}
   ${ligne(t.chomage <= 0.08, t.chomage <= 0.15, '💼 Emplois', `chômage ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.')}
   ${ligne(j.pop <= t.logement * 0.85, j.pop <= t.logement, '🏠 Logements', `${fmt(j.pop)} / ${fmt(t.logement)}`, 'Quartiers résidentiels, loin des nuisances.')}
-  ${ligne(t.satisf >= 0.95, t.satisf >= 0.7, '📦 Produits', `${Math.round(t.satisf * 100)} %`, 'Industrie, fermes, chais… ou achats aux autres îles.')}
+  ${res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}`)}
+  ${ligne(t.satisf >= 0.95, t.satisf >= 0.7, '📦 Produits', `${Math.round(t.satisf * 100)} %`, 'Industrie, quartiers agricoles, vignobles… ou achats aux autres îles.')}
   ${ligne(t.congestion <= 0.9, t.congestion <= 1.1, '🚗 Transports', `${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier).')}
   ${ligne(traite >= 0.95 || j.pop < 2000, traite >= 0.8, '🚽 Égouts traités', j.pop < 2000 ? 'pas encore utile' : `${Math.round(traite * 100)} %`, 'Station d’épuration.')}
   ${ligne((j.malades || 0) <= j.pop * 0.01, (j.malades || 0) <= j.pop * 0.02, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.')}
@@ -522,6 +524,7 @@ function ficheQuartier({ q, ile }) {
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small>${S.raisonNiveau3(q) ? `<br><span class="mal">Niveau 3 bloqué : ${S.raisonNiveau3(q)}.</span>` : ''}</div>` : ''}
+  ${q.type === 'agricole' ? ficheAgricole(q, ile, v) : ''}
   ${S.pointeBridee(q, ile) ? `<div class="mal">⚠️ Industrie de pointe à 50 % : manque de travailleurs qualifiés (${Math.round(100 * ile._qualifies)} % des logements en éducation supérieure, ${100 * S.EDUC.qualifies} % voulus).</div>` : ''}
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
   <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
@@ -545,6 +548,13 @@ function ficheQuartier({ q, ile }) {
     h += `<button data-f="demolir">🧨 Démolir</button></span></div>`;
   }
   return h;
+}
+/** Un quartier agricole : la récolte du mois, l'effet de la saison et de la météo, les engrais, la recherche qui manque pour grandir. */
+function ficheAgricole(q, ile, v) {
+  const f = S.recolte(ile._meteo, v.specs), ids = v.specs.map(s => s.id), sol = S.environnementEn(m, q.c).sol, bloque = S.raisonTech(q, ile);
+  return `<div>🌾 Récolte du mois : <b>${fmt(v.prod.alimentation || 0)} 🥖</b>${v.prod.vin ? ` et ${fmt(v.prod.vin)} 🍷` : ''} · ${q.niveau >= 3 ? 'tours agricoles : à l’abri des saisons et de la météo' : `<span class="${f < 0.95 ? 'mal' : f > 1.05 ? 'bon' : ''}">saison et météo ×${f.toLocaleString('fr-FR')}</span>${ids.includes('irrigation') ? ' (irrigation et serres : pertes réduites)' : ''}`}</div>
+  ${S.engrais(q, ids) ? `<div class="mal">🧪 Engrais : le sol de la case s’encrasse (${Math.round(sol * 100)} %) et les rejets gagnent le fleuve ; l’agriculture biologique les supprime.</div>` : ''}
+  ${bloque ? `<div class="mal">Niveau ${q.niveau + 1} bloqué : ${bloque}.</div>` : ''}`;
 }
 /** Les transports en commun d'un quartier du joueur : l'arrêt posé (Retirer) ou les offres, et ce que la desserte lui apporte. */
 function ficheArret(q) {
@@ -602,7 +612,7 @@ $('#fiche').onclick = (ev) => {
 };
 
 // ── La carte du voisinage (et de l'environnement) ────────────
-const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', sante: '⚕️ Santé (hôpitaux)', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
+const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -613,6 +623,7 @@ function dessinerCalque() {
     const cell = grid.cells[c];
     M4.makeTranslation(cell.x, Math.max(cell.h, 0) + 0.05, cell.z); calque.setMatrixAt(k, M4);
     if (modeCalque === 'education' || modeCalque === 'sante') { const q = S.equipementsEn(m, j, c), x = modeCalque === 'sante' ? +q.hopital : q.ecole ? (q.campus ? 1 : 0.5) : q.campus ? 0.15 : 0; col.setRGB(1 - x, 1, 1 - x * 0.6); } // (portée des écoles, campus et hôpitaux)
+    else if (modeCalque === 'fertile') { const x = carte.cases[c].fertile ? (S.quartierEn(m, c) ? 0.4 : 1) : 0; col.setRGB(1 - x * 0.7, 1, 1 - x); } // (terre fertile : vert vif si libre)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
     else {
       const env = (modeCalque === 'eau' || modeCalque === 'sol') && S.environnementEn(m, c);
@@ -656,6 +667,8 @@ function conseils() {
     ['sol', Object.keys(E.sol).some(c => carte.cases[c].ile === j.id && E.sol[c] > 0.3 && !E.depol[c]), 'Un terrain pollué interdit logements, écoles et hôpitaux : inspectez-le (calque « Sol pollué ») puis « Dépolluer ».'],
     ['malades', j.pop > 1000 && (j.malades || 0) > j.pop * 0.02, `${fmt(j.malades || 0)} malades : un centre hospitalier, de la nature près des logements, moins de fumées.`],
     ['niveau3', !!(t.educ.sansEcole || t.educ.sansGrand), `${t.educ.sansEcole + t.educ.sansGrand} quartier(s) résidentiel(s) bloqué(s) au niveau 2 : il leur faut une école (spécialité d’un quartier résidentiel, elle sert ses voisins) et un campus ou un centre hospitalier à 3 cases (calque « Éducation »).`],
+    ['alimentation', j.pop > 3000 && r.alimentation < 1 && !a('agricole'), 'L’alimentation manque : un quartier agricole sur terre fertile (calque « Fertilité ») en donne beaucoup, surtout l’été et l’automne.'],
+    ['engrais', j.quartiers.some(q => S.engrais(q, q.specs.slice(0, S.slots(q)))), 'Les engrais de vos quartiers agricoles au niveau 2 encrassent leur sol et le fleuve : l’amélioration « Agriculture biologique » les supprime.'],
     ['malVue', !!j.malVue, 'Vos émissions de CO₂ indignent l’archipel : énergies propres, pôle de transports, moins d’industrie lourde.'],
     ['bonheur', j.bonheur < 45, 'Les habitants sont mécontents : parcs et loisirs, impôts plus doux, moins de nuisances près des logements.'],
     ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port, des routes, ou des arrêts de bus et de tram (fiche d’un quartier).'],

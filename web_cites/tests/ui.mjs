@@ -98,7 +98,11 @@ const gestion = await p.evaluate(async () => {
   // l'éducation : le niveau dans la fiche d'un logement, le calque Éducation, la ligne des besoins
   taper(j().quartiers.find(x => x.type === 'residentiel').c); r.ficheEducation = /Éducation (aucune|de base|supérieure)/.test($('#fiche').textContent);
   sc.value = 'education'; sc.dispatchEvent(new Event('change')); r.calqueEducation = window.cites.calque === 'education';
-  $('#pRCI').click(); r.besoinsEducation = /🎓 Éducation/.test($('#contenu').textContent);
+  $('#pRCI').click(); r.besoinsEducation = /🎓 Éducation/.test($('#contenu').textContent) && /🥖 Alimentation/.test($('#contenu').textContent);
+  // le quartier agricole : le calque Fertilité, la fiche (récolte du mois) ; posé et dessiné un mois
+  sc.value = 'fertile'; sc.dispatchEvent(new Event('change')); r.calqueFertile = window.cites.calque === 'fertile';
+  const fe = libre(j(), x => x.fertile) ?? M().carte.cases.find(x => x.ile === j().id && x.sol && x.fertile && !S.quartierEn(M(), x.i)).i;
+  r.ferme = S.construire(M(), j(), 'agricole', fe) === ''; window.cites.moisSuivant(); taper(fe); r.ficheFerme = /Récolte du mois/.test($('#fiche').textContent);
   // météo : celle de la simulation, chaque mois
   r.meteo = [];
   for (let k = 0; k < 4; k++) { window.cites.moisSuivant(); r.meteo.push(hexa.weather.current === M().meteo); }
