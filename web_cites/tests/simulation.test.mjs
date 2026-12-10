@@ -104,3 +104,46 @@ console.log('OK  simulation');
   const sv = S.charger(S.sauver(m), carte); assert.deepEqual(sv.iles[0].trains, []);
   console.log(`OK  trains : ${l.cases.length} cases, ${S.coutTrain(m, l.cases)} €, ${bilanTrain}`);
 }
+
+// l'éducation et la santé : l'école (spécialité résidentielle) sert son quartier et ses voisins ; niveau 2 → 3 avec une école ET un campus
+// ou un hôpital à portée ; éducation supérieure (école + campus) : recherche, travailleurs qualifiés de l'industrie de pointe
+{
+  const m = S.creerMonde(carte, 0, 21), j = m.iles[0], C = carte.cases; j.tresor = 1e6;
+  const libre = (f = () => true) => { for (const q of [...j.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === 0 && C[n].sol && !S.quartierEn(m, n) && !S.railEn(m, n) && f(n)) return n; };
+  const poser = (type, c) => { assert.equal(S.construire(m, j, type, c), '', type); const q = j.quartiers.at(-1); q.etat = 'actif'; return q; };
+  const a = poser('residentiel', libre()), b = poser('residentiel', libre(n => S.dist(C[n], C[a.c]) === 1)), d = poser('residentiel', libre(n => S.dist(C[n], C[a.c]) >= 2));
+  for (const t of ['transports', 'transports', 'reserve']) poser(t, libre(n => S.dist(C[n], C[a.c]) >= 4 || !libre(x => S.dist(C[x], C[a.c]) >= 4))).niveau = 3;
+  for (const q of [a, b, d]) q.niveau = 2;
+  for (const res of ['elec', 'eau', 'dechets']) m.contrats.push({ id: 8000 + m.idc++, de: 1, vers: 0, res, qte: 500, prix: 0, mois: 999 }); // (de quoi grandir)
+  const mois = (n) => { for (let k = 0; k < n; k++) { j.bonheur = 100; j.pop = Math.round(j._t.logement * 0.9); j.tresor = 1e6; m.rel['0|1'] = 50; S.avancer(m); } };
+  S.calculer(m, j);
+  assert.equal(S.niveauEducation(a), 0); assert.match(S.raisonNiveau3(a), /école/); assert.match(S.ameliorer(m, j, a.c), /école/, 'raison du refus');
+  mois(12); assert.equal(a.niveau, 2, 'sans école, pas de niveau 3'); assert.ok(j._t.educ.sansEcole >= 1);
+  assert.equal(S.specialiser(m, j, a.c, 'ecole'), '', 'l’école prend l’emplacement du niveau 2'); assert.equal(S.slots(a) - a.specs.length, 0);
+  a.etat = 'actif'; S.calculer(m, j);
+  assert.deepEqual([a, b, d].map(S.niveauEducation), [1, 1, 0], 'éducation de base : le quartier et ses voisins');
+  assert.match(S.raisonNiveau3(a), /campus/); assert.equal(S.raisonNiveau3(d).includes('école'), true);
+  mois(12); assert.equal(a.niveau, 2, 'école seule : pas de niveau 3'); assert.ok(a.cadre >= 2 && j.ratio.elec >= 1 && j._t.congestion < 1.15, 'bloqué par la seule règle de l’école');
+  const h = poser('hopital', libre(n => S.dist(C[n], C[a.c]) <= 3 && S.dist(C[n], C[a.c]) >= 2)); h.niveau = 1; S.calculer(m, j);
+  assert.ok(a._eq.hopital && !S.raisonNiveau3(a) && S.niveauEducation(a) === 1, 'école + hôpital : débloqué, éducation encore de base');
+  let n = 0; while (a.niveau < 3 && n++ < 40) mois(1);
+  assert.equal(a.niveau, 3, 'école + hôpital : le niveau 3');
+  // le campus : éducation supérieure, et un peu de recherche par quartier
+  const ca = poser('campus', libre(n => S.dist(C[n], C[a.c]) <= 3 && S.dist(C[n], C[a.c]) >= 2)); a.etat = 'actif'; S.calculer(m, j);
+  assert.equal(S.niveauEducation(a), 2, 'école + campus : supérieure');
+  const sup = j.quartiers.filter(q => S.niveauEducation(q) === 2).length, r1 = j._t.recherche;
+  assert.equal(S.despecialiser(m, j, a.c, 'ecole'), ''); S.calculer(m, j);
+  assert.ok(Math.abs(r1 - j._t.recherche - S.EDUC.recherche * sup) < 1e-9, `recherche des quartiers en éducation supérieure (${sup})`);
+  mois(3); assert.equal(a.niveau, 3, 'un quartier au niveau 3 le garde sans école');
+  // l'industrie de pointe : chimie et 3e niveau à 50 % sans 30 % de logements en éducation supérieure
+  const ind = { type: 'industrie', c: -1, niveau: 3, etat: 'actif', specs: ['chimie'], bon: 0, malus: 0 };
+  j._qualifies = 0; const v0 = S.valeurs(ind, j); j._qualifies = 0.5; const v1 = S.valeurs(ind, j);
+  assert.ok(S.pointeBridee(ind, { _qualifies: 0 }) && !S.pointeBridee(ind, { _qualifies: 0.3 }) && !S.pointeBridee({ ...ind, niveau: 2, specs: [] }, { _qualifies: 0 }));
+  assert.deepEqual([v0.prod.chimie, v1.prod.chimie, v0.prod.biens, v1.prod.biens], [4, 8, 25, 30], 'industrie de pointe à 50 %');
+  // une vieille sauvegarde (sans école, des logements déjà au niveau 3) se relit et garde ses niveaux
+  const v = JSON.parse(S.sauver(m)); for (const q of v.iles[0].quartiers) q.specs = q.specs.filter(x => x !== 'ecole');
+  const mv = S.charger(JSON.stringify(v), carte), av = mv.iles[0].quartiers.find(q => q.c === a.c);
+  for (let k = 0; k < 3; k++) S.avancer(mv);
+  assert.ok(av.niveau === 3 && S.niveauEducation(av) === 0 && Number.isFinite(mv.iles[0].pop), 'vieille sauvegarde');
+  console.log(`OK  éducation : niveau 3 en ${n} mois avec école + hôpital, ${sup} quartier(s) en supérieure, hôpital à ${S.dist(C[h.c], C[a.c])} cases, campus à ${S.dist(C[ca.c], C[a.c])}`);
+}

@@ -94,6 +94,10 @@ const gestion = await p.evaluate(async () => {
   // calques eau et sol
   const sc = $('#sCalque'); sc.value = 'eau'; sc.dispatchEvent(new Event('change')); r.eau = window.cites.calque === 'eau';
   sc.value = 'sol'; sc.dispatchEvent(new Event('change')); r.sol = window.cites.calque === 'sol';
+  // l'éducation : le niveau dans la fiche d'un logement, le calque Éducation, la ligne des besoins
+  taper(j().quartiers.find(x => x.type === 'residentiel').c); r.ficheEducation = /Éducation (aucune|de base|supérieure)/.test($('#fiche').textContent);
+  sc.value = 'education'; sc.dispatchEvent(new Event('change')); r.calqueEducation = window.cites.calque === 'education';
+  $('#pRCI').click(); r.besoinsEducation = /🎓 Éducation/.test($('#contenu').textContent);
   // météo : celle de la simulation, chaque mois
   r.meteo = [];
   for (let k = 0; k < 4; k++) { window.cites.moisSuivant(); r.meteo.push(hexa.weather.current === M().meteo); }

@@ -17,6 +17,30 @@ const cle = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export const slots = (q) => (q.niveau >= 3 ? 2 : q.niveau >= 2 ? 1 : 0);
 const nom = (m, id) => m.iles[id].nom;
 
+// ── L'éducation et la santé ──────────────────────────────────
+// Une école (spécialité des quartiers résidentiels) sert son quartier et ses voisins ; un campus ou un centre hospitalier, `portee` cases.
+// Un logement passe du niveau 2 au 3 avec une école ET un campus ou un hôpital à portée. Éducation supérieure : école + campus.
+// L'industrie de pointe (3e niveau des zones industrielles, spécialités `pointe`) tourne à 50 % sous `qualifies` des logements en éducation supérieure.
+export const EDUC = { portee: 3, qualifies: 0.3, recherche: 0.5 }, NIVEAUX_EDUC = ['aucune', 'de base', 'supérieure'];
+const enService = (ile, serv) => ile.quartiers.filter(q => serv.has(q.c) && (q.etat === 'actif' || (q.etat === 'chantier' && q.apres))); // (des travaux dans un quartier qui tournait ne ferment pas son école)
+const equip = (C, sources, c) => {
+  const e = { ecole: false, campus: false, hopital: false };
+  for (const s of sources) {
+    const d = dist(C[s.c], C[c]);
+    if (d <= 1 && s.type === 'residentiel' && s.specs.slice(0, slots(s)).includes('ecole')) e.ecole = true;
+    if ((s.type === 'campus' || s.type === 'hopital') && d <= EDUC.portee) e[s.type] = true;
+  }
+  return e;
+};
+/** Les équipements à portée de la case c (bâtie ou non) : { ecole, campus, hopital }. */
+export const equipementsEn = (m, ile, c) => equip(m.carte.cases, enService(ile, ile._t.serv), c);
+/** Le niveau d'éducation d'un logement (calculé par calculer) : 0 aucune, 1 de base, 2 supérieure (NIVEAUX_EDUC). */
+export const niveauEducation = (q) => (q._eq?.ecole ? (q._eq.campus ? 2 : 1) : 0);
+/** '' si le quartier peut passer au niveau 3 (pour un logement au niveau 2), sinon ce qui lui manque. */
+export const raisonNiveau3 = (q) => TYPES[q.type].genre !== 'habitat' || q.niveau !== 2 ? '' : !q._eq?.ecole ? 'il faut une école dans le quartier ou un voisin' : !q._eq.campus && !q._eq.hopital ? 'il faut un campus ou un centre hospitalier à 3 cases au plus' : '';
+/** L'industrie de pointe de ce quartier tourne à 50 % faute de travailleurs qualifiés. */
+export const pointeBridee = (q, ile) => q.type === 'industrie' && (ile._qualifies ?? 1) < EDUC.qualifies && (q.niveau >= 3 || (q.specs || []).slice(0, slots(q)).some(id => specialite(q.type, id)?.pointe));
+
 // ── La carte ─────────────────────────────────────────────────
 /** La carte de la simulation depuis la grille du moteur (carteArchipel) et ses îles (ILES). fleuve(c) : la case est un fleuve. */
 export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
@@ -76,11 +100,11 @@ const CHAMPS = ['logement', 'emplois', 'loisir', 'attrait', 'hotel', 'transport'
 export function valeurs(q, ile) {
   const T = TYPES[q.type], n = q.niveau, specs = (q.specs || []).slice(0, slots(q)).map(id => specialite(q.type, id)).filter(Boolean);
   const mult = {}; for (const s of specs) for (const [k, f] of Object.entries(s.mult || {})) mult[k] = (mult[k] ?? 1) * f;
-  const M = (k) => mult[k] ?? 1, v = { prod: {}, conso: {}, besoin: {}, voisinage: {}, bonus: {}, impots: T.impots || 1, bonheur: 0, specs };
+  const M = (k) => mult[k] ?? 1, v = { prod: {}, conso: {}, besoin: {}, voisinage: {}, bonus: {}, impots: T.impots || 1, bonheur: 0, specs }, bride = ile && pointeBridee(q, ile); // (sans qualifiés : 3e niveau et spécialités de pointe à moitié)
   for (const k of CHAMPS) v[k] = (T[k] || 0) * n * M(k) + specs.reduce((s, x) => s + (x.effets?.[k] || 0), 0);
   for (const k of ['prod', 'conso', 'besoin']) {
-    for (const [r, x] of Object.entries(T[k] || {})) v[k][r] = x * n * (k === 'besoin' ? 1 : M(k));
-    for (const s of specs) for (const [r, x] of Object.entries(s.effets?.[k] || {})) v[k][r] = (v[k][r] || 0) + x;
+    for (const [r, x] of Object.entries(T[k] || {})) v[k][r] = x * (bride && k === 'prod' && n >= 3 ? n - 0.5 : n) * (k === 'besoin' ? 1 : M(k));
+    for (const s of specs) for (const [r, x] of Object.entries(s.effets?.[k] || {})) v[k][r] = (v[k][r] || 0) + x * (bride && k === 'prod' && s.pointe ? 0.5 : 1);
   }
   v.entretien = (T.entretien || 0) * (1 + 0.5 * (n - 1)) * M('entretien') + specs.reduce((s, x) => s + (x.entretien || 0), 0);
   for (const s of specs) { v.impots += s.effets?.impots || 0; v.bonheur += s.effets?.bonheur || 0; for (const [b, x] of Object.entries(s.bonus || {})) v.bonus[b] = (v.bonus[b] || 0) + x; }
@@ -93,6 +117,10 @@ export function valeurs(q, ile) {
 // ── Le bilan d'une île (sans rien changer, sauf ile.bilan et les caches) ─
 export function calculer(m, ile) {
   const C = m.carte.cases, serv = desservis(m, ile), actifs = ile.quartiers.filter(q => q.etat === 'actif' && serv.has(q.c));
+  // l'éducation et la santé à portée des logements (avant les valeurs : l'industrie de pointe dépend de la part de qualifiés)
+  const sources = enService(ile, serv); for (const q of ile.quartiers) q._eq = TYPES[q.type].genre === 'habitat' ? equip(C, sources, q.c) : null;
+  const hab = actifs.filter(q => q._eq), logEq = hab.reduce((s, q) => s + valeurs(q).logement, 0), partLog = (f) => (logEq ? hab.filter(f).reduce((s, q) => s + valeurs(q).logement, 0) / logEq : 0);
+  ile._qualifies = partLog(q => niveauEducation(q) === 2);
   const V = new Map(ile.quartiers.map(q => [q, valeurs(q, ile)]));
   for (const q of actifs) if (gareDesservie(ile, q, serv)) { const v = V.get(q); v.transport += 2500 * q.niveau; v.voisinage.train = [2, 2]; v.voisinage.trafic = [(v.voisinage.trafic?.[0] || 0) - 1, 2]; } // (le train : moins de camions et de voitures autour)
   const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
@@ -135,6 +163,9 @@ export function calculer(m, ile) {
     if (v.emplois) t.impotsEnt += v.emplois * occupationEmplois * v.impots * clamp(1 + q.cadre * 0.03, 0.7, 1.3);
   }
   for (const [r, x] of Object.entries(DEMANDE)) t.conso[r] += ile.pop / 1000 * x;
+  t.recherche += EDUC.recherche * hab.filter(q => niveauEducation(q) === 2).length; // (les diplômés du supérieur font un peu de recherche)
+  const n2 = hab.filter(q => q.niveau === 2);
+  t.educ = { sup: ile._qualifies, soin: partLog(q => q._eq.hopital), sansEcole: n2.filter(q => !q._eq.ecole).length, sansGrand: n2.filter(q => q._eq.ecole && !q._eq.campus && !q._eq.hopital).length, bridees: actifs.filter(q => pointeBridee(q, ile)).length };
   const imp = {}, exp = {}; for (const r in RES) { imp[r] = 0; exp[r] = 0; }
   for (const c of m.contrats) { if (c.vers === ile.id) imp[c.res] += c.qte; if (c.de === ile.id) exp[c.res] += c.qte; }
   // les besoins (chimie de l'électronique, brevets…) : la part disponible bride la production de ceux qui en ont besoin
@@ -210,9 +241,10 @@ export function ameliorer(m, ile, c) {
   const q = ile.quartiers.find(x => x.c === c); if (!q) return 'Pas de quartier';
   const T = TYPES[q.type];
   if (q.type === 'centre') return 'Le centre-ville grandit avec la ville';
-  if (T.croit) return 'Ce quartier grandit tout seul quand la ville va bien';
+  if (T.croit) return 'Ce quartier grandit tout seul quand la ville va bien' + (raisonNiveau3(q) ? ` ; pour le niveau 3, ${raisonNiveau3(q)}` : '');
   if (q.etat !== 'actif') return 'Le quartier doit être en service';
   if (q.niveau >= 3) return 'Déjà au niveau maximum';
+  if (raisonNiveau3(q)) return `Pour le niveau 3, ${raisonNiveau3(q)}`;
   const cout = coutAmelioration(q); if (ile.tresor < cout) return 'Pas assez d’argent';
   ile.tresor -= cout; q.niveau++; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; calculer(m, ile); return '';
 }
@@ -443,7 +475,7 @@ function moisIle(m, ile) {
   // le bonheur
   const loisir = Math.min(15, t.loisir * 4000 / Math.max(ile.pop, 2000)), congestion = clamp((t.congestion - 1) * 40, 0, 25);
   const cible = 52 + clamp(t.cadreHabitat * 1.2, -25, 25) + loisir - (ile.taux - 8) * 2.5 - (1 - Math.min(1, r.elec)) * 40 - (1 - Math.min(1, r.eau)) * 40
-    - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0);
+    - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0) + 3 * t.educ.soin; // (un hôpital à portée rassure)
   ile.bonheur = Math.round((ile.bonheur + (clamp(cible, 0, 100) - ile.bonheur) * 0.25) * 10) / 10;
   ile.moisHeureux = ile.bonheur >= 75 ? ile.moisHeureux + 1 : 0;
   // la population
@@ -464,7 +496,7 @@ function moisIle(m, ile) {
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
       if (++q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
     } else q.malus = 0;
-    const grandit = q.type === 'centre' ? ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
+    const grandit = q.type === 'centre' ? ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) && !raisonNiveau3(q) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
     if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
     if (q.type !== 'centre' && alea(m) < 0.003 * (ile.pop < 3000 ? 0.3 : 1) / (1 + (recu.securite || 0))) { q.etat = 'ruine'; noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
     const risque = t.V.get(q).voisinage.risque?.[0] || 0;
@@ -485,6 +517,7 @@ function caseIA(m, ile, type) {
   const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c];
   const genant = Object.entries(T.voisinage || {}).some(([g, [I]]) => VOISINAGE[g].mal && I > 0), habitat = ile.quartiers.filter(q => TYPES[q.type].genre === 'habitat').map(q => C[q.c]);
   const polluants = ile.quartiers.filter(q => Object.entries(TYPES[q.type].voisinage || {}).some(([g, [I]]) => VOISINAGE[g].mal && I > 0)).map(q => C[q.c]);
+  const bloques = type === 'campus' || type === 'hopital' ? ile.quartiers.filter(q => q._eq && q.niveau === 2 && !q._eq.campus && !q._eq.hopital).map(q => C[q.c]) : []; // (à portée du plus grand nombre)
   let best = null, score = Infinity;
   for (const c of C) {
     if (c.ile !== ile.id || !c.sol || occ.has(c.i) || (T.cote && !c.cote) || (T.fleuve && !c.bordFleuve)) continue;
@@ -492,6 +525,7 @@ function caseIA(m, ile, type) {
     let s = dist(c, centre) + alea(m) * 1.5;
     if (genant) s = -Math.min(9, ...habitat.map(h => dist(c, h))) * 2 + dist(c, centre) * 0.3;
     else if (T.genre === 'habitat' || T.genre === 'soin' || T.genre === 'savoir') s += polluants.filter(p => dist(c, p) <= 2).length * 4;
+    s += bloques.filter(b => dist(c, b) > EDUC.portee).length * 3;
     if (s < score) { score = s; best = c; }
   }
   return best?.i ?? null;
@@ -516,11 +550,14 @@ function iaJouer(m, ile) {
   for (const q of ile.quartiers) if (q.etat === 'ruine' && ile.tresor > TYPES[q.type].cout) reconstruire(m, ile, q.c);
   if (G.iaGestion(m, ile, net) || ile.tresor < 1500) return; // (budget, réparations ; en facile, un mois de pause sur quatre)
   const a = (type) => ile.quartiers.some(q => q.type === type), P = PROFILS[ile.profil] || { prefere: [] };
+  // un logement bloqué au niveau 2, sans école à portée ni emplacement libre : sa spécialité laisse la place à une école
+  const plein = ile.quartiers.find(q => q.etat === 'actif' && q._eq && q.niveau === 2 && !q._eq.ecole && q.specs.length && !q.specs.includes('ecole') && ile.tresor > 6000);
+  if (plein) { despecialiser(m, ile, plein.c, plein.specs[0]); if (!specialiser(m, ile, plein.c, 'ecole')) return; }
   // spécialiser un quartier qui a un emplacement libre
   for (const q of ile.quartiers) {
     if (q.etat !== 'actif' || q.specs.length >= slots(q)) continue;
-    const choix = choixSpecialites(m, ile, q.c).filter(x => !x.raison && ile.tresor > x.s.cout + 3000).map(x => x.s).filter((s, _, l) => !ile.malVue || Env.propre(s) || !l.some(Env.propre)); if (!choix.length) continue; // (mal vue pour son CO₂ : du propre)
-    const s = q.type === 'energie' ? choix.sort((x, y) => (y.effets?.prod?.elec || 0) - (x.effets?.prod?.elec || 0))[0] : choix.find(x => (x.profils || []).includes(ile.profil)) || choix[Math.floor(alea(m) * choix.length)];
+    const choix = choixSpecialites(m, ile, q.c).filter(x => !x.raison && ile.tresor > x.s.cout + 3000 && (x.s.id !== 'ecole' || !q._eq?.ecole)).map(x => x.s).filter((s, _, l) => !ile.malVue || Env.propre(s) || !l.some(Env.propre)); if (!choix.length) continue; // (mal vue pour son CO₂ : du propre)
+    const s = q._eq && !q._eq.ecole && choix.find(x => x.id === 'ecole') || (q.type === 'energie' ? choix.sort((x, y) => (y.effets?.prod?.elec || 0) - (x.effets?.prod?.elec || 0))[0] : choix.find(x => (x.profils || []).includes(ile.profil)) || choix[Math.floor(alea(m) * choix.length)]);
     if (!specialiser(m, ile, q.c, s.id)) return;
   }
   const voeux = [], attend = (res) => ile.quartiers.some(q => q.etat === 'chantier' && valeurs(q).prod[res]); // (un chantier en cours compte déjà)
@@ -528,7 +565,11 @@ function iaJouer(m, ile) {
   if (r.eau < 1.15 && !attend('eau')) voeux.push(alea(m) < 0.3 ? 'dessalement' : 'aqueduc');
   if (r.dechets < 1.1 && !attend('dechets')) voeux.push('dechets');
   if (t.congestion > 0.85) voeux.push(!a('port') ? 'port' : !a('aerodrome') && ile.tresor > 12000 ? 'aerodrome' : 'route');
-  if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
+  if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => g === 'education' ? q._eq.campus : (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
+  if (t.educ.sansGrand && !ile.quartiers.some(q => (q.type === 'campus' || q.type === 'hopital') && q.etat === 'chantier')) { // (des logements bloqués au niveau 2 : un campus ou un hôpital, s'il y a de la place à leur portée)
+    const type = ile.quartiers.filter(q => q.type === 'campus').length <= ile.quartiers.filter(q => q.type === 'hopital').length ? 'campus' : 'hopital', c = caseIA(m, ile, type), C = m.carte.cases;
+    if (c != null && ile.quartiers.some(q => q._eq && q.niveau === 2 && !q._eq.campus && !q._eq.hopital && dist(C[c], C[q.c]) <= EDUC.portee)) voeux.push(type);
+  }
   const nb = (g) => ile.quartiers.filter(q => TYPES[q.type].genre === g).length, loisirsOk = nb('loisir') < Math.max(1, nb('habitat')); // (pas plus de loisirs que de logements)
   if (ile.bonheur < 55 && loisirsOk) voeux.push(['parc', 'reserve', 'theatre', 'culte', 'divertissement'][Math.floor(alea(m) * 5)]);
   for (const q of ile.quartiers) if (q.etat === 'actif' && !TYPES[q.type].croit && q.type !== 'centre' && q.niveau < 3 && (P.prefere.includes(q.type) || ile.tresor > 60000) && ile.tresor > coutAmelioration(q) + 8000) voeux.push(['ameliorer', q.c]);

@@ -15,6 +15,7 @@ export default [
     voisinage: { pollution: [1, 1] },           // facultatif : s'ajoute à ce que répand le quartier de base
     bonus: { production: 0.05 },                // facultatif : bonus à toute l'île (BONUS_ILE)
     profils: ['electronique'],                  // les profils d'IA (PROFILS) qui la choisissent volontiers
+    pointe: true,                               // facultatif : industrie de pointe, à 50 % sans travailleurs qualifiés (simulation.js, EDUC)
   },
 ];
 ```
@@ -33,5 +34,5 @@ export default [
 - **Équilibre.** Chaque spécialité a un vrai avantage et un vrai inconvénient (coût, entretien, nuisances, besoins, moins de logements…).
   Ordres de grandeur : un quartier de base au niveau 3 vaut 3 fois ses valeurs de `TYPES` ; une spécialité vaut environ un niveau de plus,
   orienté. Coût : 1 500 à 6 000 € (jusqu'à 15 000 € pour une spécialité débloquée par une technologie chère). 3 ou 4 spécialités par base,
-  dont 1 ou 2 débloquées par une technologie.
+  dont 1 ou 2 débloquées par une technologie (le résidentiel en a 5 : l'école, qui conditionne son niveau 3, en plus).
 - **Vérifier.** `node tests/specialites.mjs <famille>` (depuis web_cites) : format, valeurs connues, et mêmes identifiants que le moteur.

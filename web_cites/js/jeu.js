@@ -377,6 +377,9 @@ function besoins() {
   ${ligne(t.congestion <= 0.9, t.congestion <= 1.1, '🚗 Transports', `${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes.')}
   ${ligne(traite >= 0.95 || j.pop < 2000, traite >= 0.8, '🚽 Égouts traités', j.pop < 2000 ? 'pas encore utile' : `${Math.round(traite * 100)} %`, 'Station d’épuration.')}
   ${ligne((j.malades || 0) <= j.pop * 0.01, (j.malades || 0) <= j.pop * 0.02, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.')}
+  ${(e => ligne(!e.sansEcole && !e.sansGrand, false, '🎓 Éducation', e.sansEcole + e.sansGrand ? `${e.sansEcole + e.sansGrand} bloqué${e.sansEcole + e.sansGrand > 1 ? 's' : ''}` : `${Math.round(100 * e.sup)} % supérieure`,
+    [e.sansEcole && `${e.sansEcole} quartier${e.sansEcole > 1 ? 's' : ''} bloqué${e.sansEcole > 1 ? 's' : ''} au niveau 2 faute d’école : spécialité « École » d’un quartier résidentiel (elle sert aussi ses voisins).`, e.sansGrand && `${e.sansGrand} faute de campus ou de centre hospitalier à 3 cases.`].filter(Boolean).join(' '))
+    + (e.bridees ? ligne(false, false, '🔧 Industrie de pointe', 'à 50 %', `Manque de travailleurs qualifiés : il faut ${100 * S.EDUC.qualifies} % des logements en éducation supérieure (école et campus à portée), ${Math.round(100 * e.sup)} % aujourd’hui.`) : ''))(t.educ)}
   ${ligne(j.bonheur >= 60, j.bonheur >= 45, '😊 Bonheur', `${Math.round(j.bonheur)}`, 'Parcs et loisirs, impôts doux, moins de nuisances.')}
   ${ligne(t.serv.size >= j.quartiers.length, false, '🛣️ Desserte', (n => n ? `${n} isolé${n > 1 ? 's' : ''}` : 'tout est relié')(j.quartiers.filter(q => !t.serv.has(q.c)).length), 'Reliez-les au centre-ville avec l’outil Route (R).')}
   </table>
@@ -493,6 +496,8 @@ function ficheQuartier({ q, ile }) {
   let h = `<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}</small></h2>
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
+  ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small>${S.raisonNiveau3(q) ? `<br><span class="mal">Niveau 3 bloqué : ${S.raisonNiveau3(q)}.</span>` : ''}</div>` : ''}
+  ${S.pointeBridee(q, ile) ? `<div class="mal">⚠️ Industrie de pointe à 50 % : manque de travailleurs qualifiés (${Math.round(100 * ile._qualifies)} % des logements en éducation supérieure, ${100 * S.EDUC.qualifies} % voulus).</div>` : ''}
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
   <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
   ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${Math.round(I * 10) / 10} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
@@ -558,7 +563,7 @@ $('#fiche').onclick = (ev) => {
 };
 
 // ── La carte du voisinage (et de l'environnement) ────────────
-const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
+const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', sante: '⚕️ Santé (hôpitaux)', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -568,7 +573,8 @@ function dessinerCalque() {
   cases.forEach((c, k) => {
     const cell = grid.cells[c];
     M4.makeTranslation(cell.x, Math.max(cell.h, 0) + 0.05, cell.z); calque.setMatrixAt(k, M4);
-    if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
+    if (modeCalque === 'education' || modeCalque === 'sante') { const q = S.equipementsEn(m, j, c), x = modeCalque === 'sante' ? +q.hopital : q.ecole ? (q.campus ? 1 : 0.5) : q.campus ? 0.15 : 0; col.setRGB(1 - x, 1, 1 - x * 0.6); } // (portée des écoles, campus et hôpitaux)
+    else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
     else {
       const env = (modeCalque === 'eau' || modeCalque === 'sol') && S.environnementEn(m, c);
       const x = env ? Math.min(1, modeCalque === 'eau' ? env.eau / 6 : env.sol) : Math.min(1, (S.voisinageEn(m, j, c)[modeCalque] || 0) / 4);
@@ -610,6 +616,7 @@ function conseils() {
     ['egouts', j.pop > 2000 && (j.traite ?? 1) < 0.8, `Seuls ${Math.round((j.traite ?? 1) * 100)} % des égouts sont traités : une station d’épuration protège les fleuves, les plages et la santé.`],
     ['sol', Object.keys(E.sol).some(c => carte.cases[c].ile === j.id && E.sol[c] > 0.3 && !E.depol[c]), 'Un terrain pollué interdit logements, écoles et hôpitaux : inspectez-le (calque « Sol pollué ») puis « Dépolluer ».'],
     ['malades', j.pop > 1000 && (j.malades || 0) > j.pop * 0.02, `${fmt(j.malades || 0)} malades : un centre hospitalier, de la nature près des logements, moins de fumées.`],
+    ['niveau3', !!(t.educ.sansEcole || t.educ.sansGrand), `${t.educ.sansEcole + t.educ.sansGrand} quartier(s) résidentiel(s) bloqué(s) au niveau 2 : il leur faut une école (spécialité d’un quartier résidentiel, elle sert ses voisins) et un campus ou un centre hospitalier à 3 cases (calque « Éducation »).`],
     ['malVue', !!j.malVue, 'Vos émissions de CO₂ indignent l’archipel : énergies propres, pôle de transports, moins d’industrie lourde.'],
     ['bonheur', j.bonheur < 45, 'Les habitants sont mécontents : parcs et loisirs, impôts plus doux, moins de nuisances près des logements.'],
     ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port ou des routes en plus.'],

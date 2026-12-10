@@ -7,6 +7,7 @@ export default [
     plus: 'Électronique 💻, la ressource la plus chère à l’export ; usine propre, sans nuisance en plus.',
     moins: 'Il lui faut de la chimie ⚗️ (sinon elle tourne au ralenti), beaucoup d’électricité et d’eau pure.',
     effets: { emplois: 500, prod: { electronique: 6 }, besoin: { chimie: 3 }, conso: { elec: 10, eau: 6 } },
+    pointe: true, // industrie de pointe : à 50 % sans travailleurs qualifiés (simulation.js, EDUC)
     profils: ['electronique'],
   },
   {
@@ -26,6 +27,7 @@ export default [
     plus: 'Chimie ⚗️, dont ont besoin l’électronique et bien des usines de l’archipel.',
     moins: 'Pollution, odeurs et risque industriel ☢️ en plus : à tenir loin des logements, des vignes et des plages.',
     effets: { emplois: 400, prod: { chimie: 8 }, conso: { elec: 8, eau: 10 } },
+    pointe: true,
     voisinage: { pollution: [2, 2], odeurs: [2, 1], risque: [2, 2] },
     profils: ['chimie', 'industrie'],
   },
