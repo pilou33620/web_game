@@ -24,6 +24,8 @@ import { STYLE } from '../graphismes/engine/models.js';
 import { CORNERS } from '../graphismes/engine/hex.js';
 import { makeRng } from '../graphismes/engine/noise.js';
 import { ETATS } from '../graphismes/engine/Quartiers.js';
+import { setSaison } from '../graphismes/engine/Epoques.js';
+import { SAISON } from '../graphismes/engine/shared.js';
 import { typeSpecialise } from '../graphismes/engine/Specialites.js'; // (inscrit les spécialités au catalogue, avant Buildings)
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
 import { RES, TYPES, CATEGORIES, ROUTE, VOISINAGE, TECHS, PROFILS, OBJECTIFS, BONUS_ILE } from './donnees.js';
@@ -150,6 +152,7 @@ function synchroniser() {
   if ((e.vehicles.cars?.length ?? voulues) < voulues - 4) e.vehicles.addCars(Math.round(voulues - (e.vehicles.cars?.length || 0)), rngVue);
   // la météo, la pollution et le vent, les ferries : l'état du mois (pas à chaque image)
   if (e.weather.current !== m.meteo) e.weather.set(m.meteo);
+  const saison = S.SAISONS.indexOf(S.saison(m.mois % 12)); if (SAISON.v !== saison) setSaison(e, saison); // (quatre fois par an, et au chargement : feuillage, champs, terrain, décor des routes)
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
@@ -336,7 +339,7 @@ function majBarre() {
   $('#pRCI').innerHTML = jauges(S.demandeRCI(j));
   // la météo et le vent (la flèche tourne avec la caméra, voir la boucle des noms)
   const v = m.vent || { angle: 0, force: 0 }, d = VENTS[Math.round(((v.angle + Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8];
-  $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air`;
+  $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air${j._meteo.textes.map(x => '\n' + x).join('')}`;
   $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
   // les alertes et les événements en cours
   const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation' };
@@ -380,6 +383,7 @@ function besoins() {
   ${ligne(j.bonheur >= 60, j.bonheur >= 45, '😊 Bonheur', `${Math.round(j.bonheur)}`, 'Parcs et loisirs, impôts doux, moins de nuisances.')}
   ${ligne(t.serv.size >= j.quartiers.length, false, '🛣️ Desserte', (n => n ? `${n} isolé${n > 1 ? 's' : ''}` : 'tout est relié')(j.quartiers.filter(q => !t.serv.has(q.c)).length), 'Reliez-les au centre-ville avec l’outil Route (R).')}
   </table>
+  <h3>Saison et météo du mois</h3>${j._meteo.textes.map(x => `<div class="carte">${esc(x)}</div>`).join('') || '<small>Rien de particulier ce mois-ci.</small>'}
   <h3>À faire</h3>${afaire.length ? afaire.map(([, , txt]) => `<div class="carte">${esc(txt)}</div>`).join('') : '<small class="bon">Rien d’urgent : la ville tourne bien.</small>'}`;
 }
 function ville() {

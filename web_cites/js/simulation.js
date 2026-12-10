@@ -9,6 +9,7 @@ import * as G from './gestion.js';
 import * as Env from './environnement.js';
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES } from './gestion.js';
+export { effetsMeteo, saison, SAISONS } from './gestion.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
@@ -93,6 +94,7 @@ export function valeurs(q, ile) {
 // ── Le bilan d'une île (sans rien changer, sauf ile.bilan et les caches) ─
 export function calculer(m, ile) {
   const C = m.carte.cases, serv = desservis(m, ile), actifs = ile.quartiers.filter(q => q.etat === 'actif' && serv.has(q.c));
+  ile._meteo = G.effetsMeteo(m); // (lu par valeurs → G.ajuster : éoliennes, solaire, chauffage)
   const V = new Map(ile.quartiers.map(q => [q, valeurs(q, ile)]));
   for (const q of actifs) if (gareDesservie(ile, q, serv)) { const v = V.get(q); v.transport += 2500 * q.niveau; v.voisinage.train = [2, 2]; v.voisinage.trafic = [(v.voisinage.trafic?.[0] || 0) - 1, 2]; } // (le train : moins de camions et de voitures autour)
   const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
@@ -124,7 +126,7 @@ export function calculer(m, ile) {
   for (const q of actifs) {
     const v = V.get(q), T = TYPES[q.type], cadre = clamp(1 + q.cadre * 0.03, 0.5, 1.25), eau = Env.effetEau(m, q); // (eau polluée : plages, pêche, dessalement)
     t.logement += v.logement; t.transport += v.transport; t.hotel += v.hotel; t.loisir += v.loisir;
-    t.attrait += v.attrait * (T.genre === 'loisir' ? clamp(1 + q.cadre * 0.04, 0.3, 1.3) : 1) * (eau?.attrait ?? 1);
+    t.attrait += v.attrait * (T.genre === 'loisir' ? clamp(1 + q.cadre * 0.04, 0.3, 1.3) : 1) * (eau?.attrait ?? 1) * (T.genre === 'loisir' && C[q.c].cote ? ile._meteo.plage : 1); // (la plage l'été)
     t.recherche += v.recherche * (T.genre === 'savoir' ? clamp(1 + q.cadre * 0.04, 0.4, 1.3) : 1);
     t.trafic += q.recu.trafic || 0;
     const f = (v.emplois ? occupationEmplois : 1) * cadre * (T.cat === 'zones' && T.genre === 'industrie' ? 1 + (bonus.production || 0) : 1);
@@ -421,10 +423,11 @@ export function avancer(m) {
 function tourisme(m) {
   const attr = m.iles.map(i => i._t.attrait * (0.5 + i.bonheur / 100) * (1 + (i.bonus.tourisme || 0)) * (i.quartiers.some(q => q.type === 'aerodrome' && q.etat === 'actif') ? 1.5 : 1));
   for (const i of m.iles) i.touristes = 0;
+  const saison = G.effetsMeteo(m).tourisme; // (plus de départs l'été, moins l'hiver)
   for (const j of m.iles) {
     const dest = m.iles.filter(i => i !== j && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), w = (i) => attr[i.id] ** 0.8 * (ferry(m, i.id, j.id) ? 2 : 1); // (rendement décroissant : la plus attirante ne prend pas tout ; un ferry double l'envie)
     const tot = dest.reduce((s, i) => s + w(i), 0);
-    if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * w(i) / tot;
+    if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * saison * w(i) / tot;
   }
   for (const i of m.iles) { i.touristes = Math.round(Math.min(i.touristes, i._t.hotel)); i.finances.tourisme = i.touristes * 6; }
 }

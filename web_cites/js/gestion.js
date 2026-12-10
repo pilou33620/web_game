@@ -52,6 +52,9 @@ export function ajuster(v, q, ile) {
   if (q.degats > 0) { for (const k of ['transport', 'hotel', 'attrait', 'loisir', 'recherche']) v[k] *= 0.5; v.logement *= 0.8; for (const r in v.prod) v.prod[r] *= 0.5; }
   if (ile.evts?.greve) for (const r in v.prod) if (RES[r]?.produit) v.prod[r] *= 0.7;
   if (ile.evts?.canicule) for (const r of ['elec', 'eau']) if (v.conso[r]) v.conso[r] *= 1.2;
+  const M = ile._meteo; if (!M) return; // (la saison et la météo du mois : effetsMeteo, posé par calculer)
+  for (const s of v.specs || []) if (s.base === 'energie' && M[s.id]) v.prod.elec = (v.prod.elec || 0) + (s.effets?.prod?.elec || 0) * (M[s.id] - 1); // (éolien, solaire)
+  if (TYPES[q.type].genre === 'habitat' && v.conso.elec) v.conso.elec *= M.chauffage;
 }
 
 /** Les îles IA : budget (serré dans le rouge, large quand elles sont riches), réparations. Renvoie true si l'IA ne bâtit pas ce mois-ci (facile). */
@@ -121,10 +124,31 @@ export const enFaillite = (ile) => ile.tresor < 0 && ile.tresor - detteDe(ile) <
 
 // ── La météo et les événements ───────────────────────────────
 // Les ids de météo sont ceux du moteur (clair, nuageux, pluie, brume, neige, gel, canicule, orage, tempete) ; la tempête et la canicule
-// ne viennent que des événements. Saisons : s = 0 en janvier.
+// ne viennent que des événements. Saisons : s = 0 en janvier ; s = m.mois % 12, le mois affiché par la barre (dateTxt de jeu.js).
 const METEO = { hiver: ['clair', 'nuageux', 'neige', 'gel', 'brume', 'pluie'], printemps: ['clair', 'nuageux', 'pluie', 'brume', 'clair', 'orage'],
   ete: ['clair', 'clair', 'nuageux', 'orage'], automne: ['clair', 'nuageux', 'pluie', 'brume', 'pluie', 'clair'] };
-const saison = (s) => (s === 11 || s <= 1 ? 'hiver' : s <= 4 ? 'printemps' : s <= 7 ? 'ete' : 'automne');
+export const saison = (s) => (s === 11 || s <= 1 ? 'hiver' : s <= 4 ? 'printemps' : s <= 7 ? 'ete' : 'automne');
+/** Les saisons dans l'ordre du moteur (setSaison : 0 hiver, 1 printemps, 2 été, 3 automne). */
+export const SAISONS = ['hiver', 'printemps', 'ete', 'automne'];
+const NOM_SAISON = { hiver: 'Hiver', printemps: 'Printemps', ete: 'Été', automne: 'Automne' };
+const CIEL = { clair: 'ciel clair', nuageux: 'nuageux', pluie: 'pluie', brume: 'brume', neige: 'neige', gel: 'gel', canicule: 'canicule', orage: 'orage', tempete: 'tempête' };
+const SOLEIL = { hiver: 0.75, printemps: 1, ete: 1.2, automne: 0.9 }, NUAGES = { clair: 1.1, canicule: 1.15, gel: 1.05, nuageux: 0.85, brume: 0.85, pluie: 0.75, orage: 0.75, neige: 0.7, tempete: 0.7 };
+const VACANCES = { hiver: 0.75, printemps: 1, ete: 1.3, automne: 1 }, PLAGE = { hiver: 0.8, ete: 1.25 }; // (sur l'année : ≈ 1)
+const pct = (f) => `${f >= 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)} %`;
+/** Ce que la saison (du mois affiché) et la météo font à l'économie, en multiplicateurs : eolien et solaire (la part de ces spécialités dans
+ *  la production), tourisme (touristes au départ de chaque île), plage (attrait des loisirs côtiers), chauffage (électricité des logements) ;
+ *  textes : ces effets en clair pour l'interface (les effets nuls n'y sont pas). */
+export function effetsMeteo(m) {
+  const s = saison(m.mois % 12), f = m.vent?.force ?? 0.5, froid = m.meteo === 'gel' || m.meteo === 'neige';
+  const e = { saison: s, eolien: Math.round((0.65 + 0.6 * f) * 100) / 100, solaire: clamp(Math.round(SOLEIL[s] * (NUAGES[m.meteo] ?? 1) * 100) / 100, 0.7, 1.3),
+    tourisme: VACANCES[s], plage: PLAGE[s] ?? 1, chauffage: froid ? 1.25 : s === 'hiver' ? 1.15 : 1 };
+  const N = NOM_SAISON[s], fort = f >= 0.7 ? 'Vent fort' : f <= 0.4 ? 'Vent faible' : 'Vent modéré', loin = (x) => Math.abs(x - 1) >= 0.05;
+  e.textes = [loin(e.chauffage) && `${N}${froid ? `, ${CIEL[m.meteo]}` : ''} : chauffage ${pct(e.chauffage)} d’électricité dans les logements`,
+    loin(e.eolien) && `${fort} (${Math.round(f * 100)} %) : éoliennes ${pct(e.eolien)}`,
+    loin(e.solaire) && `${N}, ${CIEL[m.meteo] || m.meteo} : fermes solaires ${pct(e.solaire)}`,
+    loin(e.tourisme) && `${N} : touristes ${pct(e.tourisme)}${loin(e.plage) ? `, plages et loisirs côtiers ${pct(e.plage)} d’attrait` : ''}`].filter(Boolean);
+  return e;
+}
 const tirer = (A, l) => l[Math.floor(A() * l.length)];
 const nomIle = (m, id) => m.iles[id].nom;
 const protegeTempete = (ile) => ile.quartiers.some(q => q.etat === 'actif' && q.specs?.includes('gardecotes'));
@@ -133,7 +157,7 @@ const protegeCrue = (q) => (q.recu?.nature || 0) >= 1; // (une réserve naturell
 /** Le mois qui commence : la météo (m.meteo), les alertes à venir (m.alertes), les événements du mois (m.evenements).
  *  A() : le hasard à graine ; N(texte, genre, ile) : le journal. */
 export function evenements(m, A, N) {
-  const D = difficulte(m), s = (m.mois - 1) % 12, C = m.carte.cases;
+  const D = difficulte(m), s = m.mois % 12, C = m.carte.cases; // (le mois qui commence, celui qu'affiche la barre)
   for (const ile of m.iles) {
     for (const k of Object.keys(ile.evts)) if (--ile.evts[k] <= 0) delete ile.evts[k];
     for (const q of ile.quartiers) if (q.degats > 0 && --q.degats <= 0) delete q.degats;

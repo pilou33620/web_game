@@ -102,6 +102,25 @@ const gestion = await p.evaluate(async () => {
 });
 for (const [k, v] of Object.entries(gestion)) if (k !== 'offre') ok(v, `gestion : ${k} (${JSON.stringify(gestion)})`);
 ok(/Taux/.test(gestion.offre), 'simulateur d’emprunt : ' + gestion.offre);
+
+// les saisons : le moteur (SAISON.v, 0 hiver … 3 automne) suit le calendrier ; feuillage, terrain et décor des routes suivent ; la pastille
+// météo et l'onglet « besoins » disent l'effet du mois. Le temps d'un mois qui change de saison, comparé à un mois ordinaire.
+const saisons = await p.evaluate(async () => {
+  const { SAISON } = await import('/graphismes/engine/shared.js'), M = () => window.cites.monde, $ = (s) => document.querySelector(s), r = { vu: [], ms: {} };
+  const images = () => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  $('#onglets [data-onglet="besoins"]').click();
+  for (const [mois, nom] of [[9, 'octobre'], [10, 'novembre'], [11, 'décembre'], [14, 'mars'], [18, 'juillet'], [25, 'février']]) {
+    M().mois = mois - 1; const t0 = performance.now(); window.cites.moisSuivant(); const t1 = performance.now(); await images();
+    r.ms[nom] = [Math.round(t1 - t0), Math.round(performance.now() - t0)]; // (le changement de mois ; puis jusqu'à deux images plus tard)
+    r.vu.push([nom, SAISON.v, hexa.vegetation.season, hexa.terrain.season, hexa.roads.decorSaison]);
+    if (nom === 'décembre') { r.titre = $('#pMeteo').title; r.besoins = $('#contenu').textContent; }
+  }
+  return r;
+});
+const attendu = { octobre: 3, novembre: 3, décembre: 0, mars: 1, juillet: 2, février: 0 };
+ok(saisons.vu.every(([nom, ...v]) => v.every(x => x === attendu[nom])), 'saisons : le moteur suit le calendrier ' + JSON.stringify(saisons.vu));
+ok(/Hiver.*chauffage \+(15|25) %/.test(saisons.titre) && /Saison et météo du mois.*Hiver.*chauffage/s.test(saisons.besoins), 'saisons : l’effet du mois dans la pastille météo et l’onglet besoins : ' + saisons.titre);
+console.log('saisons : temps du changement de mois (ms, puis deux images plus tard)', JSON.stringify(saisons.ms));
 await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-sol-depollution.png` });
 
 const ferry = await p.evaluate(() => {
@@ -167,7 +186,8 @@ ok(/Emplacement 2.*Bordeaux.*Difficile/s.test(liste) && /Emplacement 1\s*vide/.t
 await p.evaluate(() => { document.querySelector('#aSauvegardes').closest('details').open = true; });
 await p.screenshot({ path: `${out}/ui-accueil-sauvegardes.png` });
 await p.evaluate(() => document.querySelector('[data-charger="web_cites:emplacement2"]').click()); await p.waitForTimeout(1500);
-const apres = await p.evaluate(() => { const m = window.cites.monde; return { mois: m.mois, quartiers: m.iles[m.joueur].quartiers.length, graine: m.graine, diff: m.difficulte, conseil: document.querySelector('#conseil').classList.contains('on'), case: document.querySelector('#mConseiller').checked }; });
+const apres = await p.evaluate(async () => { const m = window.cites.monde, { SAISON } = await import('/graphismes/engine/shared.js'); return { saison: SAISON.v === window.cites.S.SAISONS.indexOf(window.cites.S.saison(m.mois % 12)) && SAISON.v !== 2, mois: m.mois, quartiers: m.iles[m.joueur].quartiers.length, graine: m.graine, diff: m.difficulte, conseil: document.querySelector('#conseil').classList.contains('on'), case: document.querySelector('#mConseiller').checked }; });
+ok(apres.saison, `chargement : la saison du moteur est celle de la partie (mois ${apres.mois})`);
 ok(apres.mois === avant.mois && apres.quartiers === avant.quartiers && apres.graine === 12345 && apres.diff === 'difficile', `chargement de l’emplacement 2 : ${JSON.stringify(apres)} (attendu ${JSON.stringify(avant)})`);
 ok(!apres.conseil && !apres.case, 'conseiller toujours coupé après rechargement');
 await p.context().close();
