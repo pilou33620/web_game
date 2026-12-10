@@ -25,6 +25,8 @@ const poser = (m, ile, type, c) => { assert.equal(S.construire(m, ile, type, c),
   assert.notEqual(S.fixerBudget(j, 'police', 1), '', 'service inconnu');
   S.fixerBudget(j, 'sante', 1); j.routes.push(libres(m, a)[0]); m._occ = null; const tr = S.calculer(m, j).transport;
   S.fixerBudget(j, 'transports', 0.5); assert.ok(S.calculer(m, j).transport < tr, 'les routes suivent le budget des transports');
+  const sans = S.calculer(m, j).entretien; assert.equal(S.poserArret(m, j, a, 'bus'), '');
+  assert.ok(Math.abs(S.calculer(m, j).entretien - sans - 15 * 0.5) < 1e-9, 'l’entretien des arrêts suit le budget des transports');
 }
 // 2. emprunts : trésor crédité, mensualités prélevées, remboursement anticipé, refus, faillite comptant la dette
 {

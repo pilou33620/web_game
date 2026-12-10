@@ -104,3 +104,44 @@ console.log('OK  simulation');
   const sv = S.charger(S.sauver(m), carte); assert.deepEqual(sv.iles[0].trains, []);
   console.log(`OK  trains : ${l.cases.length} cases, ${S.coutTrain(m, l.cases)} €, ${bilanTrain}`);
 }
+
+// les bus et les trams : une chaîne de quartiers qui s'éloigne du centre, des arrêts aux cases 0, 3 et 6 ; le réseau relie chacun au plus proche
+{
+  const m = S.creerMonde(carte, 0, 13), j = m.iles[0], C = carte.cases; j.tresor = 1e6;
+  const centre = j.quartiers[0].c, chaine = [centre];
+  while (chaine.length < 7) { const c = chaine.at(-1), n = C[c].v.find(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(m, n) && S.dist(C[n], C[centre]) > S.dist(C[c], C[centre])); assert.ok(n != null, 'chaîne'); S.construire(m, j, 'residentiel', n); chaine.push(n); }
+  const cote = C[chaine[5]].v.find(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(m, n) && !C[n].v.some(x => chaine.slice(0, 4).includes(x)));
+  assert.equal(S.construire(m, j, 'commerce', cote), '', 'à côté de la ligne 3–6, loin de 0–3');
+  for (const q of j.quartiers) { q.etat = 'actif'; q.niveau = 2; }
+  const t0 = S.calculer(m, j), V0 = (c) => t0.V.get(j.quartiers.find(q => q.c === c)).transport, charge0 = S.chargeRoutes(m, j).get(chaine[1]);
+  assert.match(S.poserArret(m, j, -1, 'bus'), /quartier/); assert.match(S.poserArret(m, j, centre, 'metro'), /quartier/);
+  const tresor0 = j.tresor;
+  for (const k of [6, 0, 3]) assert.equal(S.poserArret(m, j, chaine[k], 'bus'), '', 'arrêt ' + k);
+  assert.equal(j.tresor, tresor0 - 3 * 800, 'arrêts payés'); assert.match(S.poserArret(m, j, centre, 'bus'), /Déjà/);
+  const paire = (l) => [l.a, l.b].sort().join('-'), t1 = j._t;
+  assert.deepEqual(t1.bus.map(paire).sort(), [[chaine[0], chaine[3]], [chaine[3], chaine[6]]].map(x => x.sort().join('-')).sort(), 'réseau au plus proche (arbre couvrant)');
+  for (const l of t1.bus) { assert.equal(l.cases.length, 4, 'trajet le plus court'); l.cases.slice(1).forEach((c, k) => assert.ok(C[l.cases[k]].v.includes(c), 'trajet continu')); }
+  assert.deepEqual(t1.tram, [], 'pas de tram sans deux stations');
+  assert.equal(Math.round(t1.entretien - t0.entretien), 3 * 15, 'entretien des arrêts');
+  const V1 = (c) => t1.V.get(j.quartiers.find(q => q.c === c)).transport, recu = (c) => j.quartiers.find(q => q.c === c).recu.trafic || 0;
+  assert.ok(V1(cote) === V0(cote) + 300 * 2 && V1(chaine[2]) > V0(chaine[2]) && recu(chaine[2]) < 0, 'desserte : capacité et moins de trafic à 1 case de la ligne');
+  assert.ok(S.chargeRoutes(m, j).get(chaine[1]) < charge0, 'la ligne allège la circulation');
+  // le tram : plus cher, remplace le bus, dessert davantage ; les bus passent aussi par les stations de tram
+  const busCote = V1(cote);
+  for (const k of [0, 3]) assert.equal(S.poserArret(m, j, chaine[k], 'tram'), '', 'tram ' + k);
+  assert.equal(j.tresor, tresor0 - 3 * 800 - 2 * 5000); assert.match(S.poserArret(m, j, chaine[0], 'bus'), /tram/);
+  const t2 = j._t, V2 = (c) => t2.V.get(j.quartiers.find(q => q.c === c)).transport;
+  assert.equal(t2.tram.length, 1); assert.equal(t2.bus.length, 2, 'les bus relient tous les arrêts');
+  assert.ok(V2(chaine[2]) > V1(chaine[2]) && V2(cote) === busCote, 'le tram dessert davantage (le long de sa ligne seulement)');
+  // sauvegarde : les arrêts restent, le réseau se refait ; une vieille sauvegarde sans arrêts se charge
+  const sv = S.charger(S.sauver(m), carte); assert.equal(sv.iles[0]._t.tram.length, 1); assert.equal(S.sauver(sv), S.sauver(m));
+  const vieux = JSON.parse(S.sauver(m)); for (const i of vieux.iles) for (const q of i.quartiers) delete q.arret;
+  const mv = S.charger(JSON.stringify(vieux), carte); assert.deepEqual(mv.iles[0]._t.bus, []); S.avancer(mv); assert.ok(Number.isFinite(mv.iles[0].tresor), 'vieille sauvegarde jouable');
+  // retirer : la ligne se redessine
+  assert.equal(S.retirerArret(m, j, chaine[3]), ''); assert.match(S.retirerArret(m, j, chaine[3]), /Pas/);
+  assert.deepEqual(j._t.tram, []); assert.deepEqual(j._t.bus.map(paire), [[chaine[0], chaine[6]].sort().join('-')], 'réseau refait sans l’arrêt retiré');
+  assert.equal(S.demolir(m, j, chaine[6]), ''); assert.deepEqual(j._t.bus, [], 'un arrêt démoli : plus de ligne');
+  const r = C[cote].v.find(n => C[n].ile === 0 && C[n].sol && !S.quartierEn(m, n)); S.poserRoute(m, j, r);
+  assert.equal(S.demolir(m, j, r), ''); assert.ok(!j.routes.includes(r), 'démolir une route'); assert.match(S.demolir(m, j, r), /Rien/);
+  console.log(`OK  bus et trams : transport du voisin ${V0(cote)} → ${busCote} (bus), ${V0(chaine[2])} → ${V2(chaine[2])} (tram)`);
+}

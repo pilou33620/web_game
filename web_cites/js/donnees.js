@@ -84,6 +84,12 @@ export const TYPES = {
 };
 export const CATEGORIES = { zones: 'Zones', reseaux: 'Énergie, eau, déchets', transport: 'Transports', services: 'Services', loisirs: 'Loisirs et tourisme', special: 'Spécial' };
 export const ROUTE = { cout: 40, entretien: 2, transport: 350 };
+/** Les transports en commun, posés depuis la fiche d'un quartier (sans prendre d'emplacement de spécialité ; le tram remplace le bus) :
+ *  coût, entretien par mois ; chaque quartier à 1 case d'une ligne gagne `transport` × son niveau et répand `trafic` camions de moins. */
+export const ARRETS = {
+  bus: { nom: 'Arrêt de bus', icone: '🚌', cout: 800, entretien: 15, transport: 300, trafic: 0.5 },
+  tram: { nom: 'Station de tram', icone: '🚋', cout: 5000, entretien: 70, transport: 800, trafic: 1 },
+};
 /** Familles de spécialités (un fichier js/specialites/<famille>.js chacune) et leurs quartiers de base : comme FAMILLES du moteur. */
 export const FAMILLES = { residentiel: ['residentiel'], commerce: ['commerce'], industrie: ['industrie'], energie: ['energie'], campus: ['campus'], services: ['hopital', 'securite', 'dechets'], loisirs: ['divertissement', 'tourisme', 'parc'], transports: ['port', 'aerodrome'], mobilite: ['transports'] };
 
