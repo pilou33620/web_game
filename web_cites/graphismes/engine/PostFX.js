@@ -184,6 +184,7 @@ export class PostFX {
   build() {
     const { renderer, scene, camera } = this.e;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    for (const p of this.composer?.passes || []) p.dispose(); // (les cibles de rendu des passes : un changement de réglage les refait)
     this.composer?.dispose?.();
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.q.msaa });
     this.composer = new EffectComposer(renderer, rt);
@@ -197,7 +198,7 @@ export class PostFX {
       this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
       this.composer.addPass(this.ao);
     }
-    this.edge?.dispose(); this.edge = null;
+    this.edge = null;
     if (this.q.edges && this.edgesEnabled !== false) { this.edge = new EdgePass(this.e); this.composer.addPass(this.edge); }
     this.tilt = new ShaderPass(TiltShader);
     this.tilt.enabled = !!this.q.dof && this.dofEnabled !== false;

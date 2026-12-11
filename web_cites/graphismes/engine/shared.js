@@ -7,6 +7,7 @@
 //   brouillard de guerre (zones inexplorées délavées) et balancement au vent.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
+import { TEX, TEX_PARS as TX_PARS, TEX_CHOIX, texGLSL, TEX_RUGO, TEX_NORMALE } from './Textures.js';
 
 const blankFow = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 blankFow.needsUpdate = true;
@@ -160,8 +161,12 @@ const SOIL_GLSL = `{
  * soil : textures de sol (géométrie avec attribut aSoil) ; tex : motifs procéduraux 'bati' (bâtiments) ou 'route' (bitume).
  */
 export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil = false, foliage = sway > 0, rim = false, tex = '' } = {}) {
+  const choix = TEX_CHOIX[soil ? 'soil' : tex]; // textures procédurales (Textures.js) : lues seulement si engine.q.textures > 0
+  if (choix) TEX.mats.add(mat);
   mat.onBeforeCompile = (sh) => {
+    const tx = choix && TEX.size > 0;
     Object.assign(sh.uniforms, U);
+    if (choix) sh.uniforms.uTexArr = TEX.u; // toujours : three réutilise ce jeu d’uniformes quand le programme -tx revient du cache (1024 → 0 → 2048)
     sh.vertexShader = `uniform float uTime;\nuniform float uWind;\nvarying vec3 vWN;\nvarying vec3 vWP;\n${soil ? 'attribute float aSoil;\nvarying float vSoil;\n' : ''}${tex ? 'varying float vLY;\n' : ''}` + sh.vertexShader
       .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
         vWN = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz);`)
@@ -197,8 +202,10 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
       ${ATMOS_PARS}
       ${NOISE_GLSL}
       ${soil || tex ? TEX_PARS : ''}
+      ${tx ? TX_PARS : ''}
       ` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
+        ${tx ? texGLSL(choix) : ''}
         ${tex === 'bati' ? TEX_BATI : tex === 'route' ? TEX_ROUTE : ''}
         ${soil ? 'vec3 soilGlow = vec3(0.0);\n' + SOIL_GLSL : ''}
         float upF = smoothstep(0.55, 0.85, vWN.y);
@@ -218,6 +225,8 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         float puddle = smoothstep(0.55, 0.72, vnoise(vWP.xz * 1.6)) * upF * smoothstep(0.3, 1.0, uWet);
         diffuseColor.rgb *= 1.0 - uWet * 0.22 - puddle * 0.25;
         diffuseColor.rgb *= 1.0 - cloudShade(vWP.xz, uCloudOff, uCloudShadow) * 0.42;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        ${tx ? TEX_NORMALE : ''}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         ${foliage ? `#ifdef DOUBLE_SIDED
           normal *= faceDirection; // feuilles/brins : même éclairage des deux côtés (pas de revers noir)
@@ -227,13 +236,14 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         ${rim ? `float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * rimF * 0.22 * (1.0 - uNight * 0.6);` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        ${tx ? TEX_RUGO : ''}
         ${soil || tex ? 'roughnessFactor *= 0.9 + 0.2 * vnoise(vWP.xz * 40.0);' : ''}
         roughnessFactor = mix(roughnessFactor, 0.32, uWet * upF * 0.8);
         roughnessFactor = mix(roughnessFactor, 0.06, puddle);
         ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.35, frostM * 0.6);' : ''}`)
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
   };
-  mat.customProgramCacheKey = () => `surf10-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}`;
+  mat.customProgramCacheKey = () => `surf10-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
   return mat;
 }
 

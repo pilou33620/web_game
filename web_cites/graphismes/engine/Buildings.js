@@ -7,6 +7,7 @@ import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
 import { surfaceMaterial, U, SAISON, feuillage } from './shared.js';
 import { CORNERS, HEX_INNER as HEX_IN, routeLiee } from './hex.js';
+import { textures } from './Textures.js';
 
 /** Catalogue : tout ce qui peut être posé. energy > 0 = production. */
 export const CATALOG = {
@@ -68,6 +69,7 @@ class Lot {
         while (ids.length > k) { L.nI--; L.mesh.deleteInstance(ids.pop()); }
       },
       setMatrixAt(i, m4) { if (i >= ids.length) this.count = i + 1; L.mesh.setMatrixAt(ids[i], m4); },
+      setVisibleAt(i, v) { L.mesh.setVisibleAt(ids[i], v); },
     };
   }
 }
@@ -100,6 +102,11 @@ function vitres(mat, u) {
 }
 /** L'indice du modèle d'un élément dans meshes[type] : sa variante ; en mode dense, au-delà des variantes, selon ses liens (Buildings.liensDe). */
 const cle = it => it.liens == null ? it.variant : it.variant + (CATALOG[it.type].variants || 1) * (1 + it.liens);
+/** Niveau de détail (qualité `details`, voir models.js : les couches m.d1 et m.d2). Plutôt qu'une seconde version de chaque modèle, ses détails
+ *  seuls, dans les mêmes lots (pas d'appel de dessin en plus), une instance de plus par case, montrée seulement sur les cases à moins de
+ *  PROCHE[n] de la caméra (au plus PROCHES[n], les plus proches devant elle) : de loin, rien de plus à dessiner. Quand la caméra bouge, on ne
+ *  fait que basculer la visibilité de ces instances (pas de géométrie à refaire, pas d'à-coup) ; un peu de marge (10 %) évite le clignotement. */
+const PROCHE = [0, 7, 10], PROCHES = [0, 10, 20];
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 /** Ce qu'un type est : 'quartier' (Quartiers.js : une case de ville entière), 'unite' (armée, agent, défense : pas un bâtiment)
@@ -120,12 +127,15 @@ export class Buildings {
     this.dirty = new Set();
     this.bodyMat = surfaceMaterial({ snow: true, roughness: 0.7, rim: true, tex: 'bati' });
     this.bodyMat.userData.plain = surfaceMaterial({ snow: true, roughness: 0.7, rim: true }); // (ce qui roule ou vogue : des motifs en coordonnées monde y glisseraient)
+    textures(engine); // (textures procédurales selon engine.q.textures)
     this.winU = { uWinZen: { value: new THREE.Color() }, uWinHor: { value: new THREE.Color() }, uWinRefl: { value: 0 } };
     this.winMat = vitres(new THREE.MeshBasicMaterial({ vertexColors: true }), this.winU);
     this.neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     // un lot par matériau : corps et pièces (ombres portées), fenêtres et pièces lumineuses, liserés
     this.lots = { body: new Lot(this.group, this.bodyMat, true), win: new Lot(this.group, this.winMat, false), neon: new Lot(this.group, this.neonMat, false) };
     this.rockets = new Map();
+    this.details = engine.q?.details ?? 0; this.proches = new Set(); this._vu = new THREE.Vector3(1e9, 0, 0);
+    engine.on?.('quality', () => { const n = engine.q.details ?? 0; if (n !== this.details) { this.details = n; this.proches = new Set(); this.resetMeshes(); } });
     this.buildModels();
     this.rocketGeo = vehicleGeo('fusee');
     this.rocketGeo.body.scale(1.5, 1.5, 1.5); // fusée imposante, comme sur les captures
@@ -176,10 +186,11 @@ export class Buildings {
   }
 
   /** Jette tous les modèles assemblés : ils le seront de nouveau à la demande (style des parcelles, saison). */
-  resetModels() {
+  resetModels() { this.resetMeshes(); this.buildModels(); }
+  /** Refait les lots (les modèles assemblés restent) : changement de niveau de détail. */
+  resetMeshes() {
     for (const k in this.lots) this.lots[k].reset();
     this.meshes = {};
-    this.buildModels();
     for (const t of Object.keys(CATALOG)) this.dirty.add(t);
   }
 
@@ -283,7 +294,12 @@ export class Buildings {
       win: mk(mod._geo.win, L.win),
       neon: mk(mod._geo.neon, L.neon),
       parts: mod.parts.map(p => ({ def: p, inst: mk(p.geo, p.glow ? L.win : L.body) })), // glow : une pièce lumineuse (faisceau de phare)
+      det: [],
     };
+    if (this.details && (mod.d1 || mod.d2)) for (const k of ['body', 'win']) { // les détails de près jusqu'au niveau voulu, en une géométrie par lot
+      const g = new Geo(); for (let n = 1; n <= this.details; n++) if (mod['d' + n]) for (const a of ['pos', 'nor', 'col']) g[a] = g[a].concat(mod['d' + n][k][a]); // (pas Geo.merge : trop d'arguments pour push)
+      if (!g.empty) m.det.push(L[k].add(g.build()));
+    }
     return m;
   }
 
@@ -294,7 +310,7 @@ export class Buildings {
     for (const k of new Set([...Object.keys(parCle), ...Object.keys(ms)])) {
       const list = parCle[k] || [];
       if (!list.length && k >= nVar) { // (les liens d'un quartier dense que plus personne n'a : place libérée)
-        for (const o of [ms[k].body, ms[k].win, ms[k].neon, ...ms[k].parts.map(p => p.inst)]) o?.liberer();
+        for (const o of [ms[k].body, ms[k].win, ms[k].neon, ...ms[k].parts.map(p => p.inst), ...ms[k].det]) o?.liberer();
         delete ms[k]; delete this.modelsL[type][`${k % nVar}:${Math.floor(k / nVar) - 1}`]; continue;
       }
       const m = ms[k] || this._ensure(type, list[0]);
@@ -302,12 +318,28 @@ export class Buildings {
         const age = this.e.time - it.born;
         const g = age < 0.7 ? easeBack(clamp(age / 0.7, 0, 1)) : 1;
         this.baseMatrix(it, m4, Math.max(0.01, g));
-        m.body.setMatrixAt(i, m4); m.win?.setMatrixAt(i, m4); m.neon?.setMatrixAt(i, m4);
+        m.body.setMatrixAt(i, m4); m.win?.setMatrixAt(i, m4); m.neon?.setMatrixAt(i, m4); for (const o of m.det) o.setMatrixAt(i, m4);
       });
+      for (const o of m.det) o.count = list.length;
+      if (m.det.length) this._vu.x = 1e9; // (des instances de détails refaites, visibles : à trier de nouveau)
       for (const o of [m.body, m.win, m.neon]) if (o) { o.count = list.length; o.instanceMatrix.needsUpdate = true; }
       for (const p of m.parts) p.inst.count = list.length;
       m.list = list;
     }
+  }
+
+  /** Les cases détaillées (PROCHE) : refait quand la caméra a bougé de plus de 5 cm ou que des instances de détails ont été refaites. */
+  detailler() {
+    const C = this.e.camera?.position, n = this.details;
+    if (!n || !C || C.distanceToSquared(this._vu) < 0.0025) return;
+    this._vu.copy(C);
+    const f = this.e.camera.getWorldDirection(this._f ||= new THREE.Vector3()), R = PROCHE[n], pres = [];
+    for (const it of this.items.values()) {
+      const c = it.cell, dx = c.x - C.x, dy = c.h - C.y, dz = c.z - C.z, d = Math.hypot(dx, dy, dz);
+      if (d < R * (this.proches.has(it) ? 1.1 : 1) && dx * f.x + dy * f.y + dz * f.z > -1.2) pres.push([d, it]); // (devant la caméra, à une case près)
+    }
+    this.proches = new Set(pres.sort((a, b) => a[0] - b[0]).slice(0, PROCHES[n]).map(p => p[1]));
+    for (const type in this.meshes) for (const m of this.meshes[type]) if (m?.det.length && m.list) m.list.forEach((it, i) => { const v = this.proches.has(it); for (const o of m.det) o.setVisibleAt(i, v); });
   }
 
   // ── Fusées : décollage au toucher
@@ -340,6 +372,7 @@ export class Buildings {
     }
     for (const type of this.dirty) this.rebuild(type);
     this.dirty.clear();
+    this.detailler();
 
     const wind = this.e.weather?.s.wind ?? 0.4, ws = this.e.weather?.s;
     const pluie = ws ? Math.min(1, Math.max(ws.rain, ws.snow * 0.6, ws.hail, ws.storm)) * 1.1 : 0; // part des passants qui ouvrent leur parapluie (pluie, neige, grêle, orage)
@@ -486,7 +519,7 @@ const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 c
 export class Roads {
   constructor(engine, neonMat, winMat) {
     this.e = engine;
-    this.mat = surfaceMaterial({ snow: true, roughness: 0.95, tex: 'route' });
+    this.mat = surfaceMaterial({ snow: true, roughness: 0.95, tex: 'route' }); textures(engine);
     this.neonMat = neonMat; this.winMat = winMat || neonMat;
     this.group = new THREE.Group(); this.group.name = 'roads';
     engine.scene.add(this.group);

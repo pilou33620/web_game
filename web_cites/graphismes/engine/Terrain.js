@@ -6,6 +6,7 @@ import { CORNERS, DIRS } from './hex.js';
 import { BIOMES } from './biomes.js';
 import { makeRng, smoothstep } from './noise.js';
 import { U, surfaceMaterial, NOISE_GLSL, ATMOS_PARS, atmosGLSL } from './shared.js';
+import { textures } from './Textures.js';
 
 const BOTTOM = -3.2;   // base des piliers en bordure de carte
 const INNER = 0.93;    // rayon du dessus (le reste = liseré blanc aux ruptures de niveau)
@@ -59,6 +60,7 @@ export class Terrain {
     this.group.name = 'terrain';
     engine.scene.add(this.group);
     this.material = surfaceMaterial({ snow: true, roughness: 0.92, soil: true });
+    textures(engine); // (textures procédurales selon engine.q.textures)
     this.brown = 0.8; // part d'eau brune dans les rivières, les lacs et les anses (0 : eau claire partout)
     this.season = 2; // 0 hiver (herbe jaunie), 1 printemps (vert tendre), 2 été, 3 automne (herbe rousse)
     this.waterUniforms = {

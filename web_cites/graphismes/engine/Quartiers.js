@@ -4,7 +4,7 @@
 //  avec ce que le quartier a en propre (canal, barrage, piste, stade, bassins, gradins…). Inscrits au catalogue : `${époque}_q_${quartier}`.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
-import { MODELS, Geo, vehicleGeo, nouveauModele as M, geoDe, lamp, bench, camion, parking, floodlight, passant, auto, trajet, tour6, immeuble, house, tour, roofProps, STYLE, PAL } from './models.js';
+import { MODELS, Geo, vehicleGeo, nouveauModele as M, geoDe, lamp, bench, camion, parking, floodlight, passant, auto, trajet, tour6, immeuble, house, tour, roofProps, STYLE, PAL, det, trumeaux } from './models.js';
 import { CATALOG, CATEGORIES, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { REFAITS, KIT } from './Empire.js';
 import { ENERGIE } from './InstallationsEnergie.js';
@@ -48,6 +48,7 @@ export function incruster(m, src, x, z, s, ry = 0, y = Y0) {
   const Mx = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(s, s, s));
   const Nx = new THREE.Matrix3().getNormalMatrix(Mx);
   for (const k of ['body', 'win', 'neon']) { const g = src[k]; if (g && !(g instanceof Geo && g.empty)) copier(m[k], g instanceof Geo ? g : versGeo(g), Mx, Nx); }
+  for (const n of [1, 2]) if (src['d' + n]) for (const k of ['body', 'win']) copier(det(m, n)[k], src['d' + n][k], Mx, Nx); // (ses détails de près)
   for (const p of src.parts || []) {
     const tmp = new THREE.Matrix4(), r = new THREE.Matrix4();
     m.parts.push({ id: 'q' + m.parts.length, geo: p.geo, glow: p.glow, pivot: [0, 0, 0], axis: 'y', speed: 0, move: (t, o, vent = 0.4) => {
@@ -91,6 +92,12 @@ function maisonnette(m, ep, x, z, ry, rng, entrepot) {
     if (ep === 'industrie' || ep === 'moderne') m.body.box(w * 1.5 + 0.008, 0.006, d * 1.3 + 0.008, P.toit, { ...t, y: Y0 + h * 0.8 });
     else m.body.roof(w * 1.5 + 0.01, d * 1.3 + 0.01, 0.03, P.toit, { ...t, y: Y0 + h * 0.8 }); // (halle ou longue maison : chaume, tuiles, ardoise)
     if (ep === 'industrie' && rng() < 0.4) m.body.cyl(0.008, 0.01, 0.12, 6, 0x8a4a3a, { x: x + 0.03, y: Y0, z });
+    if (ep === 'industrie' || ep === 'moderne') { // de près : porte de quai, son linteau et son butoir (niveau 1) ; bardage à nervures et lanterneaux (niveau 2)
+      const W = w * 1.5, D = d * 1.3, H = h * 0.8, a = det(m, 1).body, b = det(m, 2).body, o = (lx, lz) => ({ ...t, x: x + Math.cos(ry) * lx + Math.sin(ry) * lz, z: z - Math.sin(ry) * lx + Math.cos(ry) * lz });
+      a.box(0.03, Math.min(0.028, H - 0.006), 0.005, 0x6a6f78, o(-W * 0.2, D / 2 + 0.0015)); a.box(0.036, 0.004, 0.01, 0xe8c040, { ...o(-W * 0.2, D / 2 + 0.004), y: Y0 + Math.min(0.028, H - 0.006) }); a.box(0.034, 0.006, 0.008, 0x3d3a44, o(-W * 0.2, D / 2 + 0.006));
+      trumeaux(b, t, W, D, 0, H, 0xb8bcc4, 0.022, 1, 0.002);
+      for (const lx of [-0.25, 0.25]) b.box(0.014, 0.006, 0.014, 0xcfe8f4, { ...o(W * lx, 0), y: Y0 + H + 0.006 });
+    }
     return;
   }
   if (ep === 'moderne') { // un petit immeuble à toit plat, un bandeau de fenêtres par étage, plus haut vers le centre
@@ -102,6 +109,10 @@ function maisonnette(m, ep, x, z, ry, rng, entrepot) {
     for (let k = 0; k < n; k++) m.win.box(W + 0.003, 0.014, D + 0.003, 0xfff0c8, { ...T, y: Y0 + 0.022 + k * 0.032 });                // bandeaux lumineux sur tout le tour
     m.body.box(W * 0.75, 0.02, D * 0.75, verre ? 0xb7d3e2 : 0xe9e9ee, { ...T, y: Y0 + H });                                           // couronnement
     m.roofs.push({ x, y: Y0 + H + 0.02, z, w: W * 0.7, d: D * 0.7, ry, small: true });
+    const a = det(m, 1); // de près : un appui sous chaque bandeau, la porte vitrée et son auvent (niveau 1) ; des trumeaux (niveau 2)
+    for (let k = 0; k < n; k++) a.body.box(W + 0.012, 0.003, D + 0.012, 0xdedad2, { ...T, y: Y0 + 0.019 + k * 0.032 });
+    a.win.box(0.02, 0.02, 0.004, 0xfff0c8, c(0, D / 2 + 0.003)); a.body.box(0.003, 0.02, 0.007, 0x4a4f58, c(0, D / 2 + 0.003)); a.body.box(0.036, 0.003, 0.018, 0x4a4f58, { ...c(0, D / 2 + 0.009), y: Y0 + 0.02 });
+    trumeaux(det(m, 2).body, T, W, D, 0.019, 0.022 + (n - 1) * 0.032 + 0.016, verre ? 0xdce8ee : 0xe4e6ea, 0.045, 4, 0.003);
     return;
   }
   if (ep === 'gaulois') { m.body.cyl(w * 0.45, w * 0.5, h * 0.7, 8, P.mur, t); m.body.cone(w * 0.6, w * 0.75, 8, P.toit, { ...t, y: Y0 + h * 0.7 }); return; }
@@ -625,7 +636,11 @@ const repere = (x, z, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return 
 /** Le même point, incliné de rx autour de l'axe x local (toits en sheds, stores, panneaux). */
 const penche = (T, lx, lz, y, rx) => { const p = T(lx, lz, y); return { x: p.x, y: p.y, z: p.z, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, p.ry, 0, 'YXZ')) }; };
 /** Une bande de fenêtres par étage sur les quatre faces (allumées la nuit). */
-const etages = (m, T, w, d, y0, y1, c = 0xfff0c8, pas = 0.03, lz = 0) => { for (let y = y0 + pas * 0.3; y < y1 - pas * 0.45; y += pas) m.win.box(w + 0.003, pas * 0.3, d + 0.003, c, T(0, lz, y)); };
+const etages = (m, T, w, d, y0, y1, c = 0xfff0c8, pas = 0.03, lz = 0) => {
+  let y = y0 + pas * 0.3;
+  for (; y < y1 - pas * 0.45; y += pas) { m.win.box(w + 0.003, pas * 0.3, d + 0.003, c, T(0, lz, y)); det(m, 1).body.box(w + 0.012, 0.003, d + 0.012, 0xdedad2, T(0, lz, y - 0.003)); } // de près : un appui filant sous chaque bandeau
+  if (y > y0 + pas) trumeaux(det(m, 2).body, T(0, lz), w, d, y0 + pas * 0.3 - 0.003, y - pas * 0.7 + 0.002, 0xe2ded6, 0.035, 1, 0.004); // et des trumeaux qui le coupent en fenêtres, sur la façade (côtés et dos touchent les voisins)
+};
 const acrotere = (m, T, w, d, h, c = 0xd8d4cc) => m.body.box(w + 0.006, 0.008, d + 0.006, c, T(0, 0, h));
 /** Les îlots de chaque genre : f(m, T, w, d, h, rng) dessine un lot w × d (façade vers +z), de hauteur h environ. */
 const FACADES = {
@@ -634,12 +649,17 @@ const FACADES = {
     if (h < 0.1 || r < 0.2) { // trois maisons de ville étroites, façades de couleur, toits de tuiles
       for (let i = 0; i < 3; i++) { const lx = -w / 3 + i * w / 3, hh = 0.05 + (i % 2) * 0.014 + rng() * 0.01;
         m.body.box(w / 3 - 0.002, hh, d, choix(rng, MURS_RES), T(lx)); m.win.box(w / 3 * 0.6, 0.012, d + 0.003, 0xffe2a8, T(lx, 0, hh * 0.55));
-        m.body.roof(d + 0.01, w / 3 + 0.002, 0.03, choix(rng, TUILES), { ...T(lx, 0, hh), ry: T().ry + Math.PI / 2 }); m.body.box(0.012, 0.022, 0.004, 0x5b3a1e, T(lx, d / 2 + 0.002)); }
+        m.body.roof(d + 0.01, w / 3 + 0.002, 0.03, choix(rng, TUILES), { ...T(lx, 0, hh), ry: T().ry + Math.PI / 2 }); m.body.box(0.012, 0.022, 0.004, 0x5b3a1e, T(lx, d / 2 + 0.002));
+        const a = det(m, 1).body, b = det(m, 2).body; // de près : appui, cheminée (niveau 1) ; rives du toit, marquise et seuil de la porte (niveau 2)
+        a.box(w / 3 * 0.6 + 0.008, 0.003, d + 0.01, 0xdedad2, T(lx, 0, hh * 0.55 - 0.003)); a.box(0.012, 0.034, 0.012, 0x9a5a44, T(lx + w / 12, -d * 0.2, hh + 0.004)); a.box(0.016, 0.004, 0.016, 0x6a4a3a, T(lx + w / 12, -d * 0.2, hh + 0.038));
+        for (const s of [-1, 1]) b.box(0.004, 0.005, d + 0.012, 0xeeeae2, T(lx + s * (w / 6 + 0.002), 0, hh - 0.004));
+        b.box(0.02, 0.003, 0.01, 0xeeeae2, T(lx, d / 2 + 0.005, 0.024)); b.box(0.02, 0.003, 0.012, 0xcfc8bc, T(lx, d / 2 + 0.006)); }
       return;
     }
     if (r > 0.9) h *= 1.5; // (une tour d'habitation au-dessus des toits)
     m.body.box(w, h, d, choix(rng, MURS_RES), T()); etages(m, T, w, d, 0.01, h);
-    for (let y = 0.036; y < h - 0.015; y += 0.03) for (const s of [-1, 1]) m.body.box(w * 0.78, 0.006, 0.014, acc, T(0, s * (d / 2 + 0.007), y));
+    for (let y = 0.036; y < h - 0.015; y += 0.03) for (const s of [-1, 1]) { m.body.box(w * 0.78, 0.006, 0.014, acc, T(0, s * (d / 2 + 0.007), y));
+      if (s > 0) { det(m, 2).body.box(w * 0.78, 0.013, 0.002, 0xb4d2de, T(0, d / 2 + 0.013, y + 0.006)); det(m, 2).body.box(w * 0.78 + 0.002, 0.003, 0.004, 0x5a5f68, T(0, d / 2 + 0.013, y + 0.018)); } } // de près : garde-corps vitré et main courante, côté rue (derrière : le rang dos à dos)
     m.body.box(0.018, 0.026, 0.004, 0x4a4654, T(0, d / 2 + 0.002));
     acrotere(m, T, w, d, h); const t = rng();
     if (t < 0.35) m.body.box(w * 0.75, 0.006, d * 0.7, 0x7fae4a, T(0, 0, h + 0.006));
@@ -651,6 +671,7 @@ const FACADES = {
     const v = choix(rng, [0x8fb8d8, 0x6f9cc0, 0xa8c8dc, 0x7aa0b8, 0xb8c8d0]), b = 0.84, H = h + 0.035;
     m.body.box(w, 0.035, d, 0xe6e2da, T()); m.win.box(w + 0.003, 0.016, d + 0.003, 0xfff0c8, T(0, 0, 0.008));
     m.body.box(w * b, h, d * b, v, T(0, 0, 0.035)); etages(m, T, w * b, d * b, 0.05, H, 0xdff0ff, 0.034);
+    det(m, 1).body.box(w * 0.45, 0.004, 0.026, 0x4a4f58, T(0, d / 2 + 0.013, 0.026)); det(m, 1).body.box(0.004, 0.024, 0.006, 0x4a4f58, T(0, d / 2 + 0.002)); // de près : la marquise et le meneau de l'entrée
     for (const s of [-1, 1]) m.body.box(0.006, h, 0.006, 0xeef2f6, T(s * w * b / 2, d * b / 2, 0.035));
     const r = rng();
     if (r < 0.3) { const k = h * 0.14; m.body.box(w * 0.55, k, d * 0.55, v, T(0, 0, H)); m.body.box(0.004, 0.07, 0.004, 0xd8dce4, T(0, 0, H + k)); m.neon.box(0.008, 0.008, 0.008, 0xff3b3b, T(0, 0, H + k + 0.07)); }
@@ -663,6 +684,8 @@ const FACADES = {
     m.body.box(w + 0.004, 0.008, d + 0.004, acc, T(0, 0, r0 - 0.008)); // (le bandeau de l'enseigne, tout autour)
     for (let i = 0; i < n; i++) m.body.box(w * 0.9 / n, 0.003, 0.03, i % 2 ? 0xf6f2ea : acc, penche(T, -w * 0.45 + (i + 0.5) * w * 0.9 / n, d / 2 + 0.013, 0.032, 0.4));
     m.neon.box(w * 0.5, 0.01, 0.004, choix(rng, NEONS), T(0, d / 2 + 0.003, r0 - 0.008));
+    const a = det(m, 1).body; a.box(w * 0.86 + 0.006, 0.005, 0.008, 0x8a8f99, T(0, d / 2 + 0.003)); a.box(0.018, 0.026, 0.006, 0x3d3a44, T(w * 0.3, d / 2 + 0.003, 0.004)); // de près : soubassement et porte (niveau 1), meneaux de la vitrine (niveau 2)
+    for (let i = 1, k = Math.round(w * 0.86 / 0.022); i < k; i++) det(m, 2).body.box(0.0025, 0.026, 0.007, 0x4a4f58, T(-w * 0.43 + i * w * 0.86 / k, d / 2 + 0.003, 0.004));
     let H = r0;
     if (rng() < 0.4) { m.body.box(w * 0.94, 0.004, d * 0.9, choix(rng, [0xe8742e, 0x3fa86b, 0x2f8fd0, 0xd8433a]), T(0, 0, r0)); m.body.cyl(d * 0.22, d * 0.22, w * 0.8, 8, 0xbfe0f0, { ...T(w * 0.4, 0, r0), rz: Math.PI / 2 }); } // (une galerie basse à toit de couleur et verrière)
     else if (h > 0.08) { H = h; m.body.box(w * 0.9, h - r0, d * 0.82, choix(rng, [0x8fb8d8, 0x9ec4d8, 0x7aa8c8, 0xb0c8d8, 0xe8dcc8]), T(0, -d * 0.06, r0)); etages(m, T, w * 0.9, d * 0.82, r0, h, 0xdff0ff, 0.03, -d * 0.06); acrotere(m, T, w * 0.9, d * 0.82, h); }
@@ -676,6 +699,8 @@ const FACADES = {
     m.body.box(wh + 0.004, 0.01, d + 0.004, choix(rng, [0x2f7fd0, 0xd8433a, 0xf08a24, 0x3fa86b]), H(0, 0, hh - 0.016));
     for (let i = 0; i < n; i++) { const lz = -d / 2 + (i + 0.5) * d / n; m.body.box(wh, 0.004, d / n * 1.1, 0x8a929c, penche(H, 0, lz, hh + 0.011, -0.42)); m.win.box(wh * 0.96, 0.02, 0.003, 0xdff0ff, H(0, lz + d / n * 0.48, hh)); }
     for (const s of [-1, 1]) m.body.box(0.024, 0.03, 0.004, 0x5a5f68, H(s * wh * 0.25, d / 2 + 0.002, 0));
+    for (const s of [-1, 1]) { det(m, 1).body.box(0.03, 0.004, 0.012, 0xe8c040, H(s * wh * 0.25, d / 2 + 0.006, 0.03)); det(m, 1).body.box(0.028, 0.006, 0.008, 0x3d3a44, H(s * wh * 0.25, d / 2 + 0.006)); } // de près : linteaux et butoirs des portes (1) ; bardage, lanterneaux (2)
+    trumeaux(det(m, 2).body, H(0, 0, 0), wh, d, 0, hh - 0.016, 0xb8bcc4, 0.018, 2, 0.002); for (const lx of [-0.3, 0, 0.3]) det(m, 2).body.cyl(0.006, 0.006, 0.026, 6, 0xd8dce2, H(wh * lx, 0, hh));
     if (silos) for (const lz of [-d * 0.22, d * 0.22]) { const p = T(w * 0.34, lz); m.body.cyl(0.016, 0.016, hh + 0.05, 8, 0xe4e4dc, p); m.body.cone(0.017, 0.014, 8, 0xbfc2c4, { ...p, y: p.y + hh + 0.05 }); }
     else if (r < 0.62) { const p = T(-w * 0.3, -d * 0.25, hh); m.body.cyl(0.008, 0.011, 0.12, 6, 0x9a5a44, p); m.body.cyl(0.0085, 0.0085, 0.01, 6, 0xf2f0ea, { ...p, y: p.y + 0.09 }); m.emitters.push({ x: p.x, y: p.y + 0.13, z: p.z, type: 'smoke_q', rate: 0.5 }); }
     else if (r < 0.85) { const a = T(-w * 0.45, d * 0.25, hh + 0.01), b = T(w * 0.45, d * 0.25, hh + 0.01), c = T(w * 0.45, d * 0.25, 0); m.body.pipe([[a.x, a.y, a.z], [b.x, b.y, b.z], [c.x, c.y, c.z]], 0.005, 0xd8a03a); }
@@ -1058,7 +1083,7 @@ function abime(m, etat, rng) {
   if (etat !== 'ruine' && etat !== 'friche') return m;
   const c = m.body.col, gris = [0.52, 0.56, 0.46];
   for (let i = 0; i < c.length; i += 3) for (let k = 0; k < 3; k++) c[i + k] = etat === 'ruine' ? c[i + k] * 0.26 + 0.03 : c[i + k] * 0.45 + gris[k] * 0.45;
-  m.win = new Geo(); m.neon = new Geo(); m.parts = []; m.emitters = [];
+  m.win = new Geo(); m.neon = new Geo(); m.parts = []; m.emitters = []; delete m.d1; delete m.d2; // (ni lumière ni détails de près)
   for (let k = 0; k < (etat === 'ruine' ? 5 : 26); k++) {
     const a = rng() * 6.283, d = Math.sqrt(rng()) * 0.75, x = Math.sin(a) * d, z = Math.cos(a) * d;
     if (etat === 'ruine') m.emitters.push({ x, y: Y0 + 0.05, z, type: k % 2 ? 'smoke_q' : 'dark_q', rate: 1.2 });

@@ -134,8 +134,53 @@ function windows(m, w, h, d, y0, cols, rows, t = {}, both = true) {
     m.win.box(ww, wh, 0.012, 0xffe2a8, { ...t, x: (t.x || 0) + rot(x, d / 2, t.ry).x, y: (t.y || 0) + y, z: (t.z || 0) + rot(x, d / 2, t.ry).z, ry: t.ry || 0 });
     if (both) m.win.box(ww, wh, 0.012, 0xffe2a8, { ...t, x: (t.x || 0) + rot(x, -d / 2, t.ry).x, y: (t.y || 0) + y, z: (t.z || 0) + rot(x, -d / 2, t.ry).z, ry: t.ry || 0 });
   }
+  // de près : un appui filant sous chaque rang (niveau 1) ; un linteau au-dessus, des tableaux de part et d'autre de chaque colonne (niveau 2),
+  // plus saillants que les vitres (0,006) : les fenêtres en creux
+  const a = det(m, 1).body, b = det(m, 2).body, L = w - w / cols + ww + 0.012, e = Math.min(0.004, ww * 0.15), y1 = y0 + 0.3 * h / rows, y2 = y0 + (rows - 0.7) * h / rows + wh;
+  const P = (g, bw, bh, bd, lx, lz, y) => { const o = rot(lx, lz, t.ry); g.box(bw, bh, bd, ENCADR, { x: (t.x || 0) + o.x, y: (t.y || 0) + y, z: (t.z || 0) + o.z, ry: t.ry || 0 }); };
+  for (const s of both ? [1, -1] : [1]) {
+    for (let r = 0; r < rows; r++) { const y = y0 + (r + 0.3) * h / rows; P(a, L, 0.004, 0.024, 0, s * d / 2, y - 0.004); P(b, L, 0.003, 0.02, 0, s * d / 2, y + wh); }
+    for (let c = 0; c < cols; c++) for (const k of [-1, 1]) P(b, e, y2 - y1, 0.02, -w / 2 + (c + 0.5) * w / cols + k * (ww + e) / 2, s * d / 2, y1);
+  }
 }
 function rot(x, z, a = 0) { const c = Math.cos(a), s = Math.sin(a); return { x: x * c + z * s, z: -x * s + z * c }; }
+
+// ── Détails de près (niveau de détail) ────────────────────────
+// Ce qui ne se lit que de près (appuis, linteaux et tableaux des fenêtres, corniches, trumeaux, balcons, édicules et équipements des toits,
+// portes et vitrines) va dans deux couches à part : m.d1 (détails moyens) et m.d2 (complets), { body, win }. Buildings les ajoute au modèle
+// selon la qualité (details : 0 rien, 1 la couche 1, 2 les deux) et ne les montre que sur les cases proches de la caméra (Buildings.detailler).
+// Le modèle lui-même ne change pas : ni ses triangles, ni ses tirages (ces détails ne tirent jamais le rng).
+/** La couche de détails n (1 ou 2) du modèle m. */
+export const det = (m, n) => (m['d' + n] ||= { body: new Geo(), win: new Geo() });
+const ENCADR = 0xdedad2; // appuis, linteaux, corniches : une pierre claire, lisible sur les enduits de couleur comme sur le blanc
+/** Un pavé w × h × d dans le repère t ({ x, y, z, ry } : le milieu de la base d'un bloc), décalé de (lx, lz), à la hauteur y. */
+const pave = (g, t, w, h, d, c, lx = 0, lz = 0, y = 0) => { const o = rot(lx, lz, t.ry || 0); g.box(w, h, d, c, { x: t.x + o.x, y: t.y + y, z: t.z + o.z, ry: t.ry || 0 }); };
+/** Des trumeaux (meneaux) verticaux tous les ~pas sur les faces d'un bloc w × d (4 faces ; 2 : avant et arrière ; 1 : l'avant, +z), de y0 à y1 :
+ *  ils coupent les bandeaux vitrés en fenêtres, mises en creux par leur saillie (e : la saillie au-delà du mur). */
+export function trumeaux(g, t, w, d, y0, y1, c, pas = 0.03, faces = 4, e = 0.005) {
+  const n = Math.max(1, Math.round(w / pas)), k = Math.max(1, Math.round(d / pas));
+  for (let i = 0; i <= n; i++) for (const s of faces > 1 ? [-1, 1] : [1]) pave(g, t, 0.004, y1 - y0, 2 * e, c, -w / 2 + i * w / n, s * d / 2, y0);
+  if (faces === 4) for (let i = 1; i < k; i++) for (const s of [-1, 1]) pave(g, t, 2 * e, y1 - y0, 0.004, c, s * w / 2, -d / 2 + i * d / k, y0);
+}
+/** Un balcon de largeur L devant la face +z (lz : la face) à la hauteur y : dalle, garde-corps vitré, main courante. */
+function balcon(g, t, L, lx, lz, y, c = 0xeceae6) {
+  pave(g, t, L, 0.005, 0.028, c, lx, lz + 0.014, y); pave(g, t, L, 0.016, 0.002, 0xb4d2de, lx, lz + 0.027, y + 0.005);
+  pave(g, t, L + 0.002, 0.003, 0.004, 0x5a5f68, lx, lz + 0.027, y + 0.021); for (const s of [-1, 1]) pave(g, t, 0.003, 0.016, 0.026, 0x5a5f68, lx + s * L / 2, lz + 0.014, y + 0.005);
+}
+/** Les détails d'un toit plat (rf de m.roofs) : un édicule d'escalier (niveau 1) ; un groupe de ventilation, deux ventilations et un
+ *  garde-corps de sécurité (niveau 2). Leur place est tirée de la position du toit, pas du rng. */
+function toitDetails(m, rf) {
+  const t = { x: rf.x, y: rf.y, z: rf.z, ry: rf.ry }, k = rf.small ? 0.7 : 1, u = Math.abs(Math.sin(rf.x * 12.99 + rf.z * 78.23) * 43758.5) % 1, sx = u < 0.5 ? -1 : 1;
+  if (rf.w < 0.1 || rf.d < 0.1) return; // (pas sur les petits toits : ils ont déjà leurs clims)
+  const a = det(m, 1).body, b = det(m, 2).body, ex = sx * Math.max(0, rf.w / 2 - 0.04 * k), ez = Math.max(0, rf.d / 2 - 0.035 * k);
+  pave(a, t, 0.05 * k, 0.042 * k, 0.045 * k, 0xe4e1e8, ex, ez); pave(a, t, 0.058 * k, 0.006, 0.053 * k, 0x8a8f99, ex, ez, 0.042 * k); pave(a, t, 0.016 * k, 0.03 * k, 0.003, 0x4a4f58, ex, ez + 0.0235 * k); // l'édicule, sa dalle, sa porte
+  const gx = -sx * rf.w * 0.22, gz = -rf.d * 0.25;
+  pave(b, t, 0.05, 0.022, 0.032, 0xd2d6dc, gx, gz); for (let i = 0; i < 3; i++) pave(b, t, 0.052, 0.002, 0.034, 0x8a8f99, gx, gz, 0.005 + i * 0.006); // un groupe de ventilation à ailettes
+  const o = rot(gx, gz, rf.ry); b.cyl(0.011, 0.011, 0.003, 8, 0x3d3a44, { x: rf.x + o.x, y: rf.y + 0.022, z: rf.z + o.z }); // son ventilateur
+  for (const lx of [0.1, 0.2]) { const p = rot(sx * rf.w * lx, rf.d * 0.3, rf.ry); b.cyl(0.004, 0.004, 0.024, 5, 0x9da2ac, { x: rf.x + p.x, y: rf.y, z: rf.z + p.z }); b.cyl(0.008, 0.004, 0.005, 5, 0x9da2ac, { x: rf.x + p.x, y: rf.y + 0.024, z: rf.z + p.z }); } // ventilations
+  const W = rf.w - 0.012, D = rf.d - 0.012; // le garde-corps : main courante tout autour, poteaux aux coins
+  for (const s of [-1, 1]) { pave(b, t, W, 0.003, 0.003, 0xc8ccd4, 0, s * D / 2, 0.022); pave(b, t, 0.003, 0.003, D, 0xc8ccd4, s * W / 2, 0, 0.022); for (const r of [-1, 1]) pave(b, t, 0.003, 0.022, 0.003, 0xc8ccd4, s * W / 2, r * D / 2); }
+}
 
 // ── Ville ─────────────────────────────────────────────────────
 /** Maison moderne, dans l'esprit des immeubles (volumes blancs, toits plats, bandeau de couleur, grandes baies) :
@@ -275,6 +320,7 @@ function immeuble(m, x, z, ry, rng, y, kind, hk = 1) {
     B(m.neon, w * 0.34, 0.022, 0.006, accent, 0, d / 2 + 0.011, h - 0.045); B(m.body, 0.012, h + 0.03, 0.03, accent, w / 2 + 0.006, d * 0.3, 0);            // enseigne lumineuse, lame de couleur
     B(m.win, w * 0.5, 0.06, 0.008, 0xcfeaf2, 0, d / 2 + 0.003, 0);
     toit(0, 0, h + 0.006, w * 0.7, d * 0.7, true);
+    trumeaux(det(m, 2).body, { x, y, z, ry }, w, d, 0, h, PAL.white, 0.035); // de près : les meneaux blancs entre les dalles
   } else if (kind === 3) {                                                                    // terre cuite à loggias
     const brique = rng.pick([0xd9a27a, 0xcf9470, 0xe0b088]);
     B(m.body, w, h, d, brique, 0, 0, 0); B(m.body, w + 0.01, 0.07, d + 0.01, PAL.white, 0, 0, 0); B(m.body, w + 0.012, 0.02, d + 0.012, PAL.white, 0, 0, h);
@@ -295,6 +341,7 @@ function immeuble(m, x, z, ry, rng, y, kind, hk = 1) {
       B(m.body, tw, th - 0.09, d * 0.9, c, w * lx, 0, 0.09); B(m.body, tw + 0.012, 0.02, d * 0.9 + 0.012, ACRO, w * lx, 0, th);
       for (let f = 2; f < fl; f += 2) B(m.body, tw + 0.016, 0.01, d * 0.9 + 0.016, accent, w * lx, 0, f * th / fl);
       fen(w * lx, 0, 0.09, tw, th - 0.09, d * 0.9, 2, Math.max(1, fl - 1)); toit(w * lx, 0, th + 0.02, tw, d * 0.9, true);
+      const n = Math.max(1, fl - 1); for (let r = 1; r < n; r += 2) balcon(det(m, 2).body, { x, y, z, ry }, tw * 0.8, w * lx, d * 0.45, 0.09 + (r + 0.3) * (th - 0.09) / n - 0.005); // de près : des balcons devant les portes-fenêtres
     });
     B(m.win, w * 0.9, 0.045, 0.008, 0xcfeaf2, 0, d * 0.53 + 0.003, 0.015); for (const k of [-1, 0, 1]) B(m.body, w * 0.22, 0.006, 0.03, k ? accent : PAL.white, w * 0.3 * k, d * 0.53 + 0.018, 0.066); // vitrines et stores du socle
     B(m.body, w * 0.2, 0.03, d * 0.4, VERRE, 0, 0, h * 0.45); B(m.win, w * 0.2 + 0.002, 0.014, d * 0.4 + 0.004, 0xfff0c8, 0, 0, h * 0.45 + 0.008); // passerelle vitrée
@@ -325,6 +372,15 @@ function tour(m, x, z, y, rng, w = 0.26 + rng() * 0.08, h = 1.1 + rng() * 1.0) {
   for (let k = 0; k < Math.round(h * 7); k++) {
     m.win.box(w + 0.006, 0.035, w + 0.006, 0xfff0c8, { x, y: y + 0.08 + k * (h - 0.1) / Math.round(h * 7), z });
   }
+  // de près : corniche du fût, vitrines du rez-de-chaussée sur leur soubassement, porte et marquise du hall (niveau 1) ;
+  // meneaux des vitrines et des étages sur les quatre faces (niveau 2)
+  const t = { x, y, z, ry: 0 }, a = det(m, 1), b = det(m, 2).body, L = w * 0.8, n = Math.round(L / 0.025);
+  pave(a.body, t, w + 0.016, 0.01, w + 0.016, 0xe4e8ee, 0, 0, h - 0.01);
+  for (let k = 0; k < 4; k++) { const f = { x, y, z, ry: k * Math.PI / 2 };
+    pave(a.win, f, L, 0.04, 0.004, 0xfff0c8, 0, w / 2 + 0.002, 0.008); pave(a.body, f, L + 0.006, 0.008, 0.008, 0x4a4f58, 0, w / 2 + 0.003);
+    for (let i = 1; i < n; i++) pave(b, f, 0.003, 0.04, 0.008, 0x4a4f58, -L / 2 + i * L / n, w / 2 + 0.003, 0.008); }
+  pave(a.body, t, 0.03, 0.046, 0.008, 0x3d3a44, 0, w / 2 + 0.005); pave(a.body, t, w * 0.5, 0.005, 0.045, 0x4a4f58, 0, w / 2 + 0.022, 0.054);
+  trumeaux(b, t, w, w, 0.1, h, glassy ? 0xeef4f8 : 0xd6dae2);
 }
 
 /** Un gratte-ciel (MODELS.gratteciel) de côté w et de hauteur h0 (± 15 %) en (x, z). */
@@ -778,6 +834,7 @@ function roofProps(m, rf, rng) {
     else m.body.box(0.07, 0.006, 0.05, PAL.panel, { x, y: rf.y + 0.012, z, ry: rf.ry, rx: 0.3 });
   }
   if (rng() < 0.5) { const [x, z] = R(rf.w * 0.3, -rf.d * 0.3); m.body.cyl(0.003, 0.004, 0.12, 3, METAL, { x, y: rf.y, z }); }
+  toitDetails(m, rf);
 }
 /** Rambarde circulaire (poteaux + main courante). */
 function railing(g, x, y, z, r, c, n = 14, h = 0.035) {

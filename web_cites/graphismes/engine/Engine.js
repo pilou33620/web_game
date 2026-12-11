@@ -9,13 +9,17 @@ import { CameraRig } from './CameraRig.js';
 import { PostFX } from './PostFX.js';
 
 // edges : arêtes en espace écran (une passe normales + profondeur de plus) ; ibl : éclairage d'environnement (ciel cuit en PMREM) ;
-// taps : échantillons du filtrage des ombres (5 : celui de three.js)
+// taps : échantillons du filtrage des ombres (5 : celui de three.js) ; ssaa : suréchantillonnage (rendu à ssaa × la résolution, réduit
+// à l'écran) ; textures : 0 (couleurs unies), 1024 ou 2048 ; details (des bâtiments), eau, ciel : 0, 1 ou 2 ; fpsMax : 0 (libre), 30 ou 60.
 export const QUALITY = {
-  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, ibl: true, taps: 16 },
-  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, bloom: true, ao: true, rays: true, dof: true, grass: 0.85, edges: true, ibl: true, taps: 16 },
-  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, bloom: true, ao: false, rays: true, dof: true, grass: 0.6, edges: false, ibl: true, taps: 16 },
-  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, bloom: false, ao: false, rays: false, dof: false, grass: 0.4, edges: false, ibl: false, taps: 5 },
+  ultra2k: { name: 'Ultra 2K', dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1.5, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
+  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
+  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 0.85, edges: true, ibl: true, taps: 16, textures: 1024, details: 1, eau: 1, ciel: 1, fpsMax: 0 },
+  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: false, rays: true, dof: true, grass: 0.6, edges: false, ibl: true, taps: 16, textures: 1024, details: 0, eau: 1, ciel: 1, fpsMax: 0 },
+  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, ssaa: 1, bloom: false, ao: false, rays: false, dof: false, grass: 0.4, edges: false, ibl: false, taps: 5, textures: 0, details: 0, eau: 0, ciel: 0, fpsMax: 0 },
 };
+/** Les réglages qui changent en cours de partie (setReglages) ; les autres ne valent qu'au chargement (new Engine). */
+export const EN_DIRECT = ['dpr', 'ssaa', 'fpsMax', 'shadow', 'msaa', 'bloom', 'ao', 'rays', 'dof', 'edges'];
 
 /** Ombres : n échantillons de Vogel au lieu des 5 de three.js (bords doux sans grain). Modifie le morceau de shader commun à tous les matériaux.
  *  shortcut: vaut pour les programmes compilés ensuite ; un changement de qualité en cours de partie garde le réglage du chargement. */
@@ -30,8 +34,9 @@ function ombres(n) {
 
 export class Engine {
   /** container : l'élément qui reçoit le canevas ; ou, avec canvas (un canevas déjà dans la page), son parent, et la taille
-   *  suivie est celle du canevas (une carte qui ne couvre qu'une partie de la page). */
-  constructor(container, { quality = 'haute', canvas = null, contenu = 'tous' } = {}) {
+   *  suivie est celle du canevas (une carte qui ne couvre qu'une partie de la page). quality : un préréglage de QUALITY ; reglages : des
+   *  surcharges clé par clé ; this.q est le résultat. */
+  constructor(container, { quality = 'haute', reglages = {}, canvas = null, contenu = 'tous' } = {}) {
     this.container = container;
     this.contenu = contenu; // 'quartiers' | 'batiments' | 'tous' (CONTENUS de Buildings.js) : ce que le moteur pose et propose
     this.listeners = {};
@@ -54,7 +59,7 @@ export class Engine {
     this.rig = new CameraRig(this);
     this.clock = new THREE.Timer();
     this.qualityId = quality;
-    this.q = { ...QUALITY[quality] };
+    this.q = { ...QUALITY[quality], ...reglages };
     ombres(this.q.taps);
     this._resize();
     this.post = new PostFX(this, this.q);
@@ -79,9 +84,23 @@ export class Engine {
     this.emit('quality', id);
   }
 
+  /** Change en cours de partie les réglages de EN_DIRECT (les autres clés sont ignorées : rechargement nécessaire). */
+  setReglages(r) {
+    const a = this.q, d = EN_DIRECT.filter(k => k in r && r[k] !== a[k]); if (!d.length) return;
+    this.q = { ...a }; for (const k of d) this.q[k] = r[k];
+    if (d.includes('shadow')) this.ambiance?.setShadowSize(this.q.shadow);
+    this.post.q = this.q;
+    if (d.some(k => !['dpr', 'ssaa', 'fpsMax', 'shadow'].includes(k))) this.post.build();
+    this._resize();
+    this.emit('reglages', d);
+  }
+
   _resize() {
     const w = this.sizeEl.clientWidth || window.innerWidth, h = this.sizeEl.clientHeight || window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
+    // suréchantillonnage : le canevas est rendu à ssaa × sa taille et le navigateur le réduit à sa taille à l'écran (un filtre boîte à ×2) ;
+    // borné par la plus grande texture que permet la carte graphique
+    const pr = Math.min(window.devicePixelRatio || 1, this.q.dpr) * (this.q.ssaa || 1);
+    this.renderer.setPixelRatio(Math.min(pr, this.renderer.capabilities.maxTextureSize / Math.max(w, h, 1)));
     this.renderer.setSize(w, h, false);
     if (this.sizeEl === this.container) { this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%'; }
     this.camera.aspect = w / h;
@@ -110,13 +129,15 @@ export class Engine {
     return null;
   }
 
-  /** Ignore la mesure des FPS quelques secondes (génération, compilation des shaders). */
-
   start() {
     this.clock.reset();
-    let acc = 0, frames = 0, slow = 0;
-    const loop = () => {
+    let acc = 0, frames = 0, dernier = 0;
+    const loop = (t) => {
       requestAnimationFrame(loop);
+      // limite d'images/s : une image quand son intervalle est écoulé (à 1 ms près : les rafraîchissements de l'écran ne tombent pas pile)
+      const iv = this.q.fpsMax ? 1000 / this.q.fpsMax : 0;
+      if (iv && t - dernier < iv - 1) return;
+      dernier = iv ? Math.max(dernier + iv, t - iv) : t;
       this.clock.update(); const dt = Math.min(this.clock.getDelta(), 0.1);
       const sdt = dt * this.timeScale;
       this.time += sdt;
@@ -129,6 +150,6 @@ export class Engine {
       acc += dt; frames++;
       if (acc > 1) { this.fps = frames / acc; acc = 0; frames = 0; }
     };
-    loop();
+    requestAnimationFrame(loop);
   }
 }

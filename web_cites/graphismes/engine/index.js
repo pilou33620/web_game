@@ -1,5 +1,5 @@
 // Point d'entrée du moteur : tout ce qu'un jeu peut importer.
-export { Engine, QUALITY } from './Engine.js';
+export { Engine, QUALITY, EN_DIRECT } from './Engine.js';
 export { CameraRig } from './CameraRig.js';
 export { HexGrid, hexToWorld, worldToHex, hexDistance, DIRS, CORNERS, SQRT3 } from './hex.js';
 export { makeRng, makeNoise2D, fbm, clamp, lerp, smoothstep } from './noise.js';
