@@ -14,6 +14,7 @@ import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
 import { RES, TYPES, CATEGORIES, ROUTE, ARRETS, VOISINAGE, TECHS, PROFILS, OBJECTIFS, BONUS_ILE } from '../graphismes/ville/donnees.js';
 import { specialitesDe } from '../graphismes/ville/specialites.js';
 import * as S from '../graphismes/ville/simulation.js';
+import * as P from '../graphismes/ville/politique.js'; // politique (lois, opinion, élections)
 
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('fr-FR'), signe = (n) => (n > 0 ? '+' : '') + fmt(n);
 const CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller';
@@ -134,7 +135,8 @@ function moisSuivant() {
   if (m.mois % 3 === 0) sauvegarder();
   const gouv = j.quartiers.find(q => q.type === 'gouvernement' && q.etat === 'actif'); // (le cortège part de la place du gouvernement)
   if ((j.evts.greve || j.evts.manif) && gouv) e.quartiersVie.evenement('cortege', grid.cells[gouv.c]);
-  else if (Math.random() < 0.2) e.quartiersVie.evenement('match');
+  else if (j.evts.match) e.quartiersVie.evenement('match'); // (le match de la simulation : politique.js)
+  if (j.mandat.mois === m.mois) { onglet = 'politique'; basculer('sans-cote', false); majCote(); $('#contenu').scrollTop = 0; } // (le soir des élections : le résultat)
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>La dette de ${esc(j.nom)} dépasse 30 000 €. Les créanciers prennent le pouvoir… Vous pouvez continuer pour tenter de redresser l'île, ou recommencer.</p>`); }
 }
@@ -308,7 +310,7 @@ function majBarre() {
   $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air${j._meteo.textes.map(x => '\n' + x).join('')}`;
   $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
   // les alertes et les événements en cours
-  const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation' };
+  const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation', fete: '🎉 Fête', match: '⚽ Match', scandale: '📰 Scandale' };
   $('#pAlertes').innerHTML = m.alertes.filter(a => a.iles.includes(j.id)).map(a => `<span class="pill mal" title="${ALERTE(a)[1]}">⚠️ ${ALERTE(a)[0]} dans ${a.mois - m.mois} mois</span>`).join('')
     + Object.entries(j.evts).map(([k, n]) => `<span class="pill moyen">${EV[k] || k} · ${n} mois</span>`).join('');
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
@@ -322,12 +324,12 @@ const jauges = (d) => RCI.map(([k, l, coul, nom]) => { const v = d[k], h = Math.
 $('#pRCI').onclick = () => { onglet = 'besoins'; basculer('sans-cote', false); majCote(); };
 
 // ── Le panneau de droite ─────────────────────────────────────
-const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal' };
+const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique' };
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
-  const f = { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal }[onglet];
+  const f = { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 /** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis tout ce que le conseiller recommande en ce moment. */
@@ -383,7 +385,7 @@ function budget() {
   const F = j.finances, o = S.offreEmprunt(m, j, form.montant, form.duree);
   const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
   return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
-  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}</table>
+  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}</table>
   <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
   ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
   <h3>Emprunter</h3><div class="carte">
@@ -560,7 +562,7 @@ $('#fiche').onclick = (ev) => {
 };
 
 // ── La carte du voisinage (et de l'environnement) ────────────
-const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
+const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -572,6 +574,7 @@ function dessinerCalque() {
     M4.makeTranslation(cell.x, Math.max(cell.h, 0) + 0.05, cell.z); calque.setMatrixAt(k, M4);
     if (modeCalque === 'education' || modeCalque === 'sante') { const q = S.equipementsEn(m, j, c), x = modeCalque === 'sante' ? +q.hopital : q.ecole ? (q.campus ? 1 : 0.5) : q.campus ? 0.15 : 0; col.setRGB(1 - x, 1, 1 - x * 0.6); } // (portée des écoles, campus et hôpitaux)
     else if (modeCalque === 'fertile') { const x = carte.cases[c].fertile ? (S.quartierEn(m, c) ? 0.4 : 1) : 0; col.setRGB(1 - x * 0.7, 1, 1 - x); } // (terre fertile : vert vif si libre)
+    else if (modeCalque === 'opinion') { const q = S.quartierEn(m, c)?.q, o = j._t.actifs.includes(q) ? q._opinion : null, x = o == null ? 0 : Math.max(-1, Math.min(1, (o - 50) / 30)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); } // (rouge : mécontent, vert : content ; politique)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
     else {
       const env = (modeCalque === 'eau' || modeCalque === 'sol') && S.environnementEn(m, c);
@@ -786,6 +789,38 @@ async function testerPerformances() {
   window.banc = { choix, ips };
 }
 
+// ── Le panneau Politique : lois, opinion, élections (graphismes/ville/politique.js) ─
+const pctOp = (x) => `${Math.round(x * 100)} %`, ptsOp = (x) => `<b class="${x > 0.5 ? 'bon' : x < -0.5 ? 'mal' : ''}">${x > 0 ? '+' : ''}${x.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}</b>`;
+const genresTxt = (avis, signe) => Object.entries(avis).filter(([, x]) => x * signe > 0).map(([g, x]) => `${P.GENRES[g]} ${x > 0 ? '+' : ''}${x}`).join(', ') || 'personne';
+function politique() {
+  const O = j._opinion, f = O.f, c = O.causes, bloque = j.mandat.bloque, n = P.avantElection(m.mois), M = f.manques;
+  const manque = [['⚡ électricité', M.elec], ['💧 eau', M.eau], ['🏥 soins', M.soins], ['🎓 écoles', M.ecoles], ['🚗 bouchons', f.bouchons]].filter(([, x]) => x > 0.02).map(([nom, x]) => `${nom} ${pctOp(x)}`).join(', ');
+  const EVTS = { greve: '✊ grève', manif: '📢 manifestation', scandale: '📰 scandale', fete: '🎉 fête', match: '⚽ match' };
+  const loi = (id, L) => { const vote = j.lois.includes(id), pop = P.popularite(id, O.poids);
+    return `<div class="carte loi${vote ? ' vote' : ''}"><div class="ligne"><b>${L.icone} ${esc(L.nom)}</b><span>${fmt(P.coutLoi(id, j.pop))} €/mois</span></div>
+    <small>${esc(L.desc)}<br>👍 ${genresTxt(L.avis, 1)} · 👎 ${genresTxt(L.avis, -1)} · chez vous ${ptsOp(pop)}</small>
+    <div class="ligne"><span>${vote ? '<b class="bon">✔ En vigueur</b>' : ''}</span>${vote ? `<button data-abroger="${id}">Abroger</button>` : `<button data-voter="${id}" ${bloque ? 'disabled title="Mandat bloqué jusqu’aux prochaines élections"' : ''}>🗳️ Voter</button>`}</div></div>`; };
+  return `<h3>Opinion de l'île : ${Math.round(j.opinion)} %</h3>
+  <div class="jaugeOp" role="meter" aria-valuenow="${Math.round(j.opinion)}" aria-valuemin="0" aria-valuemax="100" aria-label="Opinion"><b style="width:${j.opinion}%;background:${j.opinion >= P.MANDAT.majorite ? 'var(--vert)' : 'var(--rouge)'}"></b><i style="left:${P.MANDAT.majorite}%"></i></div>
+  <small>Ce mois-ci, les habitants penchent vers <b>${Math.round(O.cible)} %</b> : l’opinion s’en rapproche d’un quart chaque mois. Calque « 🗳️ Opinion des quartiers » : quartier par quartier.</small>
+  <table class="causes">
+  <tr><td>💼 Services et emplois</td><td>${ptsOp(c.services)}</td></tr><tr><td colspan="2"><small>chômage ${pctOp(f.chomage)}${manque ? ` · manque : ${manque}` : ' · rien ne manque'}</small></td></tr>
+  <tr><td>🧾 Impôts et lois</td><td>${ptsOp(c.lois)}</td></tr><tr><td colspan="2"><small>impôts à ${j.taux} % (jugé normal : 9 %) · ${j.lois.length ? j.lois.map(id => P.LOIS[id].icone).join(' ') + ' en vigueur' : 'aucune loi'}</small></td></tr>
+  <tr><td>🌳 Cadre de vie</td><td>${ptsOp(c.cadre)}</td></tr><tr><td colspan="2"><small>pollution et nature du voisinage, loisirs ${pctOp(f.loisirs)}${f.sinistres ? `, ${pctOp(f.sinistres)} des quartiers sinistrés` : ''}, vue sur la mer</small></td></tr>
+  <tr><td>🎉 Événements</td><td>${ptsOp(c.evenements)}</td></tr><tr><td colspan="2"><small>${Object.keys(f.evts).filter(k => EVTS[k]).map(k => EVTS[k]).join(', ') || 'rien en ce moment'}</small></td></tr></table>
+  <h3>Élections</h3>
+  <div class="carte${bloque ? ' alerte' : ''}">🗳️ Prochaine élection dans <b>${n} mois</b> (${dateTxt(m.mois + n)}) : il faut ${P.MANDAT.majorite} % des voix.
+  ${j.mandat.score != null ? `<br>Dernière élection (${dateTxt(j.mandat.mois)}) : <b class="${bloque ? 'mal' : 'bon'}">${j.mandat.score} %</b>, ${bloque ? 'battu' : 'réélu'}.` : ''}
+  ${bloque ? `<br><b class="mal">Mandat bloqué jusqu’en ${dateTxt(m.mois + n)}</b> : aucune nouvelle loi, impôts encaissés −${P.MANDAT.impots * 100} %. Les lois en vigueur restent (abrogeables).` : ''}</div>
+  <h3>Lois en vigueur : ${fmt(P.coutLois(j.lois, j.pop))} €/mois</h3><small>Chaque loi coûte chaque mois (selon la population) et plaît à certains quartiers, déplaît à d’autres.</small>
+  ${Object.entries(P.FAMILLES).map(([k, nom]) => `<h3>${nom}</h3>${Object.entries(P.LOIS).filter(([, L]) => L.famille === k).map(([id, L]) => loi(id, L)).join('')}`).join('')}`;
+}
+$('#contenu').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-voter], button[data-abroger]'); if (!b) return;
+  if (b.dataset.voter) agir(() => P.voter(j, b.dataset.voter) || (S.calculer(m, j), ''), `Loi votée : ${P.LOIS[b.dataset.voter].nom}`);
+  else agir(() => P.abroger(j, b.dataset.abroger) || (S.calculer(m, j), ''), `Loi abrogée : ${P.LOIS[b.dataset.abroger].nom}`);
+});
+
 // ── Les sauvegardes : l'automatique (CLE, l'ancienne clé) et trois emplacements ─
 function resume(cle) {
   try { const x = JSON.parse(localStorage.getItem(cle)); return x ? `${x.iles[x.joueur].nom}, ${dateTxt(x.mois)} · ${S.DIFFICULTES[x.difficulte]?.nom || 'Normal'}` : ''; }
@@ -829,4 +864,4 @@ function accueil() {
 }
 $('#chargement').remove();
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
-window.cites = { get monde() { return m; }, S, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };
+window.cites = { get monde() { return m; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };

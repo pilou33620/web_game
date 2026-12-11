@@ -106,6 +106,11 @@
   #banc .panneau { pointer-events: auto; max-width: 480px; backdrop-filter: none; } #banc progress { width: 100%; accent-color: var(--or); }
   @media (max-width: 640px) { .opt { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+  /* le panneau Politique */
+  .jaugeOp { position: relative; height: 14px; border-radius: 7px; background: var(--fond2); overflow: hidden; margin: 2px 0 4px; }
+  .jaugeOp b { position: absolute; left: 0; top: 0; bottom: 0; } .jaugeOp i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--txt); }
+  .causes td { padding-top: 3px; } .causes td[colspan] { text-align: left; padding-top: 0; white-space: normal; }
+  .loi button { min-height: 40px; min-width: 104px; } .loi.vote { border-color: rgba(123, 224, 138, 0.5); }
 </style>
 </head>
 <body>

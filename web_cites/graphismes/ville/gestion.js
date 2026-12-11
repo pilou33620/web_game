@@ -3,6 +3,7 @@
 //  Des fonctions sur l'état du monde, sans rendu, appelées par simulation.js ; le hasard (A) et le journal (N) leur sont passés.
 // ─────────────────────────────────────────────────────────────
 import { TYPES, VOISINAGE, RES, TRESOR_DEPART, FAILLITE } from './donnees.js';
+import { normaliser as normaliserPolitique } from './politique.js'; // politique
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -26,6 +27,7 @@ export function normaliser(m) {
   m.meteo ??= 'clair'; m.alertes ??= []; m.evenements ??= [];
   for (const ile of m.iles) {
     ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= [];
+    normaliserPolitique(ile); // politique (lois, opinion, mandat)
     for (const q of ile.quartiers) if (q.type === 'industrie' && q.specs?.includes('chai')) { // (une vieille sauvegarde : le chai a quitté l'industrie, le vignoble agricole le remplace)
       q.specs = q.specs.filter(x => x !== 'chai'); ile.tresor += CHAI_REMBOURSE;
       if (ile.id === m.joueur) m.journal.unshift({ mois: m.mois, texte: `Le chai de votre zone industrielle ferme : le vin 🍷 vient désormais du Vignoble des quartiers agricoles. ${CHAI_REMBOURSE.toLocaleString('fr-FR')} € remboursés.`, genre: 'info' });

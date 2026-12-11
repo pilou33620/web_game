@@ -8,6 +8,7 @@ import { specialitesDe, specialite } from './specialites.js';
 import * as G from './gestion.js';
 import * as Env from './environnement.js';
 import { catastrophes } from './catastrophes.js';
+import * as P from './politique.js'; // politique
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
 export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere } from './gestion.js';
@@ -120,6 +121,7 @@ export function valeurs(q, ile) {
   v.sensibilite = {}; for (const s of specs) for (const [g, k] of Object.entries(s.sensibilite || {})) v.sensibilite[g] = (v.sensibilite[g] || 0) + k;
   for (const src of [T.voisinage, ...specs.map(s => s.voisinage)]) for (const [g, [I, R]] of Object.entries(src || {})) { const o = v.voisinage[g] || [0, 0]; v.voisinage[g] = [o[0] + I, Math.max(o[1], R)]; }
   if (ile) G.ajuster(v, q, ile);
+  if (ile) P.ajuster(v, T.genre, ile.lois); // politique
   return v;
 }
 
@@ -139,8 +141,10 @@ export function calculer(m, ile) {
     if (A) { const v = V.get(q), o = v.voisinage.trafic || [0, 0]; v.transport += A.transport * q.niveau * G.efficacite(G.budgetDe(ile, 'transports')); v.voisinage.trafic = [o[0] - A.trafic, o[1]]; }
   }
   const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
+  for (const [b, x] of Object.entries(P.effets(ile.lois).bonus)) bonus[b] = (bonus[b] || 0) + x; // politique
   // le voisinage : ce que chaque quartier reçoit des autres (et de lui-même)
   for (const q of ile.quartiers) q.recu = {};
+  { const r = P.effets(ile.lois).recu; for (const q of ile.quartiers) Object.assign(q.recu, r); } // politique
   // la pollution de l'air : poussée par le vent (champ du mois, ile._air), et reçue par le cadre de vie via son stock qui s'accumule (environnement.js)
   ile._air = Env.champAir(m, ile, actifs.filter(s => V.get(s).voisinage.pollution).map(s => [s.c, V.get(s).voisinage.pollution[0] * Math.max(0, 1 + (bonus.pollution || 0)), V.get(s).voisinage.pollution[1]]));
   for (const q of ile.quartiers) { const p = Env.pollutionRecue(m, q.c); if (p) q.recu.pollution = p; }
@@ -205,6 +209,9 @@ export function calculer(m, ile) {
   ile.bilan = bilan; ile.ratio = ratio; ile.bonus = bonus;
   ile._t = { ...t, actifs, serv, V, bus, tram, occupationEmplois, satisf: satisf.reduce((a, b) => a + b, 0) / satisf.length, cadreHabitat, actifsPop,
     congestion: Math.max(0, ile.pop + t.trafic * 250) / Math.max(1, t.transport), chomage: actifsPop > 0 ? Math.max(0, 1 - t.emplois / actifsPop) : 0 };
+  ile._opinion = P.opinion(ile.lois, { chomage: ile._t.chomage, manques: { elec: 1 - Math.min(1, ratio.elec), eau: 1 - Math.min(1, ratio.eau), soins: ile.pop > 3000 ? 1 - t.educ.soin : 0, ecoles: (t.educ.sansEcole + t.educ.sansGrand) / Math.max(1, hab.length) }, // politique
+    bouchons: clamp(ile._t.congestion - 1, 0, 1), impots: ile.taux - 9, loisirs: Math.min(1, t.loisir * 4000 / Math.max(ile.pop, 2000) / 15), sinistres: ile.quartiers.filter(q => q.degats > 0).length / ile.quartiers.length, evts: ile.evts }, // politique
+    actifs.map(q => ({ genre: TYPES[q.type].genre, cadre: q.cadre, mer: C[q.c].cote, poids: V.get(q).logement + V.get(q).emplois / 2 }))); actifs.forEach((q, k) => { q._opinion = ile._opinion.quartiers[k]; }); // politique
   return ile._t;
 }
 
@@ -547,6 +554,7 @@ function moisIle(m, ile) {
   F.entretien = -Math.round(t.entretien);
   F.interets = ile.tresor < 0 ? Math.round(ile.tresor * 0.02) : 0;
   F.emprunts = G.prelever(ile); if (ile.evts.greve) F.impots = Math.round(F.impots * 0.8);
+  F.lois = 0 - P.coutLois(ile.lois, ile.pop); ile.tresor += F.lois; if (ile.mandat.bloque) F.impots = Math.round(F.impots * (1 - P.MANDAT.impots)); // politique
   ile.tresor += F.impots + F.ventes + (F.tourisme || 0) + F.entretien + F.interets + F.emprunts;
   // le bonheur
   const loisir = Math.min(15, t.loisir * 4000 / Math.max(ile.pop, 2000)), congestion = clamp((t.congestion - 1) * 40, 0, 25);
@@ -579,6 +587,7 @@ function moisIle(m, ile) {
     if (risque && q.etat === 'actif' && alea(m) < 0.002 * risque / (1 + (recu.securite || 0))) { q.etat = 'ruine'; ile.bonheur -= 8; noter(m, `Accident industriel : ${Tq.nom} détruit`, 'mal', ile.id); }
   }
   changer(m); calculer(m, ile); // (l'IA décide sur l'état de fin de mois)
+  P.mois(ile, m.mois, () => alea(m), (texte, genre) => noter(m, texte, genre, ile.id), { ia: ile.ia, stade: ile.quartiers.some(q => q.type === 'divertissement' && q.etat === 'actif'), tresor: ile.tresor, pop: ile.pop }); // politique
 }
 
 // ── Les îles IA ──────────────────────────────────────────────
