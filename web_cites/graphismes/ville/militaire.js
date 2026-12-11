@@ -3,18 +3,21 @@
 //  gestion.js, politique.js, lois.js et donnees.js par les lignes « // militaire ». Sans l'option, rien de ce fichier ne s'exécute.
 //  L'état (sauvegardé) : m.guerres [{ a, b, debut, paix?, offre? }], m.missions, m.menaces, m.combats (ceux du mois), m.annales (compteurs) ;
 //  ile.armee = { base: { c, niveau } | null, unites: [{ id, type, modele, n, ou, mission }], defenses: [{ id, c, type, niveau }], puissance } ;
+//  ile.etatMajor (îles IA) : les campagnes de l'état-major (voir « L'état-major ») ;
 //  q.occupe = { par } (quartier occupé), ile.vassal = { de, fin } (île qui a capitulé : elle paie un tribut).
 //  La base est un quartier (TYPES.militaire, niveaux 1 à 5) ; les défenses occupent une case de terre libre (occupation de simulation.js).
 //  Le hasard (A) et le journal (N) sont ceux du jeu, passés par simulation.js (ctx) ; la vue du rendu : vueMilitaire(m, couleurs).
 // ─────────────────────────────────────────────────────────────
 import { TYPES, TECHS } from './donnees.js';
 import { LOIS } from './lois.js';
+import { genes, priorites, penser, bruit, peutDepenser, dirigeantDe } from './ia/dirigeants.js';
+import * as St from './ia/stratege.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const cle = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
 
-/** L'agressivité des îles de l'IA selon la difficulté : 0 pacifiques, 0,3 défensives (elles ripostent), 0,8 agressives. */
+/** Ancien réglage (gardé pour l'interface) : l'état-major lit l'agressivité des gènes du dirigeant (difficulté comprise). */
 export const AGRESSIVITE = { facile: 0, normal: 0.3, difficile: 0.8 };
 /** Les unités (modèles du contrat) : type, coût, entretien par mois, force (attaque) et def (défense) par élément, n éléments à l'achat,
  *  equipage (actifs pris à l'île par unité : les robots n'en prennent pas), niveau de base nécessaire, tech, capacite (transport). */
@@ -71,13 +74,12 @@ const TREVE = 24; // mois sans nouvelle guerre entre deux îles après la paix
 
 // ── L'état ───────────────────────────────────────────────────
 export function normaliser(m) {
-  m.guerres ??= []; m.missions ??= []; m.menaces ??= []; m.combats ??= []; m.annales ??= { guerres: 0, navales: 0, repoussees: 0, conquetes: 0, capitulations: 0, tirs: 0 };
-  for (const ile of m.iles) { ile.armee ??= { base: null, unites: [], puissance: 0 }; ile.armee.defenses ??= []; }
+  m.guerres ??= []; m.missions ??= []; m.menaces ??= []; m.combats ??= []; m.annales ??= { guerres: 0, navales: 0, repoussees: 0, conquetes: 0, capitulations: 0, tirs: 0 }; m.annales.campagnes ??= {}; m.annales.abandons ??= 0;
+  for (const ile of m.iles) { ile.armee ??= { base: null, unites: [], puissance: 0 }; ile.armee.defenses ??= []; if (ile.ia) ile.etatMajor ??= { campagnes: [], attaques: {}, repos: {}, besoin: null }; }
 }
 export const baseDe = (ile) => ile.quartiers.find(q => q.type === 'militaire');
 const baseActive = (ile) => { const b = baseDe(ile); return b?.etat === 'actif' ? b : null; };
 const portDe = (ile) => ile.quartiers.find(q => q.type === 'port' && q.etat === 'actif');
-const agressivite = (m) => AGRESSIVITE[m.difficulte] ?? 0.3;
 const loi = (ile, id) => ile.lois?.includes(id);
 /** Les effets chiffrés des lois militaires en vigueur (champ `mil` de LOIS). */
 const effetLois = (ile) => (ile.lois || []).reduce((e, id) => { for (const [k, x] of Object.entries(LOIS[id]?.mil || {})) e[k] = (e[k] || 0) + x; return e; }, {});
@@ -212,7 +214,7 @@ function signerPaix(m, g, ctx, texte) {
 export function faireLaPaix(m, a, b, ctx) {
   const g = guerresDe(m, a).find(x => ennemi(x, a) === b); if (!g) return 'Pas en guerre';
   const B = m.iles[b], A = m.iles[a], duree = m.mois - g.debut;
-  const accepte = g.offre === b || !B.ia || duree >= 24 || agressivite(m) < 0.5 && duree >= 3 || (B.armee.puissance < A.armee.puissance * 1.2 && duree >= 6) || B.opinion < 40;
+  const accepte = g.offre === b || !B.ia || duree >= 24 || genes(m, B).agressivite < 0.5 && duree >= 3 || (B.armee.puissance < A.armee.puissance * 1.2 && duree >= 6) || B.opinion < 40;
   if (!accepte) return `${B.nom} refuse la paix pour l’instant (guerre depuis ${duree} mois, elle se croit la plus forte)`;
   signerPaix(m, g, ctx); return '';
 }
@@ -261,6 +263,7 @@ export function lancerMission(m, ile, type, cible, ids) {
   const mi = { id: 'm' + m.idc++, camp: ile.id, type, cible: type === 'escorte' ? ile.id : cible, unites: ids, de, vers: caseCible(m, ile, type, cible), phase: 'aller', t: 0, ecoule: 0, duree: { aller, combat: MISSIONS[type].combat, retour: aller } };
   for (const u of us) { u.ou = 'mission'; u.mission = mi.id; }
   m.missions.push(mi); if (us.some(u => u.type === 'navire')) m.annales.navales++;
+  if (type !== 'escorte' && m.iles[cible].etatMajor) m.iles[cible].etatMajor.attaques[ile.id] = m.mois; // (la cible s'en souvient 15 mois : elle peut riposter)
   return '';
 }
 /** Rappeler une mission : elle rentre. */
@@ -412,67 +415,224 @@ function resoudreMenace(m, ctx, mi) {
   ctx.calculer(B);
 }
 
-// ── L'IA ─────────────────────────────────────────────────────
-/** Ce que l'IA veut bâtir pour son armée (ajouté à ses vœux par simulation.js) : la base, puis ses niveaux. */
-export function voeuxIA(m, ile) {
-  const ag = agressivite(m), b = baseDe(ile);
-  if (!b) return ile.pop > (ag ? 2500 : 5000) && ile.tresor > TYPES.militaire.cout + (ag ? 4000 : 9000) && m.mois >= (ag ? 12 : 36) ? ['militaire'] : [];
-  const T = TYPES.militaire.niveaux[b.niveau];
-  return b.etat === 'actif' && T && (!T.tech || ile.techs.includes(T.tech)) && ile.tresor > TYPES.militaire.cout * 0.6 * b.niveau + 10000 + 8000 * (1 - ag) ? [['ameliorer', b.c]] : [];
+// ── L'état-major des îles IA (spécification des IA, § 9) ─────
+//  Chaque mois : les 7 stratégies sont notées (valeur de la cible × gène, ±hasard, +30 % à une campagne en cours), puis choisies
+//  (mode « une » : la meilleure offensive + défense et escorte ; « plusieurs » : 4 au plus, jamais deux sur la même île) ;
+//  les unités libres sont affectées, chaque campagne passe rassembler → marcher → exécuter en jouant une mission existante.
+//  ile.etatMajor (sauvegardé) : { mode, campagnes: [{ id, type, cible, mission, force, score, debut, depuis, phase, unites, depart, mi, note }],
+//  attaques: { île: mois de sa dernière attaque }, repos: { 'type|cible': mois d'abandon }, besoin: ce qu'il faut pour recruter }.
+const SOL = ['infanterie', 'vehicule'];
+/** Les 7 stratégies : nom, mission jouée, note du gène (G : gènes effectifs), offensive. */
+export const STRATEGIES = {
+  defense: { nom: 'Défense', mission: 'defense', gene: (G) => (0.5 + G.prudence) * 2 },
+  contre_attaque: { nom: 'Contre-attaque', mission: 'raid', gene: (G) => (G.agressivite + G.prudence) / 2 + 0.2, offensive: true },
+  escorte: { nom: 'Escorte', mission: 'escorte', gene: (G) => 0.3 + 0.7 * G.expansion },
+  assaut: { nom: 'Assaut', mission: 'conquete', gene: (G) => G.agressivite, offensive: true },
+  siege: { nom: 'Siège', mission: 'blocus', gene: (G) => (G.agressivite + G.prudence) / 2, offensive: true },
+  raid: { nom: 'Raid', mission: 'raid', gene: (G) => G.agressivite * (1 - G.economie / 2), offensive: true },
+  diversion: { nom: 'Diversion', mission: 'raid', gene: (G) => G.agressivite * 0.6, offensive: true },
+};
+/** L'île peut déclarer des guerres : sa priorité « militaire » est dans ses 2 premières et > 0,7. */
+export function guerriere(m, ile) {
+  const P = priorites(m, ile);
+  return P.militaire > 0.7 && Object.values(P).filter(x => x > P.militaire).length < 2;
 }
-/** La technologie militaire que l'IA cherche, ou null (pour choixTechIA). */
-export function techIA(m, ile, dispo, A) {
-  const mil = dispo.filter(t => t.militaire); if (!mil.length || A() > 0.35 + 0.35 * agressivite(m)) return null;
-  return mil.sort((a, b) => a.cout - b.cout)[Math.floor(A() * Math.min(2, mil.length))].id;
+/** Le mode de l'état-major : plusieurs fronts pour un Conquérant, une campagne offensive à la fois sinon. */
+export const modeDe = (m, ile) => (dirigeantDe(m, ile).cle === 'conquerant' ? 'plusieurs' : 'une');
+const deteste = (m, ile, autre) => (St.agenda?.(m, ile, autre) ?? 0) < 0;
+const forceDe = (ile, us) => us.reduce((s, u) => s + forceU(ile, u), 0);
+const forceMission = (m, mi) => (mi.camp < 0 ? forceDe(null, mi.forces) : forceDe(m.iles[mi.camp], m.iles[mi.camp].armee.unites.filter(u => mi.unites.includes(u.id))));
+/** La défense estimée de B contre ces types d'unités : troupes chez elle, base, défenses (la moitié à portée). */
+function defIle(m, B, types) {
+  const b = baseActive(B), d = B.armee.defenses.filter(x => types.includes(DEFENSES[x.type].contre));
+  return maison(m, B).reduce((s, u) => s + forceU(B, u, 'def'), 0) + (b ? b.niveau * 6 : 0) + d.reduce((s, x) => s + forceDefense(B, x), 0) / Math.max(1, types.length);
 }
-const MIX = { infanterie: 0.3, vehicule: 0.2, aviation: 0.2, navire: 0.3 };
-function iaArmee(m, ctx, ile) {
-  const A = ctx.A, ag = agressivite(m), b = baseActive(ile), guerres = guerresDe(m, ile.id), menace = m.missions.some(x => x.camp === -1 && x.cible === ile.id);
+/** Les chances de gagner au contact (Monte-Carlo, idée du MCTS de web_ia) : 12 tirages du combat avec ses aléas. */
+function chances(ctx, m, ile, us, B) {
+  const fA = forceDe(ile, us), fD = defIle(m, B, [...new Set(us.map(u => u.type))]); let n = 0;
+  for (let k = 0; k < 12; k++) if (fA * (0.8 + 0.4 * ctx.A()) > fD * (0.8 + 0.4 * ctx.A()) * 1.05) n++;
+  return n / 12;
+}
+/** La valeur d'une île cible : sa taille, l'agenda (détestée), sa faiblesse. */
+const valeur = (m, ile, B) => 0.5 + B.pop / Math.max(1, ...m.iles.map(i => i.pop)) + (deteste(m, ile, B) ? 0.3 : 0) + (B.armee.puissance < ile.armee.puissance ? 0.2 : 0);
+
+/** Les campagnes possibles ce mois-ci, notées. */
+function candidats(m, ile) {
+  const em = ile.etatMajor, G = genes(m, ile), moi = ile.id, l = [];
+  const ajoute = (type, cible, force, v = 1, mission = STRATEGIES[type].mission) => {
+    if (em.repos[type + '|' + cible] > m.mois - 6) return; // (abandonnée il y a peu)
+    const enCours = em.campagnes.some(c => c.type === type && c.cible === cible);
+    l.push({ type, cible, mission, force: Math.round(force), score: bruit(m, STRATEGIES[type].gene(G) * v) * (enCours ? 1.3 : 1) });
+  };
+  const hostiles = m.missions.filter(mi => mi.cible === moi && mi.camp !== moi && mi.type !== 'escorte' && mi.type !== 'defense' && mi.phase !== 'retour' && !mi.repli);
+  const danger = hostiles.reduce((s, mi) => s + forceMission(m, mi), 0), guerres = guerresDe(m, moi).map(g => ennemi(g, moi));
+  if (danger > 2) ajoute('defense', moi, danger * 1.1);
+  if (portDe(ile) && ile.techs.includes('marine') && (hostiles.some(mi => mi.camp < 0) || bloque(m, moi) || (m.ferries.some(k => k.split('|').includes(String(moi))) && guerres.some(e => m.iles[e].armee.unites.some(u => u.type === 'navire'))))) ajoute('escorte', moi, 10);
+  // les offensives : contre toute île en guerre (île guerrière), sinon seulement contre celles qui nous ont attaqués depuis 15 mois
+  const libre = guerriere(m, ile), cibles = guerres.filter(e => libre || m.mois - (em.attaques[e] ?? -99) <= 15);
+  for (const e of new Set(hostiles.filter(mi => cibles.includes(mi.camp)).map(mi => mi.camp))) {
+    const us = unitesPour(ile, 'raid'), raid = us.some(u => u.type === 'aviation') || (us.some(sol) && us.some(u => u.modele === 'transport'));
+    const f = hostiles.filter(mi => mi.camp === e).reduce((s, mi) => s + forceMission(m, mi), 0);
+    ajoute('contre_attaque', e, Math.max(f * 1.3, 8 + defIle(m, m.iles[e], ['infanterie', 'aviation'])), valeur(m, ile, m.iles[e]), raid ? 'raid' : 'bombardement');
+  }
+  const assaut = em.mode === 'plusieurs' && em.campagnes.find(c => c.type === 'assaut');
+  for (const e of cibles) {
+    const E = m.iles[e], v = valeur(m, ile, E), dA = defIle(m, E, SOL) * 1.4;
+    if (ile.armee.puissance > E.armee.puissance * 1.3 && forceDe(ile, ile.armee.unites.filter(u => sol(u) || u.type === 'aviation')) >= dA * 0.5) ajoute('assaut', e, Math.max(10, dA), v);
+    else if (portDe(E) && ile.techs.includes('marine')) ajoute('siege', e, defIle(m, E, ['navire']) * 1.1, v); // (trop forte pour un assaut : le blocus, relancé)
+    ajoute('raid', e, 8 + defIle(m, E, ['infanterie', 'aviation']), v);
+    if (assaut && assaut.cible !== e) ajoute('diversion', e, 10, v * ((m.alliances || []).includes(cle(e, assaut.cible)) || E.vassal?.de === assaut.cible ? 1.3 : 1));
+  }
+  return l;
+}
+/** Le choix : mode « une » = la meilleure offensive (+ défense et escorte) ; « plusieurs » = 4 au plus, une par île. */
+function selection(m, ile, l) {
+  l.sort((a, b) => b.score - a.score);
+  if (ile.etatMajor.mode === 'une') { const off = l.find(c => STRATEGIES[c.type].offensive); return l.filter(c => !STRATEGIES[c.type].offensive || c === off); }
+  const pris = [];
+  for (const c of l) if (pris.length < 4 && !pris.some(x => x.cible === c.cible)) pris.push(c);
+  return pris;
+}
+/** Les unités libres pour la mission, les plus proches (à la maison) et les plus fortes d'abord, jusqu'à la force voulue ;
+ *  l'infanterie et les véhicules ne traversent qu'avec assez de places en navire de transport. */
+function affecter(ile, type, libres, force) {
+  const tr = libres.filter(u => u.modele === 'transport'), pris = []; let f = 0, cap = 0, nsol = 0;
+  const l = libres.filter(u => u.modele !== 'transport' && (type === 'defense' || accepte(type, u))).sort((a, b) => (type === 'conquete' ? sol(b) - sol(a) : 0) || forceU(ile, b) - forceU(ile, a));
+  for (const u of l) {
+    if (f >= force) break;
+    if (sol(u) && type !== 'defense') {
+      while (cap <= nsol && tr.length) { const t = tr.shift(); pris.push(t); cap += UNITES.transport.capacite * Math.ceil(t.n / 2); }
+      if (cap <= nsol) continue; nsol++;
+    }
+    pris.push(u); f += forceU(ile, u);
+  }
+  return { pris, f };
+}
+/** La prochaine technologie à chercher pour obtenir id (ses prérequis d'abord). */
+const prochaineTech = (ile, id) => (TECHS.find(t => t.id === id)?.requiert || []).filter(r => !ile.techs.includes(r)).map(r => prochaineTech(ile, r))[0] || id;
+/** Ce qui manque pour recruter ce modèle (plan à rebours, idée du GOAP de web_ia) : 'base', 'niveau', une technologie, 'port', ou ''. */
+function etape(m, ile, k) {
+  const U = UNITES[k], b = baseDe(ile), N = b && TYPES.militaire.niveaux[b.niveau];
+  if (!b) return 'base';
+  if (U.tech && !ile.techs.includes(U.tech)) return prochaineTech(ile, U.tech);
+  if (b.niveau < U.niveau || ile.armee.unites.length >= maxUnites(ile)) return N?.tech && !ile.techs.includes(N.tech) ? prochaineTech(ile, N.tech) : N ? 'niveau' : '';
+  return U.port && !portDe(ile) ? 'port' : '';
+}
+const libelle = (b) => ({ base: 'une base militaire', niveau: 'améliorer la base', port: 'un port' })[b] || `rechercher « ${TECHS.find(t => t.id === b)?.nom} »`;
+/** Recrute une unité pour la mission (un transport d'abord s'il manque des places) ; sinon note ce qui manque (em.besoin, lu par voeuxIA et techIA). */
+function recruterPour(m, ctx, ile, mission, reserveMil) {
+  const em = ile.etatMajor, U = ile.armee.unites, cap = U.filter(u => u.modele === 'transport').reduce((s, u) => s + UNITES.transport.capacite * Math.ceil(u.n / 2), 0);
+  const veut = Object.keys(UNITES).filter(k => k !== 'transport' && (mission === 'defense' || accepte(mission, { type: UNITES[k].type, modele: k }))).sort((a, b) => UNITES[b].force - UNITES[a].force);
+  if ((mission === 'conquete' || mission === 'raid') && cap <= U.filter(sol).length) veut.unshift('transport');
+  for (const k of veut) {
+    const cout = coutUnite(ile, k);
+    if (peutRecruter(m, ile, k) || ile.tresor - cout < reserveMil * 0.7 || !peutDepenser(m, ile, cout, -UNITES[k].entretien)) continue;
+    recruter(m, ile, k); ctx.calculer(ile); em.besoin = null; return k;
+  }
+  const e = [...veut].sort((a, b) => (b === 'transport') - (a === 'transport') || UNITES[a].niveau - UNITES[b].niveau || UNITES[a].cout - UNITES[b].cout).map(k => etape(m, ile, k));
+  const besoin = e.includes('') ? null : e[0] || null;
+  if (besoin && besoin !== em.besoin) penser(m, ile, 'etat-major', `Pour recruter, il nous faut ${libelle(besoin)}`);
+  em.besoin = besoin; return null;
+}
+/** Une trace par changement d'état de la campagne (pas à chaque mois). */
+const noter = (m, ile, c, etat, texte, refus = false) => { if (c.note !== etat) { c.note = etat; penser(m, ile, 'etat-major', texte, refus); } };
+
+/** Le mois de l'état-major d'une île IA : campagnes, recrutement, défenses, lois, déclarations de guerre. */
+function etatMajor(m, ctx, ile) {
+  const em = ile.etatMajor, G = genes(m, ile), ag = G.agressivite;
+  em.mode = modeDe(m, ile);
+  const reserveMil = 12000 + 6000 * (1 - ag), nomC = (c) => (c.cible === ile.id ? 'chez nous' : `contre ${m.iles[c.cible].nom}`);
+  // l'abandon : sous 40 % de la force de départ après 3 mois, ou 12 mois sans réunir ses forces ; les unités rentrent en réserve
+  for (const c of em.campagnes) {
+    const f = forceDe(ile, ile.armee.unites.filter(u => c.unites.includes(u.id)));
+    if (c.type === 'defense' || !((c.depart && f < 0.4 * c.depart && m.mois - c.debut >= 3) || (c.phase === 'rassembler' && m.mois - c.depuis >= 12))) continue;
+    const mi = m.missions.find(x => x.id === c.mi); if (mi) retour(mi);
+    c.abandon = true; em.repos[c.type + '|' + c.cible] = m.mois; m.annales.abandons++;
+    penser(m, ile, 'etat-major', `Abandon : ${STRATEGIES[c.type].nom.toLowerCase()} ${nomC(c)} (force ${Math.round(f)} sur ${Math.round(c.depart || c.force)}), les unités rentrent en réserve`, true);
+  }
+  // le choix des campagnes
+  const avant = em.campagnes.filter(c => !c.abandon);
+  em.campagnes = selection(m, ile, candidats(m, ile)).map(c => {
+    const k = avant.find(x => x.type === c.type && x.cible === c.cible);
+    if (k) return Object.assign(k, { force: c.force, score: c.score });
+    m.annales.campagnes[c.type] = (m.annales.campagnes[c.type] || 0) + 1;
+    penser(m, ile, 'etat-major', `Nouvelle campagne : ${STRATEGIES[c.type].nom.toLowerCase()} ${nomC(c)} (force voulue ${c.force}, mode « ${em.mode} »)`);
+    return { id: 'c' + m.idc++, type: c.type, cible: c.cible, mission: c.mission, force: c.force, score: c.score, debut: m.mois, depuis: m.mois, phase: 'rassembler', unites: [], depart: 0, mi: null };
+  });
+  // chaque campagne, de la plus forte à la plus faible : affectation, recrutement, phases
+  const occupe = new Set(); let recrute = false;
+  for (const c of [...em.campagnes]) {
+    const S = STRATEGIES[c.type], mi = c.mi && m.missions.find(x => x.id === c.mi);
+    if (mi) { for (const id of mi.unites) occupe.add(id); if (c.phase === 'marcher' && mi.phase === 'combat') c.phase = 'executer'; continue; }
+    if (c.mi) { // la mission est rentrée : le siège, l'assaut et l'escorte reprennent, les autres sont finies
+      c.mi = null;
+      if (!['siege', 'assaut', 'escorte'].includes(c.type)) { em.campagnes = em.campagnes.filter(x => x !== c); penser(m, ile, 'etat-major', `${S.nom} ${nomC(c)} : terminé`); continue; }
+      c.phase = 'rassembler'; c.depuis = m.mois;
+    }
+    const { pris, f: fa } = affecter(ile, c.mission, ile.armee.unites.filter(u => u.ou !== 'mission' && !occupe.has(u.id)), c.force);
+    c.unites = pris.map(u => u.id); for (const u of pris) occupe.add(u.id);
+    if (fa < 0.6 * c.force && !recrute) recrute = !!recruterPour(m, ctx, ile, c.mission, reserveMil);
+    if (c.type === 'defense') { c.phase = 'executer'; noter(m, ile, c, 'tenir', `Défense : ${pris.length} unité${pris.length > 1 ? 's' : ''} tiennent l’île (danger ${c.force})`); continue; }
+    if (fa < 0.7 * c.force || !pris.length) { noter(m, ile, c, 'rassembler', `${S.nom} ${nomC(c)} : on rassemble (force ${Math.round(fa)} sur ${c.force})`, true); continue; }
+    if (S.offensive && c.type !== 'diversion') { const p = chances(ctx, m, ile, pris, m.iles[c.cible]); if (p < 0.55 - 0.35 * ag) { noter(m, ile, c, 'risque', `${S.nom} ${nomC(c)} : trop risqué (${Math.round(p * 100)} % de chances), on attend des renforts`, true); if (!recrute) recrute = !!recruterPour(m, ctx, ile, c.mission, reserveMil); continue; } }
+    const r = lancerMission(m, ile, c.mission, c.cible, c.unites);
+    if (r) { noter(m, ile, c, 'refus', `${S.nom} ${nomC(c)} : ${r}`, true); if (!recrute) recrute = !!recruterPour(m, ctx, ile, c.mission, reserveMil); continue; }
+    c.mi = m.missions.at(-1).id; c.phase = 'marcher'; c.depart ||= fa;
+    noter(m, ile, c, 'marcher' + c.mi, `${S.nom} ${nomC(c)} : ${pris.length} unité${pris.length > 1 ? 's' : ''} en route (${MISSIONS[c.mission].nom.toLowerCase()}, force ${Math.round(fa)})`);
+  }
+  const b = baseActive(ile), guerres = guerresDe(m, ile.id), menace = m.missions.some(x => x.camp === -1 && x.cible === ile.id);
   if (!b) return;
-  // les lois : en guerre, budget de défense ; pacifique (facile), la loi « Pacifisme » une fois installée
-  if (ag === 0 && !loi(ile, 'pacifisme') && m.mois > 48 && ile.lois.length < 3 && !ile.mandat?.bloque && A() < 0.02) ile.lois.push('pacifisme');
-  if (ag > 0 && guerres.length && !loi(ile, 'budget_defense') && ile.tresor > 25000 && ile.lois.length < 3 && !ile.mandat?.bloque) ile.lois.push('budget_defense');
-  // recruter : vers une puissance voulue (selon la population et l'agressivité), plus en guerre ou menacée
-  const voulue = ile.pop / 500 * (0.4 + ag) * (guerres.length || menace ? 1.6 : 1), reserve = 12000 + 6000 * (1 - ag);
-  if (ile.armee.puissance < voulue && ile.tresor > reserve && A() < 0.5) {
+  // les lois : en guerre, budget de défense ; très pacifique, la loi « Pacifisme » une fois installée
+  if (ag < 0.15 && !guerres.length && !guerriere(m, ile) && !loi(ile, 'pacifisme') && m.mois > 48 && ile.lois.length < 3 && !ile.mandat?.bloque && ctx.A() < 0.02) ile.lois.push('pacifisme');
+  if (guerres.length && !loi(ile, 'budget_defense') && ile.tresor > 25000 && ile.lois.length < 3 && !ile.mandat?.bloque) ile.lois.push('budget_defense');
+  // la réserve : une puissance voulue (population, agressivité ; plus en guerre ou menacée), qui garde l'île
+  const voulue = ile.pop / 500 * (0.4 + ag) * (guerres.length || menace ? 1.6 : 1);
+  if (!recrute && ile.armee.puissance < voulue && ile.tresor > reserveMil && ctx.A() < 0.5) {
     const nb = (t) => ile.armee.unites.filter(u => u.type === t).length, n = ile.armee.unites.length || 1;
-    const types = Object.keys(MIX).sort((x, y) => (nb(x) / n - MIX[x]) - (nb(y) / n - MIX[y]));
-    for (const t of types) {
-      const choix = Object.keys(UNITES).filter(k => UNITES[k].type === t && !peutRecruter(m, ile, k) && ile.tresor - coutUnite(ile, k) > reserve * 0.7);
+    for (const t of Object.keys(MIX).sort((x, y) => (nb(x) / n - MIX[x]) - (nb(y) / n - MIX[y]))) {
+      const choix = Object.keys(UNITES).filter(k => UNITES[k].type === t && !peutRecruter(m, ile, k) && ile.tresor - coutUnite(ile, k) > reserveMil * 0.7);
       if (t === 'navire' && choix.includes('transport') && nb('navire') && !ile.armee.unites.some(u => u.modele === 'transport')) { recruter(m, ile, 'transport'); break; }
       const k = choix.filter(x => x !== 'transport').sort((x, y) => UNITES[y].force - UNITES[x].force)[0];
       if (k) { recruter(m, ile, k); ctx.calculer(ile); break; }
     }
   }
   // les défenses : une par niveau de base, contre l'arme la plus courante des ennemis (ou à tour de rôle)
-  if (ile.armee.defenses.length < b.niveau && ile.tresor > reserve + 6000 && A() < 0.25) {
+  if (ile.armee.defenses.length < b.niveau && ile.tresor > reserveMil + 6000 && ctx.A() < 0.15 + 0.15 * G.prudence) {
     const adv = guerres.flatMap(g => m.iles[ennemi(g, ile.id)].armee.unites.map(u => u.type)), freq = (t) => adv.filter(x => x === t).length;
     const types = Object.keys(DEFENSES).filter(t => !DEFENSES[t].tech || ile.techs.includes(DEFENSES[t].tech)).sort((x, y) => freq(DEFENSES[y].contre) - freq(DEFENSES[x].contre) || ile.armee.defenses.filter(d => d.type === x).length - ile.armee.defenses.filter(d => d.type === y).length);
     for (const t of types) { const c = ctx.caseDefense(ile, t); if (c != null && !poserDefense(m, ile, t, c, ctx.libre)) break; }
-  } else if (ile.tresor > reserve + 20000 && A() < 0.1) { const d = ile.armee.defenses.find(x => x.niveau < 3); if (d) ameliorerDefense(m, ile, d.c); }
-  // l'escorte des ferries quand des pirates rôdent
-  if (menace && !m.missions.some(x => x.camp === ile.id && x.type === 'escorte')) { const us = unitesPour(ile, 'escorte').filter(combatNaval); if (us.length) lancerMission(m, ile, 'escorte', ile.id, us.map(u => u.id)); }
-  // la guerre : déclarer (agressive), puis attaquer
-  if (!guerres.length && ag >= 0.5 && m.mois >= 36 && A() < 0.02 * ag && !ile.vassal) {
-    const cible = m.iles.filter(i => i !== ile && !peutDeclarer(m, ile.id, i.id) && i.armee.puissance * 1.2 < ile.armee.puissance && (ctx.relation(ile.id, i.id) < -15 || ile.rivalite > 0.6))
-      .sort((x, y) => ctx.relation(ile.id, x.id) - ctx.relation(ile.id, y.id))[0];
-    if (cible) declarerGuerre(m, ile.id, cible.id, ctx);
-  }
-  for (const g of guerresDe(m, ile.id)) {
-    const e = ennemi(g, ile.id), E = m.iles[e];
-    if (m.missions.some(x => x.camp === ile.id && x.cible === e && x.type !== 'escorte') || A() > 0.3 + 0.4 * ag) continue;
-    const essais = ag >= 0.5 && ile.armee.puissance > E.armee.puissance * 1.5 ? ['conquete', 'raid', 'blocus', 'bombardement'] : ag > 0 ? ['raid', 'bombardement', 'blocus'] : [];
-    for (const t of essais) {
-      let us = unitesPour(ile, t);
-      if (t === 'conquete' || t === 'raid') { // (les troupes au sol : autant que les transports en emportent)
-        const tr = us.filter(u => u.modele === 'transport').slice(0, 2), terre = us.filter(sol).slice(0, tr.length * UNITES.transport.capacite);
-        us = [...(terre.length ? tr : []), ...terre, ...us.filter(u => u.type === 'aviation')];
-      }
-      us = us.slice(0, 8);
-      if (us.length && !lancerMission(m, ile, t, e, us.map(u => u.id))) break;
-    }
+  } else if (ile.tresor > reserveMil + 20000 && ctx.A() < 0.1) { const d = ile.armee.defenses.find(x => x.niveau < 3); if (d) ameliorerDefense(m, ile, d.c); }
+  // la guerre : seule une île guerrière la déclare, si elle peut frapper au-delà de la mer (aviation, navires de combat, ou troupes et transport),
+  // d'abord aux îles qu'elle déteste, sinon à la relation la plus basse (négative), plus faibles qu'elle
+  const U = ile.armee.unites, declarees = guerres.filter(g => g.a === ile.id).length, frappe = U.some(u => u.type === 'aviation' || combatNaval(u)) || (U.some(sol) && U.some(u => u.modele === 'transport'));
+  if (guerriere(m, ile) && ag >= 0.6 && frappe && declarees < (em.mode === 'plusieurs' ? 2 : 1) && m.mois >= 36 && !ile.vassal && ctx.A() < 0.03 * ag) {
+    const cible = m.iles.filter(i => i !== ile && !peutDeclarer(m, ile.id, i.id) && i.armee.puissance * 1.2 < ile.armee.puissance && (deteste(m, ile, i) || ctx.relation(ile.id, i.id) < 0))
+      .sort((x, y) => deteste(m, ile, y) - deteste(m, ile, x) || ctx.relation(ile.id, x.id) - ctx.relation(ile.id, y.id))[0];
+    if (cible && !declarerGuerre(m, ile.id, cible.id, ctx)) penser(m, ile, 'etat-major', `Guerre déclarée à ${cible.nom}${deteste(m, ile, cible) ? ', que nous détestons' : ''}`);
   }
 }
+
+/** Ce que l'IA veut bâtir pour son armée (vœux du Bâtisseur, fonction pure) : la base, puis ses niveaux, selon sa priorité « militaire »,
+ *  sa prudence et le besoin de l'état-major. */
+export function voeuxIA(m, ile) {
+  const G = genes(m, ile), b = baseDe(ile), besoin = ile.etatMajor?.besoin;
+  const envie = clamp(priorites(m, ile).militaire - 0.1 + 0.3 * G.prudence + (besoin === 'base' || besoin === 'niveau' || guerresDe(m, ile.id).length ? 0.3 : 0), 0, 1);
+  if (!b) return ile.pop > 5000 - 2500 * envie && ile.tresor > TYPES.militaire.cout + 9000 - 5000 * envie && m.mois >= 36 - 24 * envie ? ['militaire'] : [];
+  const T = TYPES.militaire.niveaux[b.niveau];
+  return b.etat === 'actif' && T && (!T.tech || ile.techs.includes(T.tech)) && ile.tresor > TYPES.militaire.cout * 0.6 * b.niveau + 10000 + 8000 * (1 - envie) ? [['ameliorer', b.c]] : [];
+}
+const DEFENSIVES = ['artillerie', 'radar', 'defense_cotiere', 'blindage', 'camouflage'];
+/** La technologie militaire que l'IA cherche, ou null (pour choixTechIA) : d'autant plus souvent que sa priorité « militaire » est haute ;
+ *  d'abord ce qui manque à l'état-major pour recruter, sinon une des moins chères (les défensives d'abord pour une île prudente). */
+export function techIA(m, ile, dispo, A) {
+  const mil = dispo.filter(t => t.militaire); if (!mil.length) return null;
+  const P = priorites(m, ile), voulue = mil.find(t => t.id === ile.etatMajor?.besoin), prudente = genes(m, ile).prudence >= 0.7;
+  if (A() > 0.1 + 0.6 * P.militaire / Math.max(...Object.values(P)) + (voulue || guerresDe(m, ile.id).length ? 0.2 : 0)) return null;
+  if (voulue) return voulue.id;
+  const cout = (t) => t.cout * (prudente && DEFENSIVES.includes(t.id) ? 0.5 : 1);
+  return mil.sort((a, b) => cout(a) - cout(b))[Math.floor(A() * Math.min(2, mil.length))].id;
+}
+const MIX = { infanterie: 0.3, vehicule: 0.2, aviation: 0.2, navire: 0.3 };
 /** Les guerres de l'IA : opinion, opposition, propositions de paix, fin d'épuisement. */
 function moisGuerres(m, ctx) {
   for (const g of m.guerres.filter(x => !x.paix)) {
@@ -487,7 +647,7 @@ function moisGuerres(m, ctx) {
       if (duree >= MAX_GUERRE || (duree >= 9 && (las(A, B) || las(B, A)) && ctx.A() < 0.15)) signerPaix(m, g, ctx, duree >= MAX_GUERRE ? `Épuisées, ${A.nom} et ${B.nom} signent la paix` : undefined);
     } else {
       const ia = A.ia ? A : B, j = A.ia ? B : A;
-      if (!g.offre && duree >= 6 && (ia.opinion < 40 || ia.armee.puissance < j.armee.puissance * 0.7 || agressivite(m) < 0.5 || duree >= 24) && ctx.A() < 0.2) { g.offre = ia.id; ctx.N(`🕊️ ${ia.nom} vous propose la paix (onglet ⚔️ Armée)`, 'info', j.id); }
+      if (!g.offre && duree >= 6 && (ia.opinion < 40 || ia.armee.puissance < j.armee.puissance * 0.7 || genes(m, ia).agressivite < 0.5 || duree >= 24) && ctx.A() < 0.2) { g.offre = ia.id; ctx.N(`🕊️ ${ia.nom} vous propose la paix (onglet ⚔️ Armée)`, 'info', j.id); }
     }
   }
   m.guerres = m.guerres.filter(g => g.paix == null || m.mois - g.paix < TREVE);
@@ -511,7 +671,7 @@ export function mois(m, ctx) {
   for (const mi of [...m.missions]) if (mi.camp >= 0) { mi.unites = mi.unites.filter(id => m.iles[mi.camp].armee.unites.some(u => u.id === id)); if (!mi.unites.length) finir(m, mi); } // (unités perdues en route)
   m.menaces = m.menaces.filter(x => !x.fini && m.missions.some(mi => mi.id === x.mission));
   menaces(m, ctx);
-  for (const ile of m.iles) if (ile.ia) iaArmee(m, ctx, ile);
+  for (const ile of m.iles) if (ile.ia) etatMajor(m, ctx, ile);
   moisGuerres(m, ctx);
   // la puissance, la base, les tributs (vassal, quartiers occupés), la dissuasion
   for (const ile of m.iles) {
@@ -522,8 +682,8 @@ export function mois(m, ctx) {
     if (tribut) { ile.tresor -= tribut; F.tribut = (F.tribut || 0) - tribut; }
     if (loi(ile, 'pacifisme')) for (const i of m.iles) if (i !== ile) ctx.modRel(ile.id, i.id, 0.3);
   }
-  const ag = agressivite(m); // (la course aux armements : deux îles armées et rivales se méfient l'une de l'autre)
-  if (ag > 0) for (const a of m.iles) for (const b of m.iles) if (a.id < b.id && a.armee.puissance > 40 && b.armee.puissance > 40 && (a.rivalite + b.rivalite) / 2 > 0.45) ctx.modRel(a.id, b.id, -0.4 * ag);
+  // (la course aux armements : deux îles armées et agressives se méfient l'une de l'autre)
+  for (const a of m.iles) for (const b of m.iles) { if (a.id >= b.id || a.armee.puissance <= 40 || b.armee.puissance <= 40) continue; const ag = (genes(m, a).agressivite + genes(m, b).agressivite) / 2; if (ag > 0.45) ctx.modRel(a.id, b.id, -0.4 * ag); }
   m.defile = m.mois % 12 === 6 || m.iles.some(i => i.evts?.victoire === 2);
 }
 function finir(m, mi) {

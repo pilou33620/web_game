@@ -10,17 +10,21 @@ import * as Env from './environnement.js';
 import { catastrophes } from './catastrophes.js';
 import * as P from './politique.js'; // politique
 import * as Mil from './militaire.js'; // militaire
+import * as IA from './ia/index.js';
+import { attribuer } from './ia/dirigeants.js'; // ia
+import * as Dir from './ia/dirigeants.js'; // ia
+import * as Dip from './ia/diplomate.js'; // ia
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
 export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere } from './gestion.js';
 export { UNITES, DEFENSES, MISSIONS, TYPES_UNITE, AGRESSIVITE, vueMilitaire, peutRecruter, coutUnite, maxUnites, unitesPour, peutLancer, lancerMission, rappeler, peutDeclarer, enGuerre, guerresDe, bloque, puissance, forceU, ameliorations, porteeDefense, forceDefense, defenseEn, coutAmeliorationDefense, ameliorerDefense, baseDe, soldats, entretien as entretienArmee } from './militaire.js'; // militaire
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
-const alea = (m) => { m.alea = (Math.imul(m.alea, 1664525) + 1013904223) >>> 0; return m.alea / 4294967296; };
-const cle = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export const alea = (m) => { m.alea = (Math.imul(m.alea, 1664525) + 1013904223) >>> 0; return m.alea / 4294967296; };
+export const cle = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export const slots = (q) => (q.niveau >= 3 ? 2 : q.niveau >= 2 ? 1 : 0);
-const nom = (m, id) => m.iles[id].nom;
+export const nom = (m, id) => m.iles[id].nom;
 
 // ── L'éducation et la santé ──────────────────────────────────
 // Une école (spécialité des quartiers résidentiels) sert son quartier et ses voisins ; un campus ou un centre hospitalier, `portee` cases.
@@ -77,31 +81,36 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
       routes: [], trains: [], techs: [], rp: 0, recherche: null, touristes: 0, moisHeureux: 0, bilan: {}, finances: {} });
   });
   for (const a of m.iles) for (const b of m.iles) if (a.id < b.id) m.rel[cle(a.id, b.id)] = Math.round(-10 + alea(m) * 30);
+  attribuer(m); // ia (les dirigeants des îles IA, tirés au hasard de la graine)
   G.normaliser(m);
   for (const ile of m.iles) calculer(m, ile);
   return m;
 }
 /** La sauvegarde (sans la carte, refaite depuis le moteur au chargement). */
 export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') ? undefined : v));
-export function charger(texte, carte) { const m = JSON.parse(texte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m); for (const ile of m.iles) calculer(m, ile); return m; }
+export function charger(texte, carte) {
+  const m = JSON.parse(texte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m);
+  attribuer(m); // ia (une sauvegarde d'avant n'a pas de dirigeants ; plan, voie et pensées viennent au fil des mois)
+  for (const ile of m.iles) calculer(m, ile); return m;
+}
 
 export const relation = (m, a, b) => m.rel[cle(a, b)] ?? 0;
-const modRel = (m, a, b, d) => { const k = cle(a, b); m.rel[k] = clamp((m.rel[k] ?? 0) + d, -100, 100); };
+export const modRel = (m, a, b, d) => { const k = cle(a, b); m.rel[k] = clamp((m.rel[k] ?? 0) + d, -100, 100); };
 export const embargo = (m, a, b) => (m.embargos[cle(a, b)] || 0) > 0;
-const noter = (m, texte, genre = 'info', ile = m.joueur) => {
+export const noter = (m, texte, genre = 'info', ile = m.joueur) => {
   if (m.joueur == null) m.journal.unshift({ mois: m.mois, texte, genre, ile }); // (spectateur : tout, avec l'île ; -1 ou null : l'archipel)
   else if (ile === m.joueur || ile == null) m.journal.unshift({ mois: m.mois, texte, genre });
   m.journal.length = Math.min(m.journal.length, 80);
 };
 
 // ── Occupation des cases ─────────────────────────────────────
-function occupation(m) {
+export function occupation(m) {
   if (m._occ) return m._occ;
   const o = new Map();
   for (const ile of m.iles) { for (const q of ile.quartiers) o.set(q.c, { ile, q }); for (const r of ile.routes) o.set(r, { ile, route: true }); for (const d of ile.armee?.defenses || []) o.set(d.c, { ile, defense: d }); } // militaire (les défenses)
   return (m._occ = o);
 }
-const changer = (m) => { m._occ = null; };
+export const changer = (m) => { m._occ = null; };
 export const quartierEn = (m, c) => occupation(m).get(c);
 
 /** Les cases reliées au centre-ville par des quartiers et des routes de l'île (les autres ne fonctionnent pas : « non desservi »). */
@@ -327,8 +336,8 @@ export function choisirRecherche(ile, id) { const T = TECHS.find(x => x.id === i
 export const techsDispo = (ile) => TECHS.filter(T => (!T.militaire || ile.armee) && !ile.techs.includes(T.id) && (T.requiert || []).every(r => ile.techs.includes(r)));
 
 // ── Commerce ─────────────────────────────────────────────────
-const port = (ile) => ile.quartiers.some(q => q.type === 'port' && q.etat === 'actif');
-const distIles = (m, a, b) => Math.hypot(m.carte.iles[a].x - m.carte.iles[b].x, m.carte.iles[a].z - m.carte.iles[b].z);
+export const port = (ile) => ile.quartiers.some(q => q.type === 'port' && q.etat === 'actif');
+export const distIles = (m, a, b) => Math.hypot(m.carte.iles[a].x - m.carte.iles[b].x, m.carte.iles[a].z - m.carte.iles[b].z);
 export const coutLien = (m, a, b) => Math.round(distIles(m, a, b) * 25);
 const lien = (m, a, b, res) => m.liens.includes(`${cle(a, b)}|${res}`);
 /** Ce qu'il faut pour échanger res entre a et b : '' si c'est possible ; cout : le câble ou la conduite à poser. */
@@ -339,11 +348,14 @@ export function transport(m, a, b, res) {
   if (!port(m.iles[a]) || !port(m.iles[b])) return { raison: 'Il faut un port en service sur les deux îles', cout: 0 };
   return { raison: '', cout: 0 };
 }
-/** Le prix minimum auquel l'île IA vend, et le maximum auquel elle achète, à l'autre île. */
+/** Le prix minimum auquel l'île IA vend, et le maximum auquel elle achète, à l'autre île (Négociant, spécification des IA § 6) :
+ *  gènes agressivité et commerce, relation, rareté (× 1,15 sous 10 de surplus), agenda (aimé −5 %, détesté +10 %), alliance (−10 %). */
 export function prixIA(m, ia, autre, res) {
   const base = RES[res].prix, rel = relation(m, ia.id, autre.id), dip = autre.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif') ? 0.1 : 0, com = (autre.bonus?.commerce || 0) + Mil.dissuasion(m, ia, autre); // militaire (dissuasion)
+  const g = Dir.genes(m, ia), att = Dip.attitude(m, ia, autre), all = Dip.allies(m, ia.id, autre.id) ? 0.1 : 0; // ia
   const solde = ia.bilan[res]?.solde ?? 0, rare = solde < 10 ? 1.15 : 1;
-  return { vend: Math.round(base * (1 + 0.3 * ia.rivalite - rel / 250) * rare * (1 - dip - com) * 10) / 10, achete: Math.round(base * (1.1 - 0.2 * ia.rivalite + rel / 250) * (1 + dip + com) * 10) / 10 };
+  return { vend: Math.round(base * (1 + 0.3 * g.agressivite - rel / 250 - 0.1 * g.commerce) * rare * (att > 0 ? 0.95 : att < 0 ? 1.1 : 1) * (1 - dip - com - all) * 10) / 10,
+    achete: Math.round(base * (1.1 - 0.2 * g.agressivite + rel / 250 + 0.1 * g.commerce) * (att > 0 ? 1.05 : att < 0 ? 0.9 : 1) * (1 + dip + com + all) * 10) / 10 };
 }
 /** L'île IA accepte-t-elle ce contrat ? { ok, raison }. */
 export function evaluer(m, ia, c) {
@@ -354,15 +366,15 @@ export function evaluer(m, ia, c) {
   const solde = ia.bilan[c.res]?.solde ?? 0, P = prixIA(m, ia, autre, c.res);
   if (vend) {
     if (solde < c.qte * 0.9) return { ok: false, raison: `${ia.nom} n’a que ${Math.max(0, solde)} ${RES[c.res].icone} de surplus` };
-    if (c.prix < P.vend) { if (c.prix < P.vend * 0.7) modRel(m, ia.id, autre.id, -2); return { ok: false, raison: `Prix trop bas : ${ia.nom} vend au moins ${P.vend} €` }; }
+    if (c.prix < P.vend) { if (c.prix < P.vend * 0.7) modRel(m, ia.id, autre.id, -2); return { ok: false, raison: `Prix trop bas : ${ia.nom} vend au moins ${P.vend} €`, prix: P.vend }; } // (offre insultante sous 70 %)
   } else {
     if (-solde < c.qte * 0.5) return { ok: false, raison: `${ia.nom} n’en a pas besoin (solde ${solde > 0 ? '+' : ''}${solde})` };
-    if (c.prix > P.achete) return { ok: false, raison: `Trop cher : ${ia.nom} paie au plus ${P.achete} €` };
+    if (c.prix > P.achete) return { ok: false, raison: `Trop cher : ${ia.nom} paie au plus ${P.achete} €`, prix: P.achete };
     if (ia.tresor < c.qte * c.prix * 3) return { ok: false, raison: `${ia.nom} n’a pas les moyens` };
   }
   return { ok: true, raison: '' };
 }
-function signer(m, c, payeLien) {
+export function signer(m, c, payeLien) {
   const tr = transport(m, c.de, c.vers, c.res);
   if (tr.cout) { m.iles[payeLien].tresor -= tr.cout; m.liens.push(`${cle(c.de, c.vers)}|${c.res}`); }
   const k = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: c.prix, mois: c.mois };
@@ -376,14 +388,20 @@ export function proposer(m, c) {
   if (!(c.qte > 0) || !(c.prix > 0) || !(c.mois > 0)) return { ok: false, raison: 'Quantité, prix et durée doivent être positifs' };
   const tr = transport(m, c.de, c.vers, c.res); if (tr.raison) return { ok: false, raison: tr.raison };
   if (prop.tresor < tr.cout) return { ok: false, raison: `Le ${RES[c.res].reseau ? 'câble' : 'lien'} coûte ${tr.cout} €` };
-  const r = evaluer(m, ia, c); if (!r.ok) return r;
+  const r = evaluer(m, ia, c);
+  if (!r.ok && r.prix && Dir.dirigeantDe(m, ia).cle === 'marchand') { // ia : le Marchand fait une contre-offre à son prix au lieu de refuser
+    const p = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: r.prix, mois: c.mois, auteur: ia.id, expire: m.mois + 3 };
+    m.propositions = m.propositions.filter(x => x.auteur !== ia.id).concat(p);
+    return { ok: false, raison: `${r.raison} : contre-offre à ${r.prix} € dans ses propositions`, contreOffre: p };
+  }
+  if (!r.ok) return r;
   const k = signer(m, c, prop.id);
   noter(m, `Contrat signé avec ${ia.nom} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} € pendant ${k.mois} mois${tr.cout ? ` (${RES[k.res].reseau ? 'câble posé' : ''} ${tr.cout} €)` : ''}`, 'bon');
   return { ok: true, raison: '', contrat: k };
 }
 export function accepterProposition(m, id) {
   const p = m.propositions.find(x => x.id === id); if (!p) return 'Proposition expirée';
-  m.propositions = m.propositions.filter(x => x !== p);
+  m.propositions = m.propositions.filter(x => x !== p); m.iles[p.auteur].refus = 0;
   const tr = transport(m, p.de, p.vers, p.res); if (tr.raison) return tr.raison;
   const k = signer(m, p, p.auteur);
   noter(m, `Contrat signé avec ${nom(m, p.auteur)} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} €`, 'bon'); return '';
@@ -507,11 +525,18 @@ export function fermerFerry(m, ile, autre) {
   m.ferries = m.ferries.filter(x => x !== k); calculer(m, ile); calculer(m, m.iles[autre]); return '';
 }
 
-export function refuserProposition(m, id) { const p = m.propositions.find(x => x.id === id); if (!p) return; m.propositions = m.propositions.filter(x => x !== p); modRel(m, p.auteur, m.joueur, -2); }
+/** Le joueur refuse : au 3e refus de suite, plus de proposition de cette île pendant 6 mois (le Conquérant le prend mal : relation −3). */
+export function refuserProposition(m, id) {
+  const p = m.propositions.find(x => x.id === id); if (!p) return;
+  const ia = m.iles[p.auteur]; m.propositions = m.propositions.filter(x => x !== p);
+  if ((ia.refus = (ia.refus || 0) + 1) < 3) return;
+  ia.refus = 0; ia.pauseOffres = m.mois + 6;
+  if (Dir.dirigeantDe(m, ia).cle === 'conquerant') modRel(m, ia.id, m.joueur, -3); // ia
+}
 export function annulerContrat(m, id, par = m.joueur) {
   const c = m.contrats.find(x => x.id === id); if (!c) return;
-  m.contrats = m.contrats.filter(x => x !== c); modRel(m, c.de, c.vers, -10);
-  const autre = c.de === par ? c.vers : c.de;
+  m.contrats = m.contrats.filter(x => x !== c);
+  const autre = c.de === par ? c.vers : c.de; Dip.fait(m, autre, par, 'rupture'); // ia (−15 × rancune, retenu 24 mois)
   noter(m, `${par === m.joueur ? 'Vous rompez' : nom(m, par) + ' rompt'} le contrat ${RES[c.res].icone} avec ${nom(m, par === m.joueur ? autre : m.joueur)}`, 'mal', [c.de, c.vers].includes(m.joueur) ? m.joueur : -1);
   for (const i of [c.de, c.vers]) calculer(m, m.iles[i]);
 }
@@ -523,7 +548,7 @@ export function avancer(m) {
   catastrophes(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (éruption, raz-de-marée, grande crue, séisme, tornade)
   for (const ile of m.iles) { ile.finances = {}; calculer(m, ile); }
   const env = Env.moisEnvironnement(m, () => alea(m)); // (environnement.js : stocks d'air et d'eau, sols, malades, CO₂, vent)
-  for (const p of env.plaintes) modRel(m, p.de, p.contre, p.d);
+  Dip.plaintes(m, env.plaintes); // ia (le Diplomate les retient : × rancune, mémoire 24 mois)
   for (const n of env.notes) noter(m, n.texte, n.genre, n.ile);
   tourisme(m);
   // les contrats : on paie, on compte les mois
@@ -533,9 +558,7 @@ export function avancer(m) {
     if (--c.mois <= 0) { m.contrats = m.contrats.filter(x => x !== c); if ([c.de, c.vers].includes(m.joueur)) noter(m, `Fin du contrat ${RES[c.res].icone} avec ${nom(m, c.de === m.joueur ? c.vers : c.de)}`); }
   }
   for (const ile of m.iles) moisIle(m, ile);
-  for (const ile of m.iles) if (ile.ia) iaJouer(m, ile);
-  commerceIA(m);
-  relations(m);
+  IA.mois(m); // (ia/index.js : les IA des îles, puis le commerce et la diplomatie)
   if (m.militaire) { Mil.mois(m, ctxMil(m)); changer(m); } // militaire (missions, combats, menaces, armées des IA, guerres)
   m.propositions = m.propositions.filter(p => p.expire > m.mois);
   for (const ile of m.iles) calculer(m, ile);
@@ -583,7 +606,7 @@ function moisIle(m, ile) {
   ile.pop = Math.max(0, Math.round(ile.pop + (cpop - ile.pop) * 0.15));
   // la recherche
   ile.rp += t.recherche * (1 + (ile.bonus.recherche || 0));
-  if (!ile.recherche && ile.ia) ile.recherche = choixTechIA(m, ile);
+  if (!ile.recherche && ile.ia) ile.recherche = IA.recherche(m, ile);
   const T = TECHS.find(x => x.id === ile.recherche);
   if (T && ile.rp >= T.cout) { ile.rp -= T.cout; ile.techs.push(T.id); ile.recherche = null; noter(m, `Découverte : ${T.nom}`, 'bon', ile.id); }
   // les quartiers : chantiers, croissance, abandon, incendies et accidents
@@ -606,155 +629,7 @@ function moisIle(m, ile) {
   P.mois(ile, m.mois, () => alea(m), (texte, genre) => noter(m, texte, genre, ile.id), { ia: ile.ia, stade: ile.quartiers.some(q => q.type === 'divertissement' && q.etat === 'actif'), tresor: ile.tresor, pop: ile.pop }); // politique
 }
 
-// ── Les îles IA ──────────────────────────────────────────────
-function choixTechIA(m, ile) {
-  const d = techsDispo(ile); if (!d.length) return null;
-  if (ile.armee) { const t = Mil.techIA(m, ile, d, () => alea(m)); if (t) return t; } // militaire
-  const voulues = new Set([...specialitesDeProfil(ile.profil).map(s => s.tech).filter(Boolean), ...(ile.quartiers.some(q => q.type === 'agricole') ? ['mecanisation', 'agriverticale'] : [])]); // (des champs : les tracteurs, puis les tours)
-  return (d.find(x => voulues.has(x.id)) || d.sort((a, b) => a.cout - b.cout)[0]).id;
-}
-const specialitesDeProfil = (p) => Object.keys(TYPES).flatMap(b => specialitesDe(b)).filter(s => (s.profils || []).includes(p));
-/** La meilleure case pour un quartier de l'IA : collée à la ville, compacte ; les quartiers gênants loin des logements. */
-function caseIA(m, ile, type) {
-  const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c];
-  const genant = Object.entries(T.voisinage || {}).some(([g, [I]]) => VOISINAGE[g].mal && I > 0), habitat = ile.quartiers.filter(q => TYPES[q.type].genre === 'habitat').map(q => C[q.c]);
-  const polluants = ile.quartiers.filter(q => Object.entries(TYPES[q.type].voisinage || {}).some(([g, [I]]) => VOISINAGE[g].mal && I > 0)).map(q => C[q.c]);
-  const bloques = type === 'campus' || type === 'hopital' ? ile.quartiers.filter(q => q._eq && q.niveau === 2 && !q._eq.campus && !q._eq.hopital).map(q => C[q.c]) : []; // (à portée du plus grand nombre)
-  let best = null, score = Infinity;
-  for (const c of C) {
-    if (c.ile !== ile.id || !c.sol || occ.has(c.i) || (T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile)) continue;
-    if (!c.v.some(n => occ.get(n)?.ile === ile)) continue;
-    let s = dist(c, centre) + alea(m) * 1.5;
-    if (genant) s = -Math.min(9, ...habitat.map(h => dist(c, h))) * 2 + dist(c, centre) * 0.3;
-    else if (T.genre === 'habitat' || T.genre === 'soin' || T.genre === 'savoir') s += polluants.filter(p => dist(c, p) <= 2).length * 4;
-    s += bloques.filter(b => dist(c, b) > EDUC.portee).length * 3;
-    if (s < score) { score = s; best = c; }
-  }
-  return best?.i ?? null;
-}
-/** Ville enfermée (fleuve, montagne, voisins) : la première case, route ou pont, du plus court chemin vers une terre libre. */
-function sortieIA(m, ile) {
-  const C = m.carte.cases, occ = occupation(m), avant = new Map(), file = [];
-  for (const [c, o] of occ) if (o.ile === ile) for (const n of C[c].v) if (!avant.has(n) && !occ.has(n) && C[n].ile === ile.id && (C[n].sol || C[n].fleuve)) { avant.set(n, null); file.push(n); }
-  for (let k = 0; k < file.length; k++) {
-    const c = file[k];
-    if (C[c].sol && avant.get(c) !== null) { let x = c; while (avant.get(x) !== null) x = avant.get(x); return x; } // une terre libre au-delà du premier pas
-    for (const n of C[c].v) if (!avant.has(n) && !occ.has(n) && C[n].ile === ile.id && (C[n].sol || C[n].fleuve)) { avant.set(n, c); file.push(n); }
-  }
-  return null;
-}
-function iaJouer(m, ile) {
-  const t = ile._t, r = ile.ratio;
-  const net = Object.values(ile.finances || {}).reduce((a, b) => a + b, 0);
-  if ((ile.tresor < 0 || (net < 0 && ile.tresor < 20000 && ile.bonheur > 45)) && ile.taux < 15) ile.taux++; // (dans le rouge : on relève)
-  else if (ile.bonheur > 70 && ile.taux < 14) ile.taux++;
-  else if ((ile.bonheur < 50 || ile.tresor > 60000) && ile.taux > 5) ile.taux--; // (trop riche : on rend aux habitants)
-  for (const q of ile.quartiers) if (q.etat === 'ruine' && ile.tresor > TYPES[q.type].cout) reconstruire(m, ile, q.c);
-  if (G.iaGestion(m, ile, net) || ile.tresor < 1500) return; // (budget, réparations ; en facile, un mois de pause sur quatre)
-  const a = (type) => ile.quartiers.some(q => q.type === type), P = PROFILS[ile.profil] || { prefere: [] };
-  // un logement bloqué au niveau 2, sans école à portée ni emplacement libre : sa spécialité laisse la place à une école
-  const plein = ile.quartiers.find(q => q.etat === 'actif' && q._eq && q.niveau === 2 && !q._eq.ecole && q.specs.length && !q.specs.includes('ecole') && ile.tresor > 6000);
-  if (plein) { despecialiser(m, ile, plein.c, plein.specs[0]); if (!specialiser(m, ile, plein.c, 'ecole')) return; }
-  // spécialiser un quartier qui a un emplacement libre
-  for (const q of ile.quartiers) {
-    if (q.etat !== 'actif' || q.specs.length >= slots(q)) continue;
-    const choix = choixSpecialites(m, ile, q.c).filter(x => !x.raison && ile.tresor > x.s.cout + 3000 && (x.s.id !== 'ecole' || !q._eq?.ecole)).map(x => x.s).filter((s, _, l) => !ile.malVue || Env.propre(s) || !l.some(Env.propre)); if (!choix.length) continue; // (mal vue pour son CO₂ : du propre)
-    const s = q._eq && !q._eq.ecole && choix.find(x => x.id === 'ecole') || (q.type === 'energie' ? choix.sort((x, y) => (y.effets?.prod?.elec || 0) - (x.effets?.prod?.elec || 0))[0] : choix.find(x => (x.profils || []).includes(ile.profil)) || choix[Math.floor(alea(m) * choix.length)]);
-    if (!specialiser(m, ile, q.c, s.id)) return;
-  }
-  const voeux = [], attend = (res) => ile.quartiers.some(q => q.etat === 'chantier' && valeurs(q).prod[res]); // (un chantier en cours compte déjà)
-  if (r.elec < 1.15 && !attend('elec')) { const e = ile.quartiers.find(q => q.type === 'energie' && q.etat === 'actif' && q.niveau < 3); voeux.push(e ? ['ameliorer', e.c] : 'energie'); }
-  if (r.eau < 1.15 && !attend('eau')) voeux.push(alea(m) < 0.3 ? 'dessalement' : 'aqueduc');
-  if (r.dechets < 1.1 && !attend('dechets')) voeux.push('dechets');
-  if (r.alimentation < 1 && ile._meteo.saison !== 'hiver' && !attend('alimentation')) voeux.push('agricole'); // (l'hiver, les champs ne donnent rien : on n'en bâtit pas pour autant)
-  if (t.congestion > 1 && ile.tresor > 15000 && ile.quartiers.filter(q => q.arret).length < 2 + ile.quartiers.length / 6) { const q = t.actifs.filter(q => !q.arret).sort((a, b) => b.niveau - a.niveau)[0]; if (q) poserArret(m, ile, q.c, ile.tresor > 40000 ? 'tram' : 'bus'); } // (les bouchons : un arrêt de plus)
-  if (t.congestion > 0.85) voeux.push(!a('port') ? 'port' : !a('aerodrome') && ile.tresor > 12000 ? 'aerodrome' : 'route');
-  if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => g === 'education' ? q._eq.campus : (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
-  if (t.educ.sansGrand && !ile.quartiers.some(q => (q.type === 'campus' || q.type === 'hopital') && q.etat === 'chantier')) { // (des logements bloqués au niveau 2 : un campus ou un hôpital, s'il y a de la place à leur portée)
-    const type = ile.quartiers.filter(q => q.type === 'campus').length <= ile.quartiers.filter(q => q.type === 'hopital').length ? 'campus' : 'hopital', c = caseIA(m, ile, type), C = m.carte.cases;
-    if (c != null && ile.quartiers.some(q => q._eq && q.niveau === 2 && !q._eq.campus && !q._eq.hopital && dist(C[c], C[q.c]) <= EDUC.portee)) voeux.push(type);
-  }
-  const nb = (g) => ile.quartiers.filter(q => TYPES[q.type].genre === g).length, loisirsOk = nb('loisir') < Math.max(1, nb('habitat')); // (pas plus de loisirs que de logements)
-  if (ile.bonheur < 55 && loisirsOk) voeux.push(['parc', 'reserve', 'theatre', 'culte', 'divertissement'][Math.floor(alea(m) * 5)]);
-  for (const q of ile.quartiers) if (q.etat === 'actif' && !TYPES[q.type].croit && q.type !== 'centre' && q.niveau < 3 && (P.prefere.includes(q.type) || ile.tresor > 60000) && ile.tresor > coutAmelioration(q) + 8000) voeux.push(['ameliorer', q.c]);
-  if (ile.profil === 'tourisme' && (!a('tourisme') || ile.touristes > t.hotel * 0.8)) voeux.push('tourisme');
-  voeux.push(t.emplois < t.actifsPop ? (alea(m) < 0.6 && P.prefere[0] !== 'tourisme' ? 'industrie' : 'commerce') : 'residentiel');
-  if (ile.egouts > 2 && !ile.quartiers.some(q => q.type === 'epuration' && q.etat === 'chantier')) { const e = ile.quartiers.find(q => q.type === 'epuration' && q.etat === 'actif' && q.niveau < 3); voeux[ile.profil === 'tourisme' ? 'unshift' : 'push'](e ? ['ameliorer', e.c] : 'epuration'); } // (ses égouts salissent ses plages : urgent pour une île touristique)
-  if (!a('gouvernement') && ile.tresor > 14000) voeux.push('gouvernement');
-  if (!a('diplomatique') && ile.tresor > 16000 && ile.rivalite < 0.5) voeux.push('diplomatique');
-  if (!a('spatioport') && ile.tresor > 45000 && ile.techs.includes('astronomie')) voeux.push('spatioport');
-  if (ile.armee) voeux.unshift(...Mil.voeuxIA(m, ile)); // militaire (la base et ses niveaux : voeuxIA ne les demande que si l'île en a les moyens)
-  let essais = 0, faits = 0; const budget = 1 + Math.min(8, Math.floor(ile.tresor / 20000)); // (riche : plusieurs chantiers par mois)
-  if (budget > 1) for (let k = 1; k < budget; k++) voeux.push(t.emplois < t.actifsPop ? 'commerce' : 'residentiel', ...(loisirsOk ? [['parc', 'theatre', 'culte', 'reserve'][k % 4]] : []));
-  for (const v of voeux) {
-    if (Array.isArray(v)) { if (!ameliorer(m, ile, v[1]) && ++faits >= budget) return; continue; }
-    if (v === 'route') { const c = caseIA(m, ile, 'residentiel') ?? sortieIA(m, ile); if (c != null && !poserRoute(m, ile, c) && ++faits >= budget) return; continue; }
-    const T = TYPES[v]; if (T.unique && a(v)) continue;
-    if (ile.tresor < T.cout + 800 && !G.iaEmprunt(m, ile, T.cout)) { if (++essais >= 2) return; continue; } // (on épargne pour les vœux les plus pressants)
-    const c = caseIA(m, ile, v);
-    if (c == null) { const r = !T.cote && !T.fleuve && !T.fertile && sortieIA(m, ile); if (r != null && r !== false && !poserRoute(m, ile, r)) return; continue; } // (enfermée : on s'ouvre un chemin)
-    if (!construire(m, ile, v, c) && ++faits >= budget) return;
-  }
-}
-
-/** Les îles IA commercent entre elles, et font des propositions au joueur. */
-function commerceIA(m) {
-  const ia = m.iles.filter(i => i.ia), j = m.iles[m.joueur];
-  let n = 0;
-  for (const res of Object.keys(RES)) {
-    const vendeurs = ia.filter(i => i.bilan[res].solde > 8).sort((a, b) => b.bilan[res].solde - a.bilan[res].solde);
-    for (const ach of ia.filter(i => i.bilan[res].solde < -5)) {
-      const v = vendeurs.find(x => x !== ach && !embargo(m, x.id, ach.id) && relation(m, x.id, ach.id) > -30 && !transport(m, x.id, ach.id, res).raison && transport(m, x.id, ach.id, res).cout < ach.tresor * 0.2);
-      if (!v || n >= 3 || m.contrats.filter(c => c.vers === ach.id || c.de === ach.id).length >= 8) continue;
-      const k = signer(m, { de: v.id, vers: ach.id, res, qte: Math.max(1, Math.round(Math.min(v.bilan[res].solde, -ach.bilan[res].solde))), prix: RES[res].prix, mois: 12 }, ach.id); n++;
-      noter(m, `Contrat : ${v.nom} vend ${k.qte} ${RES[res].icone} par mois à ${ach.nom}`, 'info', -1); // (au journal du spectateur seulement)
-    }
-  }
-  // les lignes de ferry : une IA riche, avec un port, relie l'île amie la plus proche qui en a un (deux lignes au plus)
-  for (const i of ia) {
-    if (!port(i) || i.tresor < 20000 || lignes(m, i.id).length >= 2 || alea(m) > 0.06) continue;
-    const b = ia.filter(x => x !== i && port(x) && !m.ferries.includes(cle(i.id, x.id)) && relation(m, i.id, x.id) > 0).sort((x, y) => distIles(m, i.id, x.id) - distIles(m, i.id, y.id))[0];
-    if (b && i.tresor > coutFerry(m, i.id, b.id) * 3) ouvrirFerry(m, i, b.id);
-  }
-  // les propositions au joueur
-  for (const i of j ? ia : []) {
-    const rel = relation(m, i.id, j.id);
-    if (embargo(m, i.id, j.id) || rel < -30 || alea(m) > 0.1 * (1 + rel / 100) || m.propositions.filter(p => p.auteur === i.id).length) continue;
-    const P = (res) => prixIA(m, i, j, res);
-    const offres = Object.keys(RES).flatMap(res => {
-      const si = i.bilan[res].solde, sj = j.bilan[res].solde;
-      if (si < -5 && sj > 5) return [{ de: j.id, vers: i.id, res, qte: Math.round(Math.min(-si, sj)), prix: P(res).achete * 0.95 }];
-      if (si > 8 && sj < 0) return [{ de: i.id, vers: j.id, res, qte: Math.round(Math.min(si, -sj)), prix: P(res).vend * 1.05 }];
-      return [];
-    }).filter(o => !transport(m, o.de, o.vers, o.res).raison && transport(m, o.de, o.vers, o.res).cout <= i.tresor * 0.3);
-    if (!offres.length) continue;
-    const o = offres[Math.floor(alea(m) * offres.length)];
-    m.propositions.push({ id: m.idc++, ...o, prix: Math.round(o.prix * 10) / 10, mois: 12, auteur: i.id, expire: m.mois + 3 });
-    noter(m, `${i.nom} vous propose un contrat ${RES[o.res].icone}`, 'info');
-  }
-}
-
-function relations(m) {
-  const j = m.iles[m.joueur], score = (i) => i.pop + i.tresor / 4, premier = !!j && m.iles.every(i => i === j || score(i) < score(j));
-  const dipJ = !!j?.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif');
-  for (const k of Object.keys(m.embargos)) if (m.embargos[k] > 0 && --m.embargos[k] === 0) noter(m, `Fin de l’embargo de ${nom(m, Number(k.split('|').find(x => Number(x) !== m.joueur)))}`);
-  for (const a of m.iles) for (const b of m.iles) {
-    if (a.id >= b.id) continue;
-    const k = cle(a.id, b.id); m.rel[k] = (m.rel[k] ?? 0) * 0.98;
-    if (m.contrats.some(c => cle(c.de, c.vers) === k) || m.ferries.includes(k)) modRel(m, a.id, b.id, 1);
-    const ia = a === j ? b : b === j ? a : null;
-    if (!ia) continue;
-    if (dipJ) modRel(m, a.id, b.id, 1);
-    if (premier && ia.rivalite > 0.5) modRel(m, a.id, b.id, -1.5);
-    if (ia.profil === 'tourisme' && j.touristes > ia.touristes) modRel(m, a.id, b.id, -0.5);
-    if (m.rel[k] < -50 && !embargo(m, a.id, b.id) && alea(m) < 0.12) {
-      m.embargos[k] = 6;
-      for (const c of m.contrats.filter(c => cle(c.de, c.vers) === k)) m.contrats = m.contrats.filter(x => x !== c);
-      const ligne = m.ferries.includes(k); m.ferries = m.ferries.filter(x => x !== k);
-      noter(m, `${ia.nom} décrète un embargo contre vous pour 6 mois : vos contrats avec elle sont rompus${ligne ? ', la ligne de ferry fermée' : ''}`, 'mal');
-    }
-  }
-}
+// ── Les îles IA (ia/) ────────────────────────────────────────
 
 /** Le classement de l'archipel. */
 export const classement = (m) => [...m.iles].sort((a, b) => b.pop + b.tresor / 4 + 10 * (b.armee?.puissance || 0) - (a.pop + a.tresor / 4 + 10 * (a.armee?.puissance || 0))); // militaire (la puissance)
