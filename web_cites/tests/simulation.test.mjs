@@ -241,7 +241,8 @@ console.log('OK  simulation');
     j.stock = S.SILO; m.mois = 0; j.pop = 20000; S.calculer(m, j); const r1 = j.ratio.alimentation;
     j.stock = 0; S.calculer(m, j); const r0 = j.ratio.alimentation;
     assert.ok(r1 > r0, `l'hiver, le stock couvre le manque (${r0.toFixed(2)} → ${r1.toFixed(2)})`);
-    j.stock = 999; S.calculer(m, j); assert.equal(j.stock, S.SILO, 'plafonné');
+    j.stock = 999; S.calculer(m, j); assert.equal(j._t.silos.stock, S.SILO, 'plafonné');
+    j.stock = 50; q.etat = 'chantier'; S.calculer(m, j); assert.ok(j._t.silos.cap === S.SILO && j._t.silos.stock === 50, 'des travaux ne vident pas les silos');
   }
   // une vieille sauvegarde : le chai quitte la zone industrielle, son coût est remboursé, le journal le dit
   const mc = S.creerMonde(carte, 0, 34), jc = mc.iles[0], c = C[jc.quartiers[0].c].v.find(n => C[n].ile === 0 && C[n].sol);

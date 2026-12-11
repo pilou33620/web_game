@@ -189,7 +189,7 @@ export function calculer(m, ile) {
   const part = {}; for (const r in RES) part[r] = t.besoin[r] ? clamp((brutTot[r] + imp[r] - exp[r]) / t.besoin[r], 0, 1) : 1;
   for (const [q, p] of brut) { const b = V.get(q).besoin, f = Math.min(1, ...Object.keys(b).map(r => part[r])); for (const [r, x] of Object.entries(p)) t.prod[r] += x * f; }
   // les silos : l'été et l'automne, la moitié du surplus d'alimentation va au stock (au lieu d'être vendue) ; il couvre les manques (l'hiver)
-  const cap = SILO * actifs.filter(q => q.specs.slice(0, slots(q)).includes('silos')).length, stock = ile.stock = Math.min(ile.stock || 0, cap), libreA = t.prod.alimentation + imp.alimentation - exp.alimentation - t.conso.alimentation;
+  const cap = SILO * ile.quartiers.filter(q => q.etat !== 'ruine' && q.specs.slice(0, slots(q)).includes('silos')).length, stock = Math.min(ile.stock || 0, cap), libreA = t.prod.alimentation + imp.alimentation - exp.alimentation - t.conso.alimentation;
   t.silos = { cap, stock, sortie: Math.min(stock, Math.max(0, -libreA)), entree: Math.min(Math.max(0, libreA) * 0.5, cap - stock) };
   imp.alimentation += t.silos.sortie; exp.alimentation += t.silos.entree;
   const bilan = {}, ratio = {};
@@ -538,7 +538,7 @@ function tourisme(m) {
 
 function moisIle(m, ile) {
   const t = ile._t, r = ile.ratio, F = ile.finances;
-  ile.stock = Math.max(0, (ile.stock || 0) + t.silos.entree - t.silos.sortie); // (le stock du mois, une fois)
+  ile.stock = t.silos.stock + t.silos.entree - t.silos.sortie; // (le stock du mois, une fois ; les silos en travaux le gardent, en ruine il est perdu)
   // les finances
   const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
   F.impots = Math.round((ile.pop * 0.03 + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
