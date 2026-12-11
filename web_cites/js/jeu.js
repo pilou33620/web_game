@@ -881,11 +881,14 @@ function accueil() {
   $('#choixIles').onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value });
-    monde.graine = graine; demarrer(monde);
+    monde.graine = graine; monde.profilsIA = profilsIA; demarrer(monde);
   };
   $('#accueil').classList.add('on');
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }
+// les personnalités des IA entraînées par web_ia (profils_ia.json, écrit par l'entraîneur ; absent : les réglages de base)
+let profilsIA = null;
+fetch('profils_ia.json').then((r) => (r.ok ? r.json() : null)).then((x) => { profilsIA = x?.profils || null; }).catch(() => {});
 $('#chargement').remove();
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
 window.cites = { get monde() { return m; }, S, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };

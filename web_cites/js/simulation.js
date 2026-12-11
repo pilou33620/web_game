@@ -8,6 +8,7 @@ import { specialitesDe, specialite } from './specialites/index.js';
 import * as G from './gestion.js';
 import * as Env from './environnement.js';
 import { catastrophes } from './catastrophes.js';
+import { construireIA } from './ia_universelle.js';
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
 export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere } from './gestion.js';
@@ -582,6 +583,8 @@ function moisIle(m, ile) {
 }
 
 // ── Les îles IA ──────────────────────────────────────────────
+// ce dont l'adaptateur du cerveau universel a besoin (sans import circulaire)
+const S_IA = { demandeRCI, coutLien, embargo, relation, construire, ameliorer, coutAmelioration, poserRoute };
 function choixTechIA(m, ile) {
   const d = techsDispo(ile); if (!d.length) return null;
   const voulues = new Set([...specialitesDeProfil(ile.profil).map(s => s.tech).filter(Boolean), ...(ile.quartiers.some(q => q.type === 'agricole') ? ['mecanisation', 'agriverticale'] : [])]); // (des champs : les tracteurs, puis les tours)
@@ -636,12 +639,14 @@ function iaJouer(m, ile) {
     const s = q._eq && !q._eq.ecole && choix.find(x => x.id === 'ecole') || (q.type === 'energie' ? choix.sort((x, y) => (y.effets?.prod?.elec || 0) - (x.effets?.prod?.elec || 0))[0] : choix.find(x => (x.profils || []).includes(ile.profil)) || choix[Math.floor(alea(m) * choix.length)]);
     if (!specialiser(m, ile, q.c, s.id)) return;
   }
+  if (t.congestion > 1 && ile.tresor > 15000 && ile.quartiers.filter(q => q.arret).length < 2 + ile.quartiers.length / 6) { const q = t.actifs.filter(q => !q.arret).sort((a, b) => b.niveau - a.niveau)[0]; if (q) poserArret(m, ile, q.c, ile.tresor > 40000 ? 'tram' : 'bus'); } // (les bouchons : un arrêt de plus)
+  // le cerveau universel de web_ia (js/ia_universelle.js) choisit les chantiers selon le dirigeant de l'île ; m.ia = 'classique' : l'ancienne IA
+  if (m.ia !== 'classique') { construireIA(m, ile, S_IA, { caseIA, sortieIA, iaEmprunt: G.iaEmprunt }); return; }
   const voeux = [], attend = (res) => ile.quartiers.some(q => q.etat === 'chantier' && valeurs(q).prod[res]); // (un chantier en cours compte déjà)
   if (r.elec < 1.15 && !attend('elec')) { const e = ile.quartiers.find(q => q.type === 'energie' && q.etat === 'actif' && q.niveau < 3); voeux.push(e ? ['ameliorer', e.c] : 'energie'); }
   if (r.eau < 1.15 && !attend('eau')) voeux.push(alea(m) < 0.3 ? 'dessalement' : 'aqueduc');
   if (r.dechets < 1.1 && !attend('dechets')) voeux.push('dechets');
   if (r.alimentation < 1 && ile._meteo.saison !== 'hiver' && !attend('alimentation')) voeux.push('agricole'); // (l'hiver, les champs ne donnent rien : on n'en bâtit pas pour autant)
-  if (t.congestion > 1 && ile.tresor > 15000 && ile.quartiers.filter(q => q.arret).length < 2 + ile.quartiers.length / 6) { const q = t.actifs.filter(q => !q.arret).sort((a, b) => b.niveau - a.niveau)[0]; if (q) poserArret(m, ile, q.c, ile.tresor > 40000 ? 'tram' : 'bus'); } // (les bouchons : un arrêt de plus)
   if (t.congestion > 0.85) voeux.push(!a('port') ? 'port' : !a('aerodrome') && ile.tresor > 12000 ? 'aerodrome' : 'route');
   if (ile.pop > 3000) for (const [g, type] of [['sante', 'hopital'], ['securite', 'securite'], ['education', 'campus']]) { const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'); if (hab.length && hab.filter(q => g === 'education' ? q._eq.campus : (q.recu?.[g] || 0) > 0).length < hab.length * 0.6) voeux.push(type); }
   if (t.educ.sansGrand && !ile.quartiers.some(q => (q.type === 'campus' || q.type === 'hopital') && q.etat === 'chantier')) { // (des logements bloqués au niveau 2 : un campus ou un hôpital, s'il y a de la place à leur portée)
