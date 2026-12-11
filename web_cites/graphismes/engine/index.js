@@ -32,3 +32,4 @@ export { Liaisons, familleDe, BONUS, BONUS_COULEUR, bonusAdjacence } from './Lia
 export { QUARTIERS, quartiersDe, specDe, incruster, ETATS } from './Quartiers.js';
 export { QuartiersVie, EVENEMENTS, ICONES, SAMEDI } from './QuartiersVie.js';
 export { Pollution } from './Pollution.js';
+export { creerVille, Ville } from './Ville.js';
