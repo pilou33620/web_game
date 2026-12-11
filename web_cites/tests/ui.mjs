@@ -1,5 +1,5 @@
 // L'interface dans Chromium : difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
-// ferry, train, bus et tram, météo, menu Graphismes, trois emplacements de sauvegarde, le test des performances (premier lancement passé,
+// ferry, train, bus et tram, météo, politique (lois, opinion, élection), menu Graphismes, trois emplacements de sauvegarde, le test des performances (premier lancement passé,
 // puis relancé du menu et appliqué), puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
 // (?banc=non : sans réglage enregistré, le jeu ferait d'abord le test des performances)
 //   node tests/ui.mjs [dossier des captures]
@@ -205,6 +205,24 @@ const crue = await p.evaluate(() => {
   j.quartiers = j.quartiers.filter(q => q.c !== c.i); m._occ = null; return r;
 });
 ok(/Grande crue/.test(crue.annonce) && crue.vague && crue.journal, 'grande crue : alerte, vague à l’image, journal ' + JSON.stringify(crue));
+
+// la politique : l'onglet 🏛️ (opinion, élections, lois), voter (coût du mois), abroger, le calque « Opinion » ; une élection perdue
+// ouvre l'onglet sur le résultat et bloque le vote
+const pol = await p.evaluate(() => {
+  const M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), r = {};
+  $('#onglets [data-onglet="politique"]').click();
+  r.panneau = /Opinion de l'île/.test($('#contenu').textContent) && /Prochaine élection/.test($('#contenu').textContent) && $('#contenu').querySelectorAll('[data-voter]').length >= 16 && !!$('.jaugeOp');
+  const b = $('#contenu [data-voter="police_proximite"]'); r.taille = Math.round(b.getBoundingClientRect().height);
+  b.click(); r.vote = j().lois.includes('police_proximite') && !!$('#contenu [data-abroger="police_proximite"]');
+  window.cites.moisSuivant(); r.cout = j().finances.lois; r.budget = /Lois/.test((($('#onglets [data-onglet="budget"]').click(), $('#contenu').textContent)));
+  $('#onglets [data-onglet="politique"]').click(); $('#contenu [data-abroger="police_proximite"]').click(); r.abroge = !j().lois.includes('police_proximite');
+  const s = $('#sCalque'); s.value = 'opinion'; s.dispatchEvent(new Event('change')); r.calque = window.cites.calque; s.value = ''; s.dispatchEvent(new Event('change'));
+  M().mois = 47; j().opinion = 5; $('#onglets [data-onglet="journal"]').click(); window.cites.moisSuivant();
+  r.bloque = j().mandat.bloque && $('#onglets .on')?.dataset.onglet === 'politique' && /Mandat bloqué/.test($('#contenu').textContent) && $('#contenu [data-voter]').disabled;
+  return r;
+});
+ok(pol.panneau && pol.taille >= 40 && pol.vote && pol.cout < 0 && pol.budget && pol.abroge && pol.calque === 'opinion' && pol.bloque, 'politique : ' + JSON.stringify(pol));
+await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-politique.png` });
 
 // le menu Graphismes : un préréglage s'applique tout de suite (ce qui le peut) et s'enregistre ; une option à part donne « Personnalisé »
 const graph = await p.evaluate(() => {

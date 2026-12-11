@@ -144,7 +144,8 @@ console.log('OK  simulation');
   for (const t of ['transports', 'transports', 'reserve']) poser(t, libre(n => S.dist(C[n], C[a.c]) >= 4 || !libre(x => S.dist(C[x], C[a.c]) >= 4))).niveau = 3;
   for (const q of [a, b, d]) q.niveau = 2;
   for (const res of ['elec', 'eau', 'dechets']) m.contrats.push({ id: 8000 + m.idc++, de: 1, vers: 0, res, qte: 500, prix: 0, mois: 999 }); // (de quoi grandir)
-  const mois = (n) => { for (let k = 0; k < n; k++) { j.bonheur = 100; j.pop = Math.round(j._t.logement * 0.9); j.tresor = 1e6; m.rel['0|1'] = 50; S.avancer(m); } };
+  const mois = (n) => { for (let k = 0; k < n; k++) { for (const q of [a, b, d]) if (q.etat === 'ruine') q.etat = 'actif'; j.bonheur = 100; // (un incendie au hasard ne fausse pas le test)
+    j.pop = Math.round(j._t.logement * 0.9); j.tresor = 1e6; m.rel['0|1'] = 50; S.avancer(m); } };
   S.calculer(m, j);
   assert.equal(S.niveauEducation(a), 0); assert.match(S.raisonNiveau3(a), /école/); assert.match(S.ameliorer(m, j, a.c), /école/, 'raison du refus');
   mois(12); assert.equal(a.niveau, 2, 'sans école, pas de niveau 3'); assert.ok(j._t.educ.sansEcole >= 1);
@@ -166,7 +167,7 @@ console.log('OK  simulation');
   mois(3); assert.equal(a.niveau, 3, 'un quartier au niveau 3 le garde sans école');
   // l'industrie de pointe : chimie et 3e niveau à 50 % sans 30 % de logements en éducation supérieure
   const ind = { type: 'industrie', c: -1, niveau: 3, etat: 'actif', specs: ['chimie'], bon: 0, malus: 0 };
-  j._qualifies = 0; const v0 = S.valeurs(ind, j); j._qualifies = 0.5; const v1 = S.valeurs(ind, j);
+  j.evts = {}; j._qualifies = 0; const v0 = S.valeurs(ind, j); j._qualifies = 0.5; const v1 = S.valeurs(ind, j); // (sans grève en cours : elle baisserait la production)
   assert.ok(S.pointeBridee(ind, { _qualifies: 0 }) && !S.pointeBridee(ind, { _qualifies: 0.3 }) && !S.pointeBridee({ ...ind, niveau: 2, specs: [] }, { _qualifies: 0 }));
   assert.deepEqual([v0.prod.chimie, v1.prod.chimie, v0.prod.biens, v1.prod.biens], [4, 8, 25, 30], 'industrie de pointe à 50 %');
   // une vieille sauvegarde (sans école, des logements déjà au niveau 3) se relit et garde ses niveaux
@@ -252,4 +253,34 @@ console.log('OK  simulation');
   assert.match(mv.journal[0].texte, /chai/); S.avancer(mv); assert.ok(Number.isFinite(jv.tresor));
   assert.equal(S.sauver(S.charger(S.sauver(mv), carte)), S.sauver(mv), 'converti une seule fois');
   console.log(`OK  agricole : hiver ${hiver.toFixed(1)}, printemps ${printemps.toFixed(1)}, été ${ete.toFixed(1)}, automne ${automne.toFixed(1)} 🥖 ; irrigation l’hiver ${sans.toFixed(1)} → ${avec.toFixed(1)} ; engrais sol ${chimique.sol} ; vin ${vinPropre.toFixed(1)} → ${vinPollue.toFixed(1)} avec la chimie`);
+}
+// la politique (graphismes/ville/politique.js) : après dix ans, l'opinion des îles de l'IA ni effondrée ni bloquée à 100 ; deux élections passées
+{
+  const ops = ia.map(i => i.opinion), moy = ops.reduce((a, b) => a + b, 0) / ops.length;
+  console.log(`OK  politique, 10 ans d'IA : opinion ${Math.min(...ops)} à ${Math.max(...ops)} (moyenne ${moy.toFixed(0)}), ${ia.filter(i => i.mandat.bloque).length} mandat(s) bloqué(s), lois : ${ia.map(i => i.lois.join('+') || '—').join(' · ')}`);
+  assert.ok(ia.every(i => i.mandat.mois === 96 && i.opinion > 15 && i.opinion < 95) && moy > 45 && moy < 85, 'opinion des IA équilibrée');
+  assert.ok(ia.some(i => i.lois.length), 'les IA votent des lois');
+}
+// voter une loi coûte chaque mois et agit ; une élection perdue bloque le mandat (pas de nouvelle loi, impôts −15 %) ; la sauvegarde garde tout
+{
+  const P = await import('../graphismes/ville/politique.js');
+  const m = S.creerMonde(carte, 0, 51), j = m.iles[0]; j.tresor = 1e6;
+  const c = C[j.quartiers[0].c].v.find(n => C[n].ile === 0 && C[n].sol); assert.equal(S.construire(m, j, 'industrie', c), ''); const q = j.quartiers.at(-1); q.etat = 'actif';
+  j.pop = 20000; S.calculer(m, j); const biens0 = j._t.prod.biens, op0 = j._opinion.quartiers[j._t.actifs.indexOf(q)];
+  assert.equal(P.voter(j, 'subventions_industrie'), ''); S.calculer(m, j);
+  assert.ok(j._t.prod.biens > biens0 * 1.1, `subventions : production ${biens0} → ${j._t.prod.biens}`);
+  assert.ok(j._opinion.quartiers[j._t.actifs.indexOf(q)] > op0, 'l’industrie aime la loi');
+  assert.equal(P.voter(j, 'police_proximite'), ''); S.calculer(m, j); assert.ok(q.recu.securite >= 1.5, 'sécurité partout');
+  const cout = P.coutLois(j.lois, j.pop); S.avancer(m); assert.equal(j.finances.lois, -cout, 'coût mensuel'); assert.ok(j.finances.lois < 0);
+  // une ancienne sauvegarde (sans lois ni mandat) se recharge
+  const vieux = JSON.parse(S.sauver(m)); for (const i of vieux.iles) { delete i.lois; delete i.opinion; delete i.mandat; }
+  const mv = S.charger(JSON.stringify(vieux), carte); assert.deepEqual([mv.iles[0].lois, mv.iles[0].mandat.bloque], [[], false], 'ancienne sauvegarde');
+  // l'élection (mois 48) perdue
+  m.mois = 47; j.opinion = 5; S.avancer(m);
+  assert.ok(j.mandat.bloque && j.mandat.score < 50 && m.journal.some(x => /battu/.test(x.texte)), `élection perdue ${JSON.stringify(j.mandat)}`);
+  assert.match(P.voter(j, 'patrimoine'), /bloqué/); assert.equal(P.abroger(j, 'police_proximite'), '', 'abroger reste permis');
+  const libre = S.charger(S.sauver(m), carte); libre.iles[0].mandat.bloque = false; S.avancer(m); S.avancer(libre);
+  assert.equal(j.finances.impots, Math.round(libre.iles[0].finances.impots * 0.85), `impôts −15 % (${libre.iles[0].finances.impots} → ${j.finances.impots})`);
+  assert.deepEqual(S.charger(S.sauver(m), carte).iles[0].mandat, j.mandat, 'mandat sauvegardé');
+  console.log(`OK  politique : lois ${j.lois.join(', ')} ${-libre.iles[0].finances.lois} €/mois, élection perdue (${j.mandat.score} %) : impôts ${libre.iles[0].finances.impots} → ${j.finances.impots} €`);
 }
