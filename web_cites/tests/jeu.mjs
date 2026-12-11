@@ -15,7 +15,7 @@ const p = await b.newPage({ viewport: { width: 1440, height: 860 } }); p.setDefa
 const errs = [];
 p.on('pageerror', e => errs.push(String(e.stack || e)));
 p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
-await p.goto(`http://localhost:${srv.address().port}/index.html`);
+await p.goto(`http://localhost:${srv.address().port}/index.html?banc=non`); // (sans réglage enregistré, le jeu ferait d'abord le test des performances)
 await p.waitForSelector('#choixIles button', { timeout: 120000 });
 await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/jeu-accueil.png` });
 await p.evaluate(() => document.querySelector('#choixIles button:nth-child(9)').click()); // Bordeaux (un clic direct : sans GPU, une image prend plus d'une seconde)
@@ -39,7 +39,7 @@ await p.evaluate(() => { delete hexa.rig.apply; const c = hexa.grid.cells[Math.f
 await p.keyboard.press('v'); await p.waitForTimeout(2000); await p.screenshot({ path: `${out}/jeu-archipel.png` });
 // partie longue : écrans de victoire et de faillite, puis sauvegarde à la fermeture et reprise
 const fins = await p.evaluate(async () => {
-  const { monde: m, moisSuivant } = window.cites, j = m.iles[m.joueur], { OBJECTIFS } = await import('./js/donnees.js'), vu = [];
+  const { monde: m, moisSuivant } = window.cites, j = m.iles[m.joueur], { OBJECTIFS } = await import('./graphismes/ville/donnees.js'), vu = [];
   m.objectifs = OBJECTIFS.map(o => o.id).filter(id => id !== 'tresor'); /* le dernier : le trésor */ j.tresor = 1e6; const avant = m.objectifs.length;
   moisSuivant(); vu.push(document.querySelector('#fin').classList.contains('on') ? document.querySelector('#finTexte').textContent.slice(0, 12) : 'pas de victoire (' + avant + '→' + m.objectifs.length + ')');
   document.querySelector('#fContinuer').click(); j.tresor = -40000; moisSuivant();
