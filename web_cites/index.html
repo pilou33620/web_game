@@ -111,6 +111,13 @@
   .jaugeOp b { position: absolute; left: 0; top: 0; bottom: 0; } .jaugeOp i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--txt); }
   .causes td { padding-top: 3px; } .causes td[colspan] { text-align: left; padding-top: 0; white-space: normal; }
   .loi button { min-height: 40px; min-width: 104px; } .loi.vote { border-color: rgba(123, 224, 138, 0.5); }
+  /* le mode militaire : l'onglet Armée, l'arbre militaire */
+  #onglets [data-onglet="armee"] { display: none; } body.militaire #onglets [data-onglet="armee"] { display: inline-block; }
+  .unite { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; } .unite small { grid-column: 1; }
+  .arbre { display: flex; flex-direction: column; gap: 4px; } .rang { display: flex; flex-wrap: wrap; gap: 4px; align-items: stretch; }
+  .rang::before { content: attr(data-rang); width: 100%; font-size: 11px; color: var(--doux); }
+  .tech { flex: 1 1 140px; text-align: left; padding: 5px 7px; font-size: 12px; } .tech.fait { border-color: rgba(123, 224, 138, 0.6); background: rgba(123, 224, 138, 0.12); } .tech.encours { border-color: var(--or); }
+  .tech small { display: block; } .tech:disabled.fait, .tech:disabled.encours { opacity: 1; cursor: default; }
   /* le mode spectateur : ni outils, ni onglets, ni ce qui modifie la partie ; le panneau de droite : classement et journal de l'archipel */
   body.spectateur :is(#palette, #tPalette, #bPalette, #onglets, #pTresor, #pPop, #pBonheur, #pRCI, #pElec, #pEau, #pDechets, #pTrafic, #pTour, #bAnnuler, #bRefaire, #sCalque, #fin .panneau > p) { display: none; }
 </style>
@@ -146,7 +153,7 @@
   <p><button id="aGraphismes">⚙️ Graphismes</button></p>
   <details><summary>Charger une sauvegarde</summary><div id="aSauvegardes"></div></details>
   <h3>Nouvelle partie</h3>
-  <div class="ligne"><label>Difficulté <select id="aDifficulte"></select></label><label title="Éruptions, raz-de-marée, grandes crues, séismes, tornades : fixé pour toute la partie">Catastrophes <select id="aCatastrophes"></select></label><label>Graine <input id="aGraine" placeholder="vide : au hasard" size="14" autocomplete="off"></label></div>
+  <div class="ligne"><label>Difficulté <select id="aDifficulte"></select></label><label title="Éruptions, raz-de-marée, grandes crues, séismes, tornades : fixé pour toute la partie">Catastrophes <select id="aCatastrophes"></select></label><label>Graine <input id="aGraine" placeholder="vide : au hasard" size="14" autocomplete="off"></label><label title="Bases, armées, défenses, guerres entre îles, pirates et envahisseurs ; vaut aussi pour « Regarder les IA jouer »"><input type="checkbox" id="aMilitaire"> ⚔️ Mode militaire</label></div>
   <small>La même graine, la même difficulté et la même île redonnent la même partie (rivalités, météo, choix des IA).</small>
   <div id="choixIles"></div>
   <h3>👀 Regarder les IA jouer</h3>

@@ -22,7 +22,9 @@ const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 
 const DUREE_MOIS = 60; // secondes réelles d'une journée de jeu à la vitesse 1 ; une journée (24 h, un cycle jour/nuit) = un mois de simulation
 const ANNULATIONS = 10; // niveaux d'annulation
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const icone = (type) => ICONES[type] || '◆';
+const icone = (type) => ICONES[type] || (type === 'militaire' ? '⚔️' : '◆');
+/** Les couleurs des îles (mode militaire : bases, unités, défenses, missions). */
+const COULEURS = [0x3a6ea5, 0xc0392b, 0x27ae60, 0xd68910, 0x8e44ad, 0x16a085, 0xd35400, 0x34495e, 0xc71585, 0x7f8c8d, 0x2e86c1, 0xb7950b];
 // Les graphismes de cet appareil (localStorage) : { preset, reglages (surcharges clé par clé), compteur } ; l'ancien choix de qualité vaut
 // préréglage. Sans rien d'enregistré, le premier lancement fait le test des performances (sauf ?banc=non : les tests).
 const CLE_GRAPHISMES = 'web_cites:graphismes', CLE_BANC = 'web_cites:banc';
@@ -59,7 +61,7 @@ let calque = null, modeCalque = '';
 
 // ── L'état ───────────────────────────────────────────────────
 // j : l'île du joueur ; null en mode spectateur (m.joueur null : toutes les îles à l'IA, m.fin : le mois du podium)
-let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false, ferriesPoses = '', trainsPoses = '';
+let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false, ferriesPoses = '', trainsPoses = '', militairePose = '';
 const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
 e.ville.rng = rngVue; // (les arbres qui repoussent tirent du même hasard)
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
@@ -91,7 +93,7 @@ function synchroniser() {
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c);
-      Vi.poser(cell, q.type, { specialites: q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + q.niveau : q.etat, animer: charge });
+      Vi.poser(cell, q.type, { specialites: q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
@@ -113,7 +115,17 @@ function synchroniser() {
   const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => i._t.tram.map(l => l.cases)), bus = m.iles.flatMap(i => i._t.bus.map(l => l.cases));
   const kt = JSON.stringify([tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
   if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus); }
+  synchroniserMilitaire();
   if (calque) dessinerCalque();
+}
+/** Le mode militaire à l'image : la vue (S.vueMilitaire) au système e.militaire du moteur, quand elle change ; les défenses défrichent leur case. */
+function synchroniserMilitaire() {
+  const vue = m.militaire ? S.vueMilitaire(m, COULEURS) : null, k = JSON.stringify(vue);
+  if (k === militairePose) return;
+  militairePose = k; e.militaire?.set(vue);
+  let arbres = false;
+  for (const d of vue?.defenses || []) { const c = grid.cells[d.cell]; if (e.vegetation.items.some(it => it.cell === c)) { e.vegetation.clearCell(c); arbres = true; } }
+  if (arbres) e.vegetation.rebuild();
 }
 
 // ── La partie ────────────────────────────────────────────────
@@ -122,7 +134,8 @@ function demarrer(monde) {
   charge = false; synchroniser(); charge = true;
   const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
   for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
-  document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); disposer();
+  document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); disposer();
+  for (const o of $('#sCalque').options) if (o.value === 'defenses') o.hidden = !m.militaire;
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
   acc = DUREE_MOIS / 3; // (on commence à 8 h du matin)
   creerNoms(); majTout(); vitesse = 1; majVitesse();
@@ -134,7 +147,7 @@ function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null;
   S.avancer(m); pile.length = refaits.length = 0; synchroniser(); majTout(); jouerCatastrophes();
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
-    const ev = [...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))];
+    const ev = [...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
     if (aVoir.length) tVisite = Math.min(tVisite, 1);
     if (m.mois >= m.fin) podium();
@@ -185,10 +198,11 @@ function regarder(graine, options, mois) { const monde = S.creerMonde(carte, nul
 function podium() {
   const top = S.classement(m).slice(0, 3);
   fin(`<h2>🏆 Le podium de l'archipel</h2><p class="doux">${Math.floor(m.mois / 12)} ans de jeu entre les IA, jusqu'en ${dateTxt(m.mois)}.</p>
-  <table><tr><th></th><th>Habitants</th><th>Trésor</th><th>Opinion</th><th>Quartiers</th><th>Découvertes</th></tr>${top.map((i, k) => `<tr><td>${['🥇', '🥈', '🥉'][k]} <b>${esc(i.nom)}</b></td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor)} €</td><td>${Math.round(i.opinion)} %</td><td>${i.quartiers.length}</td><td>${i.techs.length}</td></tr>`).join('')}</table>
+  <table><tr><th></th><th>Habitants</th><th>Trésor</th><th>Opinion</th><th>Quartiers</th><th>Découvertes</th>${m.militaire ? '<th>Puissance</th>' : ''}</tr>${top.map((i, k) => `<tr><td>${['🥇', '🥈', '🥉'][k]} <b>${esc(i.nom)}</b></td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor)} €</td><td>${Math.round(i.opinion)} %</td><td>${i.quartiers.length}</td><td>${i.techs.length}</td>${m.militaire ? `<td>⚔️ ${fmt(i.armee.puissance)}</td>` : ''}</tr>`).join('')}</table>
+  ${m.militaire ? `<p class="doux">${m.annales.guerres} guerre${m.annales.guerres > 1 ? 's' : ''}, ${m.annales.conquetes} quartier${m.annales.conquetes > 1 ? 's' : ''} conquis, ${m.annales.repoussees} attaque${m.annales.repoussees > 1 ? 's' : ''} de pirates ou d’envahisseurs repoussée${m.annales.repoussees > 1 ? 's' : ''}.</p>` : ''}
   <p><button id="pAccueil">🏠 Accueil</button> <button id="pRelancer" class="on">🔁 Relancer (nouvelle graine)</button></p>`);
   $('#pAccueil').onclick = () => { m = null; location.reload(); };
-  $('#pRelancer').onclick = () => regarder(graineDe(''), { difficulte: m.difficulte, catastrophes: m.catastrophes }, m.fin);
+  $('#pRelancer').onclick = () => regarder(graineDe(''), { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire }, m.fin);
 }
 
 e.on('frame', (dt) => {
@@ -210,7 +224,7 @@ function creerNoms() {
 function majNoms() {
   for (const n of noms) {
     const i = m?.iles[n.k];
-    n.el.innerHTML = i ? `<b>${esc(i.nom)}</b>${fmt(i.pop)} hab.${!j ? '' : i.ia ? ` · ${relationTxt(i)}` : ' · vous'}` : `<b>${esc(n.v.nom)}</b>`;
+    n.el.innerHTML = i ? `<b>${esc(i.nom)}</b>${fmt(i.pop)} hab.${!j ? '' : i.ia ? ` · ${relationTxt(i)}` : ' · vous'}${m.militaire && (j ? S.enGuerre(m, i.id, j.id) : S.guerresDe(m, i.id).length) ? ' · ⚔️' : ''}` : `<b>${esc(n.v.nom)}</b>`;
     n.el.classList.toggle('moi', !!i && !i.ia); n.el.classList.toggle('embargo', !!j && !!i?.ia && S.embargo(m, i.id, j.id));
   }
 }
@@ -246,12 +260,19 @@ function survol(p, mode = outil.mode) {
     const v = chez ? S.voisinageEn(m, j, cell.i) : {}, cadre = chez ? S.cadreEn(m, j, cell.i, outil.type) : 0;
     html = `<b>${icone(outil.type)} ${esc(TYPES[outil.type].nom)}</b> · ${fmt(TYPES[outil.type].cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : '<span class="bon">Toucher pour bâtir</span>'}`
       + (chez && !raison ? `<br>${voisinsTxt(v)}<br>Cadre de vie ici : <b class="${cadre >= 0 ? 'bon' : 'mal'}">${signe(cadre)}</b>` : '');
+  } else if (mode === 'defense') { // militaire : une défense, sa portée à l'aperçu
+    const D = S.DEFENSES[outil.type], p = S.porteeDefense(j), n = j.quartiers.filter(q => S.dist(carte.cases[q.c], C) <= p).length;
+    raison = S.peutPoserDefense(m, j, outil.type, cell.i); e.militaire?.portees?.(true, cell.i);
+    html = `<b>${D.icone} ${esc(D.nom)}</b> · ${fmt(D.cout)} €<br>Portée ${p} case${p > 1 ? 's' : ''} : protège ${n} quartier${n > 1 ? 's' : ''}<br>${raison ? `<span class="mal">${esc(raison)}</span>` : '<span class="bon">Toucher pour poser</span>'}`;
   } else if (mode === 'route') {
     raison = C.ile !== j.id ? 'Hors de votre île' : o ? 'Case occupée' : !(C.sol || C.fleuve) ? 'Impraticable' : '';
     html = `🛣️ Route · ${C.fleuve ? ROUTE.cout * 4 + ' € (pont)' : ROUTE.cout + ' €'}<br>${raison ? `<span class="mal">${raison}</span>` : ''}`;
   } else if (mode === 'demolir') {
     raison = o?.ile === j && o.q !== j.quartiers[0] ? '' : 'Rien à démolir chez vous';
-    html = raison ? `<span class="mal">${raison}</span>` : `🧨 Démolir ${o.q ? esc(TYPES[o.q.type].nom) : 'la route'}`;
+    html = raison ? `<span class="mal">${raison}</span>` : `🧨 Démolir ${o.q ? esc(TYPES[o.q.type].nom) : o.defense ? esc(S.DEFENSES[o.defense.type].nom) : 'la route'}`;
+  } else if (o?.defense) {
+    const D = S.DEFENSES[o.defense.type];
+    html = `<b>${D.icone} ${esc(D.nom)}</b><br>${esc(o.ile.nom)} · niveau ${o.defense.niveau} · portée ${S.porteeDefense(o.ile)} case${S.porteeDefense(o.ile) > 1 ? 's' : ''}`;
   } else if (o?.q) {
     const ile = o.ile;
     html = `<b>${icone(o.q.type)} ${esc(TYPES[o.q.type].nom)}</b>${o.q.specs.length ? ' · ' + o.q.specs.map(id => specialitesDe(o.q.type).find(s => s.id === id)?.icone || '').join('') : ''}<br>${esc(ile.nom)} · ${etatTxt(o.q)}${o.q.degats > 0 ? ' · <span class="mal">endommagé</span>' : ''}`;
@@ -274,6 +295,7 @@ e.on('tap', (p) => {
   if (appuiLong || !j) return; // (l'appui long a déjà inspecté ; le spectateur ne bâtit pas)
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
   if (outil.mode === 'construire') { const t = outil.type; if (agir(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`) && TYPES[t].unique) choisirOutil('inspecter'); }
+  else if (outil.mode === 'defense') { const t = outil.type; agir(() => S.poserDefense(m, j, t, cell.i), `${S.DEFENSES[t].nom} posée`); }
   else if (outil.mode === 'route') agir(() => S.poserRoute(m, j, cell.i));
   else if (outil.mode === 'demolir') agir(() => S.demolir(m, j, cell.i));
   else inspecter(p);
@@ -296,7 +318,7 @@ const etatTxt = (q) => q.etat === 'actif' ? `niveau ${q.niveau}` : q.etat === 'c
 const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0.3).sort((a, b) => b[1] - a[1]); return l.length ? l.map(([g, x]) => `<span class="voisin ${VOISINAGE[g].mal ? 'mal' : 'bon'}" title="${VOISINAGE[g].desc}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${x.toFixed(1)}</span>`).join('') : '<small>Voisinage neutre</small>'; };
 
 // ── La palette ───────────────────────────────────────────────
-function choisirOutil(mode, type = null) { outil = { mode, type }; majPalette(); }
+function choisirOutil(mode, type = null) { outil = { mode, type }; majPalette(); if (m?.militaire) e.militaire?.portees?.(mode === 'defense' || modeCalque === 'defenses'); }
 function majPalette() {
   if (!m) return;
   let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
@@ -309,9 +331,19 @@ function majPalette() {
       if (outil.type === k) h += `<small class="desc">${esc(titreB)}</small>`; // (la description sans survol : sous l'outil choisi)
     }
   }
+  if (m.militaire) { // militaire : la base et les défenses
+    const T = TYPES.militaire, fait = !!S.baseDe(j);
+    h += `<h3>⚔️ Défense</h3><button class="outil ${outil.type === 'militaire' ? 'on' : ''}" data-type="militaire" ${fait ? 'disabled' : ''} title="${esc(T.desc)}${fait ? ' Déjà bâtie.' : ''}"><i>⚔️</i><span>${esc(T.nom)}</span><b class="${j.tresor < T.cout ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
+    if (outil.type === 'militaire') h += `<small class="desc">${esc(T.desc)}</small>`;
+    for (const [k, D] of Object.entries(S.DEFENSES)) {
+      const verrou = D.tech && !j.techs.includes(D.tech), titre = `${D.desc} Portée ${S.porteeDefense(j)} case(s) ; entretien ${D.entretien} €/mois par niveau.${D.cote ? ' Sur la côte.' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === D.tech).nom}.` : ''}${fait ? '' : ' Il faut d’abord la base.'}`;
+      h += `<button class="outil ${outil.mode === 'defense' && outil.type === k ? 'on' : ''}" data-def="${k}" ${verrou || !fait ? 'disabled' : ''} title="${esc(titre)}"><i>${verrou ? '🔒' : D.icone}</i><span>${esc(D.nom)}</span><b class="${j.tresor < D.cout ? 'mal' : ''}">${fmt(D.cout)}</b></button>`;
+      if (outil.mode === 'defense' && outil.type === k) h += `<small class="desc">${esc(titre)}</small>`;
+    }
+  }
   $('#palette').innerHTML = h;
 }
-$('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.outil) choisirOutil(b.dataset.outil); else if (b.dataset.type) choisirOutil('construire', b.dataset.type); };
+$('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.outil) choisirOutil(b.dataset.outil); else if (b.dataset.type) choisirOutil('construire', b.dataset.type); else if (b.dataset.def) choisirOutil('defense', b.dataset.def); };
 
 /** La rame d'une ligne : du fret si ses gares desservent surtout de l'industrie, des voyageurs sinon. */
 const genreLigne = (ile, l) => ile.quartiers.reduce((f, q) => f + ([l.a, l.b].some(g => S.dist(carte.cases[q.c], carte.cases[g]) <= 2) ? { industrie: 1, habitat: -1, loisir: -1 }[TYPES[q.type].genre] || 0 : 0), 0) > 0 ? 'fret' : 'voyageurs';
@@ -351,9 +383,10 @@ function majBarre() {
   $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air${j._meteo.textes.map(x => '\n' + x).join('')}`;
   $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
   // les alertes et les événements en cours
-  const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation', fete: '🎉 Fête', match: '⚽ Match', scandale: '📰 Scandale' };
+  const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation', fete: '🎉 Fête', match: '⚽ Match', scandale: '📰 Scandale', opposition: '📣 Opposition', victoire: '🎖️ Victoire', defaite: '💔 Défaite' }; // (la guerre : pastille à part)
   $('#pAlertes').innerHTML = m.alertes.filter(a => a.iles.includes(j.id)).map(a => `<span class="pill mal" title="${ALERTE(a)[1]}">⚠️ ${ALERTE(a)[0]} dans ${a.mois - m.mois} mois</span>`).join('')
-    + Object.entries(j.evts).map(([k, n]) => `<span class="pill moyen">${EV[k] || k} · ${n} mois</span>`).join('');
+    + Object.entries(j.evts).filter(([k]) => EV[k]).map(([k, n]) => `<span class="pill moyen">${EV[k]} · ${n} mois</span>`).join('')
+    + (m.militaire ? S.guerresDe(m, j.id).map(g => `<span class="pill mal" title="Onglet ⚔️ Armée">⚔️ Guerre : ${esc(m.iles[g.a === j.id ? g.b : g.a].nom)}</span>`).join('') + m.menaces.filter(x => x.ile === j.id).map(x => `<span class="pill mal">🏴‍☠️ ${x.type === 'pirates' ? 'Pirates' : 'Envahisseurs'}</span>`).join('') : '');
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
 /** Une alerte : [son nom, ce qui protège]. */
@@ -365,12 +398,13 @@ const jauges = (d) => RCI.map(([k, l, coul, nom]) => { const v = d[k], h = Math.
 $('#pRCI').onclick = () => { onglet = 'besoins'; basculer('sans-cote', false); majCote(); };
 
 // ── Le panneau de droite ─────────────────────────────────────
-const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique' };
+const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique', armee: '⚔️ Armée' }; // (Armée : en mode militaire)
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
-  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique }[onglet];
+  if (onglet === 'armee' && !m.militaire) onglet = 'ville';
+  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 /** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis tout ce que le conseiller recommande en ce moment. */
@@ -468,12 +502,13 @@ function recherche() {
   return `<h3>Points de recherche : ${Math.floor(j.rp)} 🔬 <small>(+${fmt(j._t.recherche * (1 + (j.bonus?.recherche || 0)))} par mois)</small></h3>
   ${j._t.recherche ? '' : '<p class="mal">Aucun campus en service : bâtissez un campus et spécialisez-le pour chercher.</p>'}
   ${T ? `<div class="carte">En cours : <b>${T.nom}</b> — ${Math.floor(j.rp)} / ${T.cout}<br><progress value="${j.rp}" max="${T.cout}" style="width:100%"></progress></div>` : '<p class="doux">Choisissez une recherche : les points s’accumulent en attendant.</p>'}
-  ${dispo.map(x => `<div class="carte"><div class="ligne"><b>${x.nom}</b><button data-tech="${x.id}" ${x.id === j.recherche ? 'disabled' : ''}>${x.id === j.recherche ? 'En cours' : 'Rechercher'} (${x.cout})</button></div><small>${x.desc}${debloque(x.id).length ? '<br>Débloque : ' + debloque(x.id).join(', ') : ''}</small></div>`).join('')}
+  ${dispo.filter(x => !x.militaire).map(x => `<div class="carte"><div class="ligne"><b>${x.nom}</b><button data-tech="${x.id}" ${x.id === j.recherche ? 'disabled' : ''}>${x.id === j.recherche ? 'En cours' : 'Rechercher'} (${x.cout})</button></div><small>${x.desc}${debloque(x.id).length ? '<br>Débloque : ' + debloque(x.id).join(', ') : ''}</small></div>`).join('')}
+  ${m.militaire ? arbreMilitaire() : ''}
   <h3>Découvertes</h3>${j.techs.length ? j.techs.map(id => `<div>✅ ${TECHS.find(x => x.id === id).nom}</div>`).join('') : '<small>Aucune.</small>'}
-  ${TECHS.filter(x => !j.techs.includes(x.id) && !dispo.includes(x)).map(x => `<div class="doux">🔒 ${x.nom} <small>(après ${(x.requiert || []).map(r => TECHS.find(y => y.id === r).nom).join(', ')})</small></div>`).join('')}`;
+  ${TECHS.filter(x => !x.militaire && !j.techs.includes(x.id) && !dispo.includes(x)).map(x => `<div class="doux">🔒 ${x.nom} <small>(après ${(x.requiert || []).map(r => TECHS.find(y => y.id === r).nom).join(', ')})</small></div>`).join('')}`;
 }
 function archipel() {
-  return `<h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th>☺</th><th>Rel.</th></tr>${S.classement(m).map((i, k) => `<tr${i === j ? ' style="color:var(--or)"' : ''}><td>${k + 1}. ${esc(i.nom)}</td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.bonheur)}</td><td>${i.ia ? relationTxt(i) : '—'}</td></tr>`).join('')}</table>
+  return `<h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th>☺</th>${m.militaire ? '<th title="Puissance militaire">⚔️</th>' : ''}<th>Rel.</th></tr>${S.classement(m).map((i, k) => `<tr${i === j ? ' style="color:var(--or)"' : ''}><td>${k + 1}. ${esc(i.nom)}</td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.bonheur)}</td>${m.militaire ? `<td>${fmt(i.armee.puissance)}</td>` : ''}<td>${i.ia ? relationTxt(i) : '—'}</td></tr>`).join('')}</table>
   <h3>Les îles rivales</h3>${m.iles.filter(i => i.ia).map(i => `<div class="carte"><div class="ligne"><b>${esc(i.nom)}</b><span>${relationTxt(i)}${S.embargo(m, i.id, j.id) ? ' <span class="mal">⛔ embargo</span>' : ''}</span></div><small>${PROFILS[i.profil]?.nom} · ${i.quartiers.length} quartiers · ${fmt(i.touristes)} touristes · ${i.techs.length} découvertes · ${i.rivalite > 0.6 ? 'très rivale' : i.rivalite > 0.4 ? 'rivale' : 'conciliante'}<br>CO₂ ${(i.co2 || 0).toLocaleString('fr-FR')} kt/mois${i.malVue ? ' · <span class="mal">mal vue</span>' : ''} · égouts traités ${Math.round((i.traite ?? 1) * 100)} %${S.lignes(m, i.id).length ? ` · ⛴️ ${S.lignes(m, i.id).map(l => esc(m.iles[l[0] === i.id ? l[1] : l[0]].nom)).join(', ')}` : ''}</small></div>`).join('')}
   <small>Les relations montent avec les contrats, les ferries et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent, polluez leurs côtes ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
 }
@@ -482,7 +517,8 @@ function journal(titre = 'Journal') { return `<h3>${titre}</h3>${m.journal.map(x
 /** Le panneau du spectateur : la visite, le classement en direct (toucher une île y emmène la caméra), le journal de l'archipel. */
 function spectateur() {
   return `<div class="ligne"><b>👀 Les IA jouent entre elles</b><button id="bVisite" ${visite ? 'disabled' : ''}>🎥 ${visite ? 'Visite en cours' : 'Reprendre la visite'}</button></div>
-  <h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th title="Opinion">🗳️</th></tr>${S.classement(m).map((i, k) => `<tr${i.id === ileVue ? ' style="color:var(--or)"' : ''}><td><button data-aller="${i.id}" title="Aller voir ${esc(i.nom)}" style="padding:1px 6px">${k + 1}. ${esc(i.nom)}</button></td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.opinion)}</td></tr>`).join('')}</table>
+  <h3>Classement</h3><table${m.militaire ? ' style="font-size:12px"' : ''}><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th title="Opinion">🗳️</th>${m.militaire ? '<th title="Puissance militaire (⚔️ rouge : en guerre)">Puiss.</th>' : ''}</tr>${S.classement(m).map((i, k) => `<tr${i.id === ileVue ? ' style="color:var(--or)"' : ''}><td><button data-aller="${i.id}" title="Aller voir ${esc(i.nom)}" style="padding:1px 6px">${k + 1}. ${esc(i.nom)}</button></td><td>${fmt(i.pop)}</td><td${m.militaire ? ' style="white-space:nowrap"' : ''}>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.opinion)}</td>${m.militaire ? `<td class="${S.guerresDe(m, i.id).length ? 'mal' : ''}">${fmt(i.armee.puissance)}</td>` : ''}</tr>`).join('')}</table>
+  ${m.militaire ? guerresArchipel() : ''}
   ${journal('Journal de l’archipel')}`;
 }
 function majOffre() { const o = S.offreEmprunt(m, j, form.montant, form.duree); $('#offre').innerHTML = offreTxt(o); $('#eEmprunter').disabled = !!o.raison; $('#eMontantV').textContent = fmt(form.montant) + ' €'; }
@@ -540,9 +576,10 @@ function ficheQuartier({ q, ile }) {
   }
   if (moi && q.etat !== 'ruine') h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
+  if (q.type === 'militaire') h += ficheBase(q, ile);
   if (moi && q.type !== 'centre') {
     h += `<div class="ligne" style="margin-top:8px"><span></span><span>`;
-    if (!T.croit && q.niveau < 3) h += `<button data-f="ameliorer" ${q.etat !== 'actif' || j.tresor < S.coutAmelioration(q) ? 'disabled' : ''}>⬆️ Améliorer (${fmt(S.coutAmelioration(q))} €)</button> `;
+    if (!T.croit && q.niveau < (T.niveaux?.length || 3)) h += `<button data-f="ameliorer" ${q.etat !== 'actif' || j.tresor < S.coutAmelioration(q) ? 'disabled' : ''}>⬆️ Améliorer (${fmt(S.coutAmelioration(q))} €)</button> `;
     if (q.etat === 'ruine') h += `<button data-f="reconstruire">🏗️ Reconstruire (${fmt(T.cout * 0.4)} €)</button> `;
     h += `<button data-f="demolir">🧨 Démolir</button></span></div>`;
   }
@@ -592,7 +629,7 @@ function ficheCase(c, o) {
 function majFiche() {
   const f = $('#fiche'), o = sel != null && m && S.quartierEn(m, sel);
   if (sel == null || !m) { f.classList.remove('on'); disposer(); return; }
-  f.innerHTML = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button>` + (o?.q ? ficheQuartier(o) : ficheCase(sel, o)); f.classList.add('on'); disposer();
+  f.innerHTML = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button>` + (o?.q ? ficheQuartier(o) : o?.defense ? ficheDefense(o) : ficheCase(sel, o)); f.classList.add('on'); disposer();
 }
 $('#fiche').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const a = b.dataset.f;
@@ -607,11 +644,13 @@ $('#fiche').onclick = (ev) => {
   else if (a === 'retirerArret') agir(() => S.retirerArret(m, j, sel));
   else if (a === 'ouvrirTrain') agir(() => S.ouvrirTrain(m, j, sel, Number(b.dataset.c)), 'Ligne de train ouverte');
   else if (a === 'fermerTrain' && confirm('Fermer la ligne ? La voie n’est pas remboursée.')) agir(() => S.fermerTrain(m, j, sel, Number(b.dataset.c)));
+  else if (a === 'ameliorerDefense') agir(() => S.ameliorerDefense(m, j, sel), 'Défense améliorée');
+  else if (a === 'armee') { onglet = 'armee'; basculer('sans-cote', false); majCote(); }
   else if (a === 'demolir' && confirm('Démolir ? Rien n’est remboursé (Ctrl+Z pour annuler).')) agir(() => S.demolir(m, j, sel));
 };
 
 // ── La carte du voisinage (et de l'environnement) ────────────
-const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
+const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', defenses: '🛡️ Défenses (portée)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -624,6 +663,7 @@ function dessinerCalque() {
     if (modeCalque === 'education' || modeCalque === 'sante') { const q = S.equipementsEn(m, j, c), x = modeCalque === 'sante' ? +q.hopital : q.ecole ? (q.campus ? 1 : 0.5) : q.campus ? 0.15 : 0; col.setRGB(1 - x, 1, 1 - x * 0.6); } // (portée des écoles, campus et hôpitaux)
     else if (modeCalque === 'fertile') { const x = carte.cases[c].fertile ? (S.quartierEn(m, c) ? 0.4 : 1) : 0; col.setRGB(1 - x * 0.7, 1, 1 - x); } // (terre fertile : vert vif si libre)
     else if (modeCalque === 'opinion') { const q = S.quartierEn(m, c)?.q, o = j._t.actifs.includes(q) ? q._opinion : null, x = o == null ? 0 : Math.max(-1, Math.min(1, (o - 50) / 30)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); } // (rouge : mécontent, vert : content ; politique)
+    else if (modeCalque === 'defenses') { const p = S.porteeDefense(j), x = Math.min(1, (j.armee?.defenses || []).filter(d => S.dist(carte.cases[d.c], carte.cases[c]) <= p).length / 3); col.setRGB(1 - x, 1 - x * 0.4, 1); } // (militaire : couvert par 1, 2, 3 défenses)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
     else {
       const env = (modeCalque === 'eau' || modeCalque === 'sol') && S.environnementEn(m, c);
@@ -636,10 +676,11 @@ function dessinerCalque() {
 }
 /** Montre le calque mode ('' : aucun) ; sans argument, le suivant. */
 function basculerCalque(mode) {
-  const l = Object.keys(CALQUES); modeCalque = mode ?? l[(l.indexOf(modeCalque) + 1) % l.length]; $('#sCalque').value = modeCalque;
+  const l = Object.keys(CALQUES).filter(k => k !== 'defenses' || m?.militaire); modeCalque = mode ?? l[(l.indexOf(modeCalque) + 1) % l.length]; $('#sCalque').value = modeCalque;
   if (!modeCalque) { if (calque) { e.scene.remove(calque); calque = null; } }
   else dessinerCalque();
   $('#sCalque').classList.toggle('on', !!calque);
+  if (m?.militaire) e.militaire?.portees?.(modeCalque === 'defenses' || outil.mode === 'defense');
 }
 $('#sCalque').onchange = (ev) => { basculerCalque(ev.target.value); ev.target.blur(); };
 
@@ -728,7 +769,7 @@ addEventListener('keydown', (ev) => {
   else if (k === 'i') choisirOutil('inspecter');
 });
 $('#bAnnuler').onclick = annuler; $('#bRefaire').onclick = refaire;
-$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${j ? esc(j.nom) : '👀 Les IA jouent'} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
+$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${j ? esc(j.nom) : '👀 Les IA jouent'} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()}${m.militaire ? ' · ⚔️ mode militaire' : ''} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
 $('#mReprendre').onclick = () => $('#menu').classList.remove('on');
 const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { if (j) localStorage.removeItem(CLE); /* (le spectateur laisse la sauvegarde de la partie normale) */ m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
 $('#mNouvelle').onclick = nouvelle; $('#fRecommencer').onclick = nouvelle;
@@ -845,7 +886,7 @@ const genresTxt = (avis, signe) => Object.entries(avis).filter(([, x]) => x * si
 function politique() {
   const O = j._opinion, f = O.f, c = O.causes, bloque = j.mandat.bloque, n = P.avantElection(m.mois), M = f.manques;
   const manque = [['⚡ électricité', M.elec], ['💧 eau', M.eau], ['🏥 soins', M.soins], ['🎓 écoles', M.ecoles], ['🚗 bouchons', f.bouchons]].filter(([, x]) => x > 0.02).map(([nom, x]) => `${nom} ${pctOp(x)}`).join(', ');
-  const EVTS = { greve: '✊ grève', manif: '📢 manifestation', scandale: '📰 scandale', fete: '🎉 fête', match: '⚽ match' };
+  const EVTS = { greve: '✊ grève', manif: '📢 manifestation', scandale: '📰 scandale', fete: '🎉 fête', match: '⚽ match', guerre: '⚔️ guerre', opposition: '📣 l’opposition dénonce la guerre', victoire: '🎖️ victoire', defaite: '💔 défaite' };
   const loi = (id, L) => { const vote = j.lois.includes(id), pop = P.popularite(id, O.poids);
     return `<div class="carte loi${vote ? ' vote' : ''}"><div class="ligne"><b>${L.icone} ${esc(L.nom)}</b><span>${fmt(P.coutLoi(id, j.pop))} €/mois</span></div>
     <small>${esc(L.desc)}<br>👍 ${genresTxt(L.avis, 1)} · 👎 ${genresTxt(L.avis, -1)} · chez vous ${ptsOp(pop)}</small>
@@ -863,7 +904,7 @@ function politique() {
   ${j.mandat.score != null ? `<br>Dernière élection (${dateTxt(j.mandat.mois)}) : <b class="${bloque ? 'mal' : 'bon'}">${j.mandat.score} %</b>, ${bloque ? 'battu' : 'réélu'}.` : ''}
   ${bloque ? `<br><b class="mal">Mandat bloqué jusqu’en ${dateTxt(m.mois + n)}</b> : aucune nouvelle loi, impôts encaissés −${P.MANDAT.impots * 100} %. Les lois en vigueur restent (abrogeables).` : ''}</div>
   <h3>Lois en vigueur : ${fmt(P.coutLois(j.lois, j.pop))} €/mois</h3><small>Chaque loi coûte chaque mois (selon la population) et plaît à certains quartiers, déplaît à d’autres.</small>
-  ${Object.entries(P.FAMILLES).map(([k, nom]) => `<h3>${nom}</h3>${Object.entries(P.LOIS).filter(([, L]) => L.famille === k).map(([id, L]) => loi(id, L)).join('')}`).join('')}`;
+  ${Object.entries(P.FAMILLES).filter(([k]) => k !== 'defense' || m.militaire).map(([k, nom]) => `<h3>${nom}</h3>${Object.entries(P.LOIS).filter(([, L]) => L.famille === k).map(([id, L]) => loi(id, L)).join('')}`).join('')}`;
 }
 $('#contenu').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-voter], button[data-abroger]'); if (!b) return;
@@ -871,9 +912,97 @@ $('#contenu').addEventListener('click', (ev) => {
   else agir(() => P.abroger(j, b.dataset.abroger) || (S.calculer(m, j), ''), `Loi abrogée : ${P.LOIS[b.dataset.abroger].nom}`);
 });
 
+// ── Le mode militaire : l'onglet Armée, l'arbre militaire, les fiches de la base et des défenses (graphismes/ville/militaire.js) ─
+const formMil = { type: 'raid', cible: null, unites: null, guerre: null };
+const nomIle = (id) => (id < 0 ? 'pirates' : esc(m.iles[id].nom));
+const PHASES = { aller: 'en route', combat: 'au combat', retour: 'sur le retour' };
+const UNITE_TXT = (u) => `${S.UNITES[u.modele].icone} <b>${esc(S.UNITES[u.modele].nom)}</b> ×${u.n}`;
+/** Ce qu'une technologie militaire débloque : unités, niveau de base, défenses, améliorations. */
+const debloqueMil = (id) => [...Object.values(S.UNITES).filter(U => U.tech === id).map(U => `${U.icone} ${U.nom}`), ...TYPES.militaire.niveaux.map((N, k) => N.tech === id && `⚔️ base niveau ${k + 1} (${N.nom})`).filter(Boolean),
+  ...Object.values(S.DEFENSES).filter(D => D.tech === id).map(D => `${D.icone} ${D.nom}`)];
+/** La branche militaire de la recherche, en arbre : rang 1 (sans prérequis), rang 2… ; toucher une technologie disponible la lance. */
+function arbreMilitaire() {
+  const MIL = TECHS.filter(x => x.militaire), rang = {}, r = (t) => rang[t.id] ??= 1 + Math.max(0, ...(t.requiert || []).map(id => r(TECHS.find(x => x.id === id))));
+  MIL.forEach(r); const dispo = S.techsDispo(j), n = Math.max(...Object.values(rang));
+  return `<h3>⚔️ Branche militaire <small>(${MIL.filter(x => j.techs.includes(x.id)).length} / ${MIL.length})</small></h3><div class="arbre">${Array.from({ length: n }, (_, k) => `<div class="rang" data-rang="Rang ${k + 1}">${MIL.filter(x => rang[x.id] === k + 1).map(x => {
+    const fait = j.techs.includes(x.id), ok = dispo.includes(x), d = debloqueMil(x.id);
+    return `<button class="tech ${fait ? 'fait' : ''} ${x.id === j.recherche ? 'encours' : ''}" data-tech="${x.id}" ${fait || !ok || x.id === j.recherche ? 'disabled' : ''} title="${esc(x.desc + (x.requiert ? ` Après : ${x.requiert.map(id => TECHS.find(y => y.id === id).nom).join(', ')}.` : ''))}">${fait ? '✅' : ok ? '🔬' : '🔒'} <b>${esc(x.nom)}</b> <small>${fait ? 'découverte' : x.id === j.recherche ? 'en cours' : `${x.cout} 🔬`}${d.length ? ' · ' + esc(d.join(', ')) : ''}</small></button>`; }).join('')}</div>`).join('')}</div>`;
+}
+/** Les guerres en cours et les menaces de l'archipel (spectateur). */
+function guerresArchipel() {
+  const g = m.guerres.filter(x => x.paix == null), men = m.menaces;
+  return `<h3>⚔️ Guerres et menaces</h3>${g.map(x => `<div>⚔️ ${nomIle(x.a)} contre ${nomIle(x.b)} <small>depuis ${m.mois - x.debut} mois</small></div>`).join('') || '<small>L’archipel est en paix.</small>'}${men.map(x => `<div>🏴‍☠️ ${x.type === 'pirates' ? 'Pirates' : 'Envahisseurs'} sur ${nomIle(x.ile)}</div>`).join('')}`;
+}
+function armee() {
+  const A = j.armee, b = S.baseDe(j), N = b && TYPES.militaire.niveaux[b.niveau - 1], suiv = b && TYPES.militaire.niveaux[b.niveau], guerres = S.guerresDe(m, j.id);
+  const ennemis = guerres.map(g => (g.a === j.id ? g.b : g.a)), autres = m.iles.filter(i => i !== j);
+  if (formMil.cible == null || !ennemis.includes(formMil.cible)) formMil.cible = ennemis[0] ?? null;
+  if (formMil.guerre == null || formMil.guerre === j.id) formMil.guerre = autres[0].id;
+  const eligibles = formMil.type === 'escorte' || formMil.cible != null ? S.unitesPour(j, formMil.type) : [];
+  const coches = formMil.unites ?? new Set(eligibles.map(u => u.id)); // (null : toutes les unités disponibles)
+  const choisies = eligibles.filter(u => coches.has(u.id)).map(u => u.id), cible = formMil.type === 'escorte' ? j.id : formMil.cible;
+  const raisonM = cible == null ? 'Aucune guerre en cours' : S.peutLancer(m, j, formMil.type, cible, choisies);
+  let h = `<h3>⚔️ Base militaire</h3>`;
+  h += !b ? '<div class="carte">Pas encore de base : bâtissez-la depuis la palette (rubrique ⚔️ Défense), une par île. Elle emploie, consomme de l’électricité et fait du bruit.</div>'
+    : `<div class="carte"><div class="ligne"><span><b>Niveau ${b.niveau} : ${esc(N.nom)}</b>${b.etat !== 'actif' ? ` · ${etatTxt(b)}` : ''}<br><small>${suiv ? `Niveau ${b.niveau + 1} : ${esc(suiv.nom)}${suiv.tech && !j.techs.includes(suiv.tech) ? ` (recherche : ${TECHS.find(x => x.id === suiv.tech).nom})` : ''}` : 'Niveau maximum'}</small></span>${suiv ? `<button data-mil="ameliorerBase" ${b.etat !== 'actif' || j.tresor < S.coutAmelioration(b) || (suiv.tech && !j.techs.includes(suiv.tech)) ? 'disabled' : ''}>⬆️ ${fmt(S.coutAmelioration(b))} €</button>` : ''}</div></div>`;
+  h += `<table><tr><td>Puissance</td><td><b>${fmt(A.puissance)}</b></td></tr><tr><td>Unités</td><td>${A.unites.length} / ${S.maxUnites(j)}</td></tr><tr><td>Soldats (pris aux actifs)</td><td>${fmt(S.soldats(j))}</td></tr><tr><td>Entretien des unités et défenses</td><td class="mal">${fmt(S.entretienArmee(j))} €/mois</td></tr></table>
+  <small>Les lois de défense (service militaire, budget de défense, pacifisme, défense civile) sont dans l’onglet 🏛️ Politique.</small>`;
+  // les guerres
+  h += `<h3>⚔️ Guerres</h3>${guerres.map(g => { const e = g.a === j.id ? g.b : g.a; return `<div class="carte ligne alerte"><span>En guerre contre <b>${esc(m.iles[e].nom)}</b><br><small>depuis ${m.mois - g.debut} mois · sa puissance ${fmt(m.iles[e].armee.puissance)}${g.offre === e ? ' · <b class="bon">elle propose la paix</b>' : ''}</small></span><button data-paix="${e}">🕊️ ${g.offre === e ? 'Accepter la paix' : 'Proposer la paix'}</button></div>`; }).join('') || '<small>Aucune guerre.</small>'}
+  <div class="carte"><div class="ligne"><select id="mGuerre" aria-label="Île">${autres.map(i => `<option value="${i.id}" ${i.id === formMil.guerre ? 'selected' : ''}>${esc(i.nom)} (⚔️ ${fmt(i.armee.puissance)})</option>`).join('')}</select><button data-mil="declarer" ${S.peutDeclarer(m, j.id, formMil.guerre) ? 'disabled' : ''}>⚔️ Déclarer la guerre</button></div>
+  <small>${esc(S.peutDeclarer(m, j.id, formMil.guerre)) || 'La guerre coupe le commerce et les ferries avec elle, inquiète l’archipel et pèse sur l’opinion (l’opposition s’en sert).'}</small></div>`;
+  // les missions
+  h += `<h3>🎯 Missions</h3>${m.missions.filter(x => x.camp === j.id).map(x => `<div class="carte ligne"><span>${S.MISSIONS[x.type]?.icone || '🛡️'} <b>${S.MISSIONS[x.type]?.nom || 'Défense'}</b> ${x.cible !== j.id ? `sur ${nomIle(x.cible)}` : ''}<br><small>${PHASES[x.phase]} · ${x.unites.length} unité${x.unites.length > 1 ? 's' : ''}</small></span>${x.phase !== 'retour' && x.type !== 'defense' ? `<button data-rappeler="${x.id}">Rappeler</button>` : ''}</div>`).join('')}
+  <div class="carte"><div class="ligne"><select id="mType" aria-label="Mission">${Object.entries(S.MISSIONS).map(([k, x]) => `<option value="${k}" ${k === formMil.type ? 'selected' : ''}>${x.icone} ${x.nom}</option>`).join('')}</select>
+  ${formMil.type === 'escorte' ? '<span class="doux">vos ferries</span>' : `<select id="mCible" aria-label="Cible">${ennemis.map(id => `<option value="${id}" ${id === formMil.cible ? 'selected' : ''}>${esc(m.iles[id].nom)}</option>`).join('') || '<option>— aucune guerre —</option>'}</select>`}</div>
+  <small>${esc(S.MISSIONS[formMil.type].desc)}</small>
+  ${eligibles.map(u => `<div><label><input type="checkbox" data-u="${u.id}" ${coches.has(u.id) ? 'checked' : ''}> ${UNITE_TXT(u)}</label></div>`).join('') || '<p><small>Aucune unité disponible pour cette mission.</small></p>'}
+  <div class="ligne"><small class="${raisonM ? 'mal' : 'bon'}">${esc(raisonM || 'Prêt au départ')}</small><button data-mil="lancer" ${raisonM ? 'disabled' : ''}>🚀 Lancer</button></div></div>`;
+  // les unités, le recrutement
+  h += `<h3>🪖 Unités</h3>${A.unites.map(u => `<div class="carte unite"><span>${UNITE_TXT(u)} <small>${u.ou === 'mission' ? 'en mission' : u.ou === 'port' ? 'au port' : 'à la base'}${S.ameliorations(j, u.type).length ? ' · ' + S.ameliorations(j, u.type).join(', ') : ''}</small></span>${u.ou !== 'mission' ? `<button data-licencier="${u.id}" title="Dissoudre (sans remboursement)">✖</button>` : ''}</div>`).join('') || '<small>Aucune unité.</small>'}
+  <h3>Recruter</h3>${Object.entries(S.TYPES_UNITE).map(([t, nomT]) => `<b>${nomT}</b>${Object.entries(S.UNITES).filter(([, U]) => U.type === t).map(([k, U]) => { const r = S.peutRecruter(m, j, k);
+    return `<div class="choix"><span>${U.icone} <b>${esc(U.nom)}</b> · ${fmt(S.coutUnite(j, k))} € · ${U.entretien} €/mois<br><small>force ${U.force} · défense ${U.def} · ×${U.n}${U.equipage ? ` · ${U.equipage} soldats` : ' · sans soldat'}${U.capacite ? ` · emporte ${U.capacite} unités` : ''}${r ? `<br><i>${esc(r)}</i>` : ''}</small></span><button data-recruter="${k}" ${r ? 'disabled' : ''}>Recruter</button></div>`; }).join('')}`).join('')}`;
+  // les défenses et les menaces
+  h += `<h3>🛡️ Défenses</h3>${A.defenses.map(d => `<div>${S.DEFENSES[d.type].icone} ${esc(S.DEFENSES[d.type].nom)} · niveau ${d.niveau}</div>`).join('') || '<small>Aucune : posez-en depuis la palette (portée ' + S.porteeDefense(j) + ' case(s) avec vos recherches).</small>'}
+  <h3>🏴‍☠️ Menaces</h3>${m.menaces.filter(x => x.ile === j.id).map(x => `<div class="carte alerte">${x.type === 'pirates' ? '🏴‍☠️ Des pirates' : '🏴 Des envahisseurs'} attaquent votre île : vos unités à la base, vos défenses et vos escortes les combattent.</div>`).join('') || '<small>Aucune menace sur votre île.</small>'}`;
+  return h;
+}
+function ficheBase(q, ile) {
+  const N = TYPES.militaire.niveaux;
+  return `<h3>⚔️ ${esc(N[q.niveau - 1].nom)}</h3><small>${N.map((x, k) => `${k + 1 <= q.niveau ? '✅' : '⬜'} ${k + 1}. ${esc(x.nom)}${x.tech ? ` <i>(${TECHS.find(t => t.id === x.tech).nom})</i>` : ''}`).join('<br>')}</small>
+  <p>Puissance de ${esc(ile.nom)} : <b>${fmt(ile.armee?.puissance || 0)}</b> · ${ile.armee?.unites.length || 0} unité(s)${ile === j ? ' <button data-f="armee">⚔️ Onglet Armée</button>' : ''}</p>`;
+}
+function ficheDefense({ defense: d, ile }) {
+  const D = S.DEFENSES[d.type], p = S.porteeDefense(ile), moi = ile === j, robot = d.niveau >= 3 && ile.techs.includes('robotique_mil');
+  return `<h2>${D.icone} ${esc(D.nom)} <small>${esc(ile.nom)} · niveau ${d.niveau}${robot ? ' · robotisée' : ''}</small></h2><div>${esc(D.desc)}</div>
+  <div>🎯 Portée <b>${p} case${p > 1 ? 's' : ''}</b> · force ${fmt(S.forceDefense(ile, d))} · entretien ${fmt(D.entretien * d.niveau)} €/mois</div>
+  <small>La portée grandit avec l’artillerie, le radar et les missiles ; au niveau 3, la robotique militaire la robotise (+50 %). Calque « 🛡️ Défenses » : ce qu’elles couvrent.</small>
+  ${moi ? `<div class="ligne" style="margin-top:8px"><span></span><span>${d.niveau < 3 ? `<button data-f="ameliorerDefense" ${j.tresor < S.coutAmeliorationDefense(d) ? 'disabled' : ''}>⬆️ Améliorer (${fmt(S.coutAmeliorationDefense(d))} €)</button> ` : ''}<button data-f="demolir">🧨 Démolir</button></span></div>` : ''}`;
+}
+$('#contenu').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-mil], button[data-recruter], button[data-licencier], button[data-paix], button[data-rappeler]'); if (!b) return;
+  const d = b.dataset;
+  if (d.recruter) agir(() => S.recruter(m, j, d.recruter), `${S.UNITES[d.recruter].nom} : recrutés`);
+  else if (d.licencier) agir(() => S.licencier(m, j, d.licencier), 'Unité dissoute');
+  else if (d.paix) agir(() => S.faireLaPaix(m, j, Number(d.paix)), 'La paix est signée');
+  else if (d.rappeler) agir(() => S.rappeler(m, j, d.rappeler), 'Mission rappelée');
+  else if (d.mil === 'ameliorerBase') agir(() => S.ameliorer(m, j, S.baseDe(j).c), 'Base : amélioration lancée');
+  else if (d.mil === 'declarer' && confirm(`Déclarer la guerre à ${m.iles[formMil.guerre].nom} ?`)) agir(() => S.declarerGuerre(m, j, formMil.guerre), `Guerre déclarée à ${m.iles[formMil.guerre].nom}`);
+  else if (d.mil === 'lancer') { const ids = S.unitesPour(j, formMil.type).filter(u => !formMil.unites || formMil.unites.has(u.id)).map(u => u.id); if (agir(() => S.lancerMission(m, j, formMil.type, formMil.type === 'escorte' ? j.id : formMil.cible, ids), `${S.MISSIONS[formMil.type].nom} : les unités partent`)) formMil.unites = null; }
+});
+$('#contenu').addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.id === 'mType') { formMil.type = el.value; formMil.unites = null; }
+  else if (el.id === 'mCible') { formMil.cible = Number(el.value); formMil.unites = null; }
+  else if (el.id === 'mGuerre') formMil.guerre = Number(el.value);
+  else if (el.dataset.u) { formMil.unites ??= new Set(S.unitesPour(j, formMil.type).map(u => u.id)); if (el.checked) formMil.unites.add(el.dataset.u); else formMil.unites.delete(el.dataset.u); }
+  else return;
+  majCote();
+});
+
 // ── Les sauvegardes : l'automatique (CLE, l'ancienne clé) et trois emplacements ─
 function resume(cle) {
-  try { const x = JSON.parse(localStorage.getItem(cle)); return x ? `${x.iles[x.joueur].nom}, ${dateTxt(x.mois)} · ${S.DIFFICULTES[x.difficulte]?.nom || 'Normal'}` : ''; }
+  try { const x = JSON.parse(localStorage.getItem(cle)); return x ? `${x.iles[x.joueur].nom}, ${dateTxt(x.mois)} · ${S.DIFFICULTES[x.difficulte]?.nom || 'Normal'}${x.militaire ? ' · ⚔️' : ''}` : ''; }
   catch { return ''; }
 }
 function sauvegardesHtml(enJeu) {
@@ -906,13 +1035,13 @@ function accueil() {
   }).join('');
   $('#choixIles').onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
-    const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value });
+    const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked });
     monde.graine = graine; demarrer(monde);
   };
-  $('#aSpectateur').onclick = () => regarder(graineDe($('#aGraine').value.trim()), { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value }, 12 * Number($('#aDuree').value));
+  $('#aSpectateur').onclick = () => regarder(graineDe($('#aGraine').value.trim()), { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked }, 12 * Number($('#aDuree').value));
   $('#accueil').classList.add('on');
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }
 $('#chargement').remove();
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
-window.cites = { get monde() { return m; }, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };
+window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };

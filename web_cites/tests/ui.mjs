@@ -1,5 +1,5 @@
 // L'interface dans Chromium : difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
-// ferry, train, bus et tram, météo, politique (lois, opinion, élection), menu Graphismes, trois emplacements de sauvegarde, le mode spectateur, le test des performances (premier lancement passé,
+// ferry, train, bus et tram, météo, politique (lois, opinion, élection), le mode militaire, menu Graphismes, trois emplacements de sauvegarde, le mode spectateur, le test des performances (premier lancement passé,
 // puis relancé du menu et appliqué), puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
 // (?banc=non : sans réglage enregistré, le jeu ferait d'abord le test des performances)
 //   node tests/ui.mjs [dossier des captures]
@@ -32,6 +32,89 @@ const OUTILS = () => {
   };
   window.libre = (ile, filtre = () => true) => { const { monde: m, S } = window.cites, C = m.carte.cases; for (const q of [...ile.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === ile.id && C[n].sol && !S.quartierEn(m, n) && filtre(C[n])) return n; };
 };
+
+// ── Le mode militaire (option de l'accueil) : la base dans la palette, le recrutement, une défense (pose, fiche, amélioration, calque),
+// l'arbre militaire, la guerre et une mission qui part, le panneau Armée ; puis une partie de spectateur militaire (batailles, Puissance).
+// node tests/ui.mjs [dossier] militaire : ce bloc seulement.
+let militaire;
+{
+  const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  await p.evaluate(OUTILS);
+  const accueil = await p.evaluate(() => { const c = document.querySelector('#aMilitaire'); c.checked = true; return !!c && /Mode militaire/.test(c.parentElement.textContent); });
+  await p.screenshot({ path: `${out}/militaire-accueil.png` });
+  await p.evaluate(() => { document.querySelector('#aGraine').value = '4242'; document.querySelector('#choixIles button:nth-child(9)').click(); });
+  await p.waitForTimeout(1500);
+  const r = await p.evaluate(async () => {
+    const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), o = {};
+    o.option = M().militaire === true && document.body.classList.contains('militaire') && getComputedStyle($('#onglets [data-onglet="armee"]')).display !== 'none';
+    j().tresor = 500000; j().pop = 9000;
+    for (const t of ['energie', 'aqueduc', 'dechets', 'residentiel', 'residentiel', 'commerce']) S.construire(M(), j(), t, libre(j()));
+    // la base : depuis la palette, au toucher de la carte
+    $('#palette [data-type="militaire"]').click(); const cb = libre(j()); taper(cb);
+    o.base = j().quartiers.some(q => q.type === 'militaire' && q.c === cb) && !!hexa.grid.cells[cb].building;
+    for (let k = 0; k < 3; k++) window.cites.moisSuivant();
+    j().pop = Math.max(j().pop, 9000); S.calculer(M(), j()); window.cites.moisSuivant();
+    o.baseActive = S.baseDe(j()).etat === 'actif';
+    // recruter depuis l'onglet Armée
+    $('#onglets [data-onglet="armee"]').click(); $('#contenu [data-recruter="fantassin"]').click(); $('#contenu [data-recruter="fantassin"]').click();
+    o.recrute = j().armee.unites.length === 2 && /Puissance/.test($('#contenu').textContent);
+    // une défense : la palette, l'aperçu de portée, la pose, sa fiche, l'amélioration, le calque
+    j().techs.push('motorisation', 'marine', 'artillerie'); window.cites.moisSuivant();
+    $('#palette [data-def="antiinfanterie"]').click(); const cd = libre(j()); const pt = taper(cd);
+    o.defense = j().armee.defenses.some(d => d.c === cd);
+    hexa.emit('hover', pt); o.apercu = /Portée 2 cases/.test($('#bulle').textContent);
+    $('#palette [data-outil="inspecter"]').click(); taper(cd);
+    o.fiche = /Défense anti-infanterie/.test($('#fiche').textContent); $('#fiche [data-f="ameliorerDefense"]').click();
+    o.ameliore = j().armee.defenses.find(d => d.c === cd).niveau === 2; $('#fiche [data-f="fermer"]').click();
+    const sc = $('#sCalque'); sc.value = 'defenses'; sc.dispatchEvent(new Event('change')); o.calque = window.cites.calque === 'defenses'; sc.value = ''; sc.dispatchEvent(new Event('change'));
+    // l'arbre militaire : une technologie à lancer
+    $('#onglets [data-onglet="recherche"]').click();
+    o.arbre = document.querySelectorAll('#contenu .arbre .tech').length >= 20;
+    const t = $('#contenu .arbre .tech:not(:disabled)'); t.click(); o.tech = j().recherche === t.dataset.tech;
+    // un port, un transport ; la guerre, une mission qui part et arrive
+    const port = (() => { const C = M().carte.cases; return libre(j(), c => c.cote) ?? C.find(c => c.ile === j().id && !S.peutConstruire(M(), j(), 'port', c.i)).i; })();
+    S.construire(M(), j(), 'port', port); for (let k = 0; k < 3; k++) window.cites.moisSuivant();
+    j().pop = Math.max(j().pop, 9000); S.calculer(M(), j());
+    $('#onglets [data-onglet="armee"]').click(); $('#contenu [data-recruter="transport"]').click(); o.transport = j().armee.unites.some(u => u.modele === 'transport');
+    const cible = M().iles.find(i => i.id !== j().id).id, g = $('#mGuerre'); g.value = cible; g.dispatchEvent(new Event('change', { bubbles: true }));
+    $('#contenu [data-mil="declarer"]').click(); o.guerre = S.enGuerre(M(), j().id, cible) && /Guerre/.test($('#pAlertes').textContent);
+    const ty = $('#mType'); ty.value = 'raid'; ty.dispatchEvent(new Event('change', { bubbles: true }));
+    $('#contenu [data-mil="lancer"]').click(); const mi = M().missions.find(x => x.camp === j().id); o.mission = !!mi && /en route/.test($('#contenu').textContent);
+    const phases = []; for (let k = 0; k < 8 && M().missions.includes(mi); k++) { window.cites.moisSuivant(); phases.push(mi.phase); }
+    o.phases = phases.includes('combat') ? phases.join(',') : ''; o.journal = M().journal.some(x => /Raid sur/.test(x.texte));
+    o.vue = Object.keys(S.vueMilitaire(M(), [])).length === 9; o.paix = !!$('#contenu [data-paix]');
+    $('#contenu').scrollTop = 0; $('#bulle').style.display = 'none'; $('#conseil [data-c="compris"]')?.click();
+    const c = hexa.grid.cells[S.baseDe(j()).c]; hexa.rig.focus(c.x, c.z + 2, 30); return o;
+  });
+  await p.waitForTimeout(800); await p.screenshot({ path: `${out}/militaire-armee.png` });
+  await p.evaluate(() => document.querySelector('#onglets [data-onglet="recherche"]').click()); await p.evaluate(() => { const a = document.querySelector('#contenu .arbre'); document.querySelector('#contenu').scrollTop = a.offsetTop - 60; });
+  await p.waitForTimeout(500); await p.screenshot({ path: `${out}/militaire-arbre.png` });
+  ok(accueil, 'militaire : la case de l’accueil');
+  for (const [k, v] of Object.entries(r)) ok(v, `militaire : ${k} (${JSON.stringify(r)})`);
+  await p.context().close();
+  // le spectateur militaire (une page neuve) : 12 ans d'IA en difficile, puis la visite va voir les batailles ; colonne Puissance
+  const s = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  await s.evaluate(() => { document.querySelector('#aMilitaire').checked = true; document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aSpectateur').click(); });
+  await s.waitForTimeout(1500);
+  const sp = await s.evaluate(async () => {
+    const { S, demarrer } = window.cites, o0 = window.cites.monde.militaire === true && window.cites.monde.joueur === null && window.cites.monde.difficulte === 'difficile'; mo = S.creerMonde(window.cites.monde.carte, null, 42, { difficulte: 'difficile', militaire: true }), o = {};
+    for (let k = 0; k < 150; k++) S.avancer(mo);
+    mo.graine = 42; mo.fin = mo.mois + 120; demarrer(mo);
+    for (let k = 0; k < 40 && !mo.combats.length; k++) window.cites.moisSuivant();
+    o.lance = o0; o.combat = mo.combats.length; o.puissance = !!document.querySelector('#contenu th[title^="Puissance"]') && /Guerres et menaces/.test(document.querySelector('#contenu').textContent);
+    o.ileCombat = mo.combats.length ? mo.carte.cases[mo.combats[0].cell].ile : -1;
+    document.querySelector('#contenu').scrollTop = 0; return o;
+  });
+  if (sp.combat) await s.waitForFunction((i) => window.cites.ileVue === i, sp.ileCombat, { timeout: 60000 }).catch(() => errs.push('militaire : la visite ne va pas voir la bataille'));
+  await s.waitForTimeout(2500); await s.screenshot({ path: `${out}/militaire-spectateur.png` });
+  ok(sp.lance && sp.combat && sp.puissance, 'militaire : spectateur ' + JSON.stringify(sp));
+  militaire = { ...r, spectateur: sp };
+  await s.context().close();
+}
+if (process.argv[3] === 'militaire') {
+  console.log(errs.length ? 'ÉCHEC ui (militaire)' : 'OK  ui (militaire)', JSON.stringify(militaire), '\n' + errs.slice(0, 8).join('\n'));
+  await b.close(); srv.close(); process.exit(errs.length ? 1 : 0);
+}
 
 // ── Bureau ───────────────────────────────────────────────────
 const p = await ouvrir({ viewport: { width: 1440, height: 860 } });
@@ -381,6 +464,6 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
   await t.context().close();
 }
 
-console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres, spect }), '\n' + errs.slice(0, 8).join('\n'));
+console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres, spect, militaire }), '\n' + errs.slice(0, 8).join('\n'));
 await b.close(); srv.close();
 process.exit(errs.length ? 1 : 0);
