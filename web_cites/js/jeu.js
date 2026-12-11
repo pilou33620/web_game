@@ -3,31 +3,13 @@
 //  Le moteur ne pose que des quartiers (contenu 'quartiers') ; la simulation (simulation.js) décide, ce module reporte son état.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../graphismes/three/three.module.js';
-import { Engine, QUALITY, EN_DIRECT } from '../graphismes/engine/Engine.js';
-import { Terrain } from '../graphismes/engine/Terrain.js';
-import { Vegetation } from '../graphismes/engine/Vegetation.js';
-import { Buildings, Roads, Rails, PowerLines, CATALOG } from '../graphismes/engine/Buildings.js';
-import { Ambiance } from '../graphismes/engine/Ambiance.js';
-import { Weather } from '../graphismes/engine/Weather.js';
-import { Particles } from '../graphismes/engine/Particles.js';
-import { Catastrophes } from '../graphismes/engine/Catastrophes.js';
-import { Clouds } from '../graphismes/engine/Clouds.js';
-import { Vehicles } from '../graphismes/engine/Vehicles.js';
-import { LightPools } from '../graphismes/engine/Lights.js';
-import { Horizon } from '../graphismes/engine/Horizon.js';
-import { Ambient } from '../graphismes/engine/Ambient.js';
-import { Liaisons } from '../graphismes/engine/Liaisons.js';
-import { QuartiersVie, ICONES } from '../graphismes/engine/QuartiersVie.js';
-import { Rivers } from '../graphismes/engine/Rivers.js';
-import { Pollution } from '../graphismes/engine/Pollution.js';
-import { Ferries } from '../graphismes/engine/Ferries.js';
-import { STYLE } from '../graphismes/engine/models.js';
+import { QUALITY, EN_DIRECT } from '../graphismes/engine/Engine.js';
+import { creerVille } from '../graphismes/engine/Ville.js';
+import { ICONES } from '../graphismes/engine/QuartiersVie.js';
 import { CORNERS } from '../graphismes/engine/hex.js';
 import { makeRng } from '../graphismes/engine/noise.js';
-import { ETATS } from '../graphismes/engine/Quartiers.js';
 import { setSaison } from '../graphismes/engine/Epoques.js';
 import { SAISON } from '../graphismes/engine/shared.js';
-import { typeSpecialise } from '../graphismes/engine/Specialites.js'; // (inscrit les spécialités au catalogue, avant Buildings)
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
 import { RES, TYPES, CATEGORIES, ROUTE, ARRETS, VOISINAGE, TECHS, PROFILS, OBJECTIFS, BONUS_ILE } from './donnees.js';
 import { specialitesDe } from './specialites/index.js';
@@ -57,42 +39,12 @@ const heure = () => acc / DUREE_MOIS * 24;
 const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 🕐 ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`; };
 
 // ── Le moteur ────────────────────────────────────────────────
-const e = new Engine($('#app'), banc ? { quality: 'haute', contenu: 'quartiers' } : { quality: G.preset, reglages: G.reglages, contenu: 'quartiers' });
-e.weather = e.add(new Weather(e));
-e.ambiance = e.add(new Ambiance(e)); e.ambiance.setShadowSize?.(e.q.shadow);
-e.terrain = e.add(new Terrain(e));
-e.vegetation = new Vegetation(e);
-e.buildings = e.add(new Buildings(e));
-e.roads = new Roads(e, e.buildings.neonMat, e.buildings.winMat);
-e.rails = new Rails(e);
-e.trams = new Rails(e, { tram: true }); // (la voie fine des trams, au ras des routes)
-e.power = e.add(new PowerLines(e, e.buildings.bodyMat));
-e.vehicles = e.add(new Vehicles(e, e.buildings.bodyMat, e.buildings.winMat));
-e.particles = e.add(new Particles(e));
-e.catastrophes = e.add(new Catastrophes(e)); // (éruption, tornade, vague : jouerCatastrophes)
-e.clouds = e.add(new Clouds(e));
-e.props = new THREE.Group(); e.scene.add(e.props);
-e.lights = e.add(new LightPools(e));
-e.horizon = new Horizon(e);
-e.ambient = e.add(new Ambient(e));
-e.liaisons = e.add(new Liaisons(e));
-e.quartiersVie = e.add(new QuartiersVie(e));
-e.rivers = e.add(new Rivers(e));
-e.pollution = e.add(new Pollution(e)); // (après Vegetation et Rivers : il salit leur feuillage et leurs rubans)
-e.ferries = e.add(new Ferries(e));
-e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');
-STYLE.roads = 'goudron'; STYLE.quartiers = 'dense'; // (avant toute pose : les modèles des quartiers en dépendent)
-e.rig.maxDist = 520;
-window.hexa = e;
-
 const grid = carteArchipel({ terrasses: true });
-e.grid = grid; e.terrain.build(grid); e.rivers.build(grid.chains); e.liaisons.dirty = true;
-e.vegetation.populate(grid, 'archipel'); e.clouds.layout(grid, 'archipel'); e.horizon.build(grid, 'archipel');
-e.roads.setStyle('bords'); e.rig.bounds = grid.extent * 0.85;
+const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
+window.hexa = e;
 const carte = S.carteDepuisGrille(grid, ILES);
 e.ambiance.setHour(10); e.ambiance.speed = 0;
 e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
-e.start();
 
 // le curseur : le contour de la case visée
 const pts = [...CORNERS, CORNERS[0]].map(([x, z]) => new THREE.Vector3(x * 0.93, 0, z * 0.93));
@@ -107,7 +59,7 @@ let calque = null, modeCalque = '';
 // ── L'état ───────────────────────────────────────────────────
 let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false, ferriesPoses = '', trainsPoses = '';
 const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
-const appliques = new Map(); // case → { type, etat } posé dans le moteur
+e.ville.rng = rngVue; // (les arbres qui repoussent tirent du même hasard)
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
 const pile = [], refaits = []; // instantanés (S.sauver) pour annuler et refaire ; vidés quand un mois passe
 
@@ -133,29 +85,18 @@ const annuler = () => revenir(pile, refaits, 'Action annulée'), refaire = () =>
 // ── Le moteur suit la simulation ─────────────────────────────
 const portDe = (ile) => ile.quartiers.find(q => q.type === 'port' && q.etat === 'actif').c;
 function synchroniser() {
-  const B = e.buildings, V = e.vegetation, vus = new Set(); let routes = false, arbres = false;
-  const defricher = (cell) => { if (V.items.some(it => it.cell === cell)) { V.clearCell(cell); arbres = true; } };
+  const Vi = e.ville, vus = new Set();
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c);
-      let type = typeSpecialise(q.type, q.specs.slice(0, S.slots(q))); if (!CATALOG[type]) type = `moderne_q_${q.type}`; // (une spécialité sans visuel : le quartier de base)
-      if (!CATALOG[type]) type = 'champ'; // (un quartier que ce moteur ne dessine pas encore : un champ)
-      const etat = q.etat === 'actif' ? 'niveau' + q.niveau : q.etat, a = appliques.get(q.c);
-      if (!a || a.type !== type) {
-        if (cell.building) B.remove(cell);
-        if (cell.road) { cell.road = false; routes = true; }
-        defricher(cell); B.add(cell, type, { force: true, variant: ETATS.indexOf(etat), animate: charge });
-        appliques.set(q.c, { type, etat });
-      } else if (a.etat !== etat) { e.quartiersVie.etat(cell, etat); a.etat = etat; }
-      if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => e.quartiersVie.evenement('lancement', cell), 1500); }
+      Vi.poser(cell, q.type, { specialites: q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + q.niveau : q.etat, animer: charge });
+      if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
-    for (const r of ile.routes) { vus.add(r); if (!grid.cells[r].road) { grid.cells[r].road = true; routes = true; defricher(grid.cells[r]); } }
+    for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
   }
-  const repousser = (cell) => { V.populateCell(cell, rngVue); arbres = true; }; // une case rendue à la nature reverdit
-  for (const c of [...appliques.keys()]) if (!vus.has(c)) { B.remove(grid.cells[c]); appliques.delete(c); if (!grid.cells[c].road) repousser(grid.cells[c]); }
-  for (const c of grid.cells) if (c.road && !vus.has(c.i)) { c.road = false; routes = true; repousser(c); }
-  if (arbres) V.rebuild();
-  if (routes) { e.roads.rebuild(); e.emit('roads'); }
+  for (const it of [...e.buildings.items.values()]) if (!vus.has(it.cell.i)) Vi.retirer(it.cell);
+  for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
+  Vi.refaire();
   e.liaisons.dirty = true;
   const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
   const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
