@@ -60,7 +60,10 @@ def jeux(racine=RACINE):
 def arreter(proc):
     """Arrête le serveur d'un jeu et ses enfants (le script de lancement et le binaire)."""
     try:
-        os.killpg(proc.pid, signal.SIGTERM)
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:  # Windows : pas de groupe de processus, taskkill arrête l'arbre
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
     except OSError:
         pass
 
@@ -154,8 +157,9 @@ def main():
     p.add_argument("--sans-jeux-serveur", action="store_true", help="ne pas démarrer les serveurs des jeux")
     args, _ = p.parse_known_args()  # options des autres outils (--sans-maj...) ignorées
     hote = "127.0.0.1" if args.local else "0.0.0.0"
-    for sig in (signal.SIGTERM, signal.SIGHUP):  # arrêt du service, terminal fermé : atexit arrête aussi les jeux
-        signal.signal(sig, lambda *_: sys.exit(0))
+    for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):  # arrêt du service, terminal fermé : atexit arrête aussi les jeux (pas de SIGHUP sous Windows)
+        if sig is not None:
+            signal.signal(sig, lambda *_: sys.exit(0))
     if not args.sans_jeux_serveur:
         demarrer_serveurs()
     serveur = ThreadingHTTPServer((hote, args.port), functools.partial(Requete, directory=str(RACINE)))

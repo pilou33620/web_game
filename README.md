@@ -29,6 +29,11 @@ sh demarrer_WEB_GAME.sh              # http://<ip>:8803/
 sh demarrer_WEB_GAME.sh --local --port 9000
 ```
 
+Sous **Windows** : double-cliquer sur `demarrer_WEB_GAME.bat` (il faut [Python 3](https://www.python.org/downloads/),
+coché « Add python.exe to PATH » à l'installation). Le navigateur s'ouvre sur http://localhost:8803/ ; fermer la fenêtre
+noire arrête le launcher. Trouve le coupable a besoin de `sh` et de Rust : sous Windows, seuls les jeux sans serveur
+(dont Cités de l'archipel) marchent.
+
 Sur le Raspberry Pi, c'est le [web_launcher](https://github.com/pilou33620/web_launcher) qui le lance
 (carte **Web Game**, port 8803).
 
