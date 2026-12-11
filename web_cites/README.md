@@ -35,18 +35,18 @@ Sur tablette : un toucher fait l'action de l'outil (puis montre la case), un app
 
 ```
 index.html             l'interface
-js/donnees.js          ressources, voisinage, types de quartiers, technologies, profils d'IA, objectifs
-js/specialites/        les règles des spécialités, un fichier par famille (format : LISEZMOI.md)
-js/simulation.js       la simulation, pure (tourne aussi sous Node), un pas par mois
 js/jeu.js              le rendu (moteur) et l'interface
-graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici
+graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation
 outils/maj-graphismes.sh
 tests/
 ```
 
-Les visuels des quartiers et des spécialités sont dans le moteur (`src/engine/Quartiers.js`, `src/engine/specialites/`) ;
-les règles sont ici. Les identifiants des spécialités doivent être les mêmes, dans le même ordre, des deux côtés :
-`tests/specialites.mjs` le vérifie.
+Les règles et la simulation sont dans le moteur (web_engine_3D, `src/ville/` : `donnees.js` ressources, voisinage, types de quartiers,
+technologies, profils d'IA, objectifs ; `simulation.js` la simulation, pure, un pas par mois ; `gestion.js`, `environnement.js`,
+`catastrophes.js`) ; ses valeurs sont le catalogue par défaut, celui de ce jeu. Les spécialités y sont déclarées une seule fois, règles et
+dessin ensemble (`src/engine/specialites/<famille>.js`, mode d'emploi : `src/engine/specialites/LISEZMOI.md`). Pour changer une règle :
+la modifier dans web_engine_3D (avec ses tests, `npm test`), `npm run lib`, puis `outils/maj-graphismes.sh` ici ; ou, propre à ce jeu
+seulement, la changer dans jeu.js avant `creerMonde` (README du moteur, « Simulation de ville »).
 
 ## Mettre à jour les graphismes
 
@@ -60,10 +60,8 @@ Le workflow `.github/workflows/graphismes-web_cites.yml` le fait chaque lundi et
 ## Tests
 
 ```bash
-node tests/specialites.mjs        # règles des spécialités, et accord avec le moteur
-node tests/simulation.test.mjs    # dix ans de simulation sur la vraie carte
-node tests/gestion.test.mjs       # budget, emprunts, météo et événements, difficulté
-node tests/environnement.test.mjs # air, eau, sols, santé, CO₂
 node tests/jeu.mjs <dossier>      # le jeu dans Chromium, avec des captures
 node tests/ui.mjs <dossier>       # l'interface : accueil, budget, emprunt, réparation, dépollution, calques, ferry, sauvegardes, annuler, tablette
 ```
+
+Les tests des règles et de la simulation (spécialités, simulation, gestion, environnement) sont dans le moteur : `tests/ville/`.

@@ -11,9 +11,9 @@ import { makeRng } from '../graphismes/engine/noise.js';
 import { setSaison } from '../graphismes/engine/Epoques.js';
 import { SAISON } from '../graphismes/engine/shared.js';
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
-import { RES, TYPES, CATEGORIES, ROUTE, ARRETS, VOISINAGE, TECHS, PROFILS, OBJECTIFS, BONUS_ILE } from './donnees.js';
-import { specialitesDe } from './specialites/index.js';
-import * as S from './simulation.js';
+import { RES, TYPES, CATEGORIES, ROUTE, ARRETS, VOISINAGE, TECHS, PROFILS, OBJECTIFS, BONUS_ILE } from '../graphismes/ville/donnees.js';
+import { specialitesDe } from '../graphismes/ville/specialites.js';
+import * as S from '../graphismes/ville/simulation.js';
 
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('fr-FR'), signe = (n) => (n > 0 ? '+' : '') + fmt(n);
 const CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller';
