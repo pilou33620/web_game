@@ -29,6 +29,7 @@ export const U = {
   uFowOn: { value: 0 },         // brouillard de guerre actif
   uFowExtent: { value: 50 },    // demi-taille couverte par le masque
   uFowCenter: { value: new THREE.Vector2() }, // centre de la carte (grid.cx, grid.cz)
+  uSkyHor: { value: new THREE.Color(0xbfd8f0) }, uSkyZen: { value: new THREE.Color(0x3f8eea) }, // ciel reflété par l'eau (niveaux d'eau 1 et 2)
 };
 
 export const NOISE_GLSL = `
@@ -38,6 +39,30 @@ export const NOISE_GLSL = `
   float cloudShade(vec2 p, vec2 off, float k){
     float n = vnoise(p * 0.045 + off) * 0.6 + vnoise(p * 0.11 + off * 1.7) * 0.4;
     return smoothstep(0.62 - k * 0.28, 0.78 - k * 0.25, n) * min(1.0, k * 1.4);
+  }`;
+
+/** Eau (niveaux 1 et 2, define EAU) : vaguelettes à plusieurs échelles et ciel reflété ; partagés par la mer (Terrain) et les rivières.
+ *  À inclure après NOISE_GLSL. */
+export const EAU_GLSL = `
+  uniform vec3 uSkyHor, uSkyZen;
+  // Pente de la surface : six trains de rides croisés, du clapot au frisson ; ceux qui tombent sous quelques pixels s'effacent (pas de moiré)
+  vec2 vaguelettes(vec2 p, float t, float px){
+    vec2 s = vec2(0.0); float f = 1.9;
+    p += vec2(vnoise(p * 0.35), vnoise(p * 0.35 + 9.0)) * 2.5; // trains déformés : pas de quadrillage régulier
+    for (int k = 0; k < 6; k++) {
+      float a = float(k) * 2.39996 + 0.5; vec2 d = vec2(cos(a), sin(a));
+      s += d * cos(dot(p, d) * f + t * sqrt(f) * 1.6 + float(k) * 1.7) * smoothstep(3.0, 9.0, 6.2832 / (f * px)) / (1.0 + float(k) * 0.3);
+      f *= 1.55;
+    }
+    return s;
+  }
+  // Ciel vu dans la direction r (monde) depuis le point p : dégradé de l'horizon au zénith, et les nuages qui font les ombres au sol
+  // (même champ que cloudShade, pris à la hauteur où ils passent)
+  vec3 cielReflet(vec3 r, vec2 p, vec2 off, float k){
+    float y = max(r.y, 0.03);
+    vec3 c = mix(uSkyHor, uSkyZen, pow(smoothstep(0.0, 0.5, y), 0.7));
+    float nu = cloudShade(p + r.xz / y * 14.0, off, k);
+    return mix(c, uSkyHor * 1.2 + 0.03, nu * 0.35);
   }`;
 
 /** Déclarations pour le brouillard de vallée et le brouillard de guerre. */

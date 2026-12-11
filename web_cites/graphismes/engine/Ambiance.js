@@ -32,7 +32,8 @@ export const PRESETS = [
   { id: 'nuit', name: 'Nuit', hour: 0.5 },
 ];
 
-const _c = new THREE.Color(), _blanc = new THREE.Color(1, 1, 1);
+const _c = new THREE.Color(), _blanc = new THREE.Color(1, 1, 1), _c2 = new THREE.Color();
+const MOON = new THREE.Vector3(-0.45, 0.75, -0.35).normalize(); // la lune (et la lumière de la nuit)
 const COLOR_KEYS = ['zen', 'hor', 'fog', 'sun', 'hs', 'hg', 'deep', 'shal', 'tint'];
 const NUM_KEYS = ['sunI', 'hi', 'night', 'bloom', 'sat', 'exp', 'haze']; // haze : voile d'air (lointains noyés dans la couleur de la brume)
 
@@ -57,16 +58,64 @@ export class Ambiance {
     scene.fog = new THREE.Fog(0xffffff, 40, 160);
     scene.background = new THREE.Color(0xbfd8f0);
 
-    // Dôme de ciel en dégradé + halo solaire
-    this.skyU = { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3() }, uSun: { value: new THREE.Color() } };
+    // Dôme de ciel en dégradé + halo solaire ; niveau de ciel (engine.q.ciel, define CIEL) 1 : lueur du lever et du coucher sur l'horizon,
+    // étoiles et lune la nuit ; 2 : en plus, un voile de nuages d'altitude qui épaissit avec la météo
+    this.ciel = 0;
+    this.skyU = { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3() }, uSun: { value: new THREE.Color() },
+      uGlow: { value: new THREE.Color() }, uMoonDir: { value: new THREE.Vector3(MOON.x, 0.08, MOON.z).normalize() } /* (bien plus basse que la lumière de la nuit : visible des vues rasantes) */, uMoon: { value: 0 }, uStars: { value: 0 }, uRot: { value: 0 }, uCover: { value: 0 },
+      uDeck: { value: new THREE.Color() }, uDeckOff: { value: new THREE.Vector2() }, uTime: U.uTime };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
-      uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, fog: false, defines: { CIEL: 0 },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform vec3 uZen, uHor, uSun, uSunDir; varying vec3 vDir;
+        #if CIEL >= 1
+          uniform vec3 uGlow, uMoonDir, uDeck; uniform vec2 uDeckOff; uniform float uMoon, uStars, uRot, uCover, uTime;
+          float h31(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); vec3 k = vec3(i, 0.0);
+            return mix(mix(h31(k), h31(k + vec3(1,0,0)), f.x), mix(h31(k + vec3(0,1,0)), h31(k + vec3(1,1,0)), f.x), f.y); }
+        #endif
         void main(){ vec3 d = normalize(vDir);
           float h = smoothstep(-0.02, 0.32, d.y);
           vec3 c = mix(uHor, uZen, pow(h, 0.6));
           float s = max(dot(d, normalize(uSunDir)), 0.0);
+          #if CIEL >= 1
+            // Lever, coucher : lueur chaude couchée sur l'horizon du côté du soleil, un reste rosé tout autour ; ras de l'horizon plus clair
+            float cote = pow(dot(normalize(d.xz + 1e-5), normalize(uSunDir.xz + 1e-5)) * 0.5 + 0.5, 3.0), y = max(d.y, 0.0);
+            c += uGlow * (cote * exp(-y * 6.0) + 0.22 * exp(-y * 3.0));
+            c = mix(c, uHor * 1.08, (1.0 - smoothstep(0.0, 0.07, abs(d.y))) * 0.3);
+            // Étoiles : une sur cinquante cases d'une grille sur la sphère (qui tourne avec l'heure), d'un pixel environ, scintillantes
+            if (uStars > 0.003) {
+              vec3 q = vec3(cos(uRot) * d.x - sin(uRot) * d.z, d.y, sin(uRot) * d.x + cos(uRot) * d.z) * 240.0;
+              vec3 id = floor(q); float r = h31(id);
+              if (r > 0.98) {
+                vec3 o = vec3(h31(id + 1.3), h31(id + 2.7), h31(id + 4.1)) - 0.5;
+                float px = length(fwidth(q)), dd = length(fract(q) - 0.5 - o * 0.5);
+                float st = (1.0 - smoothstep(0.0, max(px * 0.9, 0.05), dd)) * (r - 0.98) * 50.0 * (0.75 + 0.25 * sin(uTime * (2.0 + r * 3.0) + r * 90.0));
+                c += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), h31(id + 6.1)) * st * uStars * 1.6 * smoothstep(0.03, 0.3, d.y);
+              }
+            }
+            // Lune : disque pâle tacheté (mers), halo laiteux
+            float m = dot(d, uMoonDir);
+            if (uMoon > 0.003 && m > 0.9) {
+              vec3 t1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uMoonDir);
+              vec2 mp = vec2(dot(d, t1), dot(d, t2)) / 0.022;
+              float disc = 1.0 - smoothstep(0.92, 1.0, length(mp));
+              vec3 mc = vec3(1.0, 0.97, 0.9) * (0.62 + 0.45 * vn(mp * 2.3 + 4.0) * vn(mp * 5.1)) * 1.05;
+              c = mix(c, mc, disc * uMoon);
+              c += vec3(0.7, 0.75, 0.9) * (pow(max(m, 0.0), 1500.0) * 0.3 + pow(max(m, 0.0), 80.0) * 0.08) * uMoon;
+            }
+            #if CIEL >= 2
+              // Voile d'altitude : cirrus étirés par beau temps, plafond qui défile et s'assombrit par temps couvert ; la lueur le teinte
+              if (d.y > 0.0) {
+                vec2 cp = d.xz / (d.y + 0.08) * 1.4 + uDeckOff;
+                float n = vn(cp * vec2(1.0, 2.6)) * 0.5 + vn(cp * 2.3 + 7.0) * 0.3 + vn(cp * 5.2 + 3.0) * 0.2;
+                float cv = mix(0.3, 0.92, uCover);
+                float a = smoothstep(1.0 - cv, 1.25 - cv * 0.9, n) * smoothstep(0.0, 0.15, d.y) * mix(0.45, 0.95, uCover);
+                vec3 dc = uDeck * (0.8 + 0.35 * n) + uGlow * cote * 1.3;
+                c = mix(c, dc, a);
+              }
+            #endif
+          #endif
           c += uSun * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.18);
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
@@ -147,7 +196,7 @@ export class Ambiance {
     const elev = 0.12 + Math.max(0, Math.sin(dayT * Math.PI)) * 0.68; // soleil assez bas : ombres longues
     const az = dayT * Math.PI + 0.6;
     const dayDir = new THREE.Vector3(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev) * 0.6 + 0.4).normalize();
-    const moonDir = new THREE.Vector3(-0.45, 0.75, -0.35).normalize();
+    const moonDir = MOON;
     this.sunDir.copy(dayDir).lerp(moonDir, clamp((s.night - 0.3) / 0.6, 0, 1)).normalize();
 
     // Effets de la météo : ciel couvert = moins de soleil, couleurs grisées
@@ -207,6 +256,21 @@ export class Ambiance {
     this.skyU.uZen.value.copy(s.zen); this.skyU.uHor.value.copy(s.hor);
     this.skyU.uSun.value.copy(s.sun).multiplyScalar(1 - overcast);
     this.skyU.uSunDir.value.copy(dayDir);
+    const ciel = e.q?.ciel ?? 0;
+    if (ciel !== this.ciel) { this.ciel = this.sky.material.defines.CIEL = ciel; this.sky.material.needsUpdate = true; }
+    if (ciel) {
+      const u = this.skyU, h = this.hour, clair = 1 - overcast * 0.9;
+      const lueur = clamp(Math.max(1 - Math.abs(h - 18.7) / 2.4, 1 - Math.abs(h - 6.2) / 2.2), 0, 1); // autour du lever (6 h) et du coucher (18 h)
+      u.uGlow.value.copy(s.hor).lerp(_c2.setHex(0xff7a48), 0.45).lerp(s.sun, 0.3).multiplyScalar(lueur * lueur * 0.6 * clair);
+      u.uSun.value.multiplyScalar(1 - smoothstep(0.25, 0.6, s.night)); // la nuit, la lune remplace le soleil
+      const voile = clamp(overcast + W.fog * 0.7 + (W.dust || 0), 0, 1);
+      u.uStars.value = smoothstep(0.35, 0.85, s.night) * clamp(1 - voile * 1.3, 0, 1);
+      u.uMoon.value = smoothstep(0.25, 0.7, s.night) * clamp(1 - voile * 1.1, 0, 1);
+      u.uRot.value = h / 24 * Math.PI * 2;
+      u.uCover.value = clamp(overcast + W.fog * 0.3, 0, 1);
+      u.uDeck.value.copy(s.hor).lerp(_blanc, 0.35 * (1 - s.night)).lerp(_c2.setRGB(0.42, 0.45, 0.5).multiplyScalar(1 - s.night * 0.8), overcast * 0.7).multiplyScalar(1 - (W.storm || 0) * 0.35);
+      const wv = 0.004 * (0.3 + (W.wind ?? 0.4)) * dt; u.uDeckOff.value.x += Math.cos(W.windDir ?? 0.6) * wv * 20; u.uDeckOff.value.y += Math.sin(W.windDir ?? 0.6) * wv * 20;
+    }
     U.uSunDir.value.copy(this.sunDir);
     if (rig) { this.sky.position.copy(rig.cam.position); this.sky.scale.setScalar(rig.cam.far * 0.9); }
     const fog = e.scene.fog;
@@ -226,6 +290,7 @@ export class Ambiance {
       wu.uDeep.value.copy(s.deep).lerp(grey, overcast * 0.3);
       wu.uShallow.value.copy(s.shal);
       wu.uSky.value.copy(s.hor).lerp(new THREE.Color(0.3, 1, 0.65), au * 0.4); // reflets d'aurore sur l'eau
+      U.uSkyHor.value.copy(wu.uSky.value); U.uSkyZen.value.copy(s.zen); // (niveaux d'eau 1 et 2 : le ciel reflété)
       wu.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.45 * (1 - s.night * 0.9));
       wu.uWave.value = 0.7 + (e.weather?.s.wind ?? 0.4) * 1.2;
     }
