@@ -76,7 +76,8 @@
   /* le conseiller (caché quand une fiche est ouverte) */
   #conseil { left: var(--sl); bottom: 8px; width: min(330px, calc(100vw - var(--sl) - 16px)); padding: 9px 11px; display: none; z-index: 5; border-color: rgba(255, 201, 77, 0.5); }
   #conseil.on { display: block; } #fiche.on ~ #conseil { display: none; }
-  #conseil p { margin: 4px 0 8px; }
+  #conseil ol { margin: 4px 0 8px; padding-left: 20px; } #conseil li { margin-bottom: 4px; } #conseil select { max-width: 150px; }
+  .pensees { margin-top: 6px; max-height: 260px; overflow-y: auto; border-top: 1px solid rgba(255, 255, 255, 0.15); padding-top: 4px; } .pensees > div { margin: 2px 0; } /* ia : ce que pense l'île */
   /* panneaux repliés */
   body.sans-palette #palette, body.sans-cote #cote { display: none; }
   .languette { position: fixed; top: 50%; transform: translateY(-50%); z-index: 6; width: 26px; min-width: 0; height: 64px; padding: 0; font-size: 22px; font-weight: 700; line-height: 1; color: var(--or); cursor: pointer; }
@@ -142,7 +143,7 @@
 <aside id="cote" class="panneau"><nav id="onglets"></nav><div id="contenu"></div></aside>
 <button id="tPalette" class="panneau languette"></button><button id="tCote" class="panneau languette"></button>
 <section id="fiche" class="panneau" aria-live="polite"></section>
-<div id="conseil" class="panneau" role="status"><b>🧭 Conseiller</b><p id="conseilTxt"></p><div class="ligne"><button data-c="couper">Couper le conseiller</button><button data-c="compris" class="on">Compris</button></div></div>
+<div id="conseil" class="panneau" role="status"><div class="ligne"><b>🧭 Conseiller</b><select id="conseilStyle" aria-label="Style du conseiller"></select></div><ol id="conseilTxt"></ol><div class="ligne"><button data-c="couper">Couper le conseiller</button><button data-c="compris" class="on">Compris</button></div></div>
 <div id="bulle"></div>
 <div id="messages" aria-live="polite"></div>
 <div id="accueil" class="ecran"><div class="panneau">
@@ -154,7 +155,7 @@
   <details><summary>Charger une sauvegarde</summary><div id="aSauvegardes"></div></details>
   <h3>Nouvelle partie</h3>
   <div class="ligne"><label>Difficulté <select id="aDifficulte"></select></label><label title="Éruptions, raz-de-marée, grandes crues, séismes, tornades : fixé pour toute la partie">Catastrophes <select id="aCatastrophes"></select></label><label>Graine <input id="aGraine" placeholder="vide : au hasard" size="14" autocomplete="off"></label><label title="Bases, armées, défenses, guerres entre îles, pirates et envahisseurs ; vaut aussi pour « Regarder les IA jouer »"><input type="checkbox" id="aMilitaire"> ⚔️ Mode militaire</label></div>
-  <small>La même graine, la même difficulté et la même île redonnent la même partie (rivalités, météo, choix des IA).</small>
+  <small id="aDiffTxt"></small><br><small>La même graine, la même difficulté et la même île redonnent la même partie (dirigeants des îles tirés au hasard, rivalités, météo, choix des IA).</small>
   <div id="choixIles"></div>
   <h3>👀 Regarder les IA jouer</h3>
   <div class="ligne"><small>Les douze îles aux mains des IA (difficulté, catastrophes et graine ci-dessus) ; à la fin, le podium.</small><label>Durée <select id="aDuree"><option value="10">10 ans</option><option value="20" selected>20 ans</option><option value="50">50 ans</option></select></label><button id="aSpectateur">👀 Regarder les IA jouer</button></div>
@@ -164,7 +165,7 @@
   <p><button id="mReprendre">Reprendre</button> <button id="mNouvelle">Nouvelle partie</button></p>
   <p class="doux" id="mInfo"></p>
   <h3>Sauvegardes</h3><div id="mSauvegardes"></div><small>La sauvegarde automatique a lieu tous les trois mois et à la fermeture.</small>
-  <h3>Conseiller</h3><label><input type="checkbox" id="mConseiller"> Afficher les conseils (premiers pas, puis selon la situation)</label>
+  <h3>Conseiller</h3><label><input type="checkbox" id="mConseiller"> Afficher les conseils (les 3 meilleures actions du moment et leurs raisons)</label> <label>Style <select id="mStyle" aria-label="Style du conseiller"></select></label>
   <h3>Aide</h3>
   <p class="doux">Choisissez un quartier dans la palette puis touchez (ou cliquez) une case de votre île ; un quartier ne marche que s'il est relié au centre-ville par d'autres quartiers ou des routes.
   Au doigt : un toucher fait l'action de l'outil, un appui long inspecte la case (fiche et aperçu) ; deux doigts zooment et tournent, la bulle d'orientation incline la vue.

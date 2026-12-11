@@ -1,4 +1,4 @@
-// L'interface dans Chromium : difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
+// L'interface dans Chromium : les IA des îles (conseiller et style, dirigeants, ce que pense l'île), difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
 // ferry, train, bus et tram, météo, politique (lois, opinion, élection), le mode militaire, menu Graphismes, trois emplacements de sauvegarde, le mode spectateur, le test des performances (premier lancement passé,
 // puis relancé du menu et appliqué), puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
 // (?banc=non : sans réglage enregistré, le jeu ferait d'abord le test des performances)
@@ -33,11 +33,91 @@ const OUTILS = () => {
   window.libre = (ile, filtre = () => true) => { const { monde: m, S } = window.cites, C = m.carte.cases; for (const q of [...ile.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === ile.id && C[n].sol && !S.quartierEn(m, n) && filtre(C[n])) return n; };
 };
 
+// ── Les IA des îles : le conseiller (3 conseils, choix du style), l'onglet Commerce (dirigeant, agenda), le panneau « ce que pense l'île »,
+// le spectateur (dirigeants au classement). Vaut avec ou sans les IA de décision (replis : besoins, agenda du dirigeant).
+// node tests/ui.mjs [dossier] ia : ce bloc seulement.
+let ia;
+if (!process.argv[3] || process.argv[3] === 'ia') {
+  const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  await p.evaluate(OUTILS);
+  const acc = await p.evaluate(() => { const t = () => document.querySelector('#aDiffTxt').textContent, $ = (s) => document.querySelector(s), n = t();
+    $('#aDifficulte').value = 'difficile'; $('#aDifficulte').dispatchEvent(new Event('change')); return { normal: n, difficile: t() }; });
+  ok(/±10 %/.test(acc.normal) && /10 mois/.test(acc.normal) && /bonus caché/.test(acc.normal) && /±3 %/.test(acc.difficile) && /18 mois/.test(acc.difficile), 'ia : textes de difficulté ' + JSON.stringify(acc));
+  await p.evaluate(() => { localStorage.removeItem('web_cites:conseiller'); localStorage.removeItem('web_cites:conseiller-style'); const $ = (s) => document.querySelector(s);
+    $('#aDifficulte').value = 'normal'; $('#aGraine').value = '777'; $('#choixIles button:nth-child(9)').click(); });
+  await p.waitForTimeout(1500);
+  const r = await p.evaluate(() => {
+    const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), o = {};
+    const items = () => document.querySelectorAll('#conseil.on #conseilTxt li').length;
+    o.trois = items() === 3; o.premier = $('#conseilTxt').textContent.slice(0, 160);
+    o.dirigeants = m.iles.filter(i => i.ia).every(i => i.dirigeant?.cle);
+    $('#conseilStyle').value = 'marchand'; $('#conseilStyle').dispatchEvent(new Event('change'));
+    o.style = localStorage.getItem('web_cites:conseiller-style') === 'marchand' && $('#mStyle').value === 'marchand' && items() >= 1 && items() <= 3;
+    $('#conseil [data-c="compris"]').click(); o.compris = !$('#conseil').classList.contains('on');
+    for (const t of ['energie', 'aqueduc', 'dechets', 'residentiel', 'residentiel', 'commerce']) S.construire(m, j, t, libre(j));
+    for (let k = 0; k < 4; k++) window.cites.moisSuivant();
+    j.tresor = 2500; window.cites.moisSuivant(); j.tresor = 2500; S.calculer(m, j);
+    $('#conseilStyle').value = 'savante'; $('#conseilStyle').dispatchEvent(new Event('change'));
+    o.revient = items() >= 1 && items() <= 3; o.risque = !!document.querySelector('#conseilTxt .mal'); o.texte = $('#conseilTxt').textContent.slice(0, 200);
+    return o;
+  });
+  for (const k of ['trois', 'dirigeants', 'style', 'compris', 'revient', 'risque']) ok(r[k], `ia : conseiller ${k} ${JSON.stringify(r)}`);
+  await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ia-conseiller.png` });
+  // l'onglet Commerce : dirigeant, style et agenda de chaque île ; puis « ce que pense l'île », filtré par IA
+  const c = await p.evaluate(() => {
+    const m = window.cites.monde, $ = (s) => document.querySelector(s), o = {};
+    $('#onglets [data-onglet="commerce"]').click();
+    const cartes = [...document.querySelectorAll('#contenu [data-ile-dirigeant]')];
+    o.iles = cartes.length === m.iles.filter(i => i.ia).length;
+    o.dirigeant = cartes.some(x => /(Le|La) (Conquérant|Bâtisseuse|Marchand|Savante|Pionnier|Gardien)/.test(x.textContent) && /🎯/.test(x.textContent));
+    const ile = m.iles.find(i => i.ia); ile.pensees ||= [];
+    ile.pensees.unshift({ mois: m.mois, ia: 'tresorier', texte: 'Emprunt refusé : la mensualité dépasserait 25 % du revenu', refus: true }, { mois: m.mois, ia: 'batisseur', texte: 'Un château d’eau : l’eau est à 80 %', refus: false });
+    $(`#contenu [data-pensees="${ile.id}"]`).click();
+    const pan = () => $(`#contenu .pensees[data-ile-pensees="${ile.id}"]`);
+    o.panneau = !!pan() && pan().querySelectorAll(':scope > div:not(.ligne)').length >= 2 && !!pan().querySelector('.mal');
+    const f = $('#pFiltre'); f.value = 'tresorier'; f.dispatchEvent(new Event('change', { bubbles: true }));
+    const lignes = [...pan().querySelectorAll(':scope > div:not(.ligne)')];
+    o.filtre = lignes.length >= 1 && lignes.every(x => /Trésorier/.test(x.textContent)) && $('#pFiltre').value === 'tresorier';
+    const f2 = $('#pFiltre'); f2.value = ''; f2.dispatchEvent(new Event('change', { bubbles: true })); // (toutes les IA pour la capture)
+    [...document.querySelectorAll('#contenu h3')].find(h => /dirigeants/.test(h.textContent)).scrollIntoView();
+    return o;
+  });
+  for (const [k, v] of Object.entries(c)) ok(v, `ia : commerce ${k} ${JSON.stringify(c)}`);
+  await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ia-commerce.png` });
+  await p.evaluate(() => document.querySelector('#contenu .pensees').scrollIntoView()); await p.waitForTimeout(500);
+  await p.screenshot({ path: `${out}/ia-pensees.png` });
+  await p.evaluate(() => { document.querySelector('#onglets [data-onglet="archipel"]').click(); });
+  c.archipel = await p.evaluate(() => document.querySelectorAll('#contenu [data-pensees]').length === window.cites.monde.iles.filter(i => i.ia).length && !!document.querySelector('#contenu [data-dirigeant]'));
+  ok(c.archipel, 'ia : archipel (dirigeant et pensées)');
+  await p.context().close();
+  // le spectateur : l'icône du dirigeant au classement ; toucher une île montre ce qu'elle pense
+  const s = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  await s.evaluate(() => { document.querySelector('#aGraine').value = '778'; document.querySelector('#aDuree').value = '10'; document.querySelector('#aSpectateur').click(); });
+  await s.waitForTimeout(1500);
+  const sp = await s.evaluate(() => {
+    const m = window.cites.monde, o = {};
+    for (let k = 0; k < 3; k++) window.cites.moisSuivant();
+    const lignes = [...document.querySelectorAll('#contenu table tr')].slice(1);
+    o.classement = lignes.length === m.iles.length && lignes.every(x => x.querySelector('[data-dirigeant]'));
+    const b = lignes[2].querySelector('[data-aller]'), ile = m.iles[Number(b.dataset.aller)]; b.click();
+    o.pensees = window.cites.ileVue === ile.id && document.querySelector('#contenu .pensees')?.dataset.ilePensees === String(ile.id);
+    return o;
+  });
+  for (const [k, v] of Object.entries(sp)) ok(v, `ia : spectateur ${k} ${JSON.stringify(sp)}`);
+  await s.waitForTimeout(800); await s.screenshot({ path: `${out}/ia-spectateur.png` });
+  ia = { ...r, commerce: c, spectateur: sp };
+  await s.context().close();
+}
+if (process.argv[3] === 'ia') {
+  console.log(errs.length ? 'ÉCHEC ui (ia)' : 'OK  ui (ia)', JSON.stringify(ia), '\n' + errs.slice(0, 8).join('\n'));
+  await b.close(); srv.close(); process.exit(errs.length ? 1 : 0);
+}
+
 // ── Le mode militaire (option de l'accueil) : la base dans la palette, le recrutement, une défense (pose, fiche, amélioration, calque),
 // l'arbre militaire, la guerre et une mission qui part, le panneau Armée ; puis une partie de spectateur militaire (batailles, Puissance).
 // node tests/ui.mjs [dossier] militaire : ce bloc seulement.
 let militaire;
-{
+if (process.argv[3] !== 'ia') {
   const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
   await p.evaluate(OUTILS);
   const accueil = await p.evaluate(() => { const c = document.querySelector('#aMilitaire'); c.checked = true; return !!c && /Mode militaire/.test(c.parentElement.textContent); });
@@ -124,16 +204,16 @@ await p.waitForTimeout(1500);
 const debut = await p.evaluate(() => { const m = window.cites.monde, j = m.iles[m.joueur]; return { diff: m.difficulte, cata: m.catastrophes, graine: m.graine, tresor: j.tresor, conseil: document.querySelector('#conseil.on #conseilTxt')?.textContent || '' }; });
 ok(debut.diff === 'difficile' && debut.graine === 12345 && debut.tresor === 15000, 'accueil : difficulté et graine ' + JSON.stringify(debut));
 ok(debut.cata === 'frequentes', 'accueil : catastrophes fréquentes ' + JSON.stringify(debut));
-ok(/électricité/.test(debut.conseil), 'conseiller : premier pas (électricité) : ' + debut.conseil);
+ok(/lectricit|nergétique/i.test(debut.conseil), 'conseiller : d’abord l’électricité : ' + debut.conseil);
 await p.screenshot({ path: `${out}/ui-debut.png` });
 
 // construire au toucher de la carte, annuler, refaire ; le conseiller passe à l'étape suivante
 const annul = await p.evaluate(async () => {
   const { monde: m } = window.cites, j = m.iles[m.joueur], r = {};
-  document.querySelector('#conseil [data-c="compris"]').click(); r.apresCompris = document.querySelector('#conseilTxt').textContent;
+  document.querySelector('#conseil [data-c="compris"]').click(); r.apresCompris = document.querySelector('#conseil.on #conseilTxt')?.textContent || '';
   document.querySelector('#palette [data-type="energie"]').click();
   const c = libre(j), t0 = j.tresor; taper(c);
-  r.pose = !!window.cites.monde.iles[m.joueur].quartiers.find(q => q.c === c); r.moteur = !!hexa.grid.cells[c].building; r.conseil = document.querySelector('#conseilTxt').textContent;
+  r.pose = !!window.cites.monde.iles[m.joueur].quartiers.find(q => q.c === c); r.moteur = !!hexa.grid.cells[c].building; r.conseil = document.querySelector('#conseil.on #conseilTxt')?.textContent || '';
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
   const j2 = window.cites.monde.iles[m.joueur];
   r.annule = !j2.quartiers.find(q => q.c === c) && j2.tresor === t0 && !hexa.grid.cells[c].building;
@@ -145,7 +225,7 @@ const annul = await p.evaluate(async () => {
   return r;
 });
 ok(annul.pose && annul.moteur && annul.annule && annul.refait && annul.boutons && annul.vide, 'annuler/refaire : ' + JSON.stringify(annul));
-ok(/eau/.test(annul.apresCompris) && /eau/.test(annul.conseil), 'conseiller : étape suivante ' + JSON.stringify(annul));
+ok(!annul.apresCompris && /eau/i.test(annul.conseil), 'conseiller : « Compris » cache, puis les conseils suivants ' + JSON.stringify(annul));
 
 // la base de la ville, puis budget, emprunt, réparation, dépollution, calques, ferry, météo
 const gestion = await p.evaluate(async () => {
@@ -464,6 +544,6 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
   await t.context().close();
 }
 
-console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres, spect, militaire }), '\n' + errs.slice(0, 8).join('\n'));
+console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres, spect, militaire, ia }), '\n' + errs.slice(0, 8).join('\n'));
 await b.close(); srv.close();
 process.exit(errs.length ? 1 : 0);

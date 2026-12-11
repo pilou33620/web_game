@@ -15,9 +15,12 @@ import { RES, TYPES, CATEGORIES, ROUTE, ARRETS, VOISINAGE, TECHS, PROFILS, OBJEC
 import { specialitesDe } from '../graphismes/ville/specialites.js';
 import * as S from '../graphismes/ville/simulation.js';
 import * as P from '../graphismes/ville/politique.js'; // politique (lois, opinion, élections)
+import { DIRIGEANTS, CLES, REGLAGES, attribuer } from '../graphismes/ville/ia/dirigeants.js'; // ia (le socle des dirigeants)
+import * as Cons from '../graphismes/ville/ia/conseiller.js'; // ia
+import * as Dip from '../graphismes/ville/ia/diplomate.js'; // ia (humeur : agenda et raisons, s'il l'expose)
 
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('fr-FR'), signe = (n) => (n > 0 ? '+' : '') + fmt(n);
-const CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller';
+const CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller', CLE_STYLE = 'web_cites:conseiller-style';
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const DUREE_MOIS = 60; // secondes réelles d'une journée de jeu à la vitesse 1 ; une journée (24 h, un cycle jour/nuit) = un mois de simulation
 const ANNULATIONS = 10; // niveaux d'annulation
@@ -130,7 +133,8 @@ function synchroniserMilitaire() {
 
 // ── La partie ────────────────────────────────────────────────
 function demarrer(monde) {
-  m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; compris.clear();
+  m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; compris = ''; vuePensees.ile = null;
+  attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
   const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
   for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
@@ -407,12 +411,12 @@ function majCote() {
   const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
-/** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis tout ce que le conseiller recommande en ce moment. */
+/** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis les premiers pas et les manques du moment. */
 function besoins() {
   const t = j._t, r = j.ratio, d = S.demandeRCI(j), traite = j.traite ?? 1, mot = (v) => v > 0.15 ? '<b class="bon">demandé</b>' : v < -0.15 ? '<b class="mal">en trop</b>' : 'équilibré';
   const ligne = (ok, moyen, nom, val, aide) => `<tr><td>${ok ? '✅' : moyen ? '🟠' : '❌'}</td><td>${nom}${ok ? '' : `<br><small>${aide}</small>`}</td><td class="${ok ? '' : moyen ? '' : 'mal'}">${val}</td></tr>`;
   const res = (k, nom, aide) => ligne(r[k] >= 1.1, r[k] >= 1, `${RES[k].icone} ${nom}`, `${Math.round(Math.min(r[k], 2) * 100)} %`, aide);
-  const afaire = conseils().filter(([, ok]) => ok);
+  const afaire = aFaire().filter(([, ok]) => ok);
   return `<h3>Demande RCI</h3><div class="ligne"><span class="pill rci grand">${jauges(d)}</span><small>
     <b style="color:var(--vert)">R</b> logements : ${mot(d.r)}<br><b style="color:var(--bleu)">C</b> commerces : ${mot(d.c)}<br><b style="color:var(--or)">I</b> industries : ${mot(d.i)}</small></div>
   <small>Une barre au-dessus du trait : ce type de zone est demandé, il grandira vite. En dessous : il y en a trop, il restera vide.</small>
@@ -494,7 +498,35 @@ function commerce() {
   ${ferries}
   <div class="carte ligne"><span>Vers <b>${esc(cible.nom)}</b><br><small>${fmt(S.coutFerry(m, j.id, cible.id))} €, puis ${fmt(S.entretienFerry(m, j.id, cible.id))} €/mois</small></span><button id="fFerry" ${dejaF ? 'disabled' : ''}>⛴️ ${dejaF ? 'Ligne ouverte' : 'Ouvrir la ligne'}</button></div>
   <h3>Marché de ${esc(cible.nom)} <small>(${PROFILS[cible.profil]?.nom || ''})</small></h3><table><tr><th></th><th>Solde</th><th>Vend dès</th><th>Achète jusqu’à</th></tr>
-  ${Object.entries(RES).map(([k, R]) => { const s = cible.bilan[k].solde, p = S.prixIA(m, cible, j, k); return `<tr><td>${R.icone} ${R.nom.split(' ')[0]}</td><td class="${s < 0 ? 'mal' : s > 0 ? 'bon' : ''}">${signe(s)}</td><td>${s > 0 ? '~' + Math.round(p.vend) + ' €' : '—'}</td><td>${s < 0 ? '~' + Math.round(p.achete) + ' €' : '—'}</td></tr>`; }).join('')}</table><small>Estimations : la rivalité et les relations les font varier.</small>`;
+  ${Object.entries(RES).map(([k, R]) => { const s = cible.bilan[k].solde, p = S.prixIA(m, cible, j, k); return `<tr><td>${R.icone} ${R.nom.split(' ')[0]}</td><td class="${s < 0 ? 'mal' : s > 0 ? 'bon' : ''}">${signe(s)}</td><td>${s > 0 ? '~' + Math.round(p.vend) + ' €' : '—'}</td><td>${s < 0 ? '~' + Math.round(p.achete) + ' €' : '—'}</td></tr>`; }).join('')}</table><small>Estimations : la rivalité et les relations les font varier.</small>
+  ${dirigeants()}`; // ia
+}
+// ── Les dirigeants des îles IA et « ce que pense l'île » (graphismes/ville/ia/) ─ // ia
+const DIR_ICONE = { conquerant: '⚔️', batisseuse: '🏛️', marchand: '⚖️', savante: '🔬', pionnier: '🧭', gardien: '🛡️' };
+const AGENDA = { conquerant: 'Loi du plus fort', batisseuse: 'Cité parfaite', marchand: 'Routes de l’or', savante: 'Lumières', pionnier: 'Nouvelle frontière', gardien: 'Forteresse' };
+const NOMS_IA = { crise: '🚨 Crise', tresorier: '💶 Trésorier', stratege: '🎯 Stratège', specialisation: '🔬 Spécialisations', recherche: '🔬 Recherche', batisseur: '🏗️ Bâtisseur', urbaniste: '📐 Urbaniste', negociant: '🤝 Négociant', diplomate: '🕊️ Diplomate', etatmajor: '⚔️ État-major', militaire: '⚔️ État-major' };
+const dirIcone = (i) => (DIRIGEANTS[i.dirigeant?.cle] ? `<span data-dirigeant="${i.dirigeant.cle}" title="${esc(DIRIGEANTS[i.dirigeant.cle].nom)} : ${esc(DIRIGEANTS[i.dirigeant.cle].style)}">${DIR_ICONE[i.dirigeant.cle]}</span>` : '');
+/** L'humeur de l'île envers le joueur : { agenda, raisons } du Diplomate s'il l'expose, sinon l'agenda du dirigeant et aucune raison. */
+function humeurDe(i) {
+  const D = DIRIGEANTS[i.dirigeant?.cle], h = (S.humeur ?? Dip.humeur)?.(m, i, j);
+  return { agenda: h?.agenda || (D ? `« ${AGENDA[i.dirigeant.cle]} » : aime ${D.aime}, déteste ${D.deteste}.` : ''), raisons: (h?.raisons || []).slice(0, 2) };
+}
+const allies = (i) => (m.alliances || []).map(k => k.split('|').map(Number)).filter(l => l.includes(i.id)).map(l => m.iles[l[0] === i.id ? l[1] : l[0]]).filter(Boolean);
+const vuePensees = { ile: null, ia: '' };
+/** La trace des IA de l'île (ile.pensees : mois, ia, texte, refus en rouge), filtrable par IA. */
+function penseesHtml(i) {
+  const l = i.pensees || [], ias = [...new Set(l.map(p => p.ia))], f = l.filter(p => !vuePensees.ia || p.ia === vuePensees.ia);
+  return `<div class="pensees" data-ile-pensees="${i.id}"><div class="ligne"><b>💭 Ce que pense ${esc(i.nom)}</b><select id="pFiltre" aria-label="Filtrer par IA"><option value="">Toutes les IA</option>${ias.map(k => `<option value="${esc(k)}" ${k === vuePensees.ia ? 'selected' : ''}>${NOMS_IA[k] || esc(k)}</option>`).join('')}</select></div>
+  ${f.map(p => `<div class="${p.refus ? 'mal' : ''}"><small>${dateTxt(p.mois)}</small> <b>${NOMS_IA[p.ia] || esc(p.ia)}</b> · ${p.refus ? '✖ ' : ''}${esc(p.texte)}</div>`).join('') || '<small>Rien encore : l’île n’a pas encore noté ses choix.</small>'}</div>`;
+}
+const boutonPensees = (i) => `<button data-pensees="${i.id}" ${vuePensees.ile === i.id ? 'class="on"' : ''}>💭 Ce que pense l’île</button>`;
+/** Les dirigeants de l'archipel (onglet Commerce) : dirigeant et style, agenda, 2 raisons d'humeur, alliances, ce que pense l'île. */
+function dirigeants() {
+  return `<h3>Les dirigeants de l’archipel</h3><small>Chaque île a son dirigeant, tiré au hasard en début de partie. Deux îles à plus de 60 de relations s’allient : 10 % de remise et refus commun des embargos.</small>
+  ${m.iles.filter(i => i.ia).map(i => { const D = DIRIGEANTS[i.dirigeant?.cle], h = humeurDe(i), al = allies(i);
+    return `<div class="carte" data-ile-dirigeant="${i.id}"><div class="ligne"><b>${esc(i.nom)}</b><span>${relationTxt(i)}${al.includes(j) ? ' <span class="bon">🤝 alliée</span>' : ''}</span></div>
+    <small>${D ? `${dirIcone(i)} <b>${esc(D.nom)}</b> · ${esc(D.style)}` : 'Dirigeant inconnu'}${h.agenda ? `<br>🎯 ${esc(h.agenda)}` : ''}${h.raisons.map(r => `<br>• ${esc(r)}`).join('')}${al.filter(x => x !== j).length ? `<br>🤝 Alliée de ${al.filter(x => x !== j).map(x => esc(x.nom)).join(', ')}` : ''}</small>
+    <div class="ligne"><span></span>${boutonPensees(i)}</div>${vuePensees.ile === i.id ? penseesHtml(i) : ''}</div>`; }).join('')}`;
 }
 function recherche() {
   const T = TECHS.find(x => x.id === j.recherche), dispo = S.techsDispo(j);
@@ -509,7 +541,8 @@ function recherche() {
 }
 function archipel() {
   return `<h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th>☺</th>${m.militaire ? '<th title="Puissance militaire">⚔️</th>' : ''}<th>Rel.</th></tr>${S.classement(m).map((i, k) => `<tr${i === j ? ' style="color:var(--or)"' : ''}><td>${k + 1}. ${esc(i.nom)}</td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.bonheur)}</td>${m.militaire ? `<td>${fmt(i.armee.puissance)}</td>` : ''}<td>${i.ia ? relationTxt(i) : '—'}</td></tr>`).join('')}</table>
-  <h3>Les îles rivales</h3>${m.iles.filter(i => i.ia).map(i => `<div class="carte"><div class="ligne"><b>${esc(i.nom)}</b><span>${relationTxt(i)}${S.embargo(m, i.id, j.id) ? ' <span class="mal">⛔ embargo</span>' : ''}</span></div><small>${PROFILS[i.profil]?.nom} · ${i.quartiers.length} quartiers · ${fmt(i.touristes)} touristes · ${i.techs.length} découvertes · ${i.rivalite > 0.6 ? 'très rivale' : i.rivalite > 0.4 ? 'rivale' : 'conciliante'}<br>CO₂ ${(i.co2 || 0).toLocaleString('fr-FR')} kt/mois${i.malVue ? ' · <span class="mal">mal vue</span>' : ''} · égouts traités ${Math.round((i.traite ?? 1) * 100)} %${S.lignes(m, i.id).length ? ` · ⛴️ ${S.lignes(m, i.id).map(l => esc(m.iles[l[0] === i.id ? l[1] : l[0]].nom)).join(', ')}` : ''}</small></div>`).join('')}
+  <h3>Les îles rivales</h3>${m.iles.filter(i => i.ia).map(i => `<div class="carte"><div class="ligne"><b>${dirIcone(i)} ${esc(i.nom)}</b><span>${relationTxt(i)}${S.embargo(m, i.id, j.id) ? ' <span class="mal">⛔ embargo</span>' : ''}</span></div><small>${PROFILS[i.profil]?.nom} · ${i.quartiers.length} quartiers · ${fmt(i.touristes)} touristes · ${i.techs.length} découvertes · ${i.rivalite > 0.6 ? 'très rivale' : i.rivalite > 0.4 ? 'rivale' : 'conciliante'}<br>CO₂ ${(i.co2 || 0).toLocaleString('fr-FR')} kt/mois${i.malVue ? ' · <span class="mal">mal vue</span>' : ''} · égouts traités ${Math.round((i.traite ?? 1) * 100)} %${S.lignes(m, i.id).length ? ` · ⛴️ ${S.lignes(m, i.id).map(l => esc(m.iles[l[0] === i.id ? l[1] : l[0]].nom)).join(', ')}` : ''}</small>
+  <div class="ligne"><span></span>${boutonPensees(i)}</div>${vuePensees.ile === i.id ? penseesHtml(i) : ''}</div>`).join('')}
   <small>Les relations montent avec les contrats, les ferries et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent, polluez leurs côtes ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
 }
 function objectifs() { return `<h3>Objectifs</h3>${OBJECTIFS.map(o => `<div class="carte">${m.objectifs.includes(o.id) ? '✅' : '⬜'} ${o.nom}</div>`).join('')}${m.victoire ? '<p class="bon">🏆 Victoire ! Continuez à bâtir librement.</p>' : ''}`; }
@@ -517,9 +550,10 @@ function journal(titre = 'Journal') { return `<h3>${titre}</h3>${m.journal.map(x
 /** Le panneau du spectateur : la visite, le classement en direct (toucher une île y emmène la caméra), le journal de l'archipel. */
 function spectateur() {
   return `<div class="ligne"><b>👀 Les IA jouent entre elles</b><button id="bVisite" ${visite ? 'disabled' : ''}>🎥 ${visite ? 'Visite en cours' : 'Reprendre la visite'}</button></div>
-  <h3>Classement</h3><table${m.militaire ? ' style="font-size:12px"' : ''}><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th title="Opinion">🗳️</th>${m.militaire ? '<th title="Puissance militaire (⚔️ rouge : en guerre)">Puiss.</th>' : ''}</tr>${S.classement(m).map((i, k) => `<tr${i.id === ileVue ? ' style="color:var(--or)"' : ''}><td><button data-aller="${i.id}" title="Aller voir ${esc(i.nom)}" style="padding:1px 6px">${k + 1}. ${esc(i.nom)}</button></td><td>${fmt(i.pop)}</td><td${m.militaire ? ' style="white-space:nowrap"' : ''}>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.opinion)}</td>${m.militaire ? `<td class="${S.guerresDe(m, i.id).length ? 'mal' : ''}">${fmt(i.armee.puissance)}</td>` : ''}</tr>`).join('')}</table>
+  <h3>Classement</h3><table${m.militaire ? ' style="font-size:12px"' : ''}><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th title="Opinion">🗳️</th>${m.militaire ? '<th title="Puissance militaire (⚔️ rouge : en guerre)">Puiss.</th>' : ''}</tr>${S.classement(m).map((i, k) => `<tr${i.id === ileVue ? ' style="color:var(--or)"' : ''}><td><button data-aller="${i.id}" title="Aller voir ${esc(i.nom)}" style="padding:1px 6px">${k + 1}. ${esc(i.nom)}</button> ${dirIcone(i)}</td><td>${fmt(i.pop)}</td><td${m.militaire ? ' style="white-space:nowrap"' : ''}>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.opinion)}</td>${m.militaire ? `<td class="${S.guerresDe(m, i.id).length ? 'mal' : ''}">${fmt(i.armee.puissance)}</td>` : ''}</tr>`).join('')}</table>
   ${m.militaire ? guerresArchipel() : ''}
-  ${journal('Journal de l’archipel')}`;
+  ${m.iles[ileVue] ? penseesHtml(m.iles[ileVue]) : ''}
+  ${journal('Journal de l’archipel')}`; // ia (ce que pense l'île visitée ou touchée au classement)
 }
 function majOffre() { const o = S.offreEmprunt(m, j, form.montant, form.duree); $('#offre').innerHTML = offreTxt(o); $('#eEmprunter').disabled = !!o.raison; $('#eMontantV').textContent = fmt(form.montant) + ' €'; }
 $('#contenu').oninput = (ev) => {
@@ -532,6 +566,7 @@ $('#contenu').oninput = (ev) => {
 $('#contenu').onchange = (ev) => {
   const id = ev.target.id;
   if (id === 'eDuree') { form.duree = Number(ev.target.value); majOffre(); return; }
+  if (id === 'pFiltre') { vuePensees.ia = ev.target.value; majCote(); return; } // ia
   if (id === 'fIle') form.ile = Number(ev.target.value); if (id === 'fSens') form.sens = ev.target.value; if (id === 'fMois') form.mois = Number(ev.target.value);
   if (id === 'fRes') { form.res = ev.target.value; form.prix = RES[form.res].prix; }
   if (['fIle', 'fSens', 'fRes', 'fMois', 'fQte', 'fPrix'].includes(id)) majCote();
@@ -539,6 +574,7 @@ $('#contenu').onchange = (ev) => {
 $('#contenu').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.aller) return allerA(Number(b.dataset.aller));
+  if (b.dataset.pensees) { const id = Number(b.dataset.pensees); vuePensees.ile = vuePensees.ile === id ? null : id; vuePensees.ia = ''; return majCote(); } // ia
   if (b.id === 'bVisite') { visite = true; tVisite = 0; majCote(); return; }
   if (b.id === 'fProposer') { const de = form.sens === 'acheter' ? form.ile : j.id, vers = form.sens === 'acheter' ? j.id : form.ile; agir(() => { const r = S.proposer(m, { de, vers, res: form.res, qte: form.qte, prix: form.prix, mois: form.mois }); return r.ok ? '' : r.raison; }, 'Contrat accepté !'); }
   else if (b.id === 'fFerry') agir(() => S.ouvrirFerry(m, j, form.ile), 'Ligne de ferry ouverte');
@@ -684,11 +720,8 @@ function basculerCalque(mode) {
 }
 $('#sCalque').onchange = (ev) => { basculerCalque(ev.target.value); ev.target.blur(); };
 
-// ── Le conseiller ────────────────────────────────────────────
-// Les premiers pas, puis la situation ; « Compris » cache un conseil jusqu'à ce que la situation change. Coupé : mémorisé (localStorage).
-const compris = new Set();
-let conseiller = localStorage.getItem(CLE_CONSEIL) !== 'non';
-function conseils() {
+// ── Les premiers pas et les manques (onglet Besoins, « À faire ») ─
+function aFaire() {
   const t = j._t, r = j.ratio, a = (...types) => j.quartiers.some(q => types.includes(q.type)), solde = Object.values(j.finances).reduce((s, x) => s + (x || 0), 0);
   const alerte = m.alertes.find(x => x.iles.includes(j.id)), E = S.environnement(m);
   return [
@@ -715,19 +748,27 @@ function conseils() {
     ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port, des routes, ou des arrêts de bus et de tram (fiche d’un quartier).'],
   ];
 }
+// ── Le conseiller (graphismes/ville/ia/conseiller.js) ─────── // ia
+// Le cerveau des IA tourne sur votre île sans agir : les 3 meilleures actions, leur raison, les dépenses risquées, dans le style choisi.
+// « Compris » cache ces conseils jusqu'à ce qu'ils changent ; coupé et style : mémorisés (localStorage).
+let conseiller = localStorage.getItem(CLE_CONSEIL) !== 'non', compris = '', style = DIRIGEANTS[localStorage.getItem(CLE_STYLE)] ? localStorage.getItem(CLE_STYLE) : 'batisseuse';
 function majConseil() {
-  const l = conseils(); for (const [id, ok] of l) if (!ok) compris.delete(id);
-  const c = conseiller && l.find(([id, ok]) => ok && !compris.has(id)), el = $('#conseil');
-  el.classList.toggle('on', !!c); if (c) { el.dataset.id = c[0]; $('#conseilTxt').textContent = c[2]; }
+  const l = conseiller ? Cons.conseils?.(m, j, style) || [] : [], cle = l.map(c => c.texte).join('|'), el = $('#conseil');
+  el.classList.toggle('on', !!l.length && cle !== compris); el.dataset.id = cle;
+  $('#conseilTxt').innerHTML = l.map(c => `<li><b>${esc(c.texte)}</b><br><small>${esc(c.raison)}</small>${c.risque ? `<br><small class="mal">⚠️ ${esc(c.risque)}</small>` : ''}</li>`).join('');
 }
 $('#conseil').onclick = (ev) => {
   const a = ev.target.closest('button')?.dataset.c; if (!a) return;
-  if (a === 'compris') compris.add($('#conseil').dataset.id);
+  if (a === 'compris') compris = $('#conseil').dataset.id;
   else { conseiller = false; localStorage.setItem(CLE_CONSEIL, 'non'); $('#mConseiller').checked = false; message('Conseiller coupé (il se rallume dans le menu)'); }
   majConseil();
 };
 $('#mConseiller').checked = conseiller;
-$('#mConseiller').onchange = (ev) => { conseiller = ev.target.checked; localStorage.setItem(CLE_CONSEIL, conseiller ? 'oui' : 'non'); compris.clear(); if (m) majConseil(); };
+$('#mConseiller').onchange = (ev) => { conseiller = ev.target.checked; localStorage.setItem(CLE_CONSEIL, conseiller ? 'oui' : 'non'); compris = ''; if (m) majConseil(); };
+for (const el of [$('#conseilStyle'), $('#mStyle')]) {
+  el.innerHTML = CLES.map(k => `<option value="${k}" title="${esc(DIRIGEANTS[k].style)}">${DIR_ICONE[k]} ${DIRIGEANTS[k].nom.replace(/^(Le|La) /, '')}</option>`).join(''); el.value = style;
+  el.onchange = (ev) => { style = ev.target.value; localStorage.setItem(CLE_STYLE, style); $('#conseilStyle').value = $('#mStyle').value = style; compris = ''; if (m && j) majConseil(); };
+}
 
 // ── Tout rafraîchir ──────────────────────────────────────────
 function majTout() { majBarre(); majCote(); majNoms(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
@@ -1023,11 +1064,16 @@ $('#mSauvegardes').onclick = clicSauvegarde; $('#aSauvegardes').onclick = clicSa
 
 // l'accueil : reprendre, ou choisir la difficulté, la graine et son île
 const graineDe = (v) => (!v ? (Math.random() * 2 ** 31) | 0 : /^\d+$/.test(v) ? Number(v) % 2 ** 31 : [...v].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) % 2 ** 31); // (un mot donne aussi une graine)
+/** Ce que change la difficulté (graphismes/ville/ia/dirigeants.js, REGLAGES) : vos aides, et l'organisation des IA, sans bonus caché. */ // ia
+const ACTIONS_TXT = { facile: '1 action par mois', normal: '1 action par mois, +1 par 20 000 € de trésor', difficile: '2 actions par mois, +1 par 15 000 € de trésor' };
+const diffTxt = (k) => { const R = REGLAGES[k] || REGLAGES.normal, D = S.DIFFICULTES[k];
+  return `Vous : ${fmt(D.tresor)} € au départ. Les IA, sans aucun bonus caché : hasard ±${Math.round(R.hasard * 100)} % sur leurs choix, prévision sur ${R.horizon} mois, ${ACTIONS_TXT[k] || ''}, agressivité ×${R.agressivite.toLocaleString('fr-FR')}, ${R.adaptation ? `adaptation aux voisins${R.adaptation > 1 ? ' ×' + R.adaptation.toLocaleString('fr-FR') : ''}` : 'sans adaptation aux voisins'}${R.pause ? `, un mois de pause sur ${R.pause}` : ''}.`; };
 function accueil() {
   const sauve = localStorage.getItem(CLE);
   if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => demarrer(S.charger(sauve, carte)); } else localStorage.removeItem(CLE);
   majSauvegardes();
   $('#aDifficulte').innerHTML = Object.entries(S.DIFFICULTES).map(([k, D]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${D.nom} (${fmt(D.tresor)} € au départ)</option>`).join('');
+  $('#aDiffTxt').textContent = diffTxt('normal'); $('#aDifficulte').onchange = (ev) => { $('#aDiffTxt').textContent = diffTxt(ev.target.value); }; // ia
   $('#aCatastrophes').innerHTML = Object.entries(S.CATASTROPHES).map(([k, K]) => `<option value="${k}" ${k === 'normales' ? 'selected' : ''}>${K.nom}</option>`).join('');
   $('#choixIles').innerHTML = carte.iles.map((v, k) => {
     const cases = v.cases.map(c => carte.cases[c]), sol = cases.filter(c => c.sol).length, cote = cases.filter(c => c.sol && c.cote).length, fleuve = cases.some(c => c.bordFleuve);
