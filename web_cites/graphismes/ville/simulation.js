@@ -61,7 +61,8 @@ export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
 
 // ── Le monde ─────────────────────────────────────────────────
 /** options.difficulte : 'facile', 'normal' (défaut) ou 'difficile' (gestion.js, DIFFICULTES) ; options.catastrophes : 'aucune', 'rares',
- *  'normales' (défaut) ou 'frequentes' (gestion.js, CATASTROPHES), fixé pour toute la partie. */
+ *  'normales' (défaut) ou 'frequentes' (gestion.js, CATASTROPHES), fixé pour toute la partie.
+ *  joueur null : le mode spectateur, toutes les îles à l'IA ; le journal garde alors les nouvelles de toute l'archipel ({ …, ile }). */
 export function creerMonde(carte, joueur, graine = 1, options = {}) {
   const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], ferries: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte, catastrophes: options.catastrophes };
   const D = G.difficulte(m);
@@ -84,7 +85,11 @@ export function charger(texte, carte) { const m = JSON.parse(texte); m.ferries ?
 export const relation = (m, a, b) => m.rel[cle(a, b)] ?? 0;
 const modRel = (m, a, b, d) => { const k = cle(a, b); m.rel[k] = clamp((m.rel[k] ?? 0) + d, -100, 100); };
 export const embargo = (m, a, b) => (m.embargos[cle(a, b)] || 0) > 0;
-const noter = (m, texte, genre = 'info', ile = m.joueur) => { if (ile === m.joueur || ile == null) m.journal.unshift({ mois: m.mois, texte, genre }); m.journal.length = Math.min(m.journal.length, 80); };
+const noter = (m, texte, genre = 'info', ile = m.joueur) => {
+  if (m.joueur == null) m.journal.unshift({ mois: m.mois, texte, genre, ile }); // (spectateur : tout, avec l'île ; -1 ou null : l'archipel)
+  else if (ile === m.joueur || ile == null) m.journal.unshift({ mois: m.mois, texte, genre });
+  m.journal.length = Math.min(m.journal.length, 80);
+};
 
 // ── Occupation des cases ─────────────────────────────────────
 function occupation(m) {
@@ -526,6 +531,7 @@ export function avancer(m) {
   m.propositions = m.propositions.filter(p => p.expire > m.mois);
   for (const ile of m.iles) calculer(m, ile);
   const j = m.iles[m.joueur];
+  if (!j) { for (const i of m.iles) { const f = G.enFaillite(i); if (f && !i.faillite) noter(m, `Faillite : ${i.nom} croule sous les dettes`, 'mal', i.id); i.faillite = f; } return; } // (spectateur : ni objectifs ni fin de partie)
   for (const o of OBJECTIFS) if (!m.objectifs.includes(o.id) && o.test(m, j)) { m.objectifs.push(o.id); noter(m, `Objectif atteint : ${o.nom}`, 'bon'); }
   if (!m.victoire && m.objectifs.length === OBJECTIFS.length) { m.victoire = true; noter(m, 'Tous les objectifs sont atteints : victoire !', 'bon'); }
   if (!m.faillite && G.enFaillite(j)) { m.faillite = true; noter(m, 'Faillite : la dette est trop lourde.', 'mal'); }
@@ -574,7 +580,7 @@ function moisIle(m, ile) {
   const ok = r.elec >= 1 && r.eau >= 1 && t.congestion < 1.15, mauvais = ile.bonheur < 30 || r.elec < 0.6 || r.eau < 0.6;
   for (const q of ile.quartiers) {
     const Tq = TYPES[q.type], desservi = t.serv.has(q.c), recu = q.recu || {};
-    if (q.etat === 'chantier') { if (--q.mois <= 0) { q.etat = 'actif'; if (ile.id === m.joueur && !q.apres) noter(m, `${Tq.nom} : travaux terminés`); q.apres = null; } continue; }
+    if (q.etat === 'chantier') { if (--q.mois <= 0) { q.etat = 'actif'; if (!q.apres) noter(m, `${Tq.nom} : travaux terminés`, 'info', ile.id); q.apres = null; } continue; }
     if (q.etat === 'ruine') continue;
     if (q.etat === 'friche') { if ((!Tq.croit || !mauvais) && desservi && ++q.bon >= 2) { q.etat = 'actif'; q.bon = 0; q.malus = 0; } continue; }
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
@@ -688,7 +694,8 @@ function commerceIA(m) {
     for (const ach of ia.filter(i => i.bilan[res].solde < -5)) {
       const v = vendeurs.find(x => x !== ach && !embargo(m, x.id, ach.id) && relation(m, x.id, ach.id) > -30 && !transport(m, x.id, ach.id, res).raison && transport(m, x.id, ach.id, res).cout < ach.tresor * 0.2);
       if (!v || n >= 3 || m.contrats.filter(c => c.vers === ach.id || c.de === ach.id).length >= 8) continue;
-      signer(m, { de: v.id, vers: ach.id, res, qte: Math.max(1, Math.round(Math.min(v.bilan[res].solde, -ach.bilan[res].solde))), prix: RES[res].prix, mois: 12 }, ach.id); n++;
+      const k = signer(m, { de: v.id, vers: ach.id, res, qte: Math.max(1, Math.round(Math.min(v.bilan[res].solde, -ach.bilan[res].solde))), prix: RES[res].prix, mois: 12 }, ach.id); n++;
+      noter(m, `Contrat : ${v.nom} vend ${k.qte} ${RES[res].icone} par mois à ${ach.nom}`, 'info', -1); // (au journal du spectateur seulement)
     }
   }
   // les lignes de ferry : une IA riche, avec un port, relie l'île amie la plus proche qui en a un (deux lignes au plus)
@@ -698,7 +705,7 @@ function commerceIA(m) {
     if (b && i.tresor > coutFerry(m, i.id, b.id) * 3) ouvrirFerry(m, i, b.id);
   }
   // les propositions au joueur
-  for (const i of ia) {
+  for (const i of j ? ia : []) {
     const rel = relation(m, i.id, j.id);
     if (embargo(m, i.id, j.id) || rel < -30 || alea(m) > 0.1 * (1 + rel / 100) || m.propositions.filter(p => p.auteur === i.id).length) continue;
     const P = (res) => prixIA(m, i, j, res);
@@ -716,8 +723,8 @@ function commerceIA(m) {
 }
 
 function relations(m) {
-  const j = m.iles[m.joueur], score = (i) => i.pop + i.tresor / 4, premier = m.iles.every(i => i === j || score(i) < score(j));
-  const dipJ = j.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif');
+  const j = m.iles[m.joueur], score = (i) => i.pop + i.tresor / 4, premier = !!j && m.iles.every(i => i === j || score(i) < score(j));
+  const dipJ = !!j?.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif');
   for (const k of Object.keys(m.embargos)) if (m.embargos[k] > 0 && --m.embargos[k] === 0) noter(m, `Fin de l’embargo de ${nom(m, Number(k.split('|').find(x => Number(x) !== m.joueur)))}`);
   for (const a of m.iles) for (const b of m.iles) {
     if (a.id >= b.id) continue;
