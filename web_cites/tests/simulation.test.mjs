@@ -232,6 +232,17 @@ console.log('OK  simulation');
   };
   const vinPropre = vin(false), vinPollue = vin(true);
   assert.ok(vinPropre > 0 && vinPollue < vinPropre, `la pollution fait baisser le vin du vignoble (${vinPropre.toFixed(1)} → ${vinPollue.toFixed(1)})`);
+  // les silos : l'été, la moitié du surplus va au stock (plafonné) ; l'hiver, le stock comble le manque
+  {
+    const { m, j, q } = monde(35); q.niveau = 2; assert.equal(S.specialiser(m, j, q.c, 'silos'), ''); q.etat = 'actif';
+    m.mois = 6; j.pop = 500; S.calculer(m, j); const e = j._t.silos;
+    assert.ok(e.cap === S.SILO && e.entree > 0 && e.sortie === 0, `l'été : au stock ${JSON.stringify(e)}`);
+    S.avancer(m); assert.ok(j.stock > 0 && j.stock <= S.SILO, `stock après un mois d'été : ${j.stock}`);
+    j.stock = S.SILO; m.mois = 0; j.pop = 20000; S.calculer(m, j); const r1 = j.ratio.alimentation;
+    j.stock = 0; S.calculer(m, j); const r0 = j.ratio.alimentation;
+    assert.ok(r1 > r0, `l'hiver, le stock couvre le manque (${r0.toFixed(2)} → ${r1.toFixed(2)})`);
+    j.stock = 999; S.calculer(m, j); assert.equal(j.stock, S.SILO, 'plafonné');
+  }
   // une vieille sauvegarde : le chai quitte la zone industrielle, son coût est remboursé, le journal le dit
   const mc = S.creerMonde(carte, 0, 34), jc = mc.iles[0], c = C[jc.quartiers[0].c].v.find(n => C[n].ile === 0 && C[n].sol);
   jc.quartiers.push({ type: 'industrie', c, niveau: 3, etat: 'actif', specs: ['chimie', 'chai'], bon: 0, malus: 0 });

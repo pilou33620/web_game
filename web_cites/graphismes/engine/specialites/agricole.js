@@ -101,3 +101,18 @@ specialite('agricole', 'elevage', {
     const t = C(0.03, 0.1); O.incruster(m, { body: O.taille(O.camion(0xf4f6f8), O.MOB) }, t.x, t.z, 1, t.ry + Math.PI, Y0);
   },
 });
+
+// ── Silos de stockage : une batterie de grands silos de tôle, l'élévateur à grain et sa passerelle, un camion-benne ; deux champs autour
+specialite('agricole', 'silos', {
+  nom: 'Silos de stockage',
+  dessin(m, rng, k, niveau, O) {
+    const A = atelier(m, rng, O), [s0, s1, s2] = secteurs(A, k, O), { Y0 } = A;
+    A.champ(s0, s0.poly, 0, 0.03); A.champ(s2, s2.poly, Math.PI / 2, 0.03);
+    A.aplat(s1, s1.poly, Y0 + 0.003, 0xbcb8ae);
+    for (const [u, v] of [[0.4, -0.07], [0.4, 0], [0.4, 0.07], [0.56, -0.035], [0.56, 0.035]]) A.silo(s1.P(u, v), 0.03, 0.17, 0xdfe3e8);
+    const E = A.T(s1, 0.7, 0, Math.PI / 2); // l'élévateur : une tour étroite, sa tête et la passerelle vers les silos
+    m.body.box(0.035, 0.24, 0.035, 0xc8b48a, E()); m.body.box(0.05, 0.03, 0.05, 0xa8483a, E(0, 0, Y0 + 0.24));
+    m.body.box(0.008, 0.008, 0.2, 0x8a929c, E(0, -0.1, Y0 + 0.2));
+    const t = A.T(s1, 0.76, 0.08, 0)(); O.incruster(m, { body: O.taille(O.camion(0xe2504a), O.MOB) }, t.x, t.z, 1, t.ry, Y0);
+  },
+});

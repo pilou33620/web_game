@@ -398,7 +398,7 @@ function besoins() {
   ${res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.')}
   ${ligne(t.chomage <= 0.08, t.chomage <= 0.15, '💼 Emplois', `chômage ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.')}
   ${ligne(j.pop <= t.logement * 0.85, j.pop <= t.logement, '🏠 Logements', `${fmt(j.pop)} / ${fmt(t.logement)}`, 'Quartiers résidentiels, loin des nuisances.')}
-  ${res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}`)}
+  ${res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, silos, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}${j._t.silos?.cap ? ` Silos : ${Math.round(j.stock || 0)} / ${j._t.silos.cap} 🥖 en stock (+${Math.round(j._t.silos.entree)} / −${Math.round(j._t.silos.sortie)} ce mois).` : ''}`)}
   ${ligne(t.satisf >= 0.95, t.satisf >= 0.7, '📦 Produits', `${Math.round(t.satisf * 100)} %`, 'Industrie, quartiers agricoles, vignobles… ou achats aux autres îles.')}
   ${ligne(t.congestion <= 0.9, t.congestion <= 1.1, '🚗 Transports', `${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier).')}
   ${ligne(traite >= 0.95 || j.pop < 2000, traite >= 0.8, '🚽 Égouts traités', j.pop < 2000 ? 'pas encore utile' : `${Math.round(traite * 100)} %`, 'Station d’épuration.')}

@@ -23,6 +23,7 @@ const nom = (m, id) => m.iles[id].nom;
 // Une école (spécialité des quartiers résidentiels) sert son quartier et ses voisins ; un campus ou un centre hospitalier, `portee` cases.
 // Un logement passe du niveau 2 au 3 avec une école ET un campus ou un hôpital à portée. Éducation supérieure : école + campus.
 // L'industrie de pointe (3e niveau des zones industrielles, spécialités `pointe`) tourne à 50 % sous `qualifies` des logements en éducation supérieure.
+export const SILO = 60; // (alimentation 🥖 qu'un quartier à silos garde pour l'hiver)
 export const EDUC = { portee: 3, qualifies: 0.3, recherche: 0.5 }, NIVEAUX_EDUC = ['aucune', 'de base', 'supérieure'];
 const enService = (ile, serv) => ile.quartiers.filter(q => serv.has(q.c) && (q.etat === 'actif' || (q.etat === 'chantier' && q.apres))); // (des travaux dans un quartier qui tournait ne ferment pas son école)
 const equip = (C, sources, c) => {
@@ -187,6 +188,10 @@ export function calculer(m, ile) {
   const brutTot = {}; for (const r in RES) brutTot[r] = 0; for (const p of brut.values()) for (const [r, x] of Object.entries(p)) brutTot[r] += x;
   const part = {}; for (const r in RES) part[r] = t.besoin[r] ? clamp((brutTot[r] + imp[r] - exp[r]) / t.besoin[r], 0, 1) : 1;
   for (const [q, p] of brut) { const b = V.get(q).besoin, f = Math.min(1, ...Object.keys(b).map(r => part[r])); for (const [r, x] of Object.entries(p)) t.prod[r] += x * f; }
+  // les silos : l'été et l'automne, la moitié du surplus d'alimentation va au stock (au lieu d'être vendue) ; il couvre les manques (l'hiver)
+  const cap = SILO * actifs.filter(q => q.specs.slice(0, slots(q)).includes('silos')).length, stock = ile.stock = Math.min(ile.stock || 0, cap), libreA = t.prod.alimentation + imp.alimentation - exp.alimentation - t.conso.alimentation;
+  t.silos = { cap, stock, sortie: Math.min(stock, Math.max(0, -libreA)), entree: Math.min(Math.max(0, libreA) * 0.5, cap - stock) };
+  imp.alimentation += t.silos.sortie; exp.alimentation += t.silos.entree;
   const bilan = {}, ratio = {};
   for (const r in RES) {
     const conso = t.conso[r] + Math.min(t.besoin[r], t.prod[r] + imp[r] - exp[r]);
@@ -533,6 +538,7 @@ function tourisme(m) {
 
 function moisIle(m, ile) {
   const t = ile._t, r = ile.ratio, F = ile.finances;
+  ile.stock = Math.max(0, (ile.stock || 0) + t.silos.entree - t.silos.sortie); // (le stock du mois, une fois)
   // les finances
   const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
   F.impots = Math.round((ile.pop * 0.03 + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));

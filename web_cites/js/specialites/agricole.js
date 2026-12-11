@@ -40,4 +40,12 @@ export default [
     bonus: { commerce: 0.05 },
     profils: ['chimie', 'savoir', 'industrie'],
   },
+  {
+    base: 'agricole', id: 'silos', nom: 'Silos de stockage', icone: '🌾',
+    cout: 2500, entretien: 25, tech: null,
+    plus: 'Garde la moitié du surplus d’alimentation 🥖 de l’été et de l’automne (jusqu’à 60 par quartier) et le rend quand il en manque, l’hiver.',
+    moins: 'Ce qui va au stock n’est pas vendu ; les silos consomment un peu d’électricité ⚡ (ventilation).',
+    effets: { emplois: 50, conso: { elec: 2 } },
+    profils: ['industrie', 'vin'],
+  },
 ];

@@ -62,7 +62,7 @@ export const TYPES = {
   commerce: { nom: 'Zone commerciale', cat: 'zones', genre: 'commerce', cout: 2000, entretien: 40, croit: true, emplois: 900, impots: 1.3, conso: { elec: 7, eau: 4, dechets: 6 }, voisinage: { trafic: [1, 1], lumiere: [1, 1] }, desc: 'Des emplois et des impôts sur les entreprises.' },
   industrie: { nom: 'Zone industrielle', cat: 'zones', genre: 'industrie', cout: 2500, entretien: 50, croit: true, emplois: 1100, prod: { biens: 10 }, conso: { elec: 12, eau: 8, dechets: 10 }, voisinage: { pollution: [2, 2], bruit: [2, 1], trafic: [2, 1] }, desc: 'Biens manufacturés 📦 et beaucoup d’emplois. Pollue et fait du bruit.' },
   agricole: { nom: 'Quartier agricole', cat: 'zones', genre: 'agriculture', cout: 1200, entretien: 15, croit: true, fertile: true, desc: 'Beaucoup d’alimentation 🥖, peu cher et peu polluant ; sur terre fertile. Les récoltes suivent les saisons et la météo ; gourmand en eau.',
-    niveaux: [{ emplois: 600, prod: { alimentation: 16 }, conso: { eau: 12, elec: 1 } }, // champs et ferme
+    niveaux: [{ emplois: 400, prod: { alimentation: 16 }, conso: { eau: 12, elec: 1 } }, // champs et ferme
       { emplois: 350, prod: { alimentation: 36 }, conso: { eau: 20, elec: 4 }, tech: 'mecanisation' }, // agriculture moderne : machines et engrais (environnement.js)
       { emplois: 450, impots: 1.4, prod: { alimentation: 60 }, conso: { eau: 8, elec: 24 }, tech: 'agriverticale' }] }, // tours agricoles : à l'abri du temps, emplois qualifiés
   energie: { nom: 'Zone énergétique', cat: 'reseaux', genre: 'equipement', cout: 3000, entretien: 60, emplois: 80, prod: { elec: 20 }, voisinage: { bruit: [1, 1] }, desc: 'Un poste électrique et une petite turbine ; ses spécialités font les vraies centrales.' },

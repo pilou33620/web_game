@@ -15,7 +15,7 @@ for (const f of voulues) {
   const liste = [...(await import(`../js/specialites/${f}.js`)).default, ...digues.filter(s => FAMILLES[f].includes(s.base))]; // (la digue, commune, en plus des 3 ou 4)
   for (const b of FAMILLES[f]) {
     const l = liste.filter(s => s.base === b), ids = l.map(s => s.id);
-    const n = l.filter(s => s.id !== 'digue').length; if (n < 3 || n > (b === 'residentiel' ? 5 : 4)) err.push(`${f}/${b} : ${n} spécialités (3 ou 4 voulues, 5 pour le résidentiel avec l’école)`);
+    const n = l.filter(s => s.id !== 'digue').length; if (n < 3 || n > (b === 'residentiel' || b === 'agricole' ? 5 : 4)) err.push(`${f}/${b} : ${n} spécialités (3 ou 4 voulues, 5 pour le résidentiel avec l’école et l’agricole avec les silos)`);
     if (new Set(ids).size !== ids.length) err.push(`${f}/${b} : identifiants en double`);
     if (VISUELS) { const v = (VISUELS[b] || []).map(x => x.id); if (v.join() !== ids.join()) err.push(`${f}/${b} : le moteur a [${v}], les règles [${ids}] (mêmes ids, même ordre)`); }
     if (!TYPES[b]) err.push(`${f} : base inconnue ${b}`);
