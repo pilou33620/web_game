@@ -23,6 +23,7 @@ import { QuartiersVie } from './QuartiersVie.js';
 import { Rivers } from './Rivers.js';
 import { Pollution } from './Pollution.js';
 import { Ferries } from './Ferries.js';
+import { Militaire } from './Militaire.js';
 import { STYLE } from './models.js';
 import { makeRng } from './noise.js';
 import { ETATS } from './Quartiers.js';
@@ -54,6 +55,7 @@ export function creerVille(el, grille, { graine = 'ville', ...options } = {}) {
   e.rivers = e.add(new Rivers(e));
   e.pollution = e.add(new Pollution(e)); // (après Vegetation et Rivers : il salit leur feuillage et leurs rubans)
   e.ferries = e.add(new Ferries(e));
+  e.militaire = e.add(new Militaire(e)); // (mode militaire : rien tant que le jeu n'appelle pas e.militaire.set)
   e.ville = e.add(new Ville(e));
   e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');
   STYLE.roads = 'goudron'; STYLE.quartiers = 'dense'; // (avant toute pose : les modèles des quartiers en dépendent)

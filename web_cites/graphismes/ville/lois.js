@@ -9,7 +9,7 @@
 //    recu : le voisinage ajouté à chaque quartier de l'île (securite, trafic, prestige, education, bruit…),
 //    avis : les points d'opinion qu'elle vaut à chaque genre de quartier (positif : il aime).
 // ─────────────────────────────────────────────────────────────
-export const FAMILLES = { economie: '💼 Économie', environnement: '🌿 Environnement', social: '🤝 Social', urbanisme: '🏗️ Urbanisme et sécurité' };
+export const FAMILLES = { economie: '💼 Économie', environnement: '🌿 Environnement', social: '🤝 Social', urbanisme: '🏗️ Urbanisme et sécurité', defense: '⚔️ Défense' }; // militaire (defense : seulement en mode militaire)
 /** Les noms des genres de quartiers (ceux qu'emploient les avis). */
 export const GENRES = { habitat: 'logements', commerce: 'commerces', industrie: 'industries', agriculture: 'agriculteurs', savoir: 'campus', soin: 'hôpitaux', loisir: 'loisirs', equipement: 'équipements' };
 
@@ -52,4 +52,13 @@ export const LOIS = {
     recu: { securite: 1.5 }, avis: { habitat: 5, commerce: 5, loisir: -2 } },
   anti_catastrophes: { famille: 'urbanisme', nom: 'Plan anti-catastrophes', icone: '🚨', cout: 150, desc: 'Secours entraînés : sécurité +0,5 partout (moins de quartiers touchés par séismes et tornades), santé +15 % ; normes plus strictes pour l’industrie.',
     recu: { securite: 0.5 }, bonus: { sante: 0.15 }, avis: { habitat: 3, agriculture: 3, soin: 2, industrie: -3 } },
+  // ── Défense (militaire: true : seulement en mode militaire ; mil : les effets lus par militaire.js) // militaire
+  service_militaire: { famille: 'defense', militaire: true, nom: 'Service militaire', icone: '🪖', cout: 60, desc: 'Infanterie 40 % moins chère, défense de l’île +10 % ; emplois −4 %.',
+    mil: { coutInfanterie: -0.4 }, genres: { '*': { emplois: -0.04 } }, avis: { equipement: 4, industrie: 1, habitat: -6, savoir: -4, commerce: -2 } },
+  budget_defense: { famille: 'defense', militaire: true, nom: 'Budget de défense', icone: '🎖️', cout: 300, desc: 'Puissance de l’armée +20 % ; bonheur −1.',
+    mil: { puissance: 0.2 }, bonus: { bonheur: -1 }, avis: { industrie: 6, equipement: 4, habitat: -4, soin: -3, savoir: -3 } },
+  pacifisme: { famille: 'defense', militaire: true, nom: 'Pacifisme', icone: '🕊️', cout: 0, desc: 'Aucune déclaration de guerre possible, puissance −30 % ; relations +0,3 par mois avec chaque île, bonheur +2.',
+    mil: { puissance: -0.3 }, bonus: { bonheur: 2 }, avis: { habitat: 5, loisir: 4, savoir: 3, industrie: -4, equipement: -5 } },
+  defense_civile: { famille: 'defense', militaire: true, nom: 'Défense civile', icone: '🚨', cout: 120, desc: 'Abris et sirènes : dégâts des raids et bombardements réduits de moitié, sécurité +0,5.',
+    recu: { securite: 0.5 }, avis: { habitat: 4, soin: 2, commerce: -2, loisir: -3 } },
 };

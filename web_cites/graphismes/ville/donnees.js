@@ -88,6 +88,12 @@ export const TYPES = {
   tourisme: { nom: 'Station balnéaire', cat: 'loisirs', genre: 'loisir', cout: 6000, entretien: 90, cote: true, emplois: 400, hotel: 2500, attrait: 25, desc: 'Hôtels sur la plage : des lits pour les touristes.' },
   gouvernement: { nom: 'Place du gouvernement', cat: 'special', genre: 'commerce', cout: 8000, entretien: 130, unique: true, voisinage: { prestige: [2, 2], securite: [1, 1] }, desc: 'Impôts encaissés +15 %.' },
   diplomatique: { nom: 'Quartier diplomatique', cat: 'special', genre: 'commerce', cout: 7000, entretien: 110, unique: true, voisinage: { prestige: [2, 1] }, desc: 'Relations +1 par mois avec chaque île, et de meilleurs prix.' },
+  militaire: { nom: 'Base militaire', cat: 'militaire', militaire: true, genre: 'equipement', cout: 6000, entretien: 120, unique: true, desc: 'Une seule par île (mode militaire) : recrute les unités, niveau par niveau. Emplois, électricité ; bruit et risque autour.', // militaire (militaire.js)
+    niveaux: [{ nom: 'Caserne', emplois: 300, conso: { elec: 6, eau: 4 }, voisinage: { bruit: [2, 1], securite: [1, 1] } },
+      { nom: 'Blindés', emplois: 450, conso: { elec: 10, eau: 5 }, voisinage: { bruit: [2, 2], trafic: [1, 1], risque: [1, 1] }, tech: 'motorisation' },
+      { nom: 'Aérodrome', emplois: 650, conso: { elec: 16, eau: 6 }, voisinage: { bruit: [3, 2], risque: [1, 1] }, tech: 'aeronautique' },
+      { nom: 'Commandement et défenses côtières', emplois: 800, conso: { elec: 22, eau: 6 }, voisinage: { bruit: [3, 2], risque: [1, 2], securite: [2, 2] }, tech: 'radar' },
+      { nom: 'Laboratoire de robotique', emplois: 950, recherche: 1, conso: { elec: 32, eau: 8 }, voisinage: { bruit: [3, 2], risque: [2, 2], securite: [2, 2] }, tech: 'robotique_mil' }] },
   spatioport: { nom: 'Spatioport', cat: 'special', genre: 'equipement', cout: 30000, entretien: 450, unique: true, tech: 'astronomie', attrait: 60, voisinage: { bruit: [3, 2], risque: [1, 1] }, desc: 'Le prestige : une fusée décolle, les touristes accourent.' },
 };
 export const CATEGORIES = { zones: 'Zones', reseaux: 'Énergie, eau, déchets', transport: 'Transports', services: 'Services', loisirs: 'Loisirs et tourisme', special: 'Spécial' };
@@ -114,6 +120,29 @@ export const TECHS = [
   { id: 'energie_av', nom: 'Énergies avancées', cout: 120, desc: 'Nucléaire, éolien en mer, stockage.' },
   { id: 'astronomie', nom: 'Astronomie et espace', cout: 150, requiert: ['informatique'], desc: 'Le spatioport.' },
   { id: 'fusion', nom: 'Fusion nucléaire', cout: 250, requiert: ['energie_av'], desc: 'L’énergie des étoiles.' },
+  // la branche militaire (militaire: true) : seulement en mode militaire (militaire.js)
+  { id: 'instruction', militaire: true, nom: 'Instruction militaire', cout: 50, desc: 'Infanterie +15 % de force.' },
+  { id: 'motorisation', militaire: true, nom: 'Motorisation', cout: 60, desc: 'Base niveau 2 : les blindés.' },
+  { id: 'marine', militaire: true, nom: 'Marine de guerre', cout: 60, desc: 'Frégates et navires de transport (au port) ; batteries antinavires.' },
+  { id: 'camouflage', militaire: true, nom: 'Camouflage', cout: 70, requiert: ['instruction'], desc: 'Infanterie et véhicules : défense +20 % (camouflage).' },
+  { id: 'logistique', militaire: true, nom: 'Logistique', cout: 70, requiert: ['marine'], desc: 'Entretien des unités −15 %.' },
+  { id: 'blindage', militaire: true, nom: 'Blindage composite', cout: 80, requiert: ['motorisation'], desc: 'Véhicules et navires : défense +25 % (blindage).' },
+  { id: 'aeronautique', militaire: true, nom: 'Aéronautique militaire', cout: 90, requiert: ['motorisation'], desc: 'Base niveau 3 (aérodrome) : chasseurs et hélicoptères ; défenses antiaériennes.' },
+  { id: 'moteurs', militaire: true, nom: 'Moteurs à turbine', cout: 90, requiert: ['motorisation'], desc: 'Véhicules, avions et navires +30 % de vitesse (moteur).' },
+  { id: 'artillerie', militaire: true, nom: 'Artillerie à longue portée', cout: 90, requiert: ['motorisation'], desc: 'Véhicules et navires +15 % (portée) ; défenses : +1 case de portée.' },
+  { id: 'radar', militaire: true, nom: 'Radar', cout: 100, requiert: ['aeronautique'], desc: 'Base niveau 4 (commandement) ; aviation et navires +15 % ; défenses : +1 case de portée.' },
+  { id: 'infanterie_moderne', militaire: true, nom: 'Infanterie moderne', cout: 100, requiert: ['camouflage'], desc: 'Fantassins modernes.' },
+  { id: 'defense_cotiere', militaire: true, nom: 'Défense côtière', cout: 110, requiert: ['radar', 'artillerie'], desc: 'Base niveau 4 : batteries côtières contre navires et avions.' },
+  { id: 'missiles', militaire: true, nom: 'Missiles guidés', cout: 120, requiert: ['radar'], desc: 'Véhicules, avions et navires +30 % (missiles) ; défenses : +1 case de portée.' },
+  { id: 'blindes_modernes', militaire: true, nom: 'Blindés modernes', cout: 120, requiert: ['blindage'], desc: 'Chars de nouvelle génération.' },
+  { id: 'electronique_mil', militaire: true, nom: 'Guerre électronique', cout: 120, requiert: ['radar'], desc: 'Brouillage et réseaux : le chemin de la robotique.' },
+  { id: 'destroyers', militaire: true, nom: 'Destroyers', cout: 130, requiert: ['marine', 'radar'], desc: 'De grands navires de combat.' },
+  { id: 'chasseurs_modernes', militaire: true, nom: 'Chasseurs modernes', cout: 140, requiert: ['radar'], desc: 'Avions de combat de nouvelle génération.' },
+  { id: 'robotique_mil', militaire: true, nom: 'Robotique militaire', cout: 160, requiert: ['electronique_mil'], desc: 'Base niveau 5 (laboratoire) ; défenses au niveau 3 robotisées (+50 %).' },
+  { id: 'robots_fantassins', militaire: true, nom: 'Robots fantassins', cout: 150, requiert: ['robotique_mil'], desc: 'Des fantassins sans soldats : aucun habitant pris.' },
+  { id: 'drones_aeriens', militaire: true, nom: 'Avions-drones', cout: 160, requiert: ['robotique_mil', 'chasseurs_modernes'], desc: 'Des avions sans pilote.' },
+  { id: 'drones_navals', militaire: true, nom: 'Navires-drones', cout: 160, requiert: ['robotique_mil', 'destroyers'], desc: 'Des navires sans équipage.' },
+  { id: 'grands_robots', militaire: true, nom: 'Grands robots pilotés', cout: 200, requiert: ['robots_fantassins', 'blindes_modernes'], desc: 'Des machines de combat géantes, à deux pilotes.' },
 ];
 /** Les bonus permanents qu'une spécialité peut donner à toute son île (champ `bonus`, en fraction : 0.1 = +10 %), cumulés. */
 export const BONUS_ILE = {

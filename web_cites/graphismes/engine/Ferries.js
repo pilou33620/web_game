@@ -85,7 +85,7 @@ export class Ferries {
  *  Plus court chemin de case d'eau en case d'eau (largeur d'abord), puis tendu : on saute aux points les plus loin encore visibles
  *  en ligne droite sur l'eau. shortcut: le lissage final (Catmull-Rom) peut mordre un peu sur un cap très pointu ; passer à un
  *  lissage contrôlé (échantillons testés) si ça se voit. */
-function route(G, A, B) {
+export function route(G, A, B) {
   if (!A || !B || A === B) return null;
   const eau = (c) => c && c.h < 0, quai = (c) => c.n.filter(eau);
   const dA = eau(A) ? [A] : quai(A), dB = new Set(eau(B) ? [B] : quai(B));

@@ -28,6 +28,8 @@ export { Catastrophes } from './Catastrophes.js';
 export { EPOQUES, typesDe, populateEpoque, setSaison, teinter } from './Epoques.js';
 export { Anciens } from './Anciens.js';
 export { Ferries } from './Ferries.js';
+export { Militaire } from './Militaire.js';
+export { UNITES, modeleUnite, modeleDefense, PLAN_BASE } from './ModelesMilitaires.js';
 export { Liaisons, familleDe, BONUS, BONUS_COULEUR, bonusAdjacence } from './Liaisons.js';
 export { QUARTIERS, quartiersDe, specDe, incruster, ETATS } from './Quartiers.js';
 export { QuartiersVie, EVENEMENTS, ICONES, SAMEDI } from './QuartiersVie.js';

@@ -12,6 +12,7 @@ import { EAU } from './InstallationsEau.js';
 import './Epoques.js'; // (les bâtiments des époques passées doivent être inscrits avant)
 import { feuillage } from './shared.js';
 import { dessinAgricole, solAgricole } from './Agricole.js';
+import { dessinBase } from './ModelesMilitaires.js';
 
 const XVIII = ['ancien', 'lumieres', 'empire', 'industrie'];
 const Y0 = 0.022; // le dessus du sol du quartier
@@ -428,6 +429,7 @@ const DECOR = {
     m.parts.push({ id: 'manege', geo: geoDe(g => { g.cyl(0.006, 0.006, 0.12, 6, 0xf2c94c, { y: 0.01 }); g.cone(0.12, 0.05, 12, 0xd8433a, { y: 0.13 }); for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; g.cyl(0.002, 0.002, 0.11, 4, 0xf2c94c, { x: Math.sin(a) * 0.08, y: 0.02, z: Math.cos(a) * 0.08 }); g.box(0.012, 0.02, 0.03, [0xf4f0e8, 0x7a5236, 0x2a2a2a][k % 3], { x: Math.sin(a) * 0.08, y: 0.04, z: Math.cos(a) * 0.08, ry: a + Math.PI / 2 }); } }), pivot: [0, Y0 + 0.012, -0.55], axis: 'y', speed: 0.8 });
   },
   gardes: (m, ep) => { for (const s of [-1, 1]) anime(m, soldatDe(ep), [[s * 0.12, 0.7], [s * 0.38, 0.62]], 0.03, {}, s > 0 ? 0 : 6); }, // la relève de la garde
+  baseMilitaire: (m, ep, rng, n) => dessinBase(m, n, rng, OUTILS),
   mats: (m, ep) => { for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283 + 0.52; drapeaux(m, 'industrie', [[Math.sin(a) * 0.3, Math.cos(a) * 0.3]], [NATIONS[k]]); } },
 };
 
@@ -611,6 +613,7 @@ export const QUARTIERS = [
   { id: 'transports', nom: 'Pôle de transports', couleur: 0x2f8fd0, par: { moderne: { c: 'd:gareRoutiere', cs: 0.4, r: [null, 'm:immeubles', 'd:parcRelais', 'm:immeubles', null, 'm:immeubles'], rs: 0.42, d: 'degage' } } }, // (rs : l'échelle des décors de la couronne : le parc relais, ceux des spécialités, voir specialites/mobilite.js)
   { id: 'gare', nom: 'Gare', couleur: 0x2f5f9f, par: { moderne: { rues: false, d: 'gare' } } }, // (pas de rues : la voie ferrée du jeu arrive par le milieu d'un côté, voir DECOR.gare)
   { id: 'agricole', nom: 'Quartier agricole', couleur: 0xb8862e, par: { moderne: { c: '-', r: ['-', '-', '-', '-', '-', '-'], get sol() { return solAgricole(); }, dessin: dessinAgricole } } }, // (ses six secteurs : champs, fermes, serres, tours selon le niveau, voir Agricole.js ; sol : l'herbe de la saison)
+  { id: 'militaire', nom: 'Base militaire', couleur: 0x5a6b3a, par: { moderne: { rues: false, d: 'baseMilitaire', sol: 0x9a9a84 } } }, // (mode militaire : caserne, blindés, aérodrome selon le niveau ; ses unités et extras : Militaire.js)
 ];
 
 // ── Mode dense (STYLE.quartiers = 'dense', quartiers modernes seulement) ─────────────────────────────

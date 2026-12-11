@@ -11,7 +11,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** duree : mois entre deux élections · majorite : score à atteindre · impots : recettes d'impôts perdues pendant un mandat bloqué. */
 export const MANDAT = { duree: 48, majorite: 50, impots: 0.15 };
 /** Ce que vaut chaque événement en cours, en points d'opinion. */
-export const EVENEMENTS = { greve: -8, manif: -5, scandale: -10, fete: 4, match: 3 };
+export const EVENEMENTS = { greve: -8, manif: -5, scandale: -10, fete: 4, match: 3, guerre: -5, opposition: -4, victoire: 4, defaite: -6 }; // militaire (guerre…defaite : militaire.js)
 const SCANDALES = ['un adjoint a payé ses vacances avec le budget des parcs', 'des marchés publics truqués au port', 'le maire arrosait son golf pendant la sécheresse',
   'des emplois fictifs à la mairie', 'un pont inauguré deux fois, jamais terminé'];
 
@@ -24,6 +24,7 @@ export const coutLois = (lois, pop) => lois.reduce((s, id) => s + coutLoi(id, po
 /** '' si la loi est votée, sinon la raison du refus. */
 export function voter(ile, id) {
   if (!LOIS[id]) return 'Loi inconnue';
+  if (LOIS[id].militaire && !ile.armee) return 'Seulement en mode militaire'; // militaire
   if (ile.lois.includes(id)) return 'Déjà en vigueur';
   if (ile.mandat?.bloque) return 'Mandat bloqué : pas de nouvelle loi avant les prochaines élections';
   ile.lois.push(id); return '';
@@ -96,7 +97,7 @@ export function mois(ile, mois, A, N, o = {}) {
   // l'IA : dans le rouge, elle abroge la loi la plus chère ; riche, elle vote une fois l'an (2 lois au plus) la plus populaire chez elle
   if ((o.tresor ?? 0) < 0 && ile.lois.length) { abroger(ile, [...ile.lois].sort((a, b) => coutLoi(b, 1e4) - coutLoi(a, 1e4))[0]); return; }
   if (ile.mandat.bloque || ile.lois.length >= 2 || mois < 12 || mois % 12 !== 3) return;
-  const choix = Object.keys(LOIS).filter(id => !ile.lois.includes(id) && (o.tresor ?? 0) > 12 * coutLoi(id, o.pop || 0) + 5000 && popularite(id, ile._opinion?.poids) > 1)
-    .sort((a, b) => popularite(b, ile._opinion?.poids) - popularite(a, ile._opinion?.poids))[0];
+  const choix = Object.keys(LOIS).filter(id => !LOIS[id].militaire && !ile.lois.includes(id) && (o.tresor ?? 0) > 12 * coutLoi(id, o.pop || 0) + 5000 && popularite(id, ile._opinion?.poids) > 1)
+    .sort((a, b) => popularite(b, ile._opinion?.poids) - popularite(a, ile._opinion?.poids))[0]; // militaire (les lois de défense : militaire.js)
   if (choix) voter(ile, choix);
 }

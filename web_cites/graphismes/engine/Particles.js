@@ -23,6 +23,10 @@ const TYPES = {
   ash:    { sys: 0, life: [5, 8], size: [0.07, 0.05], rise: -0.25, spread: 0.7, alpha: 0.85, col: 9, drift: 2.2 },
   spark:  { sys: 1, life: [1.0, 2.2], size: [0.1, 0.05], rise: 2.6, spread: 1.6, alpha: 1, col: 3, gravity: 2.6, heat: true, drift: 0.3 },
   bomb:   { sys: 1, life: [1.8, 3.0], size: [0.24, 0.14], rise: 3.6, spread: 2.4, alpha: 1, col: 4, gravity: 3.0, heat: true, drift: 0.2 },
+  // Mode militaire (Militaire.js) : traînées des avions, fumée des missiles, étincelles de soudure
+  trainee: { sys: 0, life: [1.4, 2.2], size: [0.05, 0.26], rise: 0.02, spread: 0.02, alpha: 0.45, col: 5, drift: 0.4 },
+  soudure: { sys: 1, life: [0.2, 0.45], size: [0.05, 0.02], rise: 0.8, spread: 0.25, alpha: 1, col: 3, gravity: 3 }, // étincelles courtes d'un poste de soudure
+  missile: { sys: 0, life: [1.2, 2.0], size: [0.05, 0.3], rise: 0.06, spread: 0.04, alpha: 0.6, col: 1, drift: 0.6 },
 };
 for (const k of ['steam', 'smoke', 'dark']) TYPES[k + '_q'] = { ...TYPES[k], size: TYPES[k].size.map(v => v * 0.3), life: TYPES[k].life.map(v => v * 0.6), rise: TYPES[k].rise * 0.45 }; // les fumées des miniatures (quartiers)
 TYPES.bounce.gravity = 7; TYPES.leaf.gravity = 0.9; TYPES.fire.heat = true;

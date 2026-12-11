@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 import { TYPES, VOISINAGE, RES, TRESOR_DEPART, FAILLITE } from './donnees.js';
 import { normaliser as normaliserPolitique } from './politique.js'; // politique
+import { normaliser as normaliserMilitaire } from './militaire.js'; // militaire
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -25,6 +26,7 @@ export function normaliser(m) {
   m.difficulte = DIFFICULTES[m.difficulte] ? m.difficulte : 'normal';
   m.catastrophes = CATASTROPHES[m.catastrophes] ? m.catastrophes : 'normales'; // (une vieille sauvegarde : normales)
   m.meteo ??= 'clair'; m.alertes ??= []; m.evenements ??= [];
+  if (m.militaire) normaliserMilitaire(m); // militaire (guerres, missions, menaces, armées)
   for (const ile of m.iles) {
     ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= [];
     normaliserPolitique(ile); // politique (lois, opinion, mandat)
