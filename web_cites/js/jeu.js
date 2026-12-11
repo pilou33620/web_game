@@ -36,7 +36,7 @@ import * as S from './simulation.js';
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('fr-FR'), signe = (n) => (n > 0 ? '+' : '') + fmt(n);
 const CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller';
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const DUREE_MOIS = 8; // secondes par mois à la vitesse 1
+const DUREE_MOIS = 60; // secondes réelles d'une journée de jeu à la vitesse 1 ; une journée (24 h, un cycle jour/nuit) = un mois de simulation
 const ANNULATIONS = 10; // niveaux d'annulation
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const icone = (type) => ICONES[type] || '◆';
@@ -44,12 +44,10 @@ const qualite = localStorage.getItem('web_cites:qualite') || 'haute';
 const METEO = { clair: '☀️ Clair', nuageux: '☁️ Nuageux', pluie: '🌧️ Pluie', brume: '🌫️ Brume', neige: '🌨️ Neige', gel: '❄️ Gel', canicule: '🥵 Canicule', orage: '⛈️ Orage', tempete: '🌪️ Tempête' };
 const VENTS = ['du nord', 'du nord-est', 'd’est', 'du sud-est', 'du sud', 'du sud-ouest', 'd’ouest', 'du nord-ouest'];
 const dateTxt = (mois) => `${MOIS[mois % 12]} ${2030 + Math.floor(mois / 12)}`;
-const JOURS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-/** La date complète de la barre : le jour d'après l'avancement du mois, l'heure celle de la lumière (cycle jour/nuit), par dix minutes. */
-const dateHeure = () => {
-  const n = JOURS[m.mois % 12], jour = Math.min(n, 1 + Math.floor(acc / DUREE_MOIS * n)), h = ((e.ambiance.hour % 24) + 24) % 24;
-  return `📅 ${jour === 1 ? '1er' : jour} ${dateTxt(m.mois)} · 🕐 ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`;
-};
+/** L'horloge unique : l'heure de la journée en cours (0-24), d'après l'avancement du mois. */
+const heure = () => acc / DUREE_MOIS * 24;
+/** La date de la barre : le mois et l'heure de l'horloge, par dix minutes. */
+const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 🕐 ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`; };
 
 // ── Le moteur ────────────────────────────────────────────────
 const e = new Engine($('#app'), { quality: qualite, contenu: 'quartiers' });
@@ -175,6 +173,7 @@ function demarrer(monde) {
   const c = grid.cells[j.quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
   for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
   document.body.classList.add('enjeu'); disposer();
+  acc = DUREE_MOIS / 3; // (on commence à 8 h du matin)
   creerNoms(); majTout(); vitesse = 1; majVitesse();
 }
 function sauvegarder() { if (m) try { localStorage.setItem(CLE, S.sauver(m)); } catch { /* stockage plein ou interdit */ } }
@@ -203,12 +202,12 @@ function jouerCatastrophes() {
 function fin(html) { $('#finTexte').innerHTML = html; $('#fin').classList.add('on'); vitesse = 0; majVitesse(); }
 
 e.on('frame', (dt) => {
-  if (m) { const d = dateHeure(), el = $('#pDate'); if (el.textContent !== d) el.textContent = d; } // (le jour et l'heure avancent entre deux mois)
+  if (m) { const d = dateHeure(), el = $('#pDate'); if (el.textContent !== d) el.textContent = d; e.ambiance.setHour(S.lumiere(heure(), m.mois % 12 + acc / DUREE_MOIS)); } // (la lumière suit l'horloge)
   if (!m || !vitesse) return;
   acc += Math.min(dt, 0.25) * vitesse;
   if (acc >= DUREE_MOIS) { acc = 0; moisSuivant(); }
 });
-function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); e.ambiance.speed = vitesse ? 0.3 : 0; } // (une journée en 80 s, quelle que soit la vitesse : à 1,5 h/s elle filait en 16 s)
+function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); } // (la lumière suit l'horloge du jeu : voir e.on('frame'))
 for (const b of document.querySelectorAll('#barre [data-v]')) b.onclick = () => { vitesse = Number(b.dataset.v); majVitesse(); };
 
 // ── Les noms des îles ────────────────────────────────────────
@@ -721,7 +720,7 @@ addEventListener('keydown', (ev) => {
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) refaire(); else annuler(); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (ev.key === ' ') { ev.preventDefault(); vitesse = vitesse ? 0 : 1; majVitesse(); }
-  else if (ev.key === '1' || ev.key === '2' || ev.key === '3') { vitesse = [1, 2, 4][ev.key - 1]; majVitesse(); }
+  else if (ev.key === '1' || ev.key === '2' || ev.key === '3') { vitesse = Number(ev.key); majVitesse(); }
   else if (ev.key === 'Escape') { choisirOutil('inspecter'); sel = null; majFiche(); }
   else if (k === 'v') basculerCalque();
   else if (k === 'r') choisirOutil('route');

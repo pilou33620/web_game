@@ -10,7 +10,7 @@ import * as Env from './environnement.js';
 import { catastrophes } from './catastrophes.js';
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
-export { effetsMeteo, saison, SAISONS, recolte } from './gestion.js';
+export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere } from './gestion.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;

@@ -182,3 +182,15 @@ const poser = (m, ile, type, c) => { assert.equal(S.construire(m, ile, type, c),
   actif(jh, 'hopital', cs[9].i); jh.bonheur = 60; G.blesses(mh, N, jh, 4, 'seisme'); assert.equal(60 - jh.bonheur, sans / 2, 'hôpital : moins de bonheur perdu');
 }
 console.log('OK  gestion');
+
+// l'horloge : lever et coucher du soleil selon la saison ; la lumière du moteur (lever 6 h, coucher 18 h) suit l'heure du jeu
+{
+  const [lh, ch] = G.soleil(11.67), [le, ce] = G.soleil(5.67);
+  assert.ok(Math.abs(lh - 8.5) < 0.01 && Math.abs(ch - 17.5) < 0.01 && Math.abs(le - 6) < 0.01 && Math.abs(ce - 22) < 0.01, 'soleil : hiver 8 h 30-17 h 30, été 6 h-22 h');
+  for (const s of [0, 3, 5.67, 9, 11.67]) {
+    const [l, c] = G.soleil(s);
+    assert.ok(Math.abs(G.lumiere(l, s) - 6) < 1e-9 && Math.abs(G.lumiere(c, s) - 18) < 1e-9, `lever et coucher alignés (${s})`);
+    let avant = G.lumiere(l, s); for (let h = l + 0.1; h < l + 24; h += 0.1) { const x = G.lumiere(h % 24, s); /* 6 → 30 : après minuit la nuit continue au-delà de 24, le moteur la ramène */ assert.ok(x > avant - 1e-9 && x - avant < 0.3, `lumière continue et croissante (${s}, ${h.toFixed(1)})`); avant = x; }
+  }
+  console.log('OK  horloge : lever et coucher selon la saison');
+}

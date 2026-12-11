@@ -141,6 +141,10 @@ const METEO = { hiver: ['clair', 'nuageux', 'neige', 'gel', 'brume', 'pluie'], p
 export const saison = (s) => (s === 11 || s <= 1 ? 'hiver' : s <= 4 ? 'printemps' : s <= 7 ? 'ete' : 'automne');
 /** Les saisons dans l'ordre du moteur (setSaison : 0 hiver, 1 printemps, 2 été, 3 automne). */
 export const SAISONS = ['hiver', 'printemps', 'ete', 'automne'];
+/** Lever et coucher du soleil selon la saison (s : mois 0-12, décimal) : 8 h 30 / 17 h 30 fin décembre, 6 h / 22 h fin juin. */
+export const soleil = (s) => { const k = (1 + Math.cos(2 * Math.PI * (s - 5.67) / 12)) / 2; return [8.5 - 2.5 * k, 17.5 + 4.5 * k]; };
+/** L'heure de la lumière du moteur (lever à 6 h, coucher à 18 h) pour l'heure h : le jour et la nuit étirés selon la saison. */
+export const lumiere = (h, s) => { const [l, c] = soleil(s); return h >= l && h <= c ? 6 + 12 * (h - l) / (c - l) : 18 + 12 * ((h - c + 24) % 24) / (24 - (c - l)); };
 const NOM_SAISON = { hiver: 'Hiver', printemps: 'Printemps', ete: 'Été', automne: 'Automne' };
 const CIEL = { clair: 'ciel clair', nuageux: 'nuageux', pluie: 'pluie', brume: 'brume', neige: 'neige', gel: 'gel', canicule: 'canicule', orage: 'orage', tempete: 'tempête' };
 const SOLEIL = { hiver: 0.75, printemps: 1, ete: 1.2, automne: 0.9 }, NUAGES = { clair: 1.1, canicule: 1.15, gel: 1.05, nuageux: 0.85, brume: 0.85, pluie: 0.75, orage: 0.75, neige: 0.7, tempete: 0.7 };
