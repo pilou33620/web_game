@@ -1,4 +1,5 @@
 // Spécialités de la famille « transports » (quartiers modernes : port, aerodrome). Mode d'emploi : LISEZMOI.md.
+// Règles (catalogue par défaut de src/ville) : Base port au niveau 3 : 1 200 emplois, transport 9 000 ; aéroport : 1 500 emplois, transport 18 000, bruit [3, 2].
 // La case est un hexagone à pointes sur ±z (côtés plats en x = ±0,71 à l'intérieur du liseré). Les deux quartiers ont un axe :
 // la mer devant le port (+z), la piste devant l'aéroport ; on garde donc le milieu pour la base et chaque emplacement prend un flanc
 // (emplacement 0 : x < 0, emplacement 1 : x > 0), dessiné en miroir sur x seulement (le miroir x, z de `p` mettrait les navires à terre).
@@ -150,7 +151,14 @@ baseModerne('aerodrome', { rues: 'acces', d: 'aeroportModerne', p: [], v: [[[0.1
 
 // ── Port ──────────────────────────────────────────────────────
 specialite('port', 'conteneurs', {
-  nom: 'Terminal à conteneurs',
+  nom: 'Terminal à conteneurs', icone: '🏗️',
+  cout: 9000, entretien: 160, tech: 'automatisation',
+  plus: 'Portiques automatisés : prix des contrats +8 % pour toute l’île, et beaucoup de capacité de transport.',
+  moins: 'Peu d’emplois (tout est automatisé), gourmand en électricité, et un défilé de camions 🚚 jusqu’à 2 cases.',
+  effets: { emplois: 150, transport: 4000, conso: { elec: 8 } },
+  voisinage: { trafic: [3, 2], bruit: [1, 1] },
+  bonus: { commerce: 0.08 },
+  profils: ['chimie', 'industrie'],
   dessin(m, rng, k) { // un porte-conteneurs à quai, deux portiques automatisés, le parc et ses portiques de gerbage, la file des camions
     const s = flanc(k), X = u => s * u;
     box(m, 0.44, 0.003, 0.42, 0xd2cdc2, X(0.48), 0.15);
@@ -170,7 +178,14 @@ specialite('port', 'conteneurs', {
   },
 });
 specialite('port', 'croisieres', {
-  nom: 'Terminal de croisières',
+  nom: 'Terminal de croisières', icone: '🛳️',
+  cout: 6000, entretien: 90, tech: null,
+  plus: 'Les paquebots amènent des touristes (attrait +20) et 1 500 lits flottants 🏨.',
+  moins: 'Les paquebots prennent les quais des cargos (transport −20 %) ; ils boivent de l’eau et laissent des déchets, et les autocars encombrent.',
+  effets: { emplois: 200, attrait: 20, hotel: 1500, conso: { eau: 6, dechets: 6 } },
+  mult: { transport: 0.8 },
+  voisinage: { trafic: [1, 1] },
+  profils: ['tourisme'],
   dessin(m, rng, k) { // un paquebot à quai, la gare maritime à toit en vague et sa passerelle, les autocars et les palmiers
     const s = flanc(k), X = u => s * u;
     incruster(m, PAQUEBOT(), X(0.47), 0.672, 1, s * PI / 2);
@@ -188,7 +203,13 @@ specialite('port', 'croisieres', {
   },
 });
 specialite('port', 'peche', {
-  nom: 'Port de pêche',
+  nom: 'Port de pêche', icone: '🐟',
+  cout: 2500, entretien: 40, tech: null,
+  plus: 'La criée et la conserverie : alimentation 🥖 (+10 par mois) et des emplois, pour pas cher.',
+  moins: 'Odeurs de poisson autour : les logements, les commerces et les touristes voisins les sentent.',
+  effets: { emplois: 300, prod: { alimentation: 10 }, conso: { elec: 3, eau: 2 } },
+  voisinage: { odeurs: [2, 1] },
+  profils: ['vin'],
   dessin(m, rng, k) { // les chalutiers à quai, la criée et ses caisses, les filets qui sèchent, la conserverie, les mouettes
     const s = flanc(k), X = u => s * u;
     [0xd8433a, 0x3a6fd8, 0x3fa86b, 0xf2c94c, 0xd8433a].forEach((c, i) => poser(m, CHALUTIER(c), X(0.3 + i * 0.075), 0.668 + (i % 2) * 0.006, 1, (rng() - 0.5) * 0.12));
@@ -205,7 +226,13 @@ specialite('port', 'peche', {
   },
 });
 specialite('port', 'chantier', {
-  nom: 'Chantier naval',
+  nom: 'Chantier naval', icone: '⚓',
+  cout: 5000, entretien: 80, tech: null,
+  plus: 'Beaucoup d’emplois (+700) et des biens 📦 (+8 par mois).',
+  moins: 'Tôles et rivets : bruit jusqu’à 2 cases, un peu de pollution, et il lui faut de la chimie ⚗️ (peintures).',
+  effets: { emplois: 700, prod: { biens: 8 }, besoin: { chimie: 2 }, conso: { elec: 10, eau: 4 } },
+  voisinage: { bruit: [2, 2], pollution: [1, 1] },
+  profils: ['industrie'],
   dessin(m, rng, k) { // la cale sèche et sa coque en construction, le portique géant rouge et blanc, la halle d'assemblage, un navire en armement
     const s = flanc(k), X = u => s * u, B = m.body, uc = 0.42;
     box(m, 0.13, 0.002, 0.46, 0x34373e, X(uc), 0.37); for (const d of [-0.072, 0.072]) box(m, 0.016, 0.016, 0.46, BETON, X(uc + d), 0.37); // la cale
@@ -233,7 +260,14 @@ specialite('port', 'chantier', {
 // Chaque flanc : x de ±0,22 à ±0,7, z de −0,5 à 0,14 (la voie de circulation est en z = 0,17) ; les avions ont le nez vers l'aérogare.
 const tarmac = (m, X, z0 = -0.2, z1 = 0.15) => box(m, 0.48, 0.006, z1 - z0, 0x8e9098, X(0.46), (z0 + z1) / 2);
 specialite('aerodrome', 'fret', {
-  nom: 'Fret aérien',
+  nom: 'Fret aérien', icone: '📦',
+  cout: 7000, entretien: 120, tech: null,
+  plus: 'Électronique et produits frais par avion : prix des contrats +5 % et transport +3 000.',
+  moins: 'Vols de nuit : le bruit porte jusqu’à 3 cases ; des camions autour de la gare de fret.',
+  effets: { emplois: 300, transport: 3000, conso: { elec: 8 } },
+  voisinage: { bruit: [1, 3], trafic: [2, 1] },
+  bonus: { commerce: 0.05 },
+  profils: ['electronique'],
   dessin(m, rng, k) { // un gros-porteur cargo à quatre réacteurs, la gare de fret et ses quais à camions, les conteneurs aériens sur leurs chariots
     const s = flanc(k), X = u => s * u, B = m.body;
     tarmac(m, X, -0.28, 0.15);
@@ -250,7 +284,14 @@ specialite('aerodrome', 'fret', {
   },
 });
 specialite('aerodrome', 'lowcost', {
-  nom: 'Compagnie à bas coût',
+  nom: 'Compagnie à bas coût', icone: '🧳',
+  cout: 4000, entretien: 60, tech: null,
+  plus: 'Des touristes en masse : attrait touristique de toute l’île +15 %.',
+  moins: 'Des rotations sans arrêt : encore plus de bruit, jusqu’à 2 cases, et des voitures.',
+  effets: { emplois: 150, attrait: 10 },
+  voisinage: { bruit: [2, 2], trafic: [1, 1] },
+  bonus: { tourisme: 0.15 },
+  profils: ['tourisme'],
   dessin(m, rng, k) { // deux moyen-courriers orange, des escaliers roulants, la file des passagers à pied sur le tarmac, un terminal-hangar
     const s = flanc(k), X = u => s * u, B = m.body, OR = 0xf07a2e;
     tarmac(m, X, -0.22, 0.1);
@@ -266,7 +307,14 @@ specialite('aerodrome', 'lowcost', {
   },
 });
 specialite('aerodrome', 'hub', {
-  nom: 'Hub international',
+  nom: 'Hub international', icone: '🌐',
+  cout: 15000, entretien: 250, tech: 'informatique',
+  plus: 'Des long-courriers vers le monde entier : transport doublé, prestige alentour, prix des contrats et tourisme +5 %.',
+  moins: 'Très cher à bâtir et à entretenir, gourmand en électricité, et encore du bruit.',
+  effets: { emplois: 600, transport: 6000, attrait: 15, conso: { elec: 15, eau: 5 } },
+  voisinage: { prestige: [2, 2], bruit: [1, 2] },
+  bonus: { commerce: 0.05, tourisme: 0.05 },
+  profils: ['savoir', 'electronique'],
   dessin(m, rng, k) { // un gros-porteur à la passerelle, l'aérogare de verre à toit en vague et sa jetée, les drapeaux des pays desservis
     const s = flanc(k), X = u => s * u, B = m.body;
     tarmac(m, X, -0.22, 0.1);
@@ -281,7 +329,14 @@ specialite('aerodrome', 'hub', {
   },
 });
 specialite('aerodrome', 'aeroclub', {
-  nom: 'Aéroclub et hélistation',
+  nom: 'Aéroclub et hélistation', icone: '🚁',
+  cout: 2000, entretien: 30, tech: null,
+  plus: 'Baptêmes de l’air (loisirs, un peu de tourisme) et l’hélicoptère des secours : sécurité à 2 cases.',
+  moins: 'Les petits avions prennent des créneaux aux lignes : transport −15 %.',
+  effets: { emplois: 40, loisir: 3, attrait: 4 },
+  mult: { transport: 0.85 },
+  voisinage: { securite: [1, 2] },
+  profils: ['savoir'],
   dessin(m, rng, k) { // des avions de tourisme devant leurs hangars, le club-house, l'hélistation et son hélicoptère, un avion qui tourne au-dessus
     const s = flanc(k), X = u => s * u, B = m.body;
     for (const [u, c] of [[0.38, 0xb8bcc6], [0.56, 0xd8d8de]]) hangarArc(m, X(u), -0.33, 0.13, 0.16, c);

@@ -1,4 +1,5 @@
 // Spécialités de la famille « commerce » (quartiers modernes : commerce). Mode d'emploi : LISEZMOI.md.
+// Règles (catalogue par défaut de src/ville) : (Base au niveau 3 : 2 700 emplois, impôts ×1,3, camions [1, 1].)
 import { specialite, baseModerne, OUTILS } from '../Quartiers.js';
 import { nouveauModele } from '../models.js';
 
@@ -48,7 +49,13 @@ const bandeaux = (t, w, d, y0, y1, pas, x = 0, z = 0, c = 0xfff0c8) => { for (le
 // ── Centre commercial ─────────────────────────────────────────
 // Le mall à verrière, l'hypermarché sur son parking, l'entrepôt de livraison et ses camions (le trafic qu'il répand).
 specialite('commerce', 'centre_commercial', {
-  nom: 'Centre commercial',
+  nom: 'Centre commercial', icone: '🛍️',
+  cout: 4000, entretien: 70, tech: null,
+  plus: 'Beaucoup d’emplois et d’impôts (+30 %), un peu de tourisme.',
+  moins: 'Camions de livraison 🚚 jusqu’à 2 cases, il lui faut des biens 📦 et beaucoup d’électricité.',
+  effets: { emplois: 900, impots: 0.3, attrait: 3, besoin: { biens: 4 }, conso: { elec: 10, dechets: 6 } },
+  voisinage: { trafic: [2, 2] },
+  profils: ['industrie'],
   r: ['-', '-', '-'],
   dessin(m, rng, k) {
     poser(m, k, 0.56, t => { // le mall : galerie basse, verrière en berceau, grande enseigne d'entrée, totem lumineux
@@ -96,7 +103,14 @@ specialite('commerce', 'centre_commercial', {
 // ── Marché et artisanat ──────────────────────────────────────
 // La halle de fer et de verre, le marché en plein air, la rue des artisans et sa terrasse : petit, coloré, plein de monde.
 specialite('commerce', 'marche', {
-  nom: 'Marché et artisanat',
+  nom: 'Marché et artisanat', icone: '🥖',
+  cout: 1800, entretien: 25, tech: null,
+  plus: 'Alimentation 🥖 et un peu de biens 📦, convivial : bonheur et touristes.',
+  moins: 'Peu d’impôts (−25 %) et moins d’emplois ; ça sent la marée sur la place.',
+  effets: { emplois: 200, impots: -0.25, prod: { alimentation: 8, biens: 2 }, loisir: 2, attrait: 4, bonheur: 4 },
+  mult: { emplois: 0.85 },
+  voisinage: { odeurs: [1, 0] },
+  profils: ['vin', 'tourisme'],
   r: ['-', '-', '-'],
   dessin(m, rng, k) {
     poser(m, k, 0.56, t => { // la halle Baltard : piliers verts, toit d'ardoise à lanterneau vitré, étals dessous
@@ -141,7 +155,14 @@ specialite('commerce', 'marche', {
 // ── Quartier d'affaires ──────────────────────────────────────
 // Trois silhouettes que la base n'a pas : la tour ronde à enseigne tournante, les tours jumelles à passerelle, la tour à gradins et son héliport.
 specialite('commerce', 'affaires', {
-  nom: 'Quartier d’affaires',
+  nom: 'Quartier d’affaires', icone: '🏢',
+  cout: 9000, entretien: 120, tech: 'informatique',
+  plus: 'Impôts élevés (+50 %), prestige alentour, et +3 % d’impôts sur toute l’île.',
+  moins: 'Cher, gourmand en électricité ⚡ et en électronique 💻, et peu d’emplois pour sa taille.',
+  effets: { emplois: 450, impots: 0.5, besoin: { electronique: 2 }, conso: { elec: 14 } },
+  voisinage: { prestige: [2, 1], lumiere: [1, 1] },
+  bonus: { impots: 0.03 },
+  profils: ['electronique', 'savoir'],
   r: ['-', '-', '-'],
   dessin(m, rng, k, niveau) {
     const H = niveau >= 3 ? 1 : 0.8; // (au niveau 2, les tours sont encore moins hautes)
@@ -179,7 +200,15 @@ specialite('commerce', 'affaires', {
 // ── Boutiques de luxe ────────────────────────────────────────
 // Le grand magasin à coupole dorée, l'allée des boutiques à stores noirs, la joaillerie de verre et son diamant qui tourne.
 specialite('commerce', 'luxe', {
-  nom: 'Boutiques de luxe',
+  nom: 'Boutiques de luxe', icone: '💎',
+  cout: 11000, entretien: 110, tech: 'luxe',
+  plus: 'Grand attrait touristique, prestige jusqu’à 2 cases, impôts +35 %.',
+  moins: 'Très chère, peu d’emplois (boutiques au lieu de grandes surfaces), il lui faut du vin 🍷.',
+  effets: { emplois: 150, impots: 0.35, attrait: 14, besoin: { vin: 2 } },
+  mult: { emplois: 0.8 },
+  voisinage: { prestige: [2, 2], lumiere: [1, 1] },
+  bonus: { tourisme: 0.03 },
+  profils: ['tourisme', 'vin'],
   r: ['-', '-', '-'],
   dessin(m, rng, k) {
     poser(m, k, 0.56, t => { // le grand magasin : pierre de taille, corniches, toit d'ardoise, coupole dorée à lanternon, drapeaux

@@ -10,6 +10,8 @@ les graphismes se modifient dans web_engine_3D (`src/`), puis `npm run lib`, pui
   Les modules de contenu (bâtiments anciens et modernes, armées, vie, quartiers, marine, sièges, forts, espions…) sont ceux de
   web_engine, rendus avec les matériaux du moteur.
 - `engine/` : les fichiers du moteur dont `rendu/` a besoin. `rendu/scene.js` exporte `moteur` (l'objet `Engine`) pour aller plus loin.
+- `ville/` : la simulation de ville, sans rendu (règles, spécialités, économie, saisons, IA : `simulation.js`, `donnees.js`, `specialites.js`…) ;
+  ses valeurs sont le catalogue par défaut, qu'un jeu modifie ou complète avant `creerMonde` (README du moteur, « Simulation de ville »).
 - `three/` : three.js et les modules d'exemples qu'utilise le moteur.
 
 La page du jeu : `<canvas id="carte">`, `<div id="etiquettes">`, `<div id="eclair">` et la feuille `graphismes/rendu/rendu.css`.

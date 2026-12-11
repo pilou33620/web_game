@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Spécialités des quartiers modernes (city builders) : chaque quartier de base a 3 ou 4 spécialités (5 pour le résidentiel, avec l’école), deux emplacements au plus.
 //  Un fichier par famille dans specialites/ ; l'API (specialite, typeSpecialise, baseModerne, OUTILS) est dans Quartiers.js.
+//  Chaque spécialité y est déclarée une fois, règles (lues par src/ville/specialites.js) et dessin ensemble : specialites/LISEZMOI.md.
 //  Un jeu importe ce module avant de créer Buildings (le catalogue doit être complet).
 // ─────────────────────────────────────────────────────────────
 import './Quartiers.js';

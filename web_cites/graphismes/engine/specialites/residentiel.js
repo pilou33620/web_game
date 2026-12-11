@@ -1,4 +1,5 @@
 // Spécialités de la famille « residentiel » (quartiers modernes : residentiel). Mode d'emploi : LISEZMOI.md.
+// Règles (catalogue par défaut de src/ville) : Repère : le quartier au niveau 3 loge 4 500 habitants ; chaque spécialité tire la base dans un sens (nombre, bonheur, impôts, propreté).
 // Chaque spécialité met trois bâtiments-décors ('d:…') dans ses secteurs. Dessinés à l'échelle des bâtiments natifs (n:immeuble),
 // puis grossis de 1/RS : le quartier les repose en miniature (× RS), ils retombent à la taille des immeubles voisins.
 import { specialite, baseModerne, OUTILS } from '../Quartiers.js';
@@ -174,9 +175,56 @@ decor('resEcoleSport', (m, rng) => { // gymnase et terrain de sport
   arbre(m, -0.15, 0.1); arbre(m, 0.15, 0.1);
 });
 
-// ── Inscription : mêmes identifiants, dans le même ordre, que les règles (web_cites/js/specialites/residentiel.js) ──
-specialite('residentiel', 'ecoquartier', { nom: 'Écoquartier', r: ['d:resEcoBois', 'd:resEcoJardin', 'd:resEcoGradins'] });
-specialite('residentiel', 'social', { nom: 'Logements sociaux', r: ['d:resSocBarre', 'd:resSocTour', 'd:resSocEquerre'] });
-specialite('residentiel', 'pavillons', { nom: 'Lotissement pavillonnaire', r: ['d:resPav3', 'd:resPavImpasse', 'd:resPavPiscine'] });
-specialite('residentiel', 'luxe', { nom: 'Résidence de luxe', r: ['d:resLuxTour', 'd:resLuxJardin', 'd:resLuxVilla'] });
-specialite('residentiel', 'ecole', { nom: 'École', r: ['d:resEcole', 'd:resEcoleSport', 'd:resEcoleCour'] });
+// ── Inscription : règles (voir LISEZMOI.md) et dessin de chaque spécialité ──
+specialite('residentiel', 'ecoquartier', {
+  nom: 'Écoquartier', icone: '🌿',
+  cout: 4500, entretien: 60, tech: 'ecologie',
+  plus: 'Toits verts et panneaux solaires : −40 % d’eau et d’électricité, un peu de courant ⚡, des habitants plus heureux et de la nature 🌳 autour.',
+  moins: 'Cher à bâtir et à entretenir, peu de logements en plus.',
+  effets: { logement: 700, prod: { elec: 3 }, bonheur: 4 },
+  mult: { conso: 0.6 },
+  voisinage: { nature: [1, 1] },
+  bonus: { pollution: -0.02 },
+  profils: ['energie', 'savoir'],
+  r: ['d:resEcoBois', 'd:resEcoJardin', 'd:resEcoGradins'],
+});
+specialite('residentiel', 'social', {
+  nom: 'Logements sociaux', icone: '🏢',
+  cout: 2000, entretien: 25, tech: null,
+  plus: 'Barres et tours : beaucoup de logements (+2 500) pour pas cher.',
+  moins: 'Habitants moins heureux, loyers modérés (impôts −20 %), du bruit 🔊 pour les voisins.',
+  effets: { logement: 2500, bonheur: -5, impots: -0.2, conso: { elec: 4, eau: 4, dechets: 5 } },
+  voisinage: { bruit: [1, 1] },
+  profils: ['industrie', 'chimie'],
+  r: ['d:resSocBarre', 'd:resSocTour', 'd:resSocEquerre'],
+});
+specialite('residentiel', 'pavillons', {
+  nom: 'Lotissement pavillonnaire', icone: '🏡',
+  cout: 3500, entretien: 45, tech: null,
+  plus: 'Maisons et jardins : habitants plus heureux, ménages aisés (impôts +15 %), de la verdure.',
+  moins: '25 % d’habitants en moins, plus cher, et les jardins et piscines boivent de l’eau 💧.',
+  effets: { bonheur: 5, impots: 0.15, conso: { eau: 4, elec: 2 } },
+  mult: { logement: 0.75 },
+  voisinage: { nature: [1, 0] },
+  profils: ['vin', 'tourisme'],
+  r: ['d:resPav3', 'd:resPavImpasse', 'd:resPavPiscine'],
+});
+specialite('residentiel', 'luxe', {
+  nom: 'Résidence de luxe', icone: '💎',
+  cout: 9000, entretien: 130, tech: 'luxe',
+  plus: 'Tour et villas haut de gamme : impôts +50 %, habitants comblés, un peu de tourisme, et du prestige ✨ qui fait monter les adresses voisines.',
+  moins: 'Très chère, presque pas de logements en plus, piscines et climatisation gourmandes en eau et électricité.',
+  effets: { logement: 300, impots: 0.5, bonheur: 4, attrait: 4, conso: { elec: 6, eau: 6 } },
+  voisinage: { prestige: [2, 2] },
+  profils: ['tourisme', 'savoir'],
+  r: ['d:resLuxTour', 'd:resLuxJardin', 'd:resLuxVilla'],
+});
+specialite('residentiel', 'ecole', {
+  nom: 'École', icone: '🏫',
+  cout: 2000, entretien: 35, tech: null,
+  plus: 'Éducation de base pour le quartier et ses voisins (1 case) : sans école à portée, un quartier ne passe pas au niveau 3 ; avec un campus à 3 cases, l’éducation devient supérieure (travailleurs qualifiés, recherche 🔬).',
+  moins: 'Prend un emplacement de spécialité, sans un logement de plus.',
+  effets: { emplois: 60, bonheur: 1, conso: { elec: 1, eau: 1 } },
+  voisinage: { education: [1, 1] },
+  r: ['d:resEcole', 'd:resEcoleSport', 'd:resEcoleCour'],
+});

@@ -1,4 +1,5 @@
 // Spécialités de la famille « services » (quartiers modernes : hopital, securite, dechets). Mode d'emploi : LISEZMOI.md.
+// Règles (catalogue par défaut de src/ville) : Repères (TYPES, niveau 3) : hôpital santé [3, 3] et 900 emplois ; caserne sécurité [3, 3] ; pôle déchets 180 ♻️ par mois.
 import { specialite, baseModerne, OUTILS } from '../Quartiers.js';
 import { windows, lamp, bench, treeS, parking, floodlight, trajet, monte, animer as A, geoDe, ventilo, cabinet, car, planter, hedge, camion, crate, fenceHex, hazard, rot, DARKM, METAL } from '../models.js';
 
@@ -251,19 +252,114 @@ baseModerne('hopital', { c: 'd:svcHopital', r: [null, 'n:immeuble', '-', 'n:imme
   rSpe: [null, 'm:immeubles', '-', 'm:immeubles', null, 'm:immeubles'] }); // (avec une spécialité : des immeubles en miniature, qui n'écrasent pas ses pièces)
 baseModerne('securite', { rs: 0.42 });
 baseModerne('dechets', { p: undefined, r: ['w:incin', 'w:decheterie', 'w:tri', 'w:garage', 'w:compost', null], rs: 0.38, d: 'svcDegage' });
-const sp = (base, id, nom, r) => specialite(base, id, { nom, r, d: 'svcDegage' });
+const sp = (base, id, nom, r, regles) => specialite(base, id, { nom, ...regles, r, d: 'svcDegage' });
 
-sp('hopital', 'urgences', 'Urgences et traumatologie', ['d:svcUrgences', 'd:svcHeliport', null]);
-sp('hopital', 'recherche', 'Recherche clinique', ['m:labo', 'd:svcBiotech', null]);
-sp('hopital', 'maternite', 'Maternité et pédiatrie', ['d:svcMaternite', 'd:svcPediatrie', null]);
-sp('hopital', 'reeducation', 'Centre de rééducation', ['d:svcReeducation', 'd:svcBalneo', null]);
+// ── Hôpital : la santé autour, orientée urgences, recherche, familles ou convalescence
+sp('hopital', 'urgences', 'Urgences et traumatologie', ['d:svcUrgences', 'd:svcHeliport', null], {
+  icone: '🚑',
+  cout: 4500, entretien: 80, tech: null,
+  plus: 'Santé plus forte et plus loin, et de la sécurité : les secours arrivent vite.', moins: 'Sirènes et hélicoptère jour et nuit : du bruit autour.',
+  effets: { emplois: 250, conso: { elec: 4 } },
+  voisinage: { sante: [2, 4], securite: [1, 2], bruit: [2, 1] },
+  profils: ['savoir'],
+});
+sp('hopital', 'recherche', 'Recherche clinique', ['m:labo', 'd:svcBiotech', null], {
+  icone: '🧬',
+  cout: 9000, entretien: 120, tech: 'medecine',
+  plus: 'Brevets 📜 et recherche 🔬 ; les soins de pointe renforcent l’effet de la santé sur toute l’île.', moins: 'Très chère, gourmande en électricité, il lui faut de la chimie ⚗️.',
+  effets: { emplois: 250, prod: { brevets: 3 }, recherche: 2, besoin: { chimie: 2 }, conso: { elec: 8 } },
+  voisinage: { education: [1, 1] },
+  bonus: { sante: 0.1 },
+  profils: ['savoir', 'chimie'],
+});
+sp('hopital', 'maternite', 'Maternité et pédiatrie', ['d:svcMaternite', 'd:svcPediatrie', null], {
+  icone: '👶',
+  cout: 3500, entretien: 70, tech: null,
+  plus: 'Les familles s’y sentent bien : bonheur sur toute l’île et santé pour les logements voisins.', moins: 'Entretien élevé, beaucoup d’eau 💧, et les visites encombrent les rues.',
+  effets: { emplois: 200, conso: { eau: 6 } },
+  voisinage: { sante: [1, 2], trafic: [1, 1] },
+  bonus: { bonheur: 2 },
+  profils: ['savoir'],
+});
+sp('hopital', 'reeducation', 'Centre de rééducation', ['d:svcReeducation', 'd:svcBalneo', null], {
+  icone: '🌿',
+  cout: 3000, entretien: 50, tech: null,
+  plus: 'Pavillons dans un parc : de la nature autour, un peu de bonheur et de curistes.', moins: 'Peu d’emplois et aucune santé de plus ; l’hôpital en emploie moins.',
+  effets: { emplois: 100, loisir: 2, attrait: 4 },
+  mult: { emplois: 0.85 },
+  voisinage: { nature: [2, 1] },
+  profils: ['tourisme'],
+});
 
-sp('securite', 'pompiers', 'Caserne de pompiers', ['d:svcPompiers', 'd:svcExercice', null]);
-sp('securite', 'commissariat', 'Commissariat', ['d:svcCommissariat', 'd:svcParcPolice', null]);
-sp('securite', 'video', 'Vidéoprotection', ['d:svcCSU', 'm:antennes', null]);
-sp('securite', 'gardecotes', 'Garde-côtes', ['d:svcGardeCotes', 'm:phare', null]);
+// ── Police et pompiers : la sécurité, contre le feu, la délinquance, en ville ou en mer
+sp('securite', 'pompiers', 'Caserne de pompiers', ['d:svcPompiers', 'd:svcExercice', null], {
+  icone: '🚒',
+  cout: 3000, entretien: 60, tech: null,
+  plus: 'Beaucoup moins d’incendies : sécurité forte et loin, les sites à risque inquiètent moins.', moins: 'Sirènes : du bruit plus loin ; les exercices et les lances boivent de l’eau 💧.',
+  effets: { emplois: 150, conso: { eau: 6 } },
+  voisinage: { securite: [2, 3], bruit: [1, 2] },
+  profils: ['industrie', 'chimie'],
+});
+sp('securite', 'commissariat', 'Commissariat', ['d:svcCommissariat', 'd:svcParcPolice', null], {
+  icone: '🚓',
+  cout: 3500, entretien: 90, tech: null,
+  plus: 'Patrouilles : beaucoup de sécurité tout près, commerces rassurés, impôts mieux rentrés (+3 % sur l’île).', moins: 'Entretien élevé ; gyrophares et fourgons : bruit et trafic.',
+  effets: { emplois: 250 },
+  voisinage: { securite: [3, 2], bruit: [1, 1], trafic: [1, 1] },
+  bonus: { impots: 0.03 },
+  profils: ['tourisme'],
+});
+sp('securite', 'video', 'Vidéoprotection', ['d:svcCSU', 'm:antennes', null], {
+  icone: '📹',
+  cout: 7000, entretien: 70, tech: 'informatique',
+  plus: 'Des caméras dans toute la ville : sécurité très loin, sans bruit, avec peu d’agents.', moins: 'Chère, gourmande en électricité et en électronique 💻 ; mal vécue (bonheur −1 sur l’île).',
+  effets: { conso: { elec: 8 }, besoin: { electronique: 1 } },
+  mult: { emplois: 0.6 },
+  voisinage: { securite: [2, 5] },
+  bonus: { bonheur: -1 },
+  profils: ['electronique'],
+});
+sp('securite', 'gardecotes', 'Garde-côtes', ['d:svcGardeCotes', 'm:phare', null], {
+  icone: '⚓',
+  cout: 4500, entretien: 80, tech: null,
+  plus: 'Secours en mer : les touristes viennent plus volontiers (+5 %), les armateurs paient mieux (+2 %).', moins: 'Canots et hélicoptère coûtent cher, pour très peu de sécurité en ville.',
+  effets: { emplois: 120, conso: { elec: 2 } },
+  voisinage: { securite: [1, 1] },
+  bonus: { tourisme: 0.05, commerce: 0.02 },
+  profils: ['tourisme'],
+});
 
-sp('dechets', 'incinerateur', 'Incinérateur à valorisation', ['w:incin', 'w:quai', 'e:poste']);
-sp('dechets', 'recyclage', 'Centre de tri et recyclage', ['w:tri', 'd:svcBalles', 'd:svcRecyclerie']);
-sp('dechets', 'methanisation', 'Méthanisation et compost', ['w:metha', 'w:compost', 'm:serre']);
-sp('dechets', 'decharge', 'Décharge', [{ k: 'w:decharge', s: 0.8 }, 'd:svcTalus', { k: 'w:decharge', s: 0.8 }]); // (fosses un peu réduites : leur digue débordait sur les rues)
+// ── Pôle déchets : plus de traitement ♻️, chacun avec sa nuisance
+sp('dechets', 'incinerateur', 'Incinérateur à valorisation', ['w:incin', 'w:quai', 'e:poste'], {
+  icone: '🔥',
+  cout: 6000, entretien: 90, tech: null,
+  plus: 'Brûle beaucoup de déchets ♻️ et en tire de l’électricité ⚡.', moins: 'Fumées : pollution jusqu’à 2 cases.',
+  effets: { emplois: 80, prod: { dechets: 60, elec: 15 } },
+  voisinage: { pollution: [2, 2] },
+  profils: ['energie', 'industrie'],
+});
+sp('dechets', 'recyclage', 'Centre de tri et recyclage', ['w:tri', 'd:svcBalles', 'd:svcRecyclerie'], {
+  icone: '📦',
+  cout: 4000, entretien: 70, tech: null,
+  plus: 'Les matières triées repartent en biens manufacturés 📦, et beaucoup d’emplois.', moins: 'Traite moins que les autres ; les camions de collecte sélective encombrent.',
+  effets: { emplois: 300, prod: { dechets: 25, biens: 6 }, conso: { elec: 5 } },
+  voisinage: { trafic: [2, 1] },
+  profils: ['industrie', 'electronique'],
+});
+sp('dechets', 'methanisation', 'Méthanisation et compost', ['w:metha', 'w:compost', 'm:serre'], {
+  icone: '🌱',
+  cout: 5000, entretien: 60, tech: 'agronomie',
+  plus: 'Les biodéchets donnent du biogaz ⚡ et du compost : un peu moins de pollution sur l’île.', moins: 'Odeurs fortes jusqu’à 2 cases ; traite peu.',
+  effets: { emplois: 60, prod: { dechets: 35, elec: 8 } },
+  voisinage: { odeurs: [3, 2] },
+  bonus: { pollution: -0.05 },
+  profils: ['vin', 'energie'],
+});
+sp('dechets', 'decharge', 'Décharge', [{ k: 'w:decharge', s: 0.8 }, 'd:svcTalus', { k: 'w:decharge', s: 0.8 }], { // (fosses un peu réduites : leur digue débordait sur les rues)
+  icone: '🚛',
+  cout: 1500, entretien: 30, tech: null,
+  plus: 'Pas chère : une énorme capacité de traitement ♻️.', moins: 'Très mauvaise voisine : odeurs et pollution sur 2 cases, mouettes et camions.',
+  effets: { emplois: 40, prod: { dechets: 120 } },
+  voisinage: { odeurs: [3, 2], pollution: [2, 2], trafic: [2, 1] },
+  profils: ['industrie'],
+});

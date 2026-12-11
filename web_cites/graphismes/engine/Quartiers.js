@@ -1131,11 +1131,12 @@ export function baseModerne(base, patch) {
   for (const id in CATALOG) if (id.startsWith(`moderne_q_${base}~`)) traverser(id, fusion(q, CATALOG[id].specialites.map(x => SPECIALITES[base].find(sp => sp.id === x)))); // (les combinaisons déjà inscrites)
 }
 /** Inscrit une spécialité du quartier base. def : { nom, r: [3 éléments, comme ceux de QUARTIERS] , p: [[clé, x, z, échelle, ry]] (miroir pour l'emplacement 1),
- *  d: décor(s) de DECOR, dessin(m, rng, emplacement, niveau, OUTILS) }. */
+ *  d: décor(s) de DECOR, dessin(m, rng, emplacement, niveau, OUTILS), et les règles d'un jeu (icone, cout, effets… : src/ville) }.
+ *  La même entrée sert au dessin et aux règles : une seule liste (specialites/LISEZMOI.md). */
 export function specialite(base, id, def) {
   const q = QUARTIERS.find(x => x.id === base); if (!q?.par.moderne) throw new Error(`Quartiers : pas de quartier moderne ${base}`);
   const liste = (SPECIALITES[base] ||= []); if (liste.some(x => x.id === id)) throw new Error(`Quartiers : spécialité ${base}~${id} déjà inscrite`);
-  const sp = { id, ...def }; liste.push(sp);
+  const sp = { base, id, ...def }; liste.push(sp);
   inscrireCombo(q, [sp]);
   for (const autre of liste.slice(0, -1)) inscrireCombo(q, [autre, sp]);
   return sp;

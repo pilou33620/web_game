@@ -1,4 +1,5 @@
 // Spécialités de la famille « energie » (quartiers modernes : energie). Mode d'emploi : LISEZMOI.md.
+// Règles (catalogue par défaut de src/ville) : Repères : la base produit 20 ⚡ par niveau (60 au niveau 3) ; un quartier résidentiel de niveau 3 en consomme 24. Le surplus se vend (12 € l'unité).
 import * as THREE from '../../three/three.module.js';
 import { specialite, baseModerne, OUTILS } from '../Quartiers.js';
 import { nouveauModele as M, PAL, DARKM, METAL } from '../models.js';
@@ -51,7 +52,12 @@ function eolienne(m, O, x, z, h, id) {
 
 // ── Centrale thermique : la grande cheminée et le parc à charbon ; le cycle combiné gaz et la vieille tranche charbon à côté.
 specialite('energie', 'thermique', {
-  nom: 'Centrale thermique',
+  nom: 'Centrale thermique', icone: '🏭',
+  cout: 3500, entretien: 80, tech: null,
+  plus: 'Beaucoup d’électricité ⚡ tout de suite, sans recherche.', moins: 'Fumées et camions de charbon : à tenir loin des logements et des vignes.',
+  effets: { emplois: 150, prod: { elec: 50 }, conso: { eau: 4 } },
+  voisinage: { pollution: [3, 2], bruit: [1, 1], trafic: [1, 1] },
+  profils: ['energie', 'industrie'],
   r: ['-', 'e:gaz', 'e:charbon'],
   dessin(m, rng, k, niveau, O) {
     parSecteur(m, k, O, (t, j) => {
@@ -73,7 +79,12 @@ specialite('energie', 'thermique', {
 
 // ── Parc éolien : trois grandes machines, une par secteur, tournées vers le même vent ; plateformes et poste de livraison.
 specialite('energie', 'eolien', {
-  nom: 'Parc éolien',
+  nom: 'Parc éolien', icone: '🌬️',
+  cout: 4000, entretien: 40, tech: 'ecologie',
+  plus: 'Électricité propre ⚡, aucune pollution, peu d’entretien.', moins: 'Moins que la thermique pour plus cher, et le souffle des pales s’entend alentour.',
+  effets: { emplois: 40, prod: { elec: 30 } },
+  voisinage: { bruit: [2, 1] },
+  profils: ['energie'],
   r: ['-', '-', '-'],
   dessin(m, rng, k, niveau, O) {
     parSecteur(m, k, O, (t, j) => {
@@ -89,7 +100,11 @@ specialite('energie', 'eolien', {
 
 // ── Ferme solaire : deux champs de panneaux et une tour solaire entourée de ses héliostats.
 specialite('energie', 'solaire', {
-  nom: 'Ferme solaire',
+  nom: 'Ferme solaire', icone: '☀️',
+  cout: 1800, entretien: 15, tech: null,
+  plus: 'La moins chère à poser et à entretenir, silencieuse et propre.', moins: 'Produit peu ⚡ : un emplacement mal rentabilisé.',
+  effets: { emplois: 20, prod: { elec: 18 } },
+  profils: ['energie'],
   r: ['-', '-', '-'],
   dessin(m, rng, k, niveau, O) {
     parSecteur(m, k, O, (t, j) => {
@@ -113,7 +128,12 @@ specialite('energie', 'solaire', {
 
 // ── Centrale nucléaire : deux tours de refroidissement et, entre elles, le bâtiment réacteur à dôme et la salle des machines.
 specialite('energie', 'nucleaire', {
-  nom: 'Centrale nucléaire',
+  nom: 'Centrale nucléaire', icone: '☢️',
+  cout: 14000, entretien: 250, tech: 'energie_av',
+  plus: 'Une production énorme ⚡ sans fumée : de quoi vendre aux autres îles.', moins: 'Très chère, boit de l’eau 💧 pour son refroidissement, et le risque ☢️ inquiète loin à la ronde.',
+  effets: { emplois: 350, prod: { elec: 120 }, besoin: { eau: 20 } },
+  voisinage: { risque: [3, 3] },
+  profils: ['energie', 'industrie'],
   r: ['-', '-', '-'],
   dessin(m, rng, k, niveau, O) {
     parSecteur(m, k, O, (t, j) => {
