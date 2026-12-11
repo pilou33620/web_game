@@ -90,11 +90,21 @@
   /* au doigt : des cibles assez grandes */
   @media (pointer: coarse) {
     body { font-size: 14px; }
-    button, select, input:not([type=range]) { min-height: 42px; padding: 8px 12px; }
+    button, select, input:not([type=range]):not([type=checkbox]) { min-height: 42px; padding: 8px 12px; } input[type=checkbox] { width: 24px; height: 24px; vertical-align: middle; }
     #barre { gap: 4px; padding: 5px 6px; } #barre button { min-width: 42px; padding: 6px 8px; } .pill { padding: 5px 8px; } #onglets button { padding: 8px 10px; font-size: 13px; }
     #palette .outil { min-height: 46px; } input[type=range] { height: 34px; }
     #fiche .fermer { min-width: 44px; }
   }
+  /* graphismes et test des performances */
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; } .seg button { min-width: 44px; }
+  #gPresets { margin: 8px 0; } #gPresets button { flex: 1; padding: 7px 10px; font-weight: 600; } #gPresets button:disabled.on { opacity: 1; }
+  .opt { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .cout { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--fond2); white-space: nowrap; }
+  .cout.faible, .cout.économise { color: var(--vert); } .cout.moyen { color: var(--or); } .cout.élevé { color: var(--rouge); }
+  #gRecharger { padding: 6px 9px; border-radius: 9px; background: rgba(255, 201, 77, 0.15); }
+  #banc { align-items: flex-end; background: none; pointer-events: none; } /* (la scène mesurée reste visible) */
+  #banc .panneau { pointer-events: auto; max-width: 480px; backdrop-filter: none; } #banc progress { width: 100%; accent-color: var(--or); }
+  @media (max-width: 640px) { .opt { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 </style>
 </head>
@@ -107,7 +117,7 @@
   <span class="pill" id="pPop" title="Habitants"></span><span class="pill" id="pBonheur" title="Bonheur"></span><button class="pill rci" id="pRCI" title="Demande en logements (R), commerces (C) et industries (I) : touchez pour voir les besoins de la ville" aria-label="Demande RCI et besoins de la ville"></button>
   <span class="pill" id="pElec" title="Électricité : production / besoins"></span><span class="pill" id="pEau" title="Eau"></span><span class="pill" id="pDechets" title="Traitement des déchets"></span>
   <span class="pill" id="pTrafic" title="Transports : demande / capacité"></span><span class="pill" id="pTour" title="Touristes ce mois-ci / lits"></span>
-  <span class="pill" id="pMeteo"><span id="meteoTxt"></span> 💨<span id="flecheVent">↑</span> <small id="forceVent"></small></span><span id="pAlertes" style="display:contents"></span>
+  <span class="pill" id="pFps" hidden title="Images par seconde (Menu → Graphismes)"></span><span class="pill" id="pMeteo"><span id="meteoTxt"></span> 💨<span id="flecheVent">↑</span> <small id="forceVent"></small></span><span id="pAlertes" style="display:contents"></span>
   <span class="espace"></span>
   <button id="bAnnuler" title="Annuler (Ctrl+Z)" aria-label="Annuler" disabled>↶</button><button id="bRefaire" title="Refaire (Ctrl+Y)" aria-label="Refaire" disabled>↷</button>
   <button data-v="0" title="Pause (Espace)">⏸</button><button data-v="1" title="Vitesse 1 : une journée (un mois) en 1 min (touche 1)">▶</button><button data-v="2" title="Vitesse 2 (touche 2)">⏩</button><button data-v="3" title="Vitesse 3 (touche 3)">⏭</button>
@@ -126,6 +136,7 @@
   <p class="doux">La France est devenue un archipel. Choisissez votre île de départ : les onze autres sont gouvernées par des IA, à la fois partenaires commerciaux et rivales.
   Bâtissez des quartiers, spécialisez-les, gérez l'eau, l'électricité, les déchets et les transports, ménagez le voisinage, levez l'impôt et commercez d'île en île.</p>
   <div id="reprendre"></div>
+  <p><button id="aGraphismes">⚙️ Graphismes</button></p>
   <details><summary>Charger une sauvegarde</summary><div id="aSauvegardes"></div></details>
   <h3>Nouvelle partie</h3>
   <div class="ligne"><label>Difficulté <select id="aDifficulte"></select></label><label title="Éruptions, raz-de-marée, grandes crues, séismes, tornades : fixé pour toute la partie">Catastrophes <select id="aCatastrophes"></select></label><label>Graine <input id="aGraine" placeholder="vide : au hasard" size="14" autocomplete="off"></label></div>
@@ -145,8 +156,25 @@
   Bâtissez deux gares, puis ouvrez une ligne de train depuis la fiche d'une gare : la voie se trace seule (elle contourne les quartiers, peut longer les routes) ; autour d'une gare desservie, l'industrie produit plus, le tourisme attire plus et les habitants vont plus vite au travail.
   Chaque quartier répand autour de lui pollution, bruit, odeurs… ou sécurité, santé, nature : la carte du voisinage 🗺️ aide à bien les placer.
   Raccourcis : Espace pause, 1 2 3 vitesses, Échap annule l'outil, V calque suivant (voisinage, eau, sol), R route, I inspecter, Ctrl+Z annuler, Ctrl+Y ou Maj+Ctrl+Z refaire (jusqu'au dernier passage de mois).</p>
-  <h3>Qualité graphique</h3>
-  <p><select id="mQualite"><option value="basse">Basse</option><option value="moyenne">Moyenne</option><option value="haute">Haute</option></select> <small>(appliquée au prochain chargement)</small></p>
+  <h3>Graphismes</h3>
+  <p><button id="mGraphismes">⚙️ Graphismes</button> <small id="mGraphInfo"></small></p>
+</div></div>
+<div id="graphismes" class="ecran"><div class="panneau">
+  <h2>⚙️ Graphismes</h2>
+  <small>Enregistrés pour cet appareil. Un préréglage, ou chaque option à part (« Personnalisé »).</small>
+  <div id="gPresets" class="seg"></div>
+  <p id="gRecharger" hidden>Certains changements (↻) ne valent qu'au prochain chargement. <button id="gRechargerMaintenant">Recharger maintenant</button> <small>(la partie est sauvegardée)</small></p>
+  <div id="gOptions"></div>
+  <p><label><input type="checkbox" id="gCompteur"> Afficher le compteur d’images/s</label></p>
+  <p class="ligne"><span><button id="gBanc">⏱️ Tester les performances</button> <small>(environ 15 s, la page se recharge)</small></span><button id="gFermer" class="on">Fermer</button></p>
+</div></div>
+<div id="banc" class="ecran"><div class="panneau">
+  <h2>⏱️ Test des performances</h2>
+  <small>Une ville dense, l'eau, le ciel, la caméra en mouvement : chaque préréglage est mesuré quelques secondes pour choisir le plus beau qui reste fluide.</small>
+  <p><progress id="bancBarre" value="0"></progress> <small id="bancEtat"></small></p>
+  <table id="bancTable"></table>
+  <p id="bancChoix"></p>
+  <p class="ligne"><button id="bPasser">Passer</button><span id="bancFin" hidden><button id="bGarder">Garder mes réglages</button> <button id="bAppliquer" class="on">Appliquer</button></span></p>
 </div></div>
 <div id="fin" class="ecran"><div class="panneau"><div id="finTexte"></div><p><button id="fContinuer">Continuer</button> <button id="fRecommencer">Nouvelle partie</button></p></div></div>
 <div id="chargement">Préparation de l'archipel…</div>

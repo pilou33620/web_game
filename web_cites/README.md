@@ -27,6 +27,8 @@ La partie est sauvegardée automatiquement tous les trois mois et à la fermetur
 
 Raccourcis : espace (pause), 1, 2, 3 (vitesses), V (calque suivant), R (route), I (inspecter), Échap, Ctrl+Z (annuler), Ctrl+Y ou Maj+Ctrl+Z (refaire).
 
+**Graphismes** (Menu ou accueil → ⚙️ Graphismes ; enregistrés pour cet appareil) : préréglages Basse, Moyenne, Haute, Ultra, Ultra 2K, ou chaque option à part (« Personnalisé ») : résolution du rendu, suréchantillonnage, anticrénelage, textures, détails des bâtiments, ombres, eau, ciel, herbe, occlusion ambiante, éclat, flou de profondeur, limite d'images/s, et un compteur d'images/s. Les options marquées ↻ valent au prochain chargement. Au premier lancement, un test des performances (environ 15 s, « Passer » possible) choisit le plus beau préréglage qui tient 60 images/s (30 sinon) ; « Tester les performances » le relance et propose son résultat. Pour les tests automatiques : `index.html?banc=non` saute le test du premier lancement.
+
 Sur tablette : un toucher fait l'action de l'outil (puis montre la case), un appui long inspecte (fiche, et aperçu de l'outil comme au survol) ; deux doigts zooment et tournent, la bulle d'orientation incline la vue. Sur écran étroit, 🧰 et 📋 replient la palette et le panneau.
 
 ## Organisation

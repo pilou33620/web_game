@@ -3,7 +3,7 @@
 //  Le moteur ne pose que des quartiers (contenu 'quartiers') ; la simulation (simulation.js) décide, ce module reporte son état.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../graphismes/three/three.module.js';
-import { Engine } from '../graphismes/engine/Engine.js';
+import { Engine, QUALITY, EN_DIRECT } from '../graphismes/engine/Engine.js';
 import { Terrain } from '../graphismes/engine/Terrain.js';
 import { Vegetation } from '../graphismes/engine/Vegetation.js';
 import { Buildings, Roads, Rails, PowerLines, CATALOG } from '../graphismes/engine/Buildings.js';
@@ -40,7 +40,14 @@ const DUREE_MOIS = 60; // secondes réelles d'une journée de jeu à la vitesse 
 const ANNULATIONS = 10; // niveaux d'annulation
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const icone = (type) => ICONES[type] || '◆';
-const qualite = localStorage.getItem('web_cites:qualite') || 'haute';
+// Les graphismes de cet appareil (localStorage) : { preset, reglages (surcharges clé par clé), compteur } ; l'ancien choix de qualité vaut
+// préréglage. Sans rien d'enregistré, le premier lancement fait le test des performances (sauf ?banc=non : les tests).
+const CLE_GRAPHISMES = 'web_cites:graphismes', CLE_BANC = 'web_cites:banc';
+let G = (() => { try { return JSON.parse(localStorage.getItem(CLE_GRAPHISMES)); } catch { return null; } })();
+if (!G?.preset || !QUALITY[G.preset]) G = QUALITY[localStorage.getItem('web_cites:qualite')] ? { preset: localStorage.getItem('web_cites:qualite'), reglages: {} } : null;
+const banc = sessionStorage.getItem(CLE_BANC) || (!G && new URLSearchParams(location.search).get('banc') !== 'non' ? 'premier' : '');
+sessionStorage.removeItem(CLE_BANC); // (un test interrompu ne se relance pas en boucle)
+if (!G) G = { preset: 'haute', reglages: {} }; else G.reglages ||= {};
 const METEO = { clair: '☀️ Clair', nuageux: '☁️ Nuageux', pluie: '🌧️ Pluie', brume: '🌫️ Brume', neige: '🌨️ Neige', gel: '❄️ Gel', canicule: '🥵 Canicule', orage: '⛈️ Orage', tempete: '🌪️ Tempête' };
 const VENTS = ['du nord', 'du nord-est', 'd’est', 'du sud-est', 'du sud', 'du sud-ouest', 'd’ouest', 'du nord-ouest'];
 const dateTxt = (mois) => `${MOIS[mois % 12]} ${2030 + Math.floor(mois / 12)}`;
@@ -50,7 +57,7 @@ const heure = () => acc / DUREE_MOIS * 24;
 const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 🕐 ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`; };
 
 // ── Le moteur ────────────────────────────────────────────────
-const e = new Engine($('#app'), { quality: qualite, contenu: 'quartiers' });
+const e = new Engine($('#app'), banc ? { quality: 'haute', contenu: 'quartiers' } : { quality: G.preset, reglages: G.reglages, contenu: 'quartiers' });
 e.weather = e.add(new Weather(e));
 e.ambiance = e.add(new Ambiance(e)); e.ambiance.setShadowSize?.(e.q.shadow);
 e.terrain = e.add(new Terrain(e));
@@ -176,7 +183,7 @@ function demarrer(monde) {
   acc = DUREE_MOIS / 3; // (on commence à 8 h du matin)
   creerNoms(); majTout(); vitesse = 1; majVitesse();
 }
-function sauvegarder() { if (m) try { localStorage.setItem(CLE, S.sauver(m)); } catch { /* stockage plein ou interdit */ } }
+function sauvegarder() { if (m && !m.banc) try { localStorage.setItem(CLE, S.sauver(m)); } catch { /* stockage plein ou interdit */ } }
 addEventListener('beforeunload', sauvegarder);
 
 function moisSuivant() {
@@ -729,10 +736,114 @@ addEventListener('keydown', (ev) => {
 $('#bAnnuler').onclick = annuler; $('#bRefaire').onclick = refaire;
 $('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${esc(j.nom)} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
 $('#mReprendre').onclick = () => $('#menu').classList.remove('on');
-$('#mQualite').value = qualite; $('#mQualite').onchange = (ev) => localStorage.setItem('web_cites:qualite', ev.target.value);
 const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { localStorage.removeItem(CLE); m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
 $('#mNouvelle').onclick = nouvelle; $('#fRecommencer').onclick = nouvelle;
 $('#fContinuer').onclick = () => { $('#fin').classList.remove('on'); vitesse = 1; majVitesse(); };
+
+// ── Graphismes ───────────────────────────────────────────────
+// Un préréglage et des surcharges ; les options de EN_DIRECT changent tout de suite (setReglages), les autres au prochain chargement.
+const PRESETS = ['basse', 'moyenne', 'haute', 'ultra', 'ultra2k'], OUI_NON = [[false, 'Non'], [true, 'Oui']], NIV = (a, b, c) => [[0, a], [1, b], [2, c]];
+const OPTIONS = [ // clé, nom, explication, coût, choix [valeur, texte]
+  ['dpr', 'Résolution du rendu', 'Pixels calculés par pixel de l’écran (jamais plus que l’écran n’en a).', 'élevé', [[0.85, '×0,85'], [1.15, '×1,15'], [1.5, '×1,5'], [2, '×2']]],
+  ['ssaa', 'Suréchantillonnage', 'Calcule l’image plus grande puis la réduit : des bords très lisses.', 'élevé', [[1, 'Non'], [1.5, '×1,5'], [2, '×2']]],
+  ['msaa', 'Anticrénelage', 'Lisse le bord des objets.', 'moyen', [[0, 'Non'], [2, '×2'], [4, '×4']]],
+  ['textures', 'Textures', 'Matières des murs, toits et sols ; sinon des couleurs unies.', 'moyen', [[0, 'Unies'], [1024, '1K'], [2048, '2K']]],
+  ['details', 'Détails des bâtiments', 'Balcons, corniches, toits, petits objets.', 'moyen', NIV('Simples', 'Normaux', 'Riches')],
+  ['shadow', 'Ombres', 'Finesse des ombres du soleil.', 'moyen', [[1024, 'Basses'], [2048, 'Hautes'], [4096, 'Très hautes']]],
+  ['eau', 'Eau', 'Reflets et vagues de la mer et des fleuves.', 'moyen', NIV('Simple', 'Normale', 'Riche')],
+  ['ciel', 'Ciel', 'Ciel et nuages.', 'faible', NIV('Simple', 'Normal', 'Riche')],
+  ['grass', 'Herbe', 'Touffes d’herbe, fleurs et épis des champs.', 'moyen', [[0.4, 'Rare'], [0.6, 'Moyenne'], [0.85, 'Dense'], [1, 'Très dense']]],
+  ['ao', 'Occlusion ambiante', 'Ombre douce dans les recoins et au pied des murs.', 'élevé', OUI_NON],
+  ['bloom', 'Éclat', 'Halo autour des lumières vives.', 'faible', OUI_NON],
+  ['dof', 'Flou de profondeur', 'Effet maquette : net au centre, flou devant et derrière.', 'faible', OUI_NON],
+  ['fpsMax', 'Limite d’images/s', 'Moins d’images : moins de chaleur, plus de batterie.', 'économise', [[0, 'Libre'], [60, '60'], [30, '30']]],
+];
+const voulu = () => ({ ...QUALITY[G.preset], ...G.reglages });
+const perso = () => Object.keys(G.reglages).some(k => k !== 'fpsMax'); // (la limite d'images/s n'est pas une qualité : gardée d'un préréglage à l'autre)
+const nomGraphismes = () => perso() ? `Personnalisé (base ${QUALITY[G.preset].name})` : QUALITY[G.preset].name;
+function enregistrerGraphismes() { try { localStorage.setItem(CLE_GRAPHISMES, JSON.stringify(G)); } catch { /* stockage indisponible : vaut pour cette visite */ } }
+function majGraphismes() {
+  const v = voulu(), btn = (k, x, t) => `<button data-k="${k}" data-v='${JSON.stringify(x)}' class="${v[k] === x ? 'on' : ''}">${t}</button>`;
+  $('#gPresets').innerHTML = PRESETS.map(id => `<button data-preset="${id}" class="${G.preset === id && !perso() ? 'on' : ''}">${QUALITY[id].name}</button>`).join('') + `<button disabled class="${perso() ? 'on' : ''}">Personnalisé</button>`;
+  $('#gOptions').innerHTML = OPTIONS.map(([k, nom, expl, cout, choix]) => `<div class="opt"><div><b>${nom}</b> <span class="cout ${cout}">${cout === 'économise' ? 'économise' : 'coût ' + cout}</span>${EN_DIRECT.includes(k) ? '' : ' <small class="doux">↻ au prochain chargement</small>'}<br><small>${expl}</small></div><div class="seg">${choix.map(([x, t]) => btn(k, x, t)).join('')}</div></div>`).join('');
+  const attente = Object.keys(v).filter(k => k !== 'name' && v[k] !== e.q[k]);
+  $('#gRecharger').hidden = !attente.length;
+  $('#gCompteur').checked = !!G.compteur; $('#pFps').hidden = !G.compteur;
+  $('#mGraphInfo').textContent = nomGraphismes();
+}
+$('#gPresets').onclick = (ev) => {
+  const id = ev.target.closest('[data-preset]')?.dataset.preset; if (!id) return;
+  G = { ...G, preset: id, reglages: 'fpsMax' in G.reglages ? { fpsMax: G.reglages.fpsMax } : {} }; enregistrerGraphismes(); e.setReglages(voulu()); majGraphismes();
+};
+$('#gOptions').onclick = (ev) => {
+  const b = ev.target.closest('[data-k]'); if (!b) return;
+  const k = b.dataset.k, x = JSON.parse(b.dataset.v), r = { ...G.reglages, [k]: x };
+  if (QUALITY[G.preset][k] === x) delete r[k]; // (revenu à la valeur du préréglage : plus une surcharge)
+  G = { ...G, reglages: r }; enregistrerGraphismes(); e.setReglages({ [k]: x }); majGraphismes();
+};
+$('#gCompteur').onchange = (ev) => { G = { ...G, compteur: ev.target.checked }; enregistrerGraphismes(); majGraphismes(); };
+$('#mGraphismes').onclick = $('#aGraphismes').onclick = () => { majGraphismes(); $('#graphismes').classList.add('on'); };
+$('#gFermer').onclick = () => $('#graphismes').classList.remove('on');
+$('#gRechargerMaintenant').onclick = () => location.reload(); // (la partie en cours est sauvegardée à la fermeture de la page)
+$('#gBanc').onclick = () => { sessionStorage.setItem(CLE_BANC, 'menu'); location.reload(); };
+majGraphismes();
+let fpsVu = 0;
+e.on('frame', (dt) => { if (G.compteur && (fpsVu += dt) > 0.5) { fpsVu = 0; $('#pFps').textContent = `🎞️ ${Math.round(e.fps)} i/s`; } });
+
+// ── Le test des performances ─────────────────────────────────
+// Une seule page, sans rechargement entre les mesures : l'archipel, avec une grande ville dense sur la plus grande île, l'eau, le ciel
+// nuageux et la caméra qui tourne et zoome, est chargé avec le contenu de Haute (textures, détails, eau, ciel : ce qui ne change qu'au
+// chargement) ; chaque préréglage, de Basse à Ultra 2K, y règle ses options en direct (setReglages) pendant 3 s : 0,6 s de mise en route,
+// 1 s à mesurer le coût d'une image (systèmes, rendu puis gl.finish : le travail de la carte graphique compris, sans la limite de l'écran
+// à 60 Hz ; la médiane), puis 1,4 s à compter les images vraiment affichées (sans gl.finish, qui empêche le processeur et la carte de
+// travailler en même temps). Les images/s retenues : les affichées, bornées par le coût (ce qui reste de marge au-dessus de l'écran).
+// Basse et Moyenne sont mesurées avec plus de contenu qu'elles n'en auront : jugées avec prudence. Retenu : le plus beau préréglage qui
+// tient 60 i/s (55 mesurées : le rythme de l'écran n'est pas pile), sinon 30 (28), sinon Basse. Garde-fous : chaque palier dure un temps
+// fixe (l'horloge, pas un nombre d'images), arrêt dès qu'un palier ne tient pas 30 i/s, 25 s au plus, et « Passer » à tout moment.
+// shortcut: Ultra et Ultra 2K ont plus de contenu que Haute (textures 2K, détails, eau et ciel riches) : leur coût est estimé à +30 % ; le mesurer quand ce contenu sera fini.
+const CONTENU_EN_PLUS = { ultra: 1.3, ultra2k: 1.3 };
+const choixBanc = (ips) => [55, 28].map(f => PRESETS.filter(id => ips[id] >= f).pop()).find(Boolean) || 'basse';
+async function testerPerformances() {
+  if (banc === 'premier') enregistrerGraphismes(); // (Haute en attendant : un test interrompu ne revient pas à chaque lancement)
+  $('#banc').classList.add('on');
+  $('#bPasser').onclick = () => location.reload(); // premier lancement : Haute, déjà enregistré ; depuis le menu : les réglages restent
+  // la ville : des quartiers au niveau 3 sur toutes les cases constructibles à 7 cases du centre de la plus grande île, une route sur cinq
+  const k = carte.iles.reduce((b, v, i) => (v.cases.length > carte.iles[b].cases.length ? i : b), 0), C = carte.cases;
+  m = S.creerMonde(carte, k, 1); m.banc = true; m.meteo = 'nuageux'; j = m.iles[k]; vitesse = 0; acc = DUREE_MOIS * 16 / 24;
+  const centre = C[j.quartiers[0].c], TY = ['residentiel', 'commerce', 'residentiel', 'industrie', 'residentiel', 'commerce', 'campus', 'tourisme', 'hopital', 'parc'];
+  carte.iles[k].cases.map(c => C[c]).filter(c => c.sol && c.i !== centre.i && S.dist(c, centre) <= 7).forEach((c, n) => {
+    if (n % 5 === 4) j.routes.push(c.i); else j.quartiers.push({ type: TY[n % TY.length], c: c.i, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0 });
+  });
+  m._occ = null; S.calculer(m, j); synchroniser();
+  const cell = grid.cells[centre.i]; e.rig.focus(cell.x, cell.z, 36);
+  const gl = e.renderer.getContext(), ips = {}, attendre = (ms) => new Promise(f => setTimeout(f, ms)), debut = performance.now();
+  let t0 = 0, couts = null, t = 0, images = 0;
+  e.systems.unshift({ update() { t0 = performance.now(); } });
+  e.on('frame', (dt) => {
+    t += dt; e.rig.goalYaw += dt * 0.3; e.rig.goalDist = 34 + 16 * Math.sin(t * 0.7); // (la caméra tourne et zoome : tout le décor défile)
+    images++; if (couts) { gl.finish(); couts.push(performance.now() - t0); }
+  });
+  const ligne = (id, fini) => `<tr><td>${QUALITY[id].name}</td><td>${id in ips ? `≈ ${Math.round(ips[id])} i/s` : fini ? '— <small>(non mesuré)</small>' : '…'}</td><td>${!(id in ips) ? '' : ips[id] >= 55 ? '<span class="bon">60 ✓</span>' : ips[id] >= 28 ? '30 ✓' : '<span class="mal">✗</span>'}</td></tr>`;
+  const afficher = (id) => { $('#bancTable').innerHTML = PRESETS.map(x => ligne(x, !id)).join(''); $('#bancEtat').textContent = id ? `Mesure : ${QUALITY[id].name}…` : ''; };
+  for (const [n, id] of PRESETS.entries()) {
+    if (performance.now() - debut > 25000) break;
+    afficher(id); $('#bancBarre').value = n / PRESETS.length;
+    e.setReglages({ ...QUALITY[id], fpsMax: 0 });
+    await attendre(600); couts = []; await attendre(1000);
+    const c = couts.sort((a, b) => a - b)[couts.length >> 1] ?? 1e9; couts = null; // (aucune image en 1 s : bien trop lent)
+    const n0 = images, d0 = performance.now(); await attendre(1400);
+    ips[id] = Math.min((images - n0) * 1000 / (performance.now() - d0), 1000 / (c * (CONTENU_EN_PLUS[id] || 1)));
+    if (ips[id] < 28) break;
+  }
+  const choix = choixBanc(ips); m = null; // (la ville du test n'est pas une partie : rien à sauvegarder)
+  afficher(); $('#bancBarre').value = 1; $('#bPasser').hidden = true; $('#bancFin').hidden = false;
+  $('#bancChoix').innerHTML = `Recommandé pour cet appareil : <b>${QUALITY[choix].name}</b>` + (ips[choix] >= 55 ? ' (60 images/s)' : ips[choix] >= 28 ? ' (30 images/s)' : '') + (banc === 'menu' ? `. Vos réglages : ${esc(nomGraphismes())}.` : '. Enregistré : modifiable dans Menu → Graphismes.');
+  const appliquer = () => { G = { ...G, preset: choix, reglages: 'fpsMax' in G.reglages ? { fpsMax: G.reglages.fpsMax } : {} }; enregistrerGraphismes(); };
+  if (banc === 'premier') { appliquer(); $('#bGarder').hidden = true; $('#bAppliquer').textContent = 'Continuer'; }
+  $('#bAppliquer').onclick = () => { appliquer(); location.reload(); };
+  $('#bGarder').onclick = () => location.reload();
+  window.banc = { choix, ips };
+}
 
 // ── Les sauvegardes : l'automatique (CLE, l'ancienne clé) et trois emplacements ─
 function resume(cle) {
@@ -776,5 +887,5 @@ function accueil() {
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }
 $('#chargement').remove();
-creerNoms(); accueil();
+if (banc) testerPerformances(); else { creerNoms(); accueil(); }
 window.cites = { get monde() { return m; }, S, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };

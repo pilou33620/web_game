@@ -1,5 +1,7 @@
 // L'interface dans Chromium : difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
-// ferry, train, bus et tram, météo, trois emplacements de sauvegarde, puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
+// ferry, train, bus et tram, météo, menu Graphismes, trois emplacements de sauvegarde, le test des performances (premier lancement passé,
+// puis relancé du menu et appliqué), puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
+// (?banc=non : sans réglage enregistré, le jeu ferait d'abord le test des performances)
 //   node tests/ui.mjs [dossier des captures]
 import { createRequire } from 'module';
 import { createServer } from 'http';
@@ -14,12 +16,12 @@ await new Promise(ok => srv.listen(0, ok));
 const URL_JEU = `http://localhost:${srv.address().port}/index.html`;
 const b = await chromium.launch();
 const errs = [], ok = (cond, texte) => { if (!cond) errs.push(texte); };
-const ouvrir = async (options) => {
+const ouvrir = async (options, banc = false) => { // banc : sans ?banc=non, jusqu'à l'écran du test des performances
   const ctx = await b.newContext(options), p = await ctx.newPage(); p.setDefaultTimeout(120000); // (sans GPU, une capture attend plusieurs images de quelques secondes)
   p.on('pageerror', e => errs.push(String(e.stack || e)));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   p.on('dialog', d => d.accept());
-  await p.goto(URL_JEU); await p.waitForSelector('#choixIles button', { timeout: 120000 });
+  await p.goto(banc ? URL_JEU : URL_JEU + '?banc=non'); await p.waitForSelector(banc ? '#banc.on' : '#choixIles button', { timeout: 120000 });
   return p;
 };
 // un toucher (ou un clic) simulé sur la case c : l'événement 'tap' du moteur, aux coordonnées de la case à l'écran
@@ -204,6 +206,24 @@ const crue = await p.evaluate(() => {
 });
 ok(/Grande crue/.test(crue.annonce) && crue.vague && crue.journal, 'grande crue : alerte, vague à l’image, journal ' + JSON.stringify(crue));
 
+// le menu Graphismes : un préréglage s'applique tout de suite (ce qui le peut) et s'enregistre ; une option à part donne « Personnalisé »
+const graph = await p.evaluate(() => {
+  const $ = (s) => document.querySelector(s), r = {}, G = () => JSON.parse(localStorage.getItem('web_cites:graphismes'));
+  $('#fiche [data-f="fermer"]')?.click(); $('#bMenu').click(); $('#mGraphismes').click();
+  r.menu = $('#graphismes').classList.contains('on') && document.querySelectorAll('#gPresets [data-preset]').length === 5 && document.querySelectorAll('#gOptions .opt').length >= 12 && !!$('#gBanc');
+  $('#gPresets [data-preset="ultra"]').click();
+  r.preset = G().preset === 'ultra' && hexa.q.dpr === 2 && hexa.q.msaa === 4 && hexa.q.textures === 1024 && !$('#gRecharger').hidden; // (les textures : au prochain chargement)
+  $('#gOptions [data-k="bloom"][data-v="false"]').click(); $('#gOptions [data-k="fpsMax"][data-v="30"]').click();
+  r.perso = G().reglages.bloom === false && G().reglages.fpsMax === 30 && !hexa.q.bloom && hexa.q.fpsMax === 30 && /Personnalisé/.test($('#gPresets .on').textContent);
+  $('#gCompteur').click(); r.compteur = G().compteur === true && !$('#pFps').hidden;
+  $('#gPresets [data-preset="haute"]').click(); r.retour = G().preset === 'haute' && G().reglages.fpsMax === 30 && hexa.q.bloom && hexa.q.dpr === 1.5 && $('#gRecharger').hidden;
+  $('#gOptions [data-k="fpsMax"][data-v="0"]').click(); r.libre = !('fpsMax' in G().reglages) && hexa.q.fpsMax === 0;
+  return r;
+});
+for (const [k, v] of Object.entries(graph)) ok(v, `graphismes : ${k} (${JSON.stringify(graph)})`);
+await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-graphismes.png` });
+await p.evaluate(() => { document.querySelector('#gFermer').click(); document.querySelector('#mReprendre').click(); });
+
 // trois emplacements : sauver, supprimer ; couper le conseiller ; recharger la page, charger
 const avant = await p.evaluate(() => {
   const $ = (s) => document.querySelector(s), m = window.cites.monde;
@@ -231,6 +251,31 @@ ok(apres.mois === avant.mois && apres.quartiers === avant.quartiers && apres.gra
 ok(!apres.conseil && !apres.case, 'conseiller toujours coupé après rechargement');
 await p.context().close();
 
+// ── Le test des performances : au premier lancement (rien d'enregistré), jusqu'au bout : le choix est enregistré, « Continuer » ;
+// relancé du menu : « Passer » garde les réglages, « Appliquer » prend le choix proposé. (Sans carte graphique, les images/s sont très
+// basses : le test s'arrête après Basse, en quelques secondes, et choisit Basse.)
+{
+  const t = await ouvrir({ viewport: { width: 1280, height: 800 } }, true), G = () => t.evaluate(() => JSON.parse(localStorage.getItem('web_cites:graphismes')));
+  const resultat = async () => { await t.waitForSelector('#bancFin:not([hidden])', { timeout: 120000 }); return t.evaluate(() => ({ ...window.banc, garder: !document.querySelector('#bGarder').hidden, lignes: document.querySelectorAll('#bancTable tr').length, texte: document.querySelector('#bancChoix').textContent })); };
+  const premier = await resultat();
+  ok(premier.choix && !premier.garder && premier.lignes === 5 && /Recommandé/.test(premier.texte) && (await G()).preset === premier.choix, 'test des performances au premier lancement : ' + JSON.stringify(premier));
+  await t.click('#bAppliquer'); await t.waitForSelector('#choixIles button', { timeout: 120000 });
+  ok(!(await t.evaluate(() => document.querySelector('#banc').classList.contains('on'))), 'test des performances : pas relancé');
+  const menu = () => t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gBanc').click(); });
+  await t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gPresets [data-preset="ultra"]').click(); });
+  await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 });
+  await t.evaluate(() => document.querySelector('#bPasser').click()); await t.waitForSelector('#choixIles button', { timeout: 120000 });
+  ok((await G()).preset === 'ultra', 'test des performances passé : réglages gardés ' + JSON.stringify(await G()));
+  await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 }); await t.screenshot({ path: `${out}/ui-banc.png` });
+  const res = await resultat();
+  ok(res.choix && res.garder && /Vos réglages : Ultra/.test(res.texte), 'test des performances depuis le menu : ' + JSON.stringify(res));
+  await t.screenshot({ path: `${out}/ui-banc-resultat.png` });
+  await t.click('#bAppliquer'); await t.waitForSelector('#choixIles button', { timeout: 120000 });
+  const charge = await t.evaluate(async (c) => { const { QUALITY } = await import('/graphismes/engine/Engine.js'); return hexa.q.textures === QUALITY[c].textures && hexa.q.dpr === QUALITY[c].dpr; }, res.choix);
+  ok((await G()).preset === res.choix && charge, 'test des performances : appliqué et chargé ' + JSON.stringify(await G()));
+  await t.context().close();
+}
+
 // ── Tablette : portrait puis paysage, au doigt ───────────────
 for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage', { ...devices['iPad (gen 7)'], viewport: { width: 1180, height: 820 } }]]) {
   const t = await ouvrir(options);
@@ -257,6 +302,10 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
     // la bulle de caméra reste accessible (rien par-dessus)
     const bc = $('.bulle-cam').getBoundingClientRect(), dessus = document.elementFromPoint(bc.x + bc.width / 2, bc.y + bc.height / 2);
     r.bulleCam = !!dessus?.closest('.bulle-cam');
+    // le menu Graphismes au doigt : de grands boutons
+    $('#bMenu').click(); $('#mGraphismes').click();
+    r.graphismes = Math.min(...[...document.querySelectorAll('#graphismes button')].filter(vu).map(x => x.getBoundingClientRect().height)) >= 40;
+    $('#gFermer').click(); $('#mReprendre').click();
     return r;
   });
   for (const [k, v] of Object.entries(r)) ok(v, `tablette ${nom} : ${k} (${JSON.stringify(r)})`);
@@ -266,6 +315,6 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
   await t.context().close();
 }
 
-console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, apres }), '\n' + errs.slice(0, 8).join('\n'));
+console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres }), '\n' + errs.slice(0, 8).join('\n'));
 await b.close(); srv.close();
 process.exit(errs.length ? 1 : 0);
