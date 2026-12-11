@@ -5,17 +5,19 @@
 import { TYPES, VOISINAGE, RES, TRESOR_DEPART, FAILLITE } from './donnees.js';
 import { normaliser as normaliserPolitique } from './politique.js'; // politique
 import { normaliser as normaliserMilitaire } from './militaire.js'; // militaire
+import * as T from './ia/tresorier.js'; // ia
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ── La difficulté ────────────────────────────────────────────
-/** tresor : trésor de départ du joueur · tresorIA : multiplicateur de celui des IA · rivalite : ajoutée à celle des IA ·
- *  freq / force : fréquence et gravité des événements · taux : base du taux d'emprunt (%) · plafond : multiplicateur du plafond d'emprunt ·
- *  pause : les IA ne bâtissent pas un mois sur `pause` (0 : jamais). */
+/** Les aides du joueur et le monde : tresor : trésor de départ du joueur · freq / force : fréquence et gravité des événements (toutes les îles) ·
+ *  taux : base du taux d'emprunt du joueur (%) · plafond : multiplicateur de son plafond d'emprunt. Les IA n'ont plus de bonus caché :
+ *  leur difficulté passe par reglages(m) (ia/dirigeants.js : hasard, horizon, actions, agressivité, adaptation, mois de pause) et leurs
+ *  emprunts suivent le niveau normal. */
 export const DIFFICULTES = {
-  facile: { nom: 'Facile', tresor: 40000, tresorIA: 0.8, rivalite: -0.1, freq: 0.5, force: 0.7, taux: 2, plafond: 1.5, pause: 4 },
-  normal: { nom: 'Normal', tresor: TRESOR_DEPART, tresorIA: 1, rivalite: 0, freq: 1, force: 1, taux: 3, plafond: 1, pause: 0 },
-  difficile: { nom: 'Difficile', tresor: 15000, tresorIA: 1.4, rivalite: 0.15, freq: 1.6, force: 1.4, taux: 4.5, plafond: 0.7, pause: 0 },
+  facile: { nom: 'Facile', tresor: 40000, freq: 0.5, force: 0.7, taux: 2, plafond: 1.5 },
+  normal: { nom: 'Normal', tresor: TRESOR_DEPART, freq: 1, force: 1, taux: 3, plafond: 1 },
+  difficile: { nom: 'Difficile', tresor: 15000, freq: 1.6, force: 1.4, taux: 4.5, plafond: 0.7 },
 };
 export const difficulte = (m) => DIFFICULTES[m.difficulte] || DIFFICULTES.normal;
 /** Les catastrophes naturelles (catastrophes.js), choisies au début de la partie : freq multiplie leur fréquence (0 : jamais). */
@@ -72,14 +74,6 @@ export function ajuster(v, q, ile) {
   if (q.type === 'agricole' && q.niveau < 3) for (const r in v.prod) v.prod[r] *= recolte(M, v.specs);
 }
 
-/** Les îles IA : budget (serré dans le rouge, large quand elles sont riches), réparations. Renvoie true si l'IA ne bâtit pas ce mois-ci (facile). */
-export function iaGestion(m, ile, net) {
-  const d = ile.tresor < 0 || (net < 0 && ile.tresor < 10000) ? -0.1 : ile.tresor > 50000 && net > 0 ? 0.1 : 0;
-  for (const s in SERVICES) { const b = ile.budget[s]; ile.budget[s] = Math.round(clamp(d ? b + d : b + clamp(1 - b, -0.1, 0.1), 0.8, 1.2) * 20) / 20; }
-  for (const q of ile.quartiers) if (q.degats > 0 && ile.tresor > coutReparation(q) * 4 + 3000) reparer(m, ile, q.c);
-  const p = difficulte(m).pause; return p > 0 && m.mois % p === 0;
-}
-
 // ── Les réparations ──────────────────────────────────────────
 export const coutReparation = (q) => Math.round((TYPES[q.type].cout || 1000) * 0.12 * q.niveau);
 export function reparer(m, ile, c) {
@@ -91,10 +85,12 @@ export function reparer(m, ile, c) {
 // ── Les emprunts ─────────────────────────────────────────────
 export const detteDe = (ile) => Math.round((ile.prets || []).reduce((s, p) => s + p.reste, 0));
 const soldeMensuel = (ile) => Object.values(ile.finances || {}).reduce((a, b) => a + b, 0);
+/** Les aides d'emprunt : celles de la difficulté pour le joueur, le niveau normal pour les IA (pas de bonus caché). */
+const aides = (m, ile) => (ile.ia ? DIFFICULTES.normal : difficulte(m)); // ia
 /** Ce que les banques prêtent au plus à l'île (dette comprise) : selon sa population et ses recettes. */
 export function plafondEmprunt(m, ile) {
   const F = ile.finances || {}, recettes = Math.max(0, (F.impots || 0) + (F.tourisme || 0) + (F.ventes || 0));
-  return Math.round(difficulte(m).plafond * (15000 + ile.pop * 2 + recettes * 6) / 1000) * 1000;
+  return Math.round(aides(m, ile).plafond * (15000 + ile.pop * 2 + recettes * 6) / 1000) * 1000;
 }
 /** L'offre de la banque pour montant € sur mois mois : { taux (annuel, %), mensualite, total, plafond, raison ('' si accordé) }. */
 export function offreEmprunt(m, ile, montant, mois) {
@@ -103,7 +99,7 @@ export function offreEmprunt(m, ile, montant, mois) {
     : !(mois >= 12 && mois <= 120 && Number.isInteger(mois)) ? 'La durée va de 12 à 120 mois'
     : ile.tresor < FAILLITE / 2 ? 'Les banques ne prêtent plus à une île au bord de la faillite'
     : dette + montant > plafond ? `Plafond atteint : ${Math.max(0, plafond - dette)} € empruntables au plus` : '';
-  const taux = Math.round(clamp(difficulte(m).taux + 4 * (dette + (montant || 0)) / plafond + Math.max(0, (50 - ile.bonheur) / 8) + (net < 0 ? Math.min(3, -net / 400) : 0) + (mois > 60 ? 0.5 : 0), 3, 12) * 10) / 10;
+  const taux = Math.round(clamp(aides(m, ile).taux + 4 * (dette + (montant || 0)) / plafond + Math.max(0, (50 - ile.bonheur) / 8) + (net < 0 ? Math.min(3, -net / 400) : 0) + (mois > 60 ? 0.5 : 0), 3, 12) * 10) / 10;
   const r = taux / 1200, mensualite = Math.round(montant * r / (1 - (1 + r) ** -mois));
   return { taux, mensualite, total: mensualite * mois, plafond, raison };
 }
@@ -128,12 +124,9 @@ export function prelever(ile) {
   ile.prets = ile.prets.filter(p => p.mois > 0 && p.reste >= 1);
   return -Math.round(tot) || 0;
 }
-/** L'IA emprunte pour un gros vœu quand elle est saine (heureuse, bénéficiaire, sans autre prêt) et que le taux est raisonnable. */
-export function iaEmprunt(m, ile, cout) {
-  if (cout < 5000 || ile.prets.length || ile.bonheur < 45 || ile.tresor < 0 || soldeMensuel(ile) <= 0) return false;
-  const montant = clamp(Math.ceil((cout + 3000 - ile.tresor) / 1000) * 1000, 5000, 50000), o = offreEmprunt(m, ile, montant, 60);
-  return !o.raison && o.taux <= 8 && !emprunter(m, ile, montant, 60);
-}
+/** L'IA emprunte pour un gros vœu si son Trésorier l'accepte (ia/tresorier.js). Compatibilité : l'ancien Bâtisseur ne donne pas l'urgence ;
+ *  comme avant, un seul prêt à la fois pour lui (le nouveau appelle accepterEmprunt avec l'urgence du vœu). */
+export const iaEmprunt = (m, ile, cout) => T.accepterEmprunt(m, ile, cout, ile.prets.length ? 0 : 1); // ia
 /** Faillite : le trésor est dans le rouge et, dette des emprunts comprise, sous le seuil. */
 export const enFaillite = (ile) => ile.tresor < 0 && ile.tresor - detteDe(ile) < FAILLITE;
 
@@ -208,7 +201,7 @@ export function evenements(m, A, N) {
   m.evenements = [];
   m.meteo = tirer(A, METEO[saison(s)]);
   // les tempêtes et les crues annoncées arrivent (l'éruption annoncée : catastrophes.js)
-  for (const a of m.alertes.filter(a => a.mois <= m.mois && a.type !== 'eruption')) {
+  for (const a of m.alertes.filter(a => a.mois <= m.mois && a.type !== 'eruption' && a.type !== 'canicule')) {
     m.meteo = a.type === 'tempete' ? 'tempete' : 'pluie';
     for (const id of a.iles) {
       const ile = m.iles[id];
@@ -228,9 +221,9 @@ export function evenements(m, A, N) {
       }
     }
   }
-  m.alertes = m.alertes.filter(a => a.mois > m.mois || a.type === 'eruption');
-  // la canicule (l'été) : tout l'archipel
-  if (s >= 5 && s <= 7 && m.meteo !== 'tempete' && A() < 0.15 * D.freq) {
+  m.alertes = m.alertes.filter(a => a.mois > m.mois || a.type === 'eruption' || a.type === 'canicule');
+  // la canicule (l'été) : tout l'archipel ; annoncée un mois avant (même chance : 15 % par mois d'été)
+  if (m.alertes.some(a => a.type === 'canicule' && a.mois <= m.mois) && m.meteo !== 'tempete') {
     m.meteo = 'canicule';
     for (const ile of m.iles) {
       const nature = ile.quartiers.some(q => q.etat === 'actif' && (q.type === 'parc' || q.type === 'reserve'));
@@ -238,6 +231,11 @@ export function evenements(m, A, N) {
       m.evenements.push({ type: 'canicule', ile: ile.id });
     }
     N(`Canicule : l’électricité et l’eau consommées grimpent de 20 % ce mois-ci${(m.iles[m.joueur]?.quartiers.some(q => q.type === 'parc' || q.type === 'reserve') ?? true) ? '' : ' ; sans parc ni réserve naturelle, les habitants souffrent'}`, 'mal');
+  }
+  m.alertes = m.alertes.filter(a => a.type !== 'canicule' || a.mois > m.mois);
+  if (s >= 4 && s <= 6 && A() < 0.15 * D.freq) { // ia (l'annonce : la Gestion de crise s'y prépare)
+    m.alertes.push({ type: 'canicule', mois: m.mois + 1, iles: m.iles.map(i => i.id) });
+    N('Alerte : canicule attendue le mois prochain (électricité et eau +20 % ; parcs, réserves naturelles et hôpitaux soulagent les habitants)', m.joueur != null ? 'mal' : 'info');
   }
   // les grèves et les manifestations, île par île
   for (const ile of m.iles) {

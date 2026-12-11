@@ -76,8 +76,8 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
   Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false });
   carte.iles.forEach((v, id) => {
     const ia = id !== joueur;
-    m.iles.push({ id, nom: v.nom, ia, profil: ia ? PROFIL_DE[v.nom] || 'industrie' : null, rivalite: ia ? clamp(0.2 + alea(m) * 0.7 + D.rivalite, 0, 1) : 0,
-      tresor: ia ? Math.round(TRESOR_DEPART * D.tresorIA) : D.tresor, taux: 10, pop: 600, bonheur: 60, quartiers: [{ type: 'centre', c: v.centre, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }],
+    m.iles.push({ id, nom: v.nom, ia, profil: ia ? PROFIL_DE[v.nom] || 'industrie' : null, rivalite: ia ? clamp(0.2 + alea(m) * 0.7, 0, 1) : 0, // ia (plus de rivalité selon la difficulté)
+      tresor: ia ? TRESOR_DEPART : D.tresor, taux: 10, pop: 600, bonheur: 60, quartiers: [{ type: 'centre', c: v.centre, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }],
       routes: [], trains: [], techs: [], rp: 0, recherche: null, touristes: 0, moisHeureux: 0, bilan: {}, finances: {} });
   });
   for (const a of m.iles) for (const b of m.iles) if (a.id < b.id) m.rel[cle(a.id, b.id)] = Math.round(-10 + alea(m) * 30);
@@ -377,7 +377,7 @@ export function evaluer(m, ia, c) {
 export function signer(m, c, payeLien) {
   const tr = transport(m, c.de, c.vers, c.res);
   if (tr.cout) { m.iles[payeLien].tresor -= tr.cout; m.liens.push(`${cle(c.de, c.vers)}|${c.res}`); }
-  const k = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: c.prix, mois: c.mois };
+  const k = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: c.prix, mois: c.mois, ...(c.crise && { crise: true }) }; // ia (contrat court de la Gestion de crise)
   m.contrats.push(k); modRel(m, c.de, c.vers, 3);
   for (const ile of [m.iles[c.de], m.iles[c.vers]]) calculer(m, ile);
   return k;

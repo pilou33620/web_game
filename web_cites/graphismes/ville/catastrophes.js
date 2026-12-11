@@ -31,7 +31,7 @@ export function catastrophes(m, A, N) {
   m.alertes = m.alertes.filter(a => a.type !== 'eruption' || a.mois > m.mois);
   if (!K) return;
   for (const ile of m.iles) {
-    if ((ile.calme || 0) > m.mois || m.alertes.some(a => a.iles.includes(ile.id) && a.type !== 'tempete')) continue; // (une crue ou une éruption attendue : pas une autre par-dessus)
+    if ((ile.calme || 0) > m.mois || m.alertes.some(a => a.iles.includes(ile.id) && a.type !== 'tempete' && a.type !== 'canicule')) continue; // (une crue ou une éruption attendue : pas une autre par-dessus)
     const type = Object.keys(CHANCES).find(k => A() < CHANCES[k](m, ile, s) * K); if (!type) continue;
     ile.calme = m.mois + REPIT;
     const moi = ile.id === m.joueur;

@@ -4,6 +4,7 @@ import { TYPES, VOISINAGE, SENSIBILITE } from '../donnees.js';
 import * as Env from '../environnement.js';
 import { alea, occupation, dist, EDUC, voisinageEn, railEn, clamp } from '../simulation.js';
 import { dirigeantDe, genes } from './dirigeants.js';
+import * as Crise from './crise.js';
 
 // compacité, terrain aimé (case → vrai) par dirigeant
 const GOUT = {
@@ -74,7 +75,7 @@ export function notesCases(m, ile, type) {
   const out = [];
   for (const i of front) {
     const c = C[i];
-    if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || railEn(m, i) || Env.raisonSol(m, type, i)) continue;
+    if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || railEn(m, i) || Env.raisonSol(m, type, i) || (!T.fleuve && Crise.aEviter?.(m, ile, i))) continue; // (crue, tempête, volcan annoncés ; zones à risque d'un prudent)
     if (front.length === 1 && !c.v.some(libre) && cases.some(j => j !== i && libre(j))) continue; // (jamais la case qui enferme la ville)
     const d = dist(c, centre);
     let s = clamp(cadre(m, ile, i, type) / 8, -1, 1) // voisinage

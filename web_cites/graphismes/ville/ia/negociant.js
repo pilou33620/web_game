@@ -51,7 +51,7 @@ export function choixNegociant(m, ile) {
   // une ligne de ferry : port actif, trésor > 20 000 €, moins de 1 + 2 × commerce lignes, une île amie avec un port (le Marchand : la plus attirante)
   if (port(ile) && ile.tresor > 20000 && lignes(m, ile.id).length < 1 + 2 * G.commerce) {
     const marchand = ile.ia && dirigeantDe(m, ile).cle === 'marchand';
-    const b = autres.filter(x => port(x) && !m.ferries.includes(cle(ile.id, x.id)) && relation(m, ile.id, x.id) > 0 && !embargo(m, ile.id, x.id))
+    const b = autres.filter(x => port(x) && !m.ferries.includes(cle(ile.id, x.id)) && relation(m, ile.id, x.id) > 0 && !embargo(m, ile.id, x.id) && (!x.ia || lignes(m, x.id).length < 1 + 2 * genes(m, x).commerce)) // (l'autre île aussi doit avoir de la place)
       .sort((x, y) => (marchand ? (y._t?.attrait || 0) - (x._t?.attrait || 0) : distIles(m, ile.id, x.id) - distIles(m, ile.id, y.id)))[0];
     const cout = b && coutFerry(m, ile.id, b.id);
     if (b && ile.tresor > cout * 3 && peutDepenser(m, ile, cout)) res.push({ action: 'ferry', vers: b.id, cout, score: 2 * G.commerce, raison: `Une ligne de ferry vers ${b.nom}, ${marchand ? 'la plus attirante pour les touristes' : 'l’île amie la plus proche'} (${cout} €)` });

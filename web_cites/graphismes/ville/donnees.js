@@ -176,5 +176,5 @@ export const OBJECTIFS = [
 ];
 export let TRESOR_DEPART = 25000, FAILLITE = -30000;
 /** Change les réglages qui sont de simples nombres (NATURE_EFFACE, TRESOR_DEPART, FAILLITE) ; les objets se modifient directement.
- *  TRESOR_DEPART : trésor des îles de l'IA (× tresorIA) ; celui du joueur est DIFFICULTES[niveau].tresor (gestion.js), à changer aussi. */
+ *  TRESOR_DEPART : trésor des îles de l'IA ; celui du joueur est DIFFICULTES[niveau].tresor (gestion.js), à changer aussi. */
 export function regler(v) { ({ NATURE_EFFACE = NATURE_EFFACE, TRESOR_DEPART = TRESOR_DEPART, FAILLITE = FAILLITE } = v); }
