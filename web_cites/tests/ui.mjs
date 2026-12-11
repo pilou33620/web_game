@@ -1,5 +1,5 @@
 // L'interface dans Chromium : difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
-// ferry, train, bus et tram, météo, politique (lois, opinion, élection), menu Graphismes, trois emplacements de sauvegarde, le test des performances (premier lancement passé,
+// ferry, train, bus et tram, météo, politique (lois, opinion, élection), menu Graphismes, trois emplacements de sauvegarde, le mode spectateur, le test des performances (premier lancement passé,
 // puis relancé du menu et appliqué), puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
 // (?banc=non : sans réglage enregistré, le jeu ferait d'abord le test des performances)
 //   node tests/ui.mjs [dossier des captures]
@@ -269,6 +269,54 @@ ok(apres.mois === avant.mois && apres.quartiers === avant.quartiers && apres.gra
 ok(!apres.conseil && !apres.case, 'conseiller toujours coupé après rechargement');
 await p.context().close();
 
+// ── Le mode spectateur : les IA jouent entre elles ───────────
+// lancé de l'accueil (durée, graine) : classement et journal de l'archipel, outils cachés, la visite de la caméra change d'île, un geste la
+// rend libre, « Reprendre la visite » la relance, une île du classement y emmène ; pas de sauvegarde ; podium à la fin (durée forcée), relancer.
+let spect;
+{
+  const s = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  await s.evaluate(OUTILS);
+  await s.evaluate(() => { document.querySelector('#aGraine').value = '777'; document.querySelector('#aDuree').value = '10'; document.querySelector('#aSpectateur').click(); });
+  await s.waitForTimeout(1500);
+  const r = await s.evaluate(() => {
+    const { monde: m } = window.cites, $ = (x) => document.querySelector(x), cache = (x) => !$(x) || getComputedStyle($(x)).display === 'none';
+    for (let k = 0; k < 6; k++) window.cites.moisSuivant();
+    const iles = new Set(m.journal.filter(x => m.iles[x.ile]).map(x => x.ile));
+    return { joueur: m.joueur, fin: m.fin, graine: m.graine, ia: m.iles.every(i => i.ia), lignes: document.querySelectorAll('#contenu [data-aller]').length, journal: /Journal de l’archipel/.test($('#contenu').textContent) && iles.size,
+      cache: ['#palette', '#onglets', '#pTresor', '#pRCI', '#bAnnuler', '#sCalque', '#conseil'].every(cache), vitesses: document.querySelectorAll('#barre [data-v]').length === 4 && !cache('#barre [data-v="3"]'),
+      sauvegarde: localStorage.getItem('web_cites:partie'), visite: window.cites.visite, ile: window.cites.ileVue };
+  });
+  ok(r.joueur === null && r.ia && r.fin === 120 && r.graine === 777, 'spectateur : lancé de l’accueil ' + JSON.stringify(r));
+  ok(r.lignes === 12 && r.journal >= 3, 'spectateur : classement et journal de plusieurs îles ' + JSON.stringify(r));
+  ok(r.cache && r.vitesses, 'spectateur : outils cachés, vitesses là ' + JSON.stringify(r));
+  ok(r.sauvegarde === null, 'spectateur : pas de sauvegarde');
+  await s.waitForFunction((i) => window.cites.ileVue !== i, r.ile, { timeout: 120000 }).catch(() => errs.push('spectateur : la visite ne change pas d’île'));
+  await s.waitForTimeout(2500); await s.screenshot({ path: `${out}/ui-spectateur.png` });
+  const v = await s.evaluate(async () => {
+    const $ = (x) => document.querySelector(x), o = { change: window.cites.ileVue !== 0 };
+    hexa.renderer.domElement.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, bubbles: true }));
+    o.libre = !window.cites.visite && !$('#bVisite').disabled;
+    $('#bVisite').click(); o.relance = window.cites.visite && $('#bVisite').disabled;
+    hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 600, clientY: 400, bubbles: true }));
+    hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 600, clientY: 400, bubbles: true }));
+    o.toucher = !window.cites.visite;
+    const b = [...document.querySelectorAll('#contenu [data-aller]')].at(-1), id = Number(b.dataset.aller), c = hexa.grid.cells[window.cites.monde.carte.iles[id].centre];
+    b.click(); o.aller = window.cites.ileVue === id && Math.hypot(hexa.rig.target.x - c.x, hexa.rig.target.z - c.z - 2) < 0.5;
+    o.tap = (window.taper(window.cites.monde.iles[id].quartiers[0].c), !$('#fiche').classList.contains('on'));
+    const m = window.cites.monde; m.fin = m.mois + 1; window.cites.moisSuivant();
+    o.podium = $('#fin').classList.contains('on') && /podium/.test($('#finTexte').textContent) && $('#finTexte').querySelectorAll('tr').length === 4 && !!$('#pRelancer') && !$('#fContinuer').offsetParent;
+    return o;
+  });
+  await s.waitForTimeout(800); await s.screenshot({ path: `${out}/ui-spectateur-podium.png` });
+  const rel = await s.evaluate(() => { document.querySelector('#pRelancer').click(); const m = window.cites.monde; return { mois: m.mois, fin: m.fin, joueur: m.joueur, ferme: !document.querySelector('#fin').classList.contains('on'), visite: window.cites.visite }; });
+  for (const [k, x] of Object.entries(v)) ok(x, `spectateur : ${k} (${JSON.stringify(v)})`);
+  ok(rel.mois === 0 && rel.fin === 1 + 6 && rel.joueur === null && rel.ferme && rel.visite, 'spectateur : relancer ' + JSON.stringify(rel));
+  await s.evaluate(() => { window.cites.moisSuivant(); document.querySelector('#bMenu').click(); });
+  ok(await s.evaluate(() => !document.querySelector('#mSauvegardes [data-sauver]') && localStorage.getItem('web_cites:partie') === null), 'spectateur : rien à sauver depuis le menu');
+  spect = { ...r, ...v, relancer: rel };
+  await s.context().close();
+}
+
 // ── Le test des performances : au premier lancement (rien d'enregistré), jusqu'au bout : le choix est enregistré, « Continuer » ;
 // relancé du menu : « Passer » garde les réglages, « Appliquer » prend le choix proposé. (Sans carte graphique, les images/s sont très
 // basses : le test s'arrête après Basse, en quelques secondes, et choisit Basse.)
@@ -333,6 +381,6 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
   await t.context().close();
 }
 
-console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres }), '\n' + errs.slice(0, 8).join('\n'));
+console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres, spect }), '\n' + errs.slice(0, 8).join('\n'));
 await b.close(); srv.close();
 process.exit(errs.length ? 1 : 0);

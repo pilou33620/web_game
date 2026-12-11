@@ -45,7 +45,7 @@ const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { qual
 window.hexa = e;
 const carte = S.carteDepuisGrille(grid, ILES);
 e.ambiance.setHour(10); e.ambiance.speed = 0;
-e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
+const bulleCam = e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
 
 // le curseur : le contour de la case visée
 const pts = [...CORNERS, CORNERS[0]].map(([x, z]) => new THREE.Vector3(x * 0.93, 0, z * 0.93));
@@ -58,6 +58,7 @@ const hexGeo = new THREE.CircleGeometry(0.9, 6).rotateX(-Math.PI / 2).rotateY(Ma
 let calque = null, modeCalque = '';
 
 // ── L'état ───────────────────────────────────────────────────
+// j : l'île du joueur ; null en mode spectateur (m.joueur null : toutes les îles à l'IA, m.fin : le mois du podium)
 let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, onglet = 'ville', charge = false, ferriesPoses = '', trainsPoses = '';
 const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
 e.ville.rng = rngVue; // (les arbres qui repoussent tirent du même hasard)
@@ -119,18 +120,26 @@ function synchroniser() {
 function demarrer(monde) {
   m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; compris.clear();
   charge = false; synchroniser(); charge = true;
-  const c = grid.cells[j.quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
+  const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
   for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
-  document.body.classList.add('enjeu'); disposer();
+  document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); disposer();
+  visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
   acc = DUREE_MOIS / 3; // (on commence à 8 h du matin)
   creerNoms(); majTout(); vitesse = 1; majVitesse();
 }
-function sauvegarder() { if (m && !m.banc) try { localStorage.setItem(CLE, S.sauver(m)); } catch { /* stockage plein ou interdit */ } }
+function sauvegarder() { if (m && !m.banc && j) try { localStorage.setItem(CLE, S.sauver(m)); } catch { /* stockage plein ou interdit */ } }
 addEventListener('beforeunload', sauvegarder);
 
 function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null;
   S.avancer(m); pile.length = refaits.length = 0; synchroniser(); majTout(); jouerCatastrophes();
+  if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
+    const ev = [...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))];
+    aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
+    if (aVoir.length) tVisite = Math.min(tVisite, 1);
+    if (m.mois >= m.fin) podium();
+    return;
+  }
   for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) message(x.texte, x.genre);
   if (m.mois % 3 === 0) sauvegarder();
   const gouv = j.quartiers.find(q => q.type === 'gouvernement' && q.etat === 'actif'); // (le cortège part de la place du gouvernement)
@@ -151,6 +160,37 @@ function jouerCatastrophes() {
 }
 function fin(html) { $('#finTexte').innerHTML = html; $('#fin').classList.add('on'); vitesse = 0; majVitesse(); }
 
+// ── Le mode spectateur : la visite de la caméra, le podium ───
+// La visite : toutes les VISITE secondes, la caméra glisse vers l'île suivante (tour à tour), sur un chantier s'il y en a ; les événements
+// du mois passent devant. Toucher, glisser, zoomer (ou les touches de la caméra) la rend libre ; « Reprendre la visite » la relance.
+const VISITE = 8;
+let visite = false, tVisite = 0, iVisite = 0, ileVue = 0, aVoir = [], cible = { x: 0, z: 0 };
+function viser() {
+  tVisite = VISITE;
+  const v = aVoir.shift() || { ile: (iVisite = (iVisite + 1) % m.iles.length) }, ile = m.iles[v.ile];
+  const c = grid.cells[v.c ?? (ile.quartiers.find(q => q.etat === 'chantier') || ile.quartiers[0]).c];
+  cible = { x: c.x, z: c.z + 2 }; e.rig.goalDist = 40; e.rig.goalTilt = 0.55; ileVue = v.ile; majCote(); // (vue plongeante : de près, la caméra du moteur est rasante)
+}
+e.on('frame', (dt) => {
+  if (!m || j || !visite) return;
+  if ((tVisite -= dt) <= 0) viser();
+  const T = e.rig.target, k = 1 - Math.exp(-Math.min(dt, 0.25) * 1.5);
+  T.x += (cible.x - T.x) * k; T.z += (cible.z - T.z) * k; e.rig.goalYaw += dt * 0.04; e.rig.apply(); // (un lent tour sur soi)
+});
+function libre() { if (!visite) return; visite = false; majCote(); }
+for (const [el, t] of [[e.renderer.domElement, 'pointerdown'], [e.renderer.domElement, 'wheel'], [bulleCam, 'pointerdown']]) el.addEventListener(t, libre);
+function allerA(id) { libre(); const c = grid.cells[carte.iles[id].centre]; e.rig.focus(c.x, c.z + 2, 40); ileVue = id; if (m && !j) majCote(); }
+/** Une partie de spectateur : toutes les îles à l'IA, pendant mois mois. */
+function regarder(graine, options, mois) { const monde = S.creerMonde(carte, null, graine, options); monde.graine = graine; monde.fin = mois; demarrer(monde); }
+function podium() {
+  const top = S.classement(m).slice(0, 3);
+  fin(`<h2>🏆 Le podium de l'archipel</h2><p class="doux">${Math.floor(m.mois / 12)} ans de jeu entre les IA, jusqu'en ${dateTxt(m.mois)}.</p>
+  <table><tr><th></th><th>Habitants</th><th>Trésor</th><th>Opinion</th><th>Quartiers</th><th>Découvertes</th></tr>${top.map((i, k) => `<tr><td>${['🥇', '🥈', '🥉'][k]} <b>${esc(i.nom)}</b></td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor)} €</td><td>${Math.round(i.opinion)} %</td><td>${i.quartiers.length}</td><td>${i.techs.length}</td></tr>`).join('')}</table>
+  <p><button id="pAccueil">🏠 Accueil</button> <button id="pRelancer" class="on">🔁 Relancer (nouvelle graine)</button></p>`);
+  $('#pAccueil').onclick = () => { m = null; location.reload(); };
+  $('#pRelancer').onclick = () => regarder(graineDe(''), { difficulte: m.difficulte, catastrophes: m.catastrophes }, m.fin);
+}
+
 e.on('frame', (dt) => {
   if (m) { const d = dateHeure(), el = $('#pDate'); if (el.textContent !== d) el.textContent = d; e.ambiance.setHour(S.lumiere(heure(), m.mois % 12 + acc / DUREE_MOIS)); } // (la lumière suit l'horloge)
   if (!m || !vitesse) return;
@@ -164,14 +204,14 @@ for (const b of document.querySelectorAll('#barre [data-v]')) b.onclick = () => 
 const noms = [];
 function creerNoms() {
   $('#noms').innerHTML = ''; noms.length = 0;
-  carte.iles.forEach((v, k) => { const el = document.createElement('div'); el.className = 'nomile'; el.onclick = () => { const c = grid.cells[v.centre]; e.rig.focus(c.x, c.z + 2, 40); }; $('#noms').appendChild(el); noms.push({ el, v, k }); });
+  carte.iles.forEach((v, k) => { const el = document.createElement('div'); el.className = 'nomile'; el.onclick = () => allerA(k); $('#noms').appendChild(el); noms.push({ el, v, k }); });
   majNoms();
 }
 function majNoms() {
   for (const n of noms) {
     const i = m?.iles[n.k];
-    n.el.innerHTML = i ? `<b>${esc(i.nom)}</b>${fmt(i.pop)} hab.${i.ia ? ` · ${relationTxt(i)}` : ' · vous'}` : `<b>${esc(n.v.nom)}</b>`;
-    n.el.classList.toggle('moi', !!i && !i.ia); n.el.classList.toggle('embargo', !!i?.ia && S.embargo(m, i.id, j.id));
+    n.el.innerHTML = i ? `<b>${esc(i.nom)}</b>${fmt(i.pop)} hab.${!j ? '' : i.ia ? ` · ${relationTxt(i)}` : ' · vous'}` : `<b>${esc(n.v.nom)}</b>`;
+    n.el.classList.toggle('moi', !!i && !i.ia); n.el.classList.toggle('embargo', !!j && !!i?.ia && S.embargo(m, i.id, j.id));
   }
 }
 const P3 = new THREE.Vector3();
@@ -199,7 +239,7 @@ function survol(p, mode = outil.mode) {
   const cell = m && e.pickCell(p.x, p.y), b = $('#bulle');
   if (!cell || $('.ecran.on')) { curseur.visible = false; b.style.display = 'none'; return; }
   curseur.position.set(cell.x, Math.max(cell.h, 0) + 0.03, cell.z); curseur.visible = true;
-  const C = carte.cases[cell.i], chez = C.ile === j.id, o = S.quartierEn(m, cell.i);
+  const C = carte.cases[cell.i], chez = C.ile === j?.id, o = S.quartierEn(m, cell.i);
   let html = '', raison = '';
   if (mode === 'construire') {
     raison = S.peutConstruire(m, j, outil.type, cell.i);
@@ -226,12 +266,12 @@ function survol(p, mode = outil.mode) {
 /** Au doigt, pas de survol : la bulle s'affiche au toucher, quelques secondes. */
 function bulleBreve(p, mode) { survol(p, mode); clearTimeout(tBulle); tBulle = setTimeout(() => { $('#bulle').style.display = 'none'; }, 3500); }
 function inspecter(p) {
-  const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
+  const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on') || !j) return; // (le spectateur n'ouvre pas de fiche : elle permet d'agir)
   sel = carte.cases[cell.i].ile >= 0 ? cell.i : null; majFiche();
 }
 e.on('hover', (p) => survol(p));
 e.on('tap', (p) => {
-  if (appuiLong) return; // (l'appui long a déjà inspecté)
+  if (appuiLong || !j) return; // (l'appui long a déjà inspecté ; le spectateur ne bâtit pas)
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
   if (outil.mode === 'construire') { const t = outil.type; if (agir(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`) && TYPES[t].unique) choisirOutil('inspecter'); }
   else if (outil.mode === 'route') agir(() => S.poserRoute(m, j, cell.i));
@@ -294,6 +334,7 @@ function poserTrains(lignes, trams, bus) {
 
 // ── La barre du haut ─────────────────────────────────────────
 function majBarre() {
+  if (!j) { $('#pIle').innerHTML = `👀 Les IA jouent · podium en ${dateTxt(m.fin)}`; $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round((m.vent?.force || 0) * 100) + ' %'; return; }
   const r = j.ratio, t = j._t, F = j.finances, solde = Object.values(F).reduce((s, x) => s + (x || 0), 0);
   const pill = (id, html, mal, moyen) => { const el = $(id); el.innerHTML = html; el.className = 'pill' + (mal ? ' mal' : moyen ? ' moyen' : ''); };
   pill('#pIle', `🏝️ ${esc(j.nom)}`);
@@ -329,7 +370,7 @@ $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
-  const f = { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique }[onglet];
+  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 /** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis tout ce que le conseiller recommande en ce moment. */
@@ -437,7 +478,13 @@ function archipel() {
   <small>Les relations montent avec les contrats, les ferries et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent, polluez leurs côtes ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
 }
 function objectifs() { return `<h3>Objectifs</h3>${OBJECTIFS.map(o => `<div class="carte">${m.objectifs.includes(o.id) ? '✅' : '⬜'} ${o.nom}</div>`).join('')}${m.victoire ? '<p class="bon">🏆 Victoire ! Continuez à bâtir librement.</p>' : ''}`; }
-function journal() { return `<h3>Journal</h3>${m.journal.map(x => `<div class="${x.genre}"><small>${MOIS[(x.mois - 1 + 12) % 12].slice(0, 4)}. ${2030 + Math.floor(Math.max(0, x.mois - 1) / 12)}</small> ${esc(x.texte)}</div>`).join('') || '<small>Rien encore.</small>'}`; }
+function journal(titre = 'Journal') { return `<h3>${titre}</h3>${m.journal.map(x => `<div class="${x.genre}"><small>${MOIS[(x.mois - 1 + 12) % 12].slice(0, 4)}. ${2030 + Math.floor(Math.max(0, x.mois - 1) / 12)}</small> ${m.iles[x.ile] ? `<b>${esc(m.iles[x.ile].nom)}</b> · ` : ''}${esc(x.texte)}</div>`).join('') || '<small>Rien encore.</small>'}`; }
+/** Le panneau du spectateur : la visite, le classement en direct (toucher une île y emmène la caméra), le journal de l'archipel. */
+function spectateur() {
+  return `<div class="ligne"><b>👀 Les IA jouent entre elles</b><button id="bVisite" ${visite ? 'disabled' : ''}>🎥 ${visite ? 'Visite en cours' : 'Reprendre la visite'}</button></div>
+  <h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th title="Opinion">🗳️</th></tr>${S.classement(m).map((i, k) => `<tr${i.id === ileVue ? ' style="color:var(--or)"' : ''}><td><button data-aller="${i.id}" title="Aller voir ${esc(i.nom)}" style="padding:1px 6px">${k + 1}. ${esc(i.nom)}</button></td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.opinion)}</td></tr>`).join('')}</table>
+  ${journal('Journal de l’archipel')}`;
+}
 function majOffre() { const o = S.offreEmprunt(m, j, form.montant, form.duree); $('#offre').innerHTML = offreTxt(o); $('#eEmprunter').disabled = !!o.raison; $('#eMontantV').textContent = fmt(form.montant) + ' €'; }
 $('#contenu').oninput = (ev) => {
   const el = ev.target, id = el.id;
@@ -455,6 +502,8 @@ $('#contenu').onchange = (ev) => {
 };
 $('#contenu').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.aller) return allerA(Number(b.dataset.aller));
+  if (b.id === 'bVisite') { visite = true; tVisite = 0; majCote(); return; }
   if (b.id === 'fProposer') { const de = form.sens === 'acheter' ? form.ile : j.id, vers = form.sens === 'acheter' ? j.id : form.ile; agir(() => { const r = S.proposer(m, { de, vers, res: form.res, qte: form.qte, prix: form.prix, mois: form.mois }); return r.ok ? '' : r.raison; }, 'Contrat accepté !'); }
   else if (b.id === 'fFerry') agir(() => S.ouvrirFerry(m, j, form.ile), 'Ligne de ferry ouverte');
   else if (b.dataset.fermerFerry) { if (confirm('Fermer cette ligne de ferry ? Rien n’est remboursé.')) agir(() => S.fermerFerry(m, j, Number(b.dataset.fermerFerry)), 'Ligne fermée'); }
@@ -640,7 +689,7 @@ $('#mConseiller').checked = conseiller;
 $('#mConseiller').onchange = (ev) => { conseiller = ev.target.checked; localStorage.setItem(CLE_CONSEIL, conseiller ? 'oui' : 'non'); compris.clear(); if (m) majConseil(); };
 
 // ── Tout rafraîchir ──────────────────────────────────────────
-function majTout() { majBarre(); majPalette(); majCote(); majFiche(); majNoms(); majConseil(); }
+function majTout() { majBarre(); majCote(); majNoms(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
 function disposer() {
@@ -670,6 +719,7 @@ addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) refaire(); else annuler(); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (!j) { if (/^(arrow|[zqsdwae+=-]$)/.test(k)) libre(); if (!/^[ 123]$/.test(ev.key)) return; } // (spectateur : la caméra et les vitesses seulement)
   if (ev.key === ' ') { ev.preventDefault(); vitesse = vitesse ? 0 : 1; majVitesse(); }
   else if (ev.key === '1' || ev.key === '2' || ev.key === '3') { vitesse = Number(ev.key); majVitesse(); }
   else if (ev.key === 'Escape') { choisirOutil('inspecter'); sel = null; majFiche(); }
@@ -678,9 +728,9 @@ addEventListener('keydown', (ev) => {
   else if (k === 'i') choisirOutil('inspecter');
 });
 $('#bAnnuler').onclick = annuler; $('#bRefaire').onclick = refaire;
-$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${esc(j.nom)} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
+$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${j ? esc(j.nom) : '👀 Les IA jouent'} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
 $('#mReprendre').onclick = () => $('#menu').classList.remove('on');
-const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { localStorage.removeItem(CLE); m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
+const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { if (j) localStorage.removeItem(CLE); /* (le spectateur laisse la sauvegarde de la partie normale) */ m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
 $('#mNouvelle').onclick = nouvelle; $('#fRecommencer').onclick = nouvelle;
 $('#fContinuer').onclick = () => { $('#fin').classList.remove('on'); vitesse = 1; majVitesse(); };
 
@@ -832,7 +882,7 @@ function sauvegardesHtml(enJeu) {
     return `<div class="carte ligne"><span><b>${nom}</b><br><small>${r ? esc(r) : 'vide'}</small></span><span>${enJeu && k !== CLE ? `<button data-sauver="${k}">💾 Sauver</button> ` : ''}<button data-charger="${k}" ${r ? '' : 'disabled'}>📂 Charger</button> <button data-supprimer="${k}" ${r ? '' : 'disabled'} aria-label="Supprimer">🗑️</button></span></div>`;
   }).join('');
 }
-function majSauvegardes() { $('#mSauvegardes').innerHTML = sauvegardesHtml(true); $('#aSauvegardes').innerHTML = sauvegardesHtml(false); }
+function majSauvegardes() { $('#mSauvegardes').innerHTML = sauvegardesHtml(!!j); $('#aSauvegardes').innerHTML = sauvegardesHtml(false); }
 function clicSauvegarde(ev) {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.sauver) { try { localStorage.setItem(b.dataset.sauver, S.sauver(m)); message('Partie sauvegardée', 'bon'); } catch { message('Stockage plein : supprimez une sauvegarde', 'mal'); } }
@@ -859,9 +909,10 @@ function accueil() {
     const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value });
     monde.graine = graine; demarrer(monde);
   };
+  $('#aSpectateur').onclick = () => regarder(graineDe($('#aGraine').value.trim()), { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value }, 12 * Number($('#aDuree').value));
   $('#accueil').classList.add('on');
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }
 $('#chargement').remove();
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
-window.cites = { get monde() { return m; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };
+window.cites = { get monde() { return m; }, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };

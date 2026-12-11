@@ -111,6 +111,8 @@
   .jaugeOp b { position: absolute; left: 0; top: 0; bottom: 0; } .jaugeOp i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--txt); }
   .causes td { padding-top: 3px; } .causes td[colspan] { text-align: left; padding-top: 0; white-space: normal; }
   .loi button { min-height: 40px; min-width: 104px; } .loi.vote { border-color: rgba(123, 224, 138, 0.5); }
+  /* le mode spectateur : ni outils, ni onglets, ni ce qui modifie la partie ; le panneau de droite : classement et journal de l'archipel */
+  body.spectateur :is(#palette, #tPalette, #bPalette, #onglets, #pTresor, #pPop, #pBonheur, #pRCI, #pElec, #pEau, #pDechets, #pTrafic, #pTour, #bAnnuler, #bRefaire, #sCalque, #fin .panneau > p) { display: none; }
 </style>
 </head>
 <body>
@@ -147,6 +149,8 @@
   <div class="ligne"><label>Difficulté <select id="aDifficulte"></select></label><label title="Éruptions, raz-de-marée, grandes crues, séismes, tornades : fixé pour toute la partie">Catastrophes <select id="aCatastrophes"></select></label><label>Graine <input id="aGraine" placeholder="vide : au hasard" size="14" autocomplete="off"></label></div>
   <small>La même graine, la même difficulté et la même île redonnent la même partie (rivalités, météo, choix des IA).</small>
   <div id="choixIles"></div>
+  <h3>👀 Regarder les IA jouer</h3>
+  <div class="ligne"><small>Les douze îles aux mains des IA (difficulté, catastrophes et graine ci-dessus) ; à la fin, le podium.</small><label>Durée <select id="aDuree"><option value="10">10 ans</option><option value="20" selected>20 ans</option><option value="50">50 ans</option></select></label><button id="aSpectateur">👀 Regarder les IA jouer</button></div>
 </div></div>
 <div id="menu" class="ecran"><div class="panneau">
   <h2>Menu</h2>
