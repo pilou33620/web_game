@@ -15,6 +15,7 @@ const p = await b.newPage({ viewport: { width: 1440, height: 860 } }); p.setDefa
 const errs = [];
 p.on('pageerror', e => errs.push(String(e.stack || e)));
 p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+const dialogues = []; p.on('dialog', d => { dialogues.push(d.message()); d.dismiss(); }); // (chaque confirmation est refusée)
 await p.goto(`http://localhost:${srv.address().port}/index.html?banc=non`); // (sans réglage enregistré, le jeu ferait d'abord le test des performances)
 await p.waitForSelector('#choixIles button', { timeout: 120000 });
 await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/jeu-accueil.png` });
@@ -37,6 +38,20 @@ await p.evaluate(() => { const j = window.cites.monde.iles[window.cites.monde.jo
 await p.keyboard.press('v'); await p.waitForTimeout(800); await p.screenshot({ path: `${out}/jeu-voisinage.png` });
 await p.evaluate(() => { delete hexa.rig.apply; const c = hexa.grid.cells[Math.floor(hexa.grid.cells.length / 2)]; hexa.rig.focus(c.x, c.z, 260); });
 await p.keyboard.press('v'); await p.waitForTimeout(2000); await p.screenshot({ path: `${out}/jeu-archipel.png` });
+// les gardes : raccourcis sans effet menu ouvert, « Sauver » demande avant d'écraser, le panneau attend la fin d'une saisie
+await p.evaluate(() => { document.querySelector('#barre [data-v="0"]').click(); document.querySelector('#bMenu').click(); document.activeElement.blur(); });
+await p.keyboard.press('3');
+const gardes = await p.evaluate(() => {
+  const $ = (s) => document.querySelector(s), j = window.cites.monde.iles[window.cites.monde.joueur], E = 'web_cites:emplacement1', r = {};
+  r.vitesse = $('#barre [data-v].on').dataset.v;
+  $(`#mSauvegardes [data-sauver="${E}"]`).click(); const s1 = localStorage.getItem(E); j.tresor += 1; $(`#mSauvegardes [data-sauver="${E}"]`).click();
+  r.ecrasee = localStorage.getItem(E) !== s1; localStorage.removeItem(E); j.tresor -= 1; $('#mReprendre').click();
+  $('#onglets [data-onglet="commerce"]').click(); const q = $('#fQte'); q.focus(); window.cites.moisSuivant();
+  r.saisieGardee = q.isConnected && document.activeElement === q; q.blur(); r.refaitAuBlur = !q.isConnected;
+  return r;
+});
+bilan.gardes = { ...gardes, dialogues: dialogues.splice(0) };
+if (gardes.vitesse !== '0' || gardes.ecrasee || !gardes.saisieGardee || !gardes.refaitAuBlur || !/Écraser/.test(bilan.gardes.dialogues[0])) errs.push('gardes : ' + JSON.stringify(bilan.gardes));
 // partie longue : écrans de victoire et de faillite, puis sauvegarde à la fermeture et reprise
 const fins = await p.evaluate(async () => {
   const { monde: m, moisSuivant } = window.cites, j = m.iles[m.joueur], { OBJECTIFS } = await import('./graphismes/ville/donnees.js'), vu = [];
@@ -48,6 +63,9 @@ const fins = await p.evaluate(async () => {
   return { vu, mois: m.mois, quartiers: j.quartiers.length };
 });
 await p.reload(); await p.waitForSelector('#bReprendre', { timeout: 120000 });
+await p.evaluate(() => document.querySelector('#choixIles button:nth-child(3)').click()); // (confirmation refusée : la partie sauvegardée reste)
+const remplacee = await p.evaluate(() => !!window.cites.monde || !document.querySelector('#accueil').classList.contains('on')), dRemplacer = dialogues.splice(0);
+if (remplacee || !/partie est en cours/.test(dRemplacer[0])) errs.push('nouvelle partie sans confirmation : ' + JSON.stringify(dRemplacer));
 await p.evaluate(() => document.querySelector('#bReprendre').click()); await p.waitForTimeout(1500);
 const repris = await p.evaluate(() => { const m = window.cites.monde; return { mois: m.mois, quartiers: m.iles[m.joueur].quartiers.length }; });
 bilan.fins = fins.vu; bilan.reprise = repris;

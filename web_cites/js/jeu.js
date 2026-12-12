@@ -69,6 +69,7 @@ const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitu
 e.ville.rng = rngVue; // (les arbres qui repoussent tirent du même hasard)
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
 const pile = [], refaits = []; // instantanés (S.sauver) pour annuler et refaire ; vidés quand un mois passe
+let avantReglage = null; // l'instantané d'avant un réglage au curseur (impôts, budgets), empilé quand on le lâche
 
 function message(texte, genre = '') {
   const d = document.createElement('div'); d.className = 'toast ' + genre; d.textContent = texte; $('#messages').appendChild(d);
@@ -78,7 +79,7 @@ function message(texte, genre = '') {
 function agir(f, ok) {
   const avant = S.sauver(m), raison = f();
   if (raison) { message(raison, 'mal'); return false; }
-  pile.push(avant); if (pile.length > ANNULATIONS) pile.shift(); refaits.length = 0;
+  empiler(avant);
   if (ok) message(ok, 'bon');
   synchroniser(); majTout(); return true;
 }
@@ -87,6 +88,7 @@ function revenir(de, vers, texte) {
   vers.push(S.sauver(m)); m = S.charger(de.pop(), carte); j = m.iles[m.joueur];
   synchroniser(); majTout(); message(texte);
 }
+function empiler(avant) { pile.push(avant); if (pile.length > ANNULATIONS) pile.shift(); refaits.length = 0; }
 const annuler = () => revenir(pile, refaits, 'Action annulée'), refaire = () => revenir(refaits, pile, 'Action refaite');
 
 // ── Le moteur suit la simulation ─────────────────────────────
@@ -133,7 +135,7 @@ function synchroniserMilitaire() {
 
 // ── La partie ────────────────────────────────────────────────
 function demarrer(monde) {
-  m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; compris = ''; vuePensees.ile = null;
+  m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; avantReglage = null; compris = ''; vuePensees.ile = null;
   attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
   const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
@@ -144,12 +146,13 @@ function demarrer(monde) {
   acc = DUREE_MOIS / 3; // (on commence à 8 h du matin)
   creerNoms(); majTout(); vitesse = 1; majVitesse();
 }
-function sauvegarder() { if (m && !m.banc && j) try { localStorage.setItem(CLE, S.sauver(m)); } catch { /* stockage plein ou interdit */ } }
-addEventListener('beforeunload', sauvegarder);
+let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
+function sauvegarder() { if (m && !m.banc && j) try { localStorage.setItem(CLE, S.sauver(m)); pleinDit = false; } catch { if (!pleinDit) message('Sauvegarde automatique impossible : stockage plein', 'mal'); pleinDit = true; } }
+addEventListener('beforeunload', sauvegarder); addEventListener('pagehide', sauvegarder); // (pagehide : les tablettes ne préviennent pas toujours par beforeunload)
 
 function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null;
-  S.avancer(m); pile.length = refaits.length = 0; synchroniser(); majTout(); jouerCatastrophes();
+  S.avancer(m); pile.length = refaits.length = 0; avantReglage = null; synchroniser(); majTout(); jouerCatastrophes();
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
     const ev = [...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
@@ -186,7 +189,7 @@ function viser() {
   tVisite = VISITE;
   const v = aVoir.shift() || { ile: (iVisite = (iVisite + 1) % m.iles.length) }, ile = m.iles[v.ile];
   const c = grid.cells[v.c ?? (ile.quartiers.find(q => q.etat === 'chantier') || ile.quartiers[0]).c];
-  cible = { x: c.x, z: c.z + 2 }; e.rig.goalDist = 40; e.rig.goalTilt = 0.55; ileVue = v.ile; majCote(); // (vue plongeante : de près, la caméra du moteur est rasante)
+  cible = { x: c.x, z: c.z + 2 }; e.rig.goalDist = 40; e.rig.goalTilt = 0.55; ileVue = v.ile; majCoteHorsSaisie(); // (vue plongeante : de près, la caméra du moteur est rasante)
 }
 e.on('frame', (dt) => {
   if (!m || j || !visite) return;
@@ -279,7 +282,7 @@ function survol(p, mode = outil.mode) {
     html = `<b>${D.icone} ${esc(D.nom)}</b><br>${esc(o.ile.nom)} · niveau ${o.defense.niveau} · portée ${S.porteeDefense(o.ile)} case${S.porteeDefense(o.ile) > 1 ? 's' : ''}`;
   } else if (o?.q) {
     const ile = o.ile;
-    html = `<b>${icone(o.q.type)} ${esc(TYPES[o.q.type].nom)}</b>${o.q.specs.length ? ' · ' + o.q.specs.map(id => specialitesDe(o.q.type).find(s => s.id === id)?.icone || '').join('') : ''}<br>${esc(ile.nom)} · ${etatTxt(o.q)}${o.q.degats > 0 ? ' · <span class="mal">endommagé</span>' : ''}`;
+    html = `<b>${icone(o.q.type)} ${esc(TYPES[o.q.type].nom)}</b>${o.q.specs.length ? ' · ' + o.q.specs.map(id => specialitesDe(o.q.type).find(s => s.id === id)?.icone || '').join('') : ''}<br>${esc(ile.nom)} · ${etatTxt(o.q)}${o.q.degats > 0 ? ' · <span class="mal">endommagé</span>' : ''}${occupeTxt(o.q)}`;
   } else if (chez) {
     const env = S.environnementEn(m, cell.i);
     html = `${C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit'}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}${env.air + env.eau + env.sol > 0.1 ? '<br>' + envTxt(env) : ''}`;
@@ -317,7 +320,11 @@ toile.addEventListener('pointerdown', (ev) => {
 });
 toile.addEventListener('pointermove', (ev) => { if (appui && Math.hypot(ev.clientX - appui.x, ev.clientY - appui.y) > 10) { clearTimeout(appui.t); appui = null; } });
 for (const t of ['pointerup', 'pointercancel']) toile.addEventListener(t, () => { clearTimeout(appui?.t); appui = null; });
+// le contexte WebGL perdu (pilote relancé, mémoire) : three.js demande sa restauration ; restauré, on sauvegarde et on recharge
+toile.addEventListener('webglcontextlost', () => message('Affichage perdu : rechargement…', 'mal'));
+toile.addEventListener('webglcontextrestored', () => { sauvegarder(); location.reload(); });
 
+const occupeTxt = (q) => q.occupe ? `<br><span class="mal">🚩 Occupé par ${q.occupe.par < 0 ? 'les envahisseurs' : esc(m.iles[q.occupe.par].nom)}</span>` : ''; // militaire (graphismes/ville/militaire.js : q.occupe = { par })
 const etatTxt = (q) => q.etat === 'actif' ? `niveau ${q.niveau}` : q.etat === 'chantier' ? `🏗️ chantier (${q.mois} mois)` : q.etat === 'friche' ? '<span class="mal">à l’abandon</span>' : '<span class="mal">en ruine</span>';
 const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0.3).sort((a, b) => b[1] - a[1]); return l.length ? l.map(([g, x]) => `<span class="voisin ${VOISINAGE[g].mal ? 'mal' : 'bon'}" title="${VOISINAGE[g].desc}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${x.toFixed(1)}</span>`).join('') : '<small>Voisinage neutre</small>'; };
 
@@ -411,6 +418,10 @@ function majCote() {
   const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
+// Le panneau n'est pas reconstruit sous les doigts (le mois qui passe, la visite) : pendant une saisie, il attend que le focus quitte le panneau.
+let coteEnAttente = false;
+function majCoteHorsSaisie() { if (document.activeElement?.matches('#contenu input, #contenu select')) coteEnAttente = true; else majCote(); }
+$('#contenu').addEventListener('focusout', (ev) => { if (coteEnAttente && !$('#contenu').contains(ev.relatedTarget)) { coteEnAttente = false; majCote(); } });
 /** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis les premiers pas et les manques du moment. */
 function besoins() {
   const t = j._t, r = j.ratio, d = S.demandeRCI(j), traite = j.traite ?? 1, mot = (v) => v > 0.15 ? '<b class="bon">demandé</b>' : v < -0.15 ? '<b class="mal">en trop</b>' : 'équilibré';
@@ -464,7 +475,7 @@ function budget() {
   const F = j.finances, o = S.offreEmprunt(m, j, form.montant, form.duree);
   const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
   return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
-  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}</table>
+  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
   <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
   ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
   <h3>Emprunter</h3><div class="carte">
@@ -546,7 +557,7 @@ function archipel() {
   <small>Les relations montent avec les contrats, les ferries et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent, polluez leurs côtes ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
 }
 function objectifs() { return `<h3>Objectifs</h3>${OBJECTIFS.map(o => `<div class="carte">${m.objectifs.includes(o.id) ? '✅' : '⬜'} ${o.nom}</div>`).join('')}${m.victoire ? '<p class="bon">🏆 Victoire ! Continuez à bâtir librement.</p>' : ''}`; }
-function journal(titre = 'Journal') { return `<h3>${titre}</h3>${m.journal.map(x => `<div class="${x.genre}"><small>${MOIS[(x.mois - 1 + 12) % 12].slice(0, 4)}. ${2030 + Math.floor(Math.max(0, x.mois - 1) / 12)}</small> ${m.iles[x.ile] ? `<b>${esc(m.iles[x.ile].nom)}</b> · ` : ''}${esc(x.texte)}</div>`).join('') || '<small>Rien encore.</small>'}`; }
+function journal(titre = 'Journal') { return `<h3>${titre}</h3>${m.journal.map(x => `<div class="${esc(x.genre)}"><small>${MOIS[(x.mois - 1 + 12) % 12].slice(0, 4)}. ${2030 + Math.floor(Math.max(0, x.mois - 1) / 12)}</small> ${m.iles[x.ile] ? `<b>${esc(m.iles[x.ile].nom)}</b> · ` : ''}${esc(x.texte)}</div>`).join('') || '<small>Rien encore.</small>'}`; }
 /** Le panneau du spectateur : la visite, le classement en direct (toucher une île y emmène la caméra), le journal de l'archipel. */
 function spectateur() {
   return `<div class="ligne"><b>👀 Les IA jouent entre elles</b><button id="bVisite" ${visite ? 'disabled' : ''}>🎥 ${visite ? 'Visite en cours' : 'Reprendre la visite'}</button></div>
@@ -558,6 +569,7 @@ function spectateur() {
 function majOffre() { const o = S.offreEmprunt(m, j, form.montant, form.duree); $('#offre').innerHTML = offreTxt(o); $('#eEmprunter').disabled = !!o.raison; $('#eMontantV').textContent = fmt(form.montant) + ' €'; }
 $('#contenu').oninput = (ev) => {
   const el = ev.target, id = el.id;
+  if (id === 'taux' || el.dataset.budget) avantReglage ??= S.sauver(m);
   if (id === 'taux') { S.fixerImpots(j, el.value); el.previousElementSibling.textContent = `Impôts : ${j.taux} %`; majBarre(); return; }
   if (el.dataset.budget) { S.fixerBudget(j, el.dataset.budget, Number(el.value)); S.calculer(m, j); el.previousElementSibling.querySelector('b').textContent = Math.round(j.budget[el.dataset.budget] * 100) + ' %'; majBarre(); return; }
   if (id === 'eMontant') { form.montant = Number(el.value); majOffre(); return; }
@@ -565,6 +577,7 @@ $('#contenu').oninput = (ev) => {
 };
 $('#contenu').onchange = (ev) => {
   const id = ev.target.id;
+  if ((id === 'taux' || ev.target.dataset.budget) && avantReglage) { empiler(avantReglage); avantReglage = null; majBarre(); return; } // (le curseur lâché : annulable)
   if (id === 'eDuree') { form.duree = Number(ev.target.value); majOffre(); return; }
   if (id === 'pFiltre') { vuePensees.ia = ev.target.value; majCote(); return; } // ia
   if (id === 'fIle') form.ile = Number(ev.target.value); if (id === 'fSens') form.sens = ev.target.value; if (id === 'fMois') form.mois = Number(ev.target.value);
@@ -584,14 +597,14 @@ $('#contenu').onclick = (ev) => {
   else if (b.dataset.accepter) agir(() => S.accepterProposition(m, Number(b.dataset.accepter)), 'Contrat signé');
   else if (b.dataset.refuser) { S.refuserProposition(m, Number(b.dataset.refuser)); majTout(); }
   else if (b.dataset.rompre) { if (confirm('Rompre ce contrat ? Vos relations avec cette île baisseront.')) agir(() => { S.annulerContrat(m, Number(b.dataset.rompre)); return ''; }); }
-  else if (b.dataset.tech) { S.choisirRecherche(j, b.dataset.tech); majCote(); }
+  else if (b.dataset.tech) agir(() => S.choisirRecherche(j, b.dataset.tech));
 };
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
   const T = TYPES[q.type], v = S.valeurs(q, ile), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
   const ress = (obj, s = '') => Object.entries(obj).filter(([, x]) => x).map(([r, x]) => `${RES[r].icone} ${s}${fmt(x)}`).join(' ');
-  let h = `<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}</small></h2>
+  let h = `<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small>${S.raisonNiveau3(q) ? `<br><span class="mal">Niveau 3 bloqué : ${S.raisonNiveau3(q)}.</span>` : ''}</div>` : ''}
@@ -771,7 +784,7 @@ for (const el of [$('#conseilStyle'), $('#mStyle')]) {
 }
 
 // ── Tout rafraîchir ──────────────────────────────────────────
-function majTout() { majBarre(); majCote(); majNoms(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
+function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
 function disposer() {
@@ -797,7 +810,7 @@ new ResizeObserver(disposer).observe($('#barre')); addEventListener('resize', di
 
 // ── Clavier, menu, écrans ────────────────────────────────────
 addEventListener('keydown', (ev) => {
-  if (!m || ev.target.matches('input, select')) return;
+  if (!m || ev.target.matches('input, select') || $('.ecran.on')) return; // (rien derrière le menu, l'écran de fin ou le test des performances)
   const k = ev.key.toLowerCase();
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) refaire(); else annuler(); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -810,7 +823,7 @@ addEventListener('keydown', (ev) => {
   else if (k === 'i') choisirOutil('inspecter');
 });
 $('#bAnnuler').onclick = annuler; $('#bRefaire').onclick = refaire;
-$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${j ? esc(j.nom) : '👀 Les IA jouent'} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()}${m.militaire ? ' · ⚔️ mode militaire' : ''} · graine <b>${m.graine ?? '—'}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
+$('#bMenu').onclick = () => { $('#menu').classList.add('on'); vitesse = 0; majVitesse(); majSauvegardes(); $('#mInfo').innerHTML = `${j ? esc(j.nom) : '👀 Les IA jouent'} · difficulté ${S.DIFFICULTES[m.difficulte]?.nom} · catastrophes ${S.CATASTROPHES[m.catastrophes]?.nom.toLowerCase()}${m.militaire ? ' · ⚔️ mode militaire' : ''} · graine <b>${esc(m.graine ?? '—')}</b> <small>(à reprendre à l’accueil pour rejouer la même partie)</small>`; };
 $('#mReprendre').onclick = () => $('#menu').classList.remove('on');
 const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { if (j) localStorage.removeItem(CLE); /* (le spectateur laisse la sauvegarde de la partie normale) */ m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
 $('#mNouvelle').onclick = nouvelle; $('#fRecommencer').onclick = nouvelle;
@@ -1055,8 +1068,8 @@ function sauvegardesHtml(enJeu) {
 function majSauvegardes() { $('#mSauvegardes').innerHTML = sauvegardesHtml(!!j); $('#aSauvegardes').innerHTML = sauvegardesHtml(false); }
 function clicSauvegarde(ev) {
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.dataset.sauver) { try { localStorage.setItem(b.dataset.sauver, S.sauver(m)); message('Partie sauvegardée', 'bon'); } catch { message('Stockage plein : supprimez une sauvegarde', 'mal'); } }
-  else if (b.dataset.charger) { const x = localStorage.getItem(b.dataset.charger); if (x && (!m || confirm('Charger cette sauvegarde ? Ce qui n’est pas sauvegardé sera perdu.'))) demarrer(S.charger(x, carte)); return; }
+  if (b.dataset.sauver) { if (localStorage.getItem(b.dataset.sauver) && !confirm('Écraser cette sauvegarde ?')) return; try { localStorage.setItem(b.dataset.sauver, S.sauver(m)); message('Partie sauvegardée', 'bon'); } catch { message('Stockage plein : supprimez une sauvegarde', 'mal'); } }
+  else if (b.dataset.charger) { const x = localStorage.getItem(b.dataset.charger); if (x && (!m || confirm('Charger cette sauvegarde ? Ce qui n’est pas sauvegardé sera perdu.'))) try { demarrer(S.charger(x, carte)); } catch { message('Sauvegarde illisible', 'mal'); } return; }
   else if (b.dataset.supprimer && confirm('Supprimer cette sauvegarde ?')) localStorage.removeItem(b.dataset.supprimer);
   majSauvegardes();
 }
@@ -1070,7 +1083,8 @@ const diffTxt = (k) => { const R = REGLAGES[k] || REGLAGES.normal, D = S.DIFFICU
   return `Vous : ${fmt(D.tresor)} € au départ. Les IA, sans aucun bonus caché : hasard ±${Math.round(R.hasard * 100)} % sur leurs choix, prévision sur ${R.horizon} mois, ${ACTIONS_TXT[k] || ''}, agressivité ×${R.agressivite.toLocaleString('fr-FR')}, ${R.adaptation ? `adaptation aux voisins${R.adaptation > 1 ? ' ×' + R.adaptation.toLocaleString('fr-FR') : ''}` : 'sans adaptation aux voisins'}${R.pause ? `, un mois de pause sur ${R.pause}` : ''}.`; };
 function accueil() {
   const sauve = localStorage.getItem(CLE);
-  if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => demarrer(S.charger(sauve, carte)); } else localStorage.removeItem(CLE);
+  if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => { try { demarrer(S.charger(sauve, carte)); } catch { message('Sauvegarde illisible', 'mal'); } }; }
+  else if (sauve) message('Sauvegarde automatique illisible', 'mal'); // (gardée telle quelle : la prochaine partie la remplacera)
   majSauvegardes();
   $('#aDifficulte').innerHTML = Object.entries(S.DIFFICULTES).map(([k, D]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${D.nom} (${fmt(D.tresor)} € au départ)</option>`).join('');
   $('#aDiffTxt').textContent = diffTxt('normal'); $('#aDifficulte').onchange = (ev) => { $('#aDiffTxt').textContent = diffTxt(ev.target.value); }; // ia
@@ -1080,7 +1094,7 @@ function accueil() {
     return `<button data-ile="${k}"><b>${esc(v.nom)}</b><br><small>${sol} cases constructibles · ${cote} sur la côte${fleuve ? ' · un fleuve (barrage possible… et des ponts)' : ''}${v.volcans.length ? ' · un volcan endormi' : ''}${sol < 150 ? ' · petite île' : sol > 220 ? ' · grande île' : ''}</small></button>`;
   }).join('');
   $('#choixIles').onclick = (ev) => {
-    const b = ev.target.closest('button'); if (!b) return;
+    const b = ev.target.closest('button'); if (!b || (resume(CLE) && !confirm('Une partie est en cours : la remplacer ?'))) return;
     const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked });
     monde.graine = graine; demarrer(monde);
   };
