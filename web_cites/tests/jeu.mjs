@@ -42,7 +42,7 @@ const fins = await p.evaluate(async () => {
   const { monde: m, moisSuivant } = window.cites, j = m.iles[m.joueur], { OBJECTIFS } = await import('./graphismes/ville/donnees.js'), vu = [];
   m.objectifs = OBJECTIFS.map(o => o.id).filter(id => id !== 'tresor'); /* le dernier : le trésor */ j.tresor = 1e6; const avant = m.objectifs.length;
   moisSuivant(); vu.push(document.querySelector('#fin').classList.contains('on') ? document.querySelector('#finTexte').textContent.slice(0, 12) : 'pas de victoire (' + avant + '→' + m.objectifs.length + ')');
-  document.querySelector('#fContinuer').click(); j.tresor = -40000; moisSuivant();
+  document.querySelector('#fContinuer').click(); j.tresor = -40000; moisSuivant(); moisSuivant(); /* (un mois d'alerte, puis la faillite) */
   vu.push(document.querySelector('#fin').classList.contains('on') ? document.querySelector('#finTexte').textContent.slice(0, 12) : 'pas de faillite');
   document.querySelector('#fContinuer').click(); j.tresor = 5000;
   return { vu, mois: m.mois, quartiers: j.quartiers.length };

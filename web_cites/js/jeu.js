@@ -164,7 +164,7 @@ function moisSuivant() {
   else if (j.evts.match) e.quartiersVie.evenement('match'); // (le match de la simulation : politique.js)
   if (j.mandat.mois === m.mois) { onglet = 'politique'; basculer('sans-cote', false); majCote(); $('#contenu').scrollTop = 0; } // (le soir des élections : le résultat)
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
-  if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>La dette de ${esc(j.nom)} dépasse 30 000 €. Les créanciers prennent le pouvoir… Vous pouvez continuer pour tenter de redresser l'île, ou recommencer.</p>`); }
+  if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le trésor de ${esc(j.nom)}, dette des emprunts comprise, est tombé sous le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
 }
 /** Les catastrophes du mois à l'image (m.evenements : la zone de chacune, les quartiers noyés ou secoués). */
 function jouerCatastrophes() {
@@ -545,7 +545,7 @@ function archipel() {
   <div class="ligne"><span></span>${boutonPensees(i)}</div>${vuePensees.ile === i.id ? penseesHtml(i) : ''}</div>`).join('')}
   <small>Les relations montent avec les contrats, les ferries et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent, polluez leurs côtes ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
 }
-function objectifs() { return `<h3>Objectifs</h3>${OBJECTIFS.map(o => `<div class="carte">${m.objectifs.includes(o.id) ? '✅' : '⬜'} ${o.nom}</div>`).join('')}${m.victoire ? '<p class="bon">🏆 Victoire ! Continuez à bâtir librement.</p>' : ''}`; }
+function objectifs() { return `<h3>Objectifs</h3>${OBJECTIFS.map(o => `<div class="carte">${m.objectifs.includes(o.id) ? '✅' : '⬜'} ${o.nom}</div>`).join('')}${m.victoire ? '<p class="bon">🏆 Victoire ! Continuez à bâtir librement.</p>' : ''}${m.faillite ? '<p class="mal">💸 Faillite : partie perdue, vous jouez en bac à sable.</p>' : ''}`; }
 function journal(titre = 'Journal') { return `<h3>${titre}</h3>${m.journal.map(x => `<div class="${x.genre}"><small>${MOIS[(x.mois - 1 + 12) % 12].slice(0, 4)}. ${2030 + Math.floor(Math.max(0, x.mois - 1) / 12)}</small> ${m.iles[x.ile] ? `<b>${esc(m.iles[x.ile].nom)}</b> · ` : ''}${esc(x.texte)}</div>`).join('') || '<small>Rien encore.</small>'}`; }
 /** Le panneau du spectateur : la visite, le classement en direct (toucher une île y emmène la caméra), le journal de l'archipel. */
 function spectateur() {
@@ -815,6 +815,7 @@ $('#mReprendre').onclick = () => $('#menu').classList.remove('on');
 const nouvelle = () => { if (confirm('Abandonner la partie en cours ? (Les emplacements de sauvegarde sont gardés.)')) { if (j) localStorage.removeItem(CLE); /* (le spectateur laisse la sauvegarde de la partie normale) */ m = null; removeEventListener('beforeunload', sauvegarder); location.reload(); } };
 $('#mNouvelle').onclick = nouvelle; $('#fRecommencer').onclick = nouvelle;
 $('#fContinuer').onclick = () => { $('#fin').classList.remove('on'); vitesse = 1; majVitesse(); };
+$('#fCharger').onclick = () => { $('#fin').classList.remove('on'); $('#bMenu').onclick(); }; // (le menu et ses sauvegardes)
 
 // ── Graphismes ───────────────────────────────────────────────
 // Un préréglage et des surcharges ; les options de EN_DIRECT changent tout de suite (setReglages), les autres au prochain chargement.
