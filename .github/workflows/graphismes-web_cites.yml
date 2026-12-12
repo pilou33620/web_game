@@ -21,7 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Installer la bibliothèque
-        run: bash web_cites/outils/maj-graphismes.sh "${{ inputs.ref || 'main' }}"
+        env:
+          REF: ${{ inputs.ref || 'main' }} # par l'environnement : l'entrée n'est pas injectée dans le shell
+        run: bash web_cites/outils/maj-graphismes.sh "$REF"
       - name: Demande de fusion si elle a changé
         env:
           GH_TOKEN: ${{ github.token }}

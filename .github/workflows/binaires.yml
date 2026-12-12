@@ -5,6 +5,7 @@ name: exécutables
 # sur un poste sans cargo (Raspberry Pi). Même principe que web_launcher.
 on:
   push:
+    branches: [main] # seule main publie : une autre branche écraserait le binaire des Raspberry Pi
     paths: ["web_coupable/**", ".github/workflows/binaires.yml"]
   workflow_dispatch:
 
