@@ -43,9 +43,9 @@ specialite('industrie', 'electronique', {
 specialite('industrie', 'robotique', {
   nom: 'Assemblage robotisé', icone: '🤖',
   cout: 12000, entretien: 40, tech: 'automatisation',
-  plus: 'Biens 📦 du quartier ×2,5 : la plus productive des usines.',
-  moins: 'Très chère, gourmande en électricité, et il lui faut de l’électronique 💻. Plus de camions.',
-  effets: { besoin: { electronique: 2 }, conso: { elec: 15 } },
+  plus: 'Biens 📦 du quartier ×2,5 et plus d’impôts des entreprises : la plus productive des usines.',
+  moins: 'Très chère, gourmande en électricité, et sans électronique 💻 le quartier ne produit plus rien. Plus de camions.',
+  effets: { impots: 0.35, besoin: { electronique: 2 }, conso: { elec: 15 } }, // (impôts : sans électronique tout le quartier s'arrête, elle perdait ≈ 170 €/mois)
   mult: { prod: 2.5 }, // (ré-étalonnée : à −40 % d'emplois et ×1,7, elle faisait fuir plus d'habitants qu'elle ne rapportait)
   voisinage: { trafic: [1, 1] },
   bonus: { production: 0.1 },

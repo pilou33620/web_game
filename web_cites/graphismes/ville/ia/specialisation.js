@@ -119,7 +119,8 @@ export function noteTech(m, ile, T) {
 export function choixTechIA(m, ile) {
   const d = techsDispo(ile); if (!d.length) return null;
   if (ile.armee) { // militaire : la branche militaire selon le poids de la priorité « militaire » face à la science
-    const P = priorites(m, ile);
+    const P = priorites(m, ile), v = d.find(t => t.id === (ile.etatMajor?.besoin || (genes(m, ile).agressivite >= 0.6 ? 'marine' : ''))); // (ce qui manque à l'état-major ; le Conquérant, la marine d'abord : sa voie la plus courte vers une frappe au-delà de la mer)
+    if (v) { penser(m, ile, 'recherche', `Recherche militaire : « ${v.nom} » (pour recruter)`); return v.id; }
     if (alea(m) < P.militaire / (P.militaire + P.science)) { const t = Mil.techIA(m, ile, d, () => alea(m)); if (t) { penser(m, ile, 'recherche', `Recherche militaire : « ${TECHS.find(x => x.id === t)?.nom} »`); return t; } }
   }
   const civiles = d.filter(T => !T.militaire); if (!civiles.length) return d.sort((a, b) => a.cout - b.cout)[0].id;

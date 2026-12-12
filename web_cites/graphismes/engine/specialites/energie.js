@@ -129,7 +129,7 @@ specialite('energie', 'solaire', {
 // ── Centrale nucléaire : deux tours de refroidissement et, entre elles, le bâtiment réacteur à dôme et la salle des machines.
 specialite('energie', 'nucleaire', {
   nom: 'Centrale nucléaire', icone: '☢️',
-  cout: 14000, entretien: 180, tech: 'energie_av',
+  cout: 14000, entretien: 120, tech: 'energie_av', // (ré-étalonnée : à 180 €/mois, elle perdait encore de l'argent en remplaçant 2 ou 3 zones énergétiques)
   plus: 'Une production énorme ⚡ sans fumée : de quoi vendre aux autres îles.', moins: 'Très chère, boit de l’eau 💧 pour son refroidissement, et le risque ☢️ inquiète alentour.',
   effets: { emplois: 350, prod: { elec: 160 }, besoin: { eau: 20 } },
   voisinage: { risque: [2, 2] },

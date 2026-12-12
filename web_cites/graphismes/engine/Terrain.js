@@ -37,6 +37,7 @@ export class MeshBuilder {
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       if (nx * expect[0] + ny * expect[1] + nz * expect[2] < 0) { [b, c] = [c, b]; [cb, cc] = [cc, cb]; }
     }
+    if (this.out) { this.out.set([ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b], this.k); this.k += 9; return; } // (repeindre : les couleurs seules, à leur place)
     this.p.push(...a, ...b, ...c);
     this.c.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
     this.s.push(this.soil, this.soil, this.soil);
@@ -85,7 +86,7 @@ export class Terrain {
   }
 
   /** La saison (0 hiver … 3 automne) : la couleur des prairies et des forêts change. */
-  setSeason(s) { if (s === this.season) return; this.season = s; if (this.grid) this.rebuildPillars(); }
+  setSeason(s) { if (s === this.season) return; this.season = s; if (this.mesh) this.buildPillars(true); } // (seules les couleurs du dessus changent : ni géométrie, ni texture de profondeur, ni lave à refaire)
 
   rebuildPillars() {
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
@@ -116,12 +117,18 @@ export class Terrain {
     return _c.clone();
   }
 
-  buildPillars() {
+  /** Les piliers ; repeindre : seulement les couleurs des cases que la saison touche, dans la géométrie déjà faite (this.debuts : début de chaque case dans l'attribut couleur). */
+  buildPillars(repeindre = false) {
     const grid = this.grid, mb = new MeshBuilder();
     const rng = makeRng(grid.seed + ':terrain');
     const UP = [0, 1, 0], roc = !!grid.terrasses;
     const tops = new Map(); for (const c of grid.cells) tops.set(c, this.topColor(c, rng));
-    for (const c of grid.cells) {
+    const col = repeindre && this.mesh.geometry.attributes.color, debuts = repeindre ? this.debuts : this.debuts = new Int32Array(grid.cells.length);
+    if (col) mb.out = col.array;
+    for (const [ci, c] of grid.cells.entries()) {
+      if (!repeindre) debuts[ci] = mb.c.length;
+      else if (!VERTS.has(c.biome) && !c.n.some(n => n && VERTS.has(n.biome))) continue; // (ni elle ni ses voisines n'ont de couleur de saison)
+      else mb.k = debuts[ci];
       const b = BIOMES[c.biome] || BIOMES.grass;
       const h = c.h, cx = c.x, cz = c.z;
       const top = tops.get(c);
@@ -169,6 +176,7 @@ export class Terrain {
         }
       }
     }
+    if (col) { col.needsUpdate = true; return; }
     const geo = mb.build();
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.castShadow = true;

@@ -47,7 +47,7 @@ class Lot {
   constructor(group, mat, shadow) { this.group = group; this.mat = mat; this.shadow = shadow; this.reset(); }
   reset() {
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.dispose(); }
-    this.nI = 0; this.maxI = 256; this.nV = 0; this.maxV = 300000;
+    this.nI = 0; this.maxI = 256; this.nV = 0; this.maxV = 300000; this.libres = []; // libres : [géométrie, place] rendues par liberer, gardées pour la suivante qui y tient
     const m = this.mesh = new THREE.BatchedMesh(this.maxI, this.maxV, 0, this.mat);
     m.castShadow = this.shadow; m.receiveShadow = true;
     m.frustumCulled = false; // (le tri se fait pièce par pièce : perObjectFrustumCulled)
@@ -56,12 +56,18 @@ class Lot {
   /** Une géométrie du lot, avec l'interface de l'InstancedMesh qu'elle remplace : setMatrixAt(i, m) et count. */
   add(geo) {
     const L = this, n = geo.attributes.position.count, ids = [];
-    if (L.nV + n > L.maxV && L.libre) { L.mesh.optimize(); L.nV = L.maxV - L.mesh.unusedVertexCount; L.libre = false; } // (la place des géométries libérées)
-    if (L.nV + n > L.maxV) L.mesh.setGeometrySize(L.maxV = Math.max(L.maxV * 2, L.nV + n), 0);
-    L.nV += n;
-    const g = L.mesh.addGeometry(geo);
+    // une place libérée où elle tient (la plus juste) : seule cette plage part au GPU ; optimize, qui déplace et renvoie tout ce qui suit le premier trou, figeait l'image
+    let k = -1; L.libres.forEach(([, p], i) => { if (p >= n && (k < 0 || p < L.libres[k][1])) k = i; });
+    let g, place = n;
+    if (k >= 0) { [g, place] = L.libres.splice(k, 1)[0]; L.mesh.setGeometryAt(g, geo); }
+    else {
+      if (L.nV + n > L.maxV && L.libres.length) { for (const [x] of L.libres) L.mesh.deleteGeometry(x); L.libres = []; L.mesh.optimize(); L.nV = L.maxV - L.mesh.unusedVertexCount; } // (la place des géométries libérées)
+      if (L.nV + n > L.maxV) L.mesh.setGeometrySize(L.maxV = Math.max(L.maxV * 2, L.nV + n), 0);
+      L.nV += n;
+      g = L.mesh.addGeometry(geo);
+    }
     return {
-      liberer() { this.count = 0; L.mesh.deleteGeometry(g); L.libre = true; },
+      liberer() { this.count = 0; L.libres.push([g, place]); },
       instanceMatrix: {},
       get count() { return ids.length; },
       set count(k) {

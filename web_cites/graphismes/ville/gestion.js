@@ -128,7 +128,7 @@ export function prelever(ile) {
  *  comme avant, un seul prêt à la fois pour lui (le nouveau appelle accepterEmprunt avec l'urgence du vœu). */
 export const iaEmprunt = (m, ile, cout) => T.accepterEmprunt(m, ile, cout, ile.prets.length ? 0 : 1); // ia
 /** Faillite : le trésor est dans le rouge et, dette des emprunts comprise, sous le seuil. */
-export const enFaillite = (ile) => ile.tresor < 0 && ile.tresor - detteDe(ile) < FAILLITE;
+export const enFaillite = (ile) => ile.tresor < FAILLITE; // (le découvert seul : les emprunts, échelonnés et plafonnés, n'y comptent pas)
 
 // ── La météo et les événements ───────────────────────────────
 // Les ids de météo sont ceux du moteur (clair, nuageux, pluie, brume, neige, gel, canicule, orage, tempete) ; la tempête et la canicule

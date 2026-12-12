@@ -381,8 +381,10 @@ function capituler(m, ctx, B, A) {
 }
 
 // ── Les menaces extérieures ──────────────────────────────────
+/** La dureté de la difficulté (menaces, armement et déclarations de guerre des IA). */
+const durete = (m) => ({ facile: 0.5, normal: 1, difficile: 1.5 })[m.difficulte] ?? 1;
 function menaces(m, ctx) {
-  const A = ctx.A, ans = m.mois / 12, f = { facile: 0.5, normal: 1, difficile: 1.5 }[m.difficulte] ?? 1;
+  const A = ctx.A, ans = m.mois / 12, f = durete(m);
   if (m.mois >= 12 && A() < 0.03 * f) {
     const cibles = m.iles.filter(i => portDe(i) || i.quartiers.some(q => m.carte.cases[q.c].cote)), ile = cibles[Math.floor(A() * cibles.length)];
     const envahir = ans >= 6 && A() < 0.25, n = envahir ? 2 + Math.floor(ans / 10) : 1 + Math.floor(ans / 12);
@@ -584,8 +586,12 @@ function etatMajor(m, ctx, ile) {
     noter(m, ile, c, 'marcher' + c.mi, `${S.nom} ${nomC(c)} : ${pris.length} unité${pris.length > 1 ? 's' : ''} en route (${MISSIONS[c.mission].nom.toLowerCase()}, force ${Math.round(fa)})`);
   }
   const b = baseActive(ile), guerres = guerresDe(m, ile.id), menace = m.missions.some(x => x.camp === -1 && x.cible === ile.id);
-  if (!b) return;
-  if (guerriere(m, ile) && ag >= 0.6 && !em.campagnes.length && !ile.armee.unites.some(u => u.type === 'aviation' || combatNaval(u) || u.modele === 'transport')) em.besoin = etape(m, ile, portDe(ile) ? 'transport' : 'chasseur') || null; // (sans quoi elle ne pourra jamais déclarer de guerre : techIA lit ce besoin)
+  em.epargne = null; if (!b) return;
+  if (guerriere(m, ile) && ag >= 0.6 && !em.campagnes.length && !ile.armee.unites.some(u => u.type === 'aviation' || combatNaval(u) || u.modele === 'transport')) { // (sans quoi elle ne pourra jamais déclarer de guerre : techIA et voeuxIA lisent ce besoin)
+    const k = !etape(m, ile, 'chasseur') ? 'chasseur' : ile.armee.unites.some(sol) ? 'transport' : 'fregate'; em.besoin = etape(m, ile, k) || null;
+    em.epargne = em.besoin || peutRecruter(m, ile, k) ? null : { cout: coutUnite(ile, k) }; // (il ne manque que l'argent : le Bâtisseur épargne pour elle)
+    if (em.epargne && peutDepenser(m, ile, em.epargne.cout, -UNITES[k].entretien)) { recruter(m, ile, k); ctx.calculer(ile); recrute = true; em.epargne = null; } // (avant la réserve, qui se remplirait de fantassins)
+  }
   // les lois : en guerre, budget de défense ; très pacifique, la loi « Pacifisme » une fois installée
   if (ag < 0.15 && !guerres.length && !guerriere(m, ile) && !loi(ile, 'pacifisme') && m.mois > 48 && ile.lois.length < 3 && !ile.mandat?.bloque && ctx.A() < 0.02) ile.lois.push('pacifisme');
   if (guerres.length && !loi(ile, 'budget_defense') && ile.tresor > 25000 && ile.lois.length < 3 && !ile.mandat?.bloque) ile.lois.push('budget_defense');
@@ -609,9 +615,10 @@ function etatMajor(m, ctx, ile) {
   // la guerre : seule une île guerrière la déclare, si elle peut frapper au-delà de la mer (aviation, navires de combat, ou troupes et transport),
   // d'abord aux îles qu'elle déteste, sinon à la relation la plus basse (négative), plus faibles qu'elle
   const U = ile.armee.unites, declarees = guerres.filter(g => g.a === ile.id).length, frappe = U.some(u => u.type === 'aviation' || combatNaval(u)) || (U.some(sol) && U.some(u => u.modele === 'transport'));
-  if (guerriere(m, ile) && ag >= 0.6 && frappe && declarees < (em.mode === 'plusieurs' ? 2 : 1) && m.mois >= 36 && !ile.vassal && ctx.A() < 0.06 * ag) {
+  if (guerriere(m, ile) && ag >= 0.6 && frappe && declarees < (em.mode === 'plusieurs' ? 2 : 1) && m.mois >= 36 && !ile.vassal && ctx.A() < 0.08 * ag * durete(m)) {
+    const rel = (i) => ctx.relation(ile.id, i.id) - (i.id === m.joueur ? 40 * durete(m) : 0); // (le joueur, rival naturel : visé d'autant plus que la partie est difficile)
     const cible = m.iles.filter(i => i !== ile && !peutDeclarer(m, ile.id, i.id) && i.armee.puissance * 1.2 < ile.armee.puissance && (deteste(m, ile, i) || ctx.relation(ile.id, i.id) < 0))
-      .sort((x, y) => deteste(m, ile, y) - deteste(m, ile, x) || ctx.relation(ile.id, x.id) - ctx.relation(ile.id, y.id))[0];
+      .sort((x, y) => deteste(m, ile, y) - deteste(m, ile, x) || rel(x) - rel(y))[0];
     if (cible && !declarerGuerre(m, ile.id, cible.id, ctx)) penser(m, ile, 'etat-major', `Guerre déclarée à ${cible.nom}${deteste(m, ile, cible) ? ', que nous détestons' : ''}`);
   }
 }
@@ -621,7 +628,9 @@ function etatMajor(m, ctx, ile) {
 export function voeuxIA(m, ile) {
   const G = genes(m, ile), b = baseDe(ile), besoin = ile.etatMajor?.besoin;
   const envie = clamp(priorites(m, ile).militaire - 0.1 + 0.3 * G.prudence + (besoin === 'base' || besoin === 'niveau' || guerresDe(m, ile.id).length ? 0.3 : 0), 0, 1);
-  if (!b) return ile.pop > 5000 - 2500 * envie && ile.tresor > TYPES.militaire.cout + 9000 - 8000 * envie && m.mois >= 36 - 24 * envie ? ['militaire'] : [];
+  if (!b) return ile.pop > 5000 - 2500 * envie && ile.tresor > TYPES.militaire.cout + 9000 - 8000 * envie * durete(m) && m.mois >= 36 - 24 * envie ? ['militaire'] : [];
+  const veut = besoin === 'port' ? 'port' : TECHS.some(t => t.id === besoin) ? 'campus' : null; // (un port pour les navires, un campus pour chercher : le Bâtisseur épargne au besoin)
+  if (veut && !ile.quartiers.some(q => q.type === veut)) return [veut];
   const T = TYPES.militaire.niveaux[b.niveau];
   return b.etat === 'actif' && T && (!T.tech || ile.techs.includes(T.tech)) && ile.tresor > TYPES.militaire.cout * 0.6 * b.niveau + 10000 + 8000 * (1 - envie) ? [['ameliorer', b.c]] : [];
 }

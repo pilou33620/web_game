@@ -130,7 +130,7 @@ function propositions(m, ile) {
   if (ile.armee) for (const v of Mil.voeuxIA(m, ile)) {
     const p = Array.isArray(v) ? { action: 'ameliorer', type: 'militaire', c: v[1], cout: coutAmelioration(ile.quartiers.find(q => q.c === v[1])) } : { action: 'construire', type: v, c: caseIA(m, ile, v), cout: TYPES[v].cout };
     if (p.c == null) continue;
-    Object.assign(p, { gain: -TYPES.militaire.entretien, tags: ['militaire'], urgence: 0.6 }); p.score = score(p, p.tags, 1); p.raison = 'Pour l’armée : la base militaire'; out.push(p);
+    Object.assign(p, { gain: -TYPES.militaire.entretien, tags: ['militaire'], urgence: 0.6 }); p.score = score(p, p.tags, 1); p.raison = `Pour l’armée : ${TYPES[p.type].nom.toLowerCase()}`; out.push(p);
   }
   return out.sort((x, y) => y.score - x.score);
 }
@@ -152,7 +152,7 @@ const emprunt = (m, ile, cout, urgence) => T.accepterEmprunt?.(m, ile, cout, urg
 /** Le mois du Bâtisseur : les meilleures actions que le trésor et la prévision permettent. */
 export function batisseur(m, ile) {
   const n = actions(m, ile), liste = propositions(m, ile);
-  let faits = 0, epargne = null;
+  let faits = 0, epargne = (revenuNet(ile) > 0 && ile.etatMajor?.epargne) || null; // (militaire : l'état-major épargne pour sa première unité de frappe)
   for (const p of liste) {
     if (faits >= n) break;
     const vital = p.urgence > 0.5 && VITAL.includes(REPOND[p.type]?.[0]); // (eau, électricité, déchets : devant la prévision)

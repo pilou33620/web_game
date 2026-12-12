@@ -573,12 +573,12 @@ export function avancer(m) {
   for (const o of OBJECTIFS) if (!m.objectifs.includes(o.id) && o.test(m, j)) { m.objectifs.push(o.id); noter(m, `Objectif atteint : ${o.nom}`, 'bon'); }
   if (!m.victoire && !m.faillite && m.objectifs.length === OBJECTIFS.length) { m.victoire = true; noter(m, 'Tous les objectifs sont atteints : victoire !', 'bon'); }
   // la faillite (défaite, puis bac à sable) et ses alertes, chacune une fois : 3 mois dans le rouge ; à moins de 5 000 € du trésor qui la déclenche
-  const seuil = Math.min(0, FAILLITE + G.detteDe(j)), bord = j.tresor < seuil - FAILLITE / 2; // (enFaillite : trésor sous 0 et sous FAILLITE + dette)
+  const seuil = FAILLITE, bord = j.tresor < seuil - FAILLITE / 2; // (enFaillite : le découvert sous FAILLITE)
   j.moisRouge = j.tresor < 0 ? (j.moisRouge || 0) + 1 : 0;
-  if (!m.faillite && j.moisRouge === 3) noter(m, `⚠️ Trésor dans le rouge depuis 3 mois : la faillite tombe s’il passe sous ${fmtE(seuil)} € (${fmtE(FAILLITE)} € dette comprise)`, 'mal');
+  if (!m.faillite && j.moisRouge === 3) noter(m, `⚠️ Trésor dans le rouge depuis 3 mois : la faillite tombe s’il passe sous ${fmtE(seuil)} €`, 'mal');
   if (!m.faillite && bord && !j.auBord) noter(m, `⚠️ Au bord de la faillite : trésor ${fmtE(j.tresor)} €, la faillite tombe sous ${fmtE(seuil)} €`, 'mal');
   const averti = j.auBord; j.auBord = bord || (j.auBord && j.tresor < seuil - FAILLITE); // (réarmée une fois revenu à 10 000 € du seuil)
-  if (!m.faillite && averti && G.enFaillite(j)) { m.faillite = true; noter(m, 'Faillite : la dette est trop lourde, la partie est perdue (vous pouvez continuer en bac à sable).', 'mal'); } // (averti le mois d'avant : un mois pour réagir, même après une grosse dépense)
+  if (!m.faillite && averti && G.enFaillite(j)) { m.faillite = true; noter(m, 'Faillite : le découvert est trop lourd, la partie est perdue (vous pouvez continuer en bac à sable).', 'mal'); } // (averti le mois d'avant : un mois pour réagir, même après une grosse dépense)
 }
 
 function tourisme(m) {
