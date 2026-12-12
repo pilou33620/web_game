@@ -202,7 +202,7 @@ await p.evaluate(OUTILS);
 await p.evaluate(() => { localStorage.removeItem('web_cites:conseiller'); document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aCatastrophes').value = 'frequentes'; document.querySelector('#aGraine').value = '12345'; document.querySelector('#choixIles button:nth-child(9)').click(); });
 await p.waitForTimeout(1500);
 const debut = await p.evaluate(() => { const m = window.cites.monde, j = m.iles[m.joueur]; return { diff: m.difficulte, cata: m.catastrophes, graine: m.graine, tresor: j.tresor, conseil: document.querySelector('#conseil.on #conseilTxt')?.textContent || '' }; });
-ok(debut.diff === 'difficile' && debut.graine === 12345 && debut.tresor === 15000, 'accueil : difficulté et graine ' + JSON.stringify(debut));
+ok(debut.diff === 'difficile' && debut.graine === 12345 && debut.tresor === 20000, 'accueil : difficulté et graine ' + JSON.stringify(debut));
 ok(debut.cata === 'frequentes', 'accueil : catastrophes fréquentes ' + JSON.stringify(debut));
 ok(/lectricit|nergétique/i.test(debut.conseil), 'conseiller : d’abord l’électricité : ' + debut.conseil);
 await p.screenshot({ path: `${out}/ui-debut.png` });
