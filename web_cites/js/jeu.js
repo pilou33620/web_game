@@ -104,7 +104,6 @@ function synchroniser() {
   for (const it of [...e.buildings.items.values()]) if (!vus.has(it.cell.i)) Vi.retirer(it.cell);
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
   Vi.refaire();
-  e.liaisons.dirty = true;
   const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
   const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
   if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
