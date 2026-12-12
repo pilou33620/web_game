@@ -1632,6 +1632,27 @@ export function vehicleGeo(kind, rng = makeRng(kind)) {
     g.seg([x, y0 + 0.05, z0], [x, y0 + 0.05, z1], 0.0025, c);
     for (let z = z0; z <= z1 + 1e-6; z += (z1 - z0) / 5) g.seg([x, y0, z], [x, y0 + 0.05, z], 0.002, c);
   };
+  if (kind === 'vapeur') { // la locomotive des débuts du chemin de fer (vers 1830) : chaudière couchée, haute cheminée, dôme, abri du mécanicien, grandes roues rouges
+    const VERT = 0x2a4a36, LAITON = 0xc8a040;
+    g.box(0.13, 0.02, 0.46, D, { y: 0.03 });
+    for (const z of [-0.15, 0, 0.15]) for (const sx of [-1, 1]) { g.cyl(0.044, 0.044, 0.012, 12, 0x8a2a2a, { x: sx * 0.074, y: 0.044, z, rz: Math.PI / 2 }); g.cyl(0.01, 0.01, 0.014, 6, LAITON, { x: sx * 0.076, y: 0.044, z, rz: Math.PI / 2 }); }
+    g.cyl(0.052, 0.052, 0.3, 12, VERT, { y: 0.1, z: -0.09, rx: Math.PI / 2 });              // chaudière
+    for (const z of [-0.04, 0.08, 0.19]) g.cyl(0.054, 0.054, 0.008, 12, LAITON, { y: 0.1, z, rx: Math.PI / 2 }); // cerclages
+    g.ball(0.026, LAITON, { y: 0.15, z: 0.02 });                                              // dôme
+    g.cyl(0.014, 0.018, 0.1, 8, DK, { y: 0.14, z: 0.17 }); g.cyl(0.03, 0.016, 0.03, 8, DK, { y: 0.24, z: 0.17 }); // cheminée
+    g.box(0.13, 0.11, 0.1, VERT, { y: 0.04, z: -0.17 }); g.box(0.15, 0.012, 0.13, DK, { y: 0.15, z: -0.17 }); // abri
+    win.box(0.132, 0.03, 0.06, HEAD, { y: 0.1, z: -0.17 });
+    g.box(0.15, 0.02, 0.02, 0xb83a30, { y: 0.04, z: 0.235 }); for (const sx of [-1, 1]) g.cyl(0.008, 0.008, 0.02, 6, D, { x: sx * 0.05, y: 0.05, z: 0.24, rx: Math.PI / 2 }); // traverse et tampons
+    return { body: g.build(), win: win.build() };
+  }
+  if (kind === 'voiture') { // une voiture de voyageurs des débuts : caisses de diligence sur un châssis, galerie de bagages sur le toit
+    const col = rng.pick([0x3a5a8a, 0x8a3a3a, 0x3a6a4a, 0x6a4a2a]);
+    g.box(0.13, 0.02, 0.44, D, { y: 0.03 });
+    for (const z of [-0.13, 0.13]) for (const sx of [-1, 1]) g.cyl(0.034, 0.034, 0.01, 10, DK, { x: sx * 0.07, y: 0.034, z, rz: Math.PI / 2 });
+    for (const z of [-0.13, 0, 0.13]) { g.box(0.13, 0.1, 0.12, col, { y: 0.05, z }); g.box(0.135, 0.012, 0.125, 0xd8c890, { y: 0.1, z }); win.box(0.134, 0.034, 0.07, 0xfff0c8, { y: 0.09, z }); }
+    g.box(0.14, 0.012, 0.43, DK, { y: 0.15 }); for (let k = 0; k < 4; k++) g.box(0.05, 0.03, 0.06, [0x8a6a42, 0xd8c9a0][k % 2], { x: (k % 2 - 0.5) * 0.05, y: 0.162, z: -0.15 + k * 0.1 }); // bagages
+    return { body: g.build(), win: win.build() };
+  }
   if (kind === 'loco') {
     const RED = 0xd8433a, RD = 0xb83a30;
     bogie(-0.14); bogie(0.14); coupler(-0.25); coupler(0.25);

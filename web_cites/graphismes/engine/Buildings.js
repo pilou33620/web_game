@@ -149,7 +149,7 @@ export class Buildings {
     engine.on?.('roads', () => this.relier()); engine.on?.('buildings', () => this.relier()); // (mode dense : un voisin a changé)
   }
 
-  /** Mode dense (STYLE.quartiers) : les côtés du quartier it reliés à une route ou à un quartier traversable de plain-pied, dans le repère
+  /** Les côtés du quartier it reliés à une route ou à un quartier traversable de plain-pied, dans le repère
    *  de son modèle (bit k : le côté k, où va sa chaussée) ; le même choix de côté que Vehicles.rueVers. */
   liensDe(it) {
     const c = it.cell, co = Math.cos(it.rot), si = Math.sin(it.rot);
@@ -167,9 +167,8 @@ export class Buildings {
     return l;
   }
 
-  /** Mode dense : refait les quartiers dont les côtés reliés ont changé (une route ou un quartier voisin posé ou enlevé). */
+  /** Refait les quartiers dont les côtés reliés ont changé (une route ou un quartier voisin posé ou enlevé). */
   relier() {
-    if (STYLE.quartiers !== 'dense') return;
     for (const it of this.items.values()) if (CATALOG[it.type]?.liens) { const l = this.liensDe(it); if (l !== it.liens) { it.liens = l; this.dirty.add(it.type); } }
   }
 

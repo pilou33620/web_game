@@ -107,7 +107,7 @@ export class Rivers {
           pts.push([x, c.h + 0.012, z, flot]);
         }
         this.pts.set(i, pts.map(p => [p[0], p[2]]));
-        const w = av ? 0.19 : 0.12;
+        const w = (av ? 0.19 : 0.12) * (ch.large || 1); // (ch.large : un grand fleuve, plus large)
         ruban(B.P, B.F, pts.map(p => [p[0], c.h + 0.006, p[2], p[3]]), w + 0.11);
         ruban(W.P, W.F, pts, w);
         // une cascade quand la case suivante est plus basse (ou l'eau)

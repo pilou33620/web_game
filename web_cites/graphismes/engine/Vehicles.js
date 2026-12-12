@@ -60,7 +60,7 @@ export class Vehicles {
     engine.scene.add(this.group);
     this.charge = null; // la circulation, posée par le jeu : Map (indice de case → 0 vide … 2 bouchée) ; les voitures y vont plus et y roulent moins vite
     this.geos = {};
-    for (const k of ['loco', 'wagon', 'van', 'cargo', 'voilier', 'ballon']) this.geos[k] = vehicleGeo(k);
+    for (const k of ['loco', 'wagon', 'vapeur', 'voiture', 'van', 'cargo', 'voilier', 'ballon']) this.geos[k] = vehicleGeo(k);
     this.clear();
     engine.on?.('roads', () => { for (const c of this.cars) c.seg = null; }); // routes redessinées : chemins à recalculer (rueVers)
   }
@@ -81,12 +81,14 @@ export class Vehicles {
 
   /** Un train qui fait l'aller-retour sur la ligne : une rame Kenney (genre 'voyageurs' ou 'fret', voir RAMES) dès qu'elle est chargée,
    *  le modèle dessiné en attendant (et hors navigateur). Il repart dans l'autre sens sans faire demi-tour (une motrice à chaque bout).
-   *  Genre 'tram' : la rame voyageurs à moitié taille, plus lente, pour la voie fine des trams (Rails, opts.tram). */
+   *  Genre 'tram' : la rame voyageurs à moitié taille, plus lente, pour la voie fine des trams (Rails, opts.tram).
+   *  Genre 'vapeur' : la locomotive à vapeur et les voitures des débuts du chemin de fer (1816 et après), dessinées, qui fument. */
   addTrain(line, wagons = 4, genre = 'voyageurs') {
     const R = RAMES[genre] || RAMES.voyageurs, noms = genre === 'fret' ? [R[0], ...Array.from({ length: wagons }, (_, i) => R[1 + i % (R.length - 1)])] : [R[0], ...Array(Math.max(0, wagons - 1)).fill(R[1]), R[2]];
-    const k = genre === 'tram' ? 0.5 : 1, parts = noms.map((_, i) => this.mesh(i ? 'wagon' : 'loco', i ? i : undefined)); for (const g of parts) g.scale.setScalar(0.42 * k); // (le modèle dessiné, à l'échelle des rames)
-    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: k * 1.1, parts, wait: 0, fumee: genre !== 'tram', k };
+    const k = genre === 'tram' ? 0.5 : 1, vap = genre === 'vapeur', parts = noms.map((_, i) => this.mesh(vap ? (i ? 'voiture' : 'vapeur') : i ? 'wagon' : 'loco', i ? i : undefined)); for (const g of parts) g.scale.setScalar(0.42 * k); // (le modèle dessiné, à l'échelle des rames)
+    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: k * (vap ? 0.7 : 1.1), parts, wait: 0, fumee: genre !== 'tram', k };
     this.trains.push(tr);
+    if (vap) return tr; // (pas de rame du kit : elles sont modernes)
     chargerRames().then(G => {
       if (!this.trains.includes(tr)) return;
       parts.forEach((g, i) => { g.scale.setScalar(k); for (const o of [...g.children]) g.remove(o); const b = new THREE.Mesh(G[noms[i]], this.bodyMat); b.castShadow = true; b.receiveShadow = true; g.add(b); });
