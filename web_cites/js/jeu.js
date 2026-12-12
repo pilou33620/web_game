@@ -166,7 +166,7 @@ function moisSuivant() {
   else if (j.evts.match) e.quartiersVie.evenement('match'); // (le match de la simulation : politique.js)
   if (j.mandat.mois === m.mois) { onglet = 'politique'; basculer('sans-cote', false); majCote(); $('#contenu').scrollTop = 0; } // (le soir des élections : le résultat)
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
-  if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le trésor de ${esc(j.nom)}, dette des emprunts comprise, est tombé sous le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
+  if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le découvert de ${esc(j.nom)} a dépassé le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
 }
 /** Les catastrophes du mois à l'image (m.evenements : la zone de chacune, les quartiers noyés ou secoués). */
 function jouerCatastrophes() {
