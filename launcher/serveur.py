@@ -14,6 +14,7 @@ import os
 import signal
 import subprocess
 import sys
+import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -141,10 +142,16 @@ class Requete(SimpleHTTPRequestHandler):
             self.end_headers()
         elif chemin == "/api/jeux":
             self.envoyer(200, json.dumps({"jeux": jeux()}).encode(), "application/json; charset=utf-8")
-        elif "/." in chemin:  # .git, .env... jamais servis
-            self.send_error(404)
         else:
             super().do_GET()
+
+    def send_head(self):  # GET et HEAD ; chemin décodé (/%2egit) et lien symbolique qui sort du dossier : .git, .env... jamais servis
+        racine = os.path.realpath(self.directory)
+        fichier = os.path.realpath(self.translate_path(self.path))
+        if "/." in urllib.parse.unquote(self.path.split("?", 1)[0]) or os.path.commonpath([fichier, racine]) != racine:
+            self.send_error(404)
+            return None
+        return super().send_head()
 
     def list_directory(self, path):  # pas de liste des fichiers d'un dossier sans index.html
         self.send_error(404)

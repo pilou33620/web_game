@@ -66,6 +66,20 @@ try:
 except urllib.error.HTTPError as e:
     assert e.code == 502, e.code
 
+with tempfile.TemporaryDirectory() as t:  # lien symbolique qui sort du dossier servi : refusé
+    r = Path(t)
+    (r / "servi").mkdir()
+    (r / "secret").write_text("x")
+    (r / "servi/lien").symlink_to(r / "secret")
+    s = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(serveur.Requete, directory=str(r / "servi")))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{s.server_port}/lien")
+        raise AssertionError("lien servi")
+    except urllib.error.HTTPError as e:
+        assert e.code == 404, e.code
+    s.shutdown()
+
 p = subprocess.Popen([sys.executable, str(Path(__file__).parent / "serveur.py"), "--local", "--port", "18803", "--sans-maj", "--sans-jeux-serveur"])
 try:
     base = "http://127.0.0.1:18803"
@@ -77,12 +91,14 @@ try:
             time.sleep(0.1)
     assert "jeux" in json.load(urllib.request.urlopen(base + "/api/jeux"))
     assert urllib.request.urlopen(base + "/").geturl().endswith("/launcher/")
-    for interdit in ("/.git/HEAD", "/launcher/../.git/config"):
+    assert urllib.request.urlopen(base + "/web_cites/index.html").status == 200
+    for methode, interdit in (("GET", "/.git/HEAD"), ("GET", "/launcher/../.git/config"), ("GET", "/%2egit/HEAD"), ("GET", "/web_cites/%2e%2e/%2egit/HEAD"),
+                              ("GET", "/%2egitignore"), ("HEAD", "/.git/config"), ("HEAD", "/.gitignore")):
         try:
-            urllib.request.urlopen(base + interdit)
+            urllib.request.urlopen(urllib.request.Request(base + interdit, method=methode))
             raise AssertionError(interdit + " servi")
         except urllib.error.HTTPError as e:
-            assert e.code == 404, (interdit, e.code)
+            assert e.code == 404, (methode, interdit, e.code)
 finally:
     p.terminate()
 print("ok")
