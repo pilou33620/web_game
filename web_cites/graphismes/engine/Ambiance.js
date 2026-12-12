@@ -40,6 +40,7 @@ const NUM_KEYS = ['sunI', 'hi', 'night', 'bloom', 'sat', 'exp', 'haze']; // haze
 export class Ambiance {
   constructor(engine) {
     this.e = engine;
+    engine.on?.('contextrestored', () => { this.envRT = null; }); // (ciel cuit perdu avec le contexte : recuit à la prochaine image)
     this.hour = 17.3;
     this.speed = 0;           // heures de jeu par seconde réelle (0 = figé)
     this.s = {};

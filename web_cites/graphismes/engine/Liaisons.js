@@ -44,7 +44,7 @@ export class Liaisons {
     this.dirty = true;
     engine.on('roads', () => { this.dirty = true; });
     const sale = () => { this.dirty = true; };
-    engine.on('buildings', sale); engine.on('plotstyle', sale);
+    engine.on('buildings', sale); engine.on('plotstyle', sale); engine.on('rails', sale); // (rails : la banlieue laisse les voies ferrées et de tram)
   }
 
   rebuild() {
@@ -249,12 +249,19 @@ export class Liaisons {
     }
     // ── la banlieue
     let ote = false;
+    const oter = (c, K) => { if (V) { const avant = V.items.length; V.items = V.items.filter(it => it.cell !== c || garde(K, c.x + it.dx, c.z + it.dz)); ote ||= V.items.length !== avant; } };
+    const copie = (G, i) => [new Float32Array(G.pos.slice(i)), new Float32Array(G.nor.slice(i)), new Float32Array(G.col.slice(i))]; // (float32 : la géométrie bâtie l'est aussi)
+    const rejouer = (G, [p, nr, cl]) => { for (let i = 0; i < p.length; i++) { G.pos.push(p[i]); G.nor.push(nr[i]); G.col.push(cl[i]); } };
     for (const c of grid.cells) {
       if (c.building || c.rail || c.tram || c.river || c.reserve || c.lava || c.h < 0 || c.biome === 'marsh' || c.mont) continue; // (reserve : un ouvrage, ou ce qu'un jeu dessine lui-même)
       const q = [], force = []; // les quartiers voisins de niveau 2 ou 3 (le 3 étend sa banlieue plus loin)
       c.n.forEach((v, i) => { if (epQ(v) && plat(c, v) && (v.building.variant === 1 || v.building.variant === 2)) { q.push(i); force.push(v.building.variant === 2 ? 1 : 0.55); } });
       if (!q.length) continue;
       n.banlieues++;
+      // d'un mois à l'autre, la plupart des cases ne changent pas : leur banlieue est gardée sous la signature de ce qu'elle lit (~1,6 s par mois sinon à 270 quartiers)
+      const sig = signature(c, this.e.roads?.traces), K = (this.cache ||= new Map()).get(c);
+      if (K?.sig === sig) { rejouer(g, K.g); rejouer(win, K.w); for (const coins of K.p) this.pavillons.push({ c, coins }); oter(c, K); continue; }
+      const g0 = g.pos.length, w0 = win.pos.length, p0 = this.pavillons.length;
       const ep = epQ(c.n[q[0]]), P = palDe(ep), rng = makeRng('banlieue:' + c.i), plein = q.length >= 2, y = c.h, moderne = ep === 'moderne';
       const ids = q.map(i => idQ(c.n[i])), entrepots = ids.filter(id => PROD.includes(id)).length > ids.length / 2;
       const murs = entrepots ? [0xb8b4ac, 0xa8a49c, 0xc8c0b0] : moderne ? [0xf2efe8, 0xe8dcc4, 0xdce4ea, 0xf0e0d0] : ep === 'industrie' ? [0xb06a50, 0xc08a6a, 0xd8ccb8] : [P.mur, 0xe2d6bc, 0xd4c4a4];
@@ -331,7 +338,8 @@ export class Liaisons {
         if (rng() < 0.2) { arbreJardin(x, z, 0.75); pris.push([x, z, 0.04]); }
       }
       // les arbres de la carte laissent la place aux maisons, aux ruelles et à l'îlot du rond-point
-      if (V) { const avant = V.items.length; V.items = V.items.filter(it => it.cell !== c || (!T?.ferme && dRue(c.x + it.dx, c.z + it.dz) > bord + 0.03 && libre(c.x + it.dx, c.z + it.dz, 0.04))); ote ||= V.items.length !== avant; }
+      const neuf = { sig, g: copie(g, g0), w: copie(win, w0), p: this.pavillons.slice(p0).map(x => x.coins), rues, pris, bord, ferme: !!T?.ferme }; // (des données, pas une fonction : elle retiendrait g et win)
+      this.cache.set(c, neuf); oter(c, neuf);
     }
     if (ote) V.rebuild();
     // ── bonus d'adjacence : un liseré lumineux le long de l'arête et un losange au-dessus, de la couleur du bonus
@@ -406,6 +414,22 @@ function bordRoute(v, c, T) {
   return [clamp(0.866 - m - e, 0.3, 1.2), t[0] / n, t[1] / n, con.length]; // (avec la direction du bord de la route au raccord et le nombre de branches)
 }
 
+/** Un arbre de la carte en (x, z) reste-t-il sur une case de banlieue (K : ses rues, ce qui y est posé) ? Loin des rues et de ce qui est posé, hors d'un rond-point. */
+function garde(K, x, z) {
+  const dRue = Math.min(...K.rues.map(([x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); }));
+  return !K.ferme && dRue > K.bord + 0.03 && !K.pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < 0.04 + pr);
+}
+/** Ce que lit la banlieue de la case c (Liaisons.banlieues) : ses voisines et les leurs (hauteur, route ; quartier et tracé de route des
+ *  voisines), la saison et les styles. */
+function signature(c, tr) {
+  let s = `${SAISON.v}${STYLE.roads}${STYLE.plots}`;
+  for (const v of [c, ...c.n]) {
+    if (!v) { s += '|'; continue; }
+    const T = tr?.get(v); s += `|${v.building?.type}:${v.building?.variant}:${v.h}:${v.road ? 1 : 0}:${T ? JSON.stringify(T.pieces) + T.ferme : ''}`;
+    for (const w of v.n) s += w ? `,${w.h}${w.road ? 'r' : ''}` : ',';
+  }
+  return s;
+}
 /** Panneau plat (polygone à n côtés) tourné face à la direction (dx, dz) ; phi tourne le polygone dans son plan (n = 3, phi = 0 : pointe en bas). */
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0), _X = new THREE.Vector3(1, 0, 0);
 function panneau(g, n, r, ep, col, x, y, z, dx, dz, phi) {

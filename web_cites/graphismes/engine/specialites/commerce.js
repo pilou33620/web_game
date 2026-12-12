@@ -51,10 +51,10 @@ const bandeaux = (t, w, d, y0, y1, pas, x = 0, z = 0, c = 0xfff0c8) => { for (le
 specialite('commerce', 'centre_commercial', {
   nom: 'Centre commercial', icone: '🛍️',
   cout: 4000, entretien: 70, tech: null,
-  plus: 'Beaucoup d’emplois et d’impôts (+30 %), un peu de tourisme.',
-  moins: 'Camions de livraison 🚚 jusqu’à 2 cases, il lui faut des biens 📦 et beaucoup d’électricité.',
-  effets: { emplois: 900, impots: 0.3, attrait: 3, besoin: { biens: 4 }, conso: { elec: 10, dechets: 6 } },
-  voisinage: { trafic: [2, 2] },
+  plus: 'Beaucoup d’emplois et d’impôts (+40 %), un peu de tourisme.',
+  moins: 'Camions de livraison 🚚 alentour, il lui faut des biens 📦 et beaucoup d’électricité.',
+  effets: { emplois: 900, impots: 0.4, attrait: 3, besoin: { biens: 4 }, conso: { elec: 10, dechets: 6 } },
+  voisinage: { trafic: [1, 1] },
   profils: ['industrie'],
   r: ['-', '-', '-'],
   dessin(m, rng, k) {

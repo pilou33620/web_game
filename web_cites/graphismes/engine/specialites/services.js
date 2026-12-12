@@ -265,7 +265,7 @@ sp('hopital', 'urgences', 'Urgences et traumatologie', ['d:svcUrgences', 'd:svcH
 });
 sp('hopital', 'recherche', 'Recherche clinique', ['m:labo', 'd:svcBiotech', null], {
   icone: '🧬',
-  cout: 9000, entretien: 120, tech: 'medecine',
+  cout: 9000, entretien: 60, tech: 'medecine',
   plus: 'Brevets 📜 et recherche 🔬 ; les soins de pointe renforcent l’effet de la santé sur toute l’île.', moins: 'Très chère, gourmande en électricité, il lui faut de la chimie ⚗️.',
   effets: { emplois: 250, prod: { brevets: 3 }, recherche: 2, besoin: { chimie: 2 }, conso: { elec: 8 } },
   voisinage: { education: [1, 1] },

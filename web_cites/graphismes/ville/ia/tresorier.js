@@ -13,8 +13,8 @@ export const plafondIA = (m, ile) => 50000 * (1.2 - genes(m, ile).prudence);
 /** Le taux d'emprunt maximal accepté (%) : 5 % + 6 % × (1 − prudence). */
 export const tauxMax = (m, ile) => 5 + 6 * (1 - genes(m, ile).prudence);
 /** Mode survie : sous −20 000 €, dette comprise comme pour la faillite (−30 000 €). */
-export const SURVIE = -20000;
-export const enSurvie = (ile) => ile.tresor < 0 && ile.tresor - G.detteDe(ile) < SURVIE;
+export const survie = () => FAILLITE * 2 / 3; // (avant la faillite : −20 000 € pour −30 000, −6 667 € pour −10 000)
+export const enSurvie = (ile) => ile.tresor < 0 && ile.tresor - G.detteDe(ile) < survie();
 
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR');
 const VITAUX = ['energie', 'aqueduc', 'dessalement', 'hopital'];

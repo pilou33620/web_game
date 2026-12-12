@@ -45,8 +45,8 @@ function digue(m, ile, bord, pourquoi, prevention = false) {
 /** Un contrat court (2 mois) pour avoir 10 % d'électricité ou d'eau d'avance pendant la canicule (+20 % de consommation). */
 function contratCourt(m, ile, res) {
   const b = ile.bilan?.[res]; if (!b || (ile.ratio[res] ?? 2) >= 1.32) return;
-  const qte = Math.ceil(b.conso * 1.32 - b.prod - b.imp);
-  const v = m.iles.filter(i => i !== ile && i.bilan?.[res]?.solde > qte && !embargo(m, i.id, ile.id) && relation(m, i.id, ile.id) > -30 && !transport(m, i.id, ile.id, res).raison)
+  const qte = Math.ceil(b.conso * 1.32 - b.prod - b.imp); if (qte <= 0) return;
+  const v = m.iles.filter(i => i !== ile && i.ia && i.bilan?.[res]?.solde > qte && !embargo(m, i.id, ile.id) && relation(m, i.id, ile.id) > -30 && !transport(m, i.id, ile.id, res).raison)
     .sort((a, b) => transport(m, a.id, ile.id, res).cout - transport(m, b.id, ile.id, res).cout)[0];
   if (!v || !peutDepenser(m, ile, transport(m, v.id, ile.id, res).cout + qte * 2 * RES[res].prix)) return;
   signer(m, { de: v.id, vers: ile.id, res, qte, prix: prixIA(m, v, ile, res).vend, mois: 2, crise: true }, ile.id);

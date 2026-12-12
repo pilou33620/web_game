@@ -183,7 +183,7 @@ export function calculer(m, ile) {
   for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b);
   for (const l of ile.trains) t.entretien += entretienTrain(l); // (chaque bout paie l'entretien de la ligne)
   for (const q of ile.quartiers) if (q.arret) t.entretien += ARRETS[q.arret].entretien * G.budgetDe(ile, 'transports');
-  const actifsPop = ile.pop * 0.55 - (ile.armee ? Mil.soldats(ile) : 0); // militaire (les équipages des unités)
+  const actifsPop = Math.max(0, ile.pop * 0.55 - (ile.armee ? Mil.soldats(ile) : 0)); // militaire (les équipages des unités)
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
   const brut = new Map(); // production avant les besoins
@@ -216,7 +216,7 @@ export function calculer(m, ile) {
   imp.alimentation += t.silos.sortie; exp.alimentation += t.silos.entree;
   const bilan = {}, ratio = {};
   for (const r in RES) {
-    const conso = t.conso[r] + Math.min(t.besoin[r], t.prod[r] + imp[r] - exp[r]);
+    const conso = t.conso[r] + clamp(t.prod[r] + imp[r] - exp[r], 0, t.besoin[r]); // (exporter plus qu'on n'a ne fait pas consommer moins)
     bilan[r] = { prod: Math.round(t.prod[r]), conso: Math.round(conso), imp: imp[r], exp: exp[r], solde: Math.round(t.prod[r] + imp[r] - conso - exp[r]) };
     ratio[r] = conso + exp[r] > 0 ? clamp((t.prod[r] + imp[r]) / (conso + exp[r]), 0, 2) : 2;
   }
@@ -331,7 +331,7 @@ export function reconstruire(m, ile, c) {
 }
 /** Répare un quartier endommagé (q.degats : mois de production réduite restants) ; coût : coutReparation(q). */
 export function reparer(m, ile, c) { const r = G.reparer(m, ile, c); if (!r) calculer(m, ile); return r; }
-export const fixerImpots = (ile, taux) => { ile.taux = clamp(Math.round(taux), 0, 25); };
+export const fixerImpots = (ile, taux) => { if (Number.isFinite(+taux)) ile.taux = clamp(Math.round(+taux), 0, 25); };
 export function choisirRecherche(ile, id) { const T = TECHS.find(x => x.id === id); if (!T || (T.militaire && !ile.armee) || ile.techs.includes(id) || !(T.requiert || []).every(r => ile.techs.includes(r))) return 'Indisponible'; ile.recherche = id; return ''; }
 export const techsDispo = (ile) => TECHS.filter(T => (!T.militaire || ile.armee) && !ile.techs.includes(T.id) && (T.requiert || []).every(r => ile.techs.includes(r)));
 
@@ -368,9 +368,10 @@ export function evaluer(m, ia, c) {
     if (solde < c.qte * 0.9) return { ok: false, raison: `${ia.nom} n’a que ${Math.max(0, solde)} ${RES[c.res].icone} de surplus` };
     if (c.prix < P.vend) { if (c.prix < P.vend * 0.7) modRel(m, ia.id, autre.id, -2); return { ok: false, raison: `Prix trop bas : ${ia.nom} vend au moins ${P.vend} €`, prix: P.vend }; } // (offre insultante sous 70 %)
   } else {
+    const surplus = autre.bilan[c.res]?.solde ?? 0; if (surplus < c.qte * 0.9) return { ok: false, raison: `Vous n’avez que ${Math.max(0, surplus)} ${RES[c.res].icone} de surplus` };
     if (-solde < c.qte * 0.5) return { ok: false, raison: `${ia.nom} n’en a pas besoin (solde ${solde > 0 ? '+' : ''}${solde})` };
-    if (c.prix > P.achete) return { ok: false, raison: `Trop cher : ${ia.nom} paie au plus ${P.achete} €`, prix: P.achete };
     if (ia.tresor < c.qte * c.prix * 3) return { ok: false, raison: `${ia.nom} n’a pas les moyens` };
+    if (c.prix > P.achete) return { ok: false, raison: `Trop cher : ${ia.nom} paie au plus ${P.achete} €`, prix: P.achete }; // (le prix en dernier : accepterProposition passe outre)
   }
   return { ok: true, raison: '' };
 }
@@ -378,19 +379,21 @@ export function signer(m, c, payeLien) {
   const tr = transport(m, c.de, c.vers, c.res);
   if (tr.cout) { m.iles[payeLien].tresor -= tr.cout; m.liens.push(`${cle(c.de, c.vers)}|${c.res}`); }
   const k = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: c.prix, mois: c.mois, ...(c.crise && { crise: true }) }; // ia (contrat court de la Gestion de crise)
-  m.contrats.push(k); modRel(m, c.de, c.vers, 3);
+  if (!m.contrats.some(x => cle(x.de, x.vers) === cle(c.de, c.vers))) modRel(m, c.de, c.vers, 3); // (une fois par partenaire : fractionner un contrat ne rapporte rien)
+  m.contrats.push(k);
   for (const ile of [m.iles[c.de], m.iles[c.vers]]) calculer(m, ile);
   return k;
 }
 /** Le joueur (ou une île) propose un contrat : de → vers, qte par mois, prix par unité, pendant mois. */
 export function proposer(m, c) {
-  const de = m.iles[c.de], vers = m.iles[c.vers], ia = de.id === m.joueur ? vers : de, prop = de.id === m.joueur ? de : vers;
-  if (!(c.qte > 0) || !(c.prix > 0) || !(c.mois > 0)) return { ok: false, raison: 'Quantité, prix et durée doivent être positifs' };
+  const de = m.iles[c.de], vers = m.iles[c.vers]; if (!de || !vers || !Object.hasOwn(RES, c.res)) return { ok: false, raison: 'Île ou ressource inconnue' };
+  const ia = de.id === m.joueur ? vers : de, prop = de.id === m.joueur ? de : vers;
+  if (!(Math.round(c.qte) >= 1) || !(c.prix > 0 && c.prix < Infinity) || !(Number.isInteger(c.mois) && c.mois > 0)) return { ok: false, raison: 'Quantité (au moins 1), prix et durée (en mois entiers) doivent être positifs' };
   const tr = transport(m, c.de, c.vers, c.res); if (tr.raison) return { ok: false, raison: tr.raison };
   if (prop.tresor < tr.cout) return { ok: false, raison: `Le ${RES[c.res].reseau ? 'câble' : 'lien'} coûte ${tr.cout} €` };
   const r = evaluer(m, ia, c);
   if (!r.ok && r.prix && Dir.dirigeantDe(m, ia).cle === 'marchand') { // ia : le Marchand fait une contre-offre à son prix au lieu de refuser
-    const p = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: r.prix, mois: c.mois, auteur: ia.id, expire: m.mois + 3 };
+    const p = { id: m.idc++, de: c.de, vers: c.vers, res: c.res, qte: Math.round(c.qte), prix: r.prix, mois: c.mois, auteur: ia.id, paye: prop.id, expire: m.mois + 3 }; // (paye : le joueur pose le câble, comme dans son offre)
     m.propositions = m.propositions.filter(x => x.auteur !== ia.id).concat(p);
     return { ok: false, raison: `${r.raison} : contre-offre à ${r.prix} € dans ses propositions`, contreOffre: p };
   }
@@ -402,8 +405,10 @@ export function proposer(m, c) {
 export function accepterProposition(m, id) {
   const p = m.propositions.find(x => x.id === id); if (!p) return 'Proposition expirée';
   m.propositions = m.propositions.filter(x => x !== p); m.iles[p.auteur].refus = 0;
-  const tr = transport(m, p.de, p.vers, p.res); if (tr.raison) return tr.raison;
-  const k = signer(m, p, p.auteur);
+  const r = evaluer(m, m.iles[p.auteur], p), tr = transport(m, p.de, p.vers, p.res), paye = m.iles[p.paye ?? p.auteur];
+  if (!r.ok && !r.prix) return r.raison; // (le prix, l'IA s'y est engagée en proposant ; le reste — surplus, besoin, moyens, embargo, transport — doit encore tenir)
+  if (paye.tresor < tr.cout) return `Le câble coûte ${tr.cout} €`;
+  const k = signer(m, p, paye.id);
   noter(m, `Contrat signé avec ${nom(m, p.auteur)} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} €`, 'bon'); return '';
 }
 // ── Les trains ───────────────────────────────────────────────
@@ -534,7 +539,7 @@ export function refuserProposition(m, id) {
   if (Dir.dirigeantDe(m, ia).cle === 'conquerant') modRel(m, ia.id, m.joueur, -3); // ia
 }
 export function annulerContrat(m, id, par = m.joueur) {
-  const c = m.contrats.find(x => x.id === id); if (!c) return;
+  const c = m.contrats.find(x => x.id === id); if (!c || ![c.de, c.vers].includes(par)) return;
   m.contrats = m.contrats.filter(x => x !== c);
   const autre = c.de === par ? c.vers : c.de; Dip.fait(m, autre, par, 'rupture'); // ia (−15 × rancune, retenu 24 mois)
   noter(m, `${par === m.joueur ? 'Vous rompez' : nom(m, par) + ' rompt'} le contrat ${RES[c.res].icone} avec ${nom(m, par === m.joueur ? autre : m.joueur)}`, 'mal', [c.de, c.vers].includes(m.joueur) ? m.joueur : -1);
@@ -553,7 +558,8 @@ export function avancer(m) {
   tourisme(m);
   // les contrats : on paie, on compte les mois
   for (const c of [...m.contrats]) {
-    const a = m.iles[c.vers], v = m.iles[c.de], s = Math.round(c.qte * c.prix);
+    const a = m.iles[c.vers], v = m.iles[c.de], s = Math.round(c.qte * c.prix), coupe = transport(m, c.de, c.vers, c.res).raison; // (un port démoli ou perdu : rien ne passe plus)
+    if (coupe) { m.contrats = m.contrats.filter(x => x !== c); if ([c.de, c.vers].includes(m.joueur)) noter(m, `Contrat ${RES[c.res].icone} avec ${nom(m, c.de === m.joueur ? c.vers : c.de)} rompu : ${coupe}`, 'mal'); calculer(m, a); calculer(m, v); continue; }
     a.tresor -= s; v.tresor += s; a.finances.contrats = (a.finances.contrats || 0) - s; v.finances.contrats = (v.finances.contrats || 0) + s;
     if (--c.mois <= 0) { m.contrats = m.contrats.filter(x => x !== c); if ([c.de, c.vers].includes(m.joueur)) noter(m, `Fin du contrat ${RES[c.res].icone} avec ${nom(m, c.de === m.joueur ? c.vers : c.de)}`); }
   }
@@ -565,8 +571,14 @@ export function avancer(m) {
   const j = m.iles[m.joueur];
   if (!j) { for (const i of m.iles) { const f = G.enFaillite(i); if (f && !i.faillite) noter(m, `Faillite : ${i.nom} croule sous les dettes`, 'mal', i.id); i.faillite = f; } return; } // (spectateur : ni objectifs ni fin de partie)
   for (const o of OBJECTIFS) if (!m.objectifs.includes(o.id) && o.test(m, j)) { m.objectifs.push(o.id); noter(m, `Objectif atteint : ${o.nom}`, 'bon'); }
-  if (!m.victoire && m.objectifs.length === OBJECTIFS.length) { m.victoire = true; noter(m, 'Tous les objectifs sont atteints : victoire !', 'bon'); }
-  if (!m.faillite && G.enFaillite(j)) { m.faillite = true; noter(m, 'Faillite : la dette est trop lourde.', 'mal'); }
+  if (!m.victoire && !m.faillite && m.objectifs.length === OBJECTIFS.length) { m.victoire = true; noter(m, 'Tous les objectifs sont atteints : victoire !', 'bon'); }
+  // la faillite (défaite, puis bac à sable) et ses alertes, chacune une fois : 3 mois dans le rouge ; à moins de 5 000 € du trésor qui la déclenche
+  const seuil = Math.min(0, FAILLITE + G.detteDe(j)), bord = j.tresor < seuil - FAILLITE / 2; // (enFaillite : trésor sous 0 et sous FAILLITE + dette)
+  j.moisRouge = j.tresor < 0 ? (j.moisRouge || 0) + 1 : 0;
+  if (!m.faillite && j.moisRouge === 3) noter(m, `⚠️ Trésor dans le rouge depuis 3 mois : la faillite tombe s’il passe sous ${fmtE(seuil)} € (${fmtE(FAILLITE)} € dette comprise)`, 'mal');
+  if (!m.faillite && bord && !j.auBord) noter(m, `⚠️ Au bord de la faillite : trésor ${fmtE(j.tresor)} €, la faillite tombe sous ${fmtE(seuil)} €`, 'mal');
+  const averti = j.auBord; j.auBord = bord || (j.auBord && j.tresor < seuil - FAILLITE); // (réarmée une fois revenu à 10 000 € du seuil)
+  if (!m.faillite && averti && G.enFaillite(j)) { m.faillite = true; noter(m, 'Faillite : la dette est trop lourde, la partie est perdue (vous pouvez continuer en bac à sable).', 'mal'); } // (averti le mois d'avant : un mois pour réagir, même après une grosse dépense)
 }
 
 function tourisme(m) {
@@ -600,7 +612,7 @@ function moisIle(m, ile) {
   const cible = 52 + clamp(t.cadreHabitat * 1.2, -25, 25) + loisir - (ile.taux - 8) * 2.5 - (1 - Math.min(1, r.elec)) * 40 - (1 - Math.min(1, r.eau)) * 40
     - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0) + 3 * t.educ.soin; // (un hôpital à portée rassure)
   ile.bonheur = Math.round((ile.bonheur + (clamp(cible, 0, 100) - ile.bonheur) * 0.25) * 10) / 10;
-  ile.moisHeureux = ile.bonheur >= 75 ? ile.moisHeureux + 1 : 0;
+  ile.moisHeureux = ile.bonheur >= 75 && ile.pop >= 15000 ? ile.moisHeureux + 1 : 0; // (l'objectif bonheur : une vraie ville, pas un village heureux)
   // la population
   const f = clamp(0.35 + ile.bonheur / 90, 0.35, 1.1), cpop = Math.min(t.logement * f, t.emplois * 2.2 + 1500);
   ile.pop = Math.max(0, Math.round(ile.pop + (cpop - ile.pop) * 0.15));
@@ -632,7 +644,7 @@ function moisIle(m, ile) {
 // ── Les îles IA (ia/) ────────────────────────────────────────
 
 /** Le classement de l'archipel. */
-export const classement = (m) => [...m.iles].sort((a, b) => b.pop + b.tresor / 4 + 10 * (b.armee?.puissance || 0) - (a.pop + a.tresor / 4 + 10 * (a.armee?.puissance || 0))); // militaire (la puissance)
+export const classement = (m) => [...m.iles].sort((a, b) => b.pop + b.tresor / 40 + 10 * (b.armee?.puissance || 0) - (a.pop + a.tresor / 40 + 10 * (a.armee?.puissance || 0))); // militaire (la puissance)
 
 // ── Le mode militaire : les actions du joueur (militaire.js), puis le bilan des îles touchées ─ // militaire
 const ctxMil = (m) => ({ A: () => alea(m), N: (texte, genre, ile) => noter(m, texte, genre, ile), modRel: (a, b, d) => modRel(m, a, b, d), relation: (a, b) => relation(m, a, b),

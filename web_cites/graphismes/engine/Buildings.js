@@ -125,6 +125,7 @@ export class Buildings {
     this.meshes = {};             // type → [variante] → { body, win, neon, parts, cap }
     this.models = {};             // type → [variante] → modèle
     this.dirty = new Set();
+    this.perimes = new Set();    // modèles d'une autre saison encore affichés (perimer)
     this.bodyMat = surfaceMaterial({ snow: true, roughness: 0.7, rim: true, tex: 'bati' });
     this.bodyMat.userData.plain = surfaceMaterial({ snow: true, roughness: 0.7, rim: true }); // (ce qui roule ou vogue : des motifs en coordonnées monde y glisseraient)
     textures(engine); // (textures procédurales selon engine.q.textures)
@@ -135,7 +136,7 @@ export class Buildings {
     this.lots = { body: new Lot(this.group, this.bodyMat, true), win: new Lot(this.group, this.winMat, false), neon: new Lot(this.group, this.neonMat, false) };
     this.rockets = new Map();
     this.details = engine.q?.details ?? 0; this.proches = new Set(); this._vu = new THREE.Vector3(1e9, 0, 0);
-    engine.on?.('quality', () => { const n = engine.q.details ?? 0; if (n !== this.details) { this.details = n; this.proches = new Set(); this.resetMeshes(); } });
+    engine.on?.('quality', () => { const n = engine.q.details ?? 0; if (n !== this.details) { this.details = n; this.proches = new Set(); this.resetModels(); } }); // (les détails sont dans la géométrie du modèle)
     this.buildModels();
     this.rocketGeo = vehicleGeo('fusee');
     this.rocketGeo.body.scale(1.5, 1.5, 1.5); // fusée imposante, comme sur les captures
@@ -195,9 +196,30 @@ export class Buildings {
   }
 
   /** liens : mode dense, les côtés reliés du quartier (liensDe) ; un modèle par variante et par liens. */
-  model(type, variant = 0, liens) {
-    const arr = this.models[type], v = variant % arr.length;
-    return liens == null ? arr[v] ||= MODELS[type](makeRng(type + v), v) : (this.modelsL[type] ||= {})[`${v}:${liens}`] ||= MODELS[type](makeRng(type + v), v, liens);
+  model(type, variant = 0, liens, neuf) {
+    const arr = this.models[type], v = variant % arr.length, L = liens == null ? arr : (this.modelsL[type] ||= {}), k = liens == null ? v : `${v}:${liens}`;
+    if (neuf && this.perimes.has(L[k])) L[k] = undefined; // (neuf : pas celui d'une autre saison, voir perimer)
+    return L[k] ||= liens == null ? MODELS[type](makeRng(type + v), v) : MODELS[type](makeRng(type + v), v, liens);
+  }
+
+  /** Saison : les modèles affichés le restent et sont réassemblés peu à peu (rafraichir), les autres le seront à la demande ; tout jeter
+   *  d'un coup (resetModels) figeait l'image plusieurs secondes en fin de partie. */
+  perimer() {
+    const vus = new Set(); for (const t in this.meshes) for (const k in this.meshes[t]) vus.add(this.meshes[t][k].mod);
+    for (const t in this.models) this.models[t] = this.models[t].map(m => (vus.has(m) ? m : undefined));
+    for (const t in this.modelsL) for (const k in this.modelsL[t]) if (!vus.has(this.modelsL[t][k])) delete this.modelsL[t][k];
+    this.perimes = vus;
+  }
+  /** Remplace dans les lots des modèles périmés, ~4 ms par image (au moins un). */
+  rafraichir() {
+    const t0 = performance.now();
+    for (const type in this.meshes) for (const k in this.meshes[type]) {
+      const m = this.meshes[type][k]; if (!this.perimes.has(m.mod)) continue;
+      if (performance.now() - t0 > 4) return;
+      for (const o of [m.body, m.win, m.neon, ...m.parts.map(p => p.inst), ...m.det]) o?.liberer();
+      delete this.meshes[type][k]; if (m.list?.length) this._ensure(type, m.list[0]); this.dirty.add(type); // (rebuild place ses instances)
+    }
+    this.perimes.clear();
   }
 
   canPlace(cell, type) {
@@ -285,21 +307,24 @@ export class Buildings {
     const arr = (this.meshes[type] ||= []), k = cle(it);
     let m = arr[k];
     if (m) return m;
-    const mod = this.model(type, it.variant, it.liens), L = this.lots;
+    const mod = this.model(type, it.variant, it.liens, true), L = this.lots;
     const mk = (geo, lot) => (geo ? lot.add(geo) : null);
-    if (!mod._geo) mod._geo = { body: mod.body.build(), win: mod.win.empty ? null : mod.win.build(), neon: mod.neon.empty ? null : mod.neon.build() };
+    if (!mod._geo) {
+      const G = mod._geo = { body: mod.body.build(), win: mod.win.empty ? null : mod.win.build(), neon: mod.neon.empty ? null : mod.neon.build(), det: [] };
+      if (this.details && (mod.d1 || mod.d2)) for (const k of ['body', 'win']) { // les détails de près jusqu'au niveau voulu, en une géométrie par lot
+        const g = new Geo(); for (let n = 1; n <= this.details; n++) if (mod['d' + n]) for (const a of ['pos', 'nor', 'col']) g[a] = g[a].concat(mod['d' + n][k][a]); // (pas Geo.merge : trop d'arguments pour push)
+        if (!g.empty) G.det.push([k, g.build()]);
+      }
+      for (const g of [mod.body, mod.win, mod.neon, mod.d1?.body, mod.d1?.win, mod.d2?.body, mod.d2?.win]) if (g) Object.assign(g, new Geo()); // (ces tableaux pèsent ~3 Mo par quartier : la géométrie suffit)
+    }
     m = arr[k] = {
       mod,
       body: mk(mod._geo.body, L.body),
       win: mk(mod._geo.win, L.win),
       neon: mk(mod._geo.neon, L.neon),
       parts: mod.parts.map(p => ({ def: p, inst: mk(p.geo, p.glow ? L.win : L.body) })), // glow : une pièce lumineuse (faisceau de phare)
-      det: [],
+      det: mod._geo.det.map(([k, g]) => L[k].add(g)),
     };
-    if (this.details && (mod.d1 || mod.d2)) for (const k of ['body', 'win']) { // les détails de près jusqu'au niveau voulu, en une géométrie par lot
-      const g = new Geo(); for (let n = 1; n <= this.details; n++) if (mod['d' + n]) for (const a of ['pos', 'nor', 'col']) g[a] = g[a].concat(mod['d' + n][k][a]); // (pas Geo.merge : trop d'arguments pour push)
-      if (!g.empty) m.det.push(L[k].add(g.build()));
-    }
     return m;
   }
 
@@ -324,7 +349,7 @@ export class Buildings {
       if (m.det.length) this._vu.x = 1e9; // (des instances de détails refaites, visibles : à trier de nouveau)
       for (const o of [m.body, m.win, m.neon]) if (o) { o.count = list.length; o.instanceMatrix.needsUpdate = true; }
       for (const p of m.parts) p.inst.count = list.length;
-      m.list = list;
+      m.list = list; m.tout = true; // (ses pièces animées : toutes placées à la prochaine image, même hors champ)
     }
   }
 
@@ -370,6 +395,7 @@ export class Buildings {
       if (it.fin && t >= it.fin) { it.variant = it.apres; it.fin = 0; it.born = t; this.e.emit('buildings', { changed: it }); }
       if (t - it.born < 0.75) this.dirty.add(it.type);
     }
+    if (this.perimes.size) this.rafraichir();
     for (const type of this.dirty) this.rebuild(type);
     this.dirty.clear();
     this.detailler();
@@ -379,14 +405,17 @@ export class Buildings {
     const h = this.e.ambiance?.hour ?? 12, pointe = (h > 7 && h < 9.5) || (h > 16.5 && h < 19.5);
     this.affluence = h < 5.5 || h > 23 ? 0.1 : pointe ? 1 : h > 21 ? 0.35 : 0.6; // part des passants et des voitures des quartiers dehors : foule aux heures de pointe, rues presque vides la nuit
     const m4 = new THREE.Matrix4(), pm = new THREE.Matrix4(), rm = new THREE.Matrix4(), v3 = new THREE.Vector3();
-    const P = this.e.particles;
+    const P = this.e.particles, cam = this.e.camera, loin = this.e.rig?.dist > 150, F = this._fr ||= new THREE.Frustum(), S = this._sph ||= new THREE.Sphere();
+    if (cam) { cam.updateMatrixWorld(); F.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
     for (const type in this.meshes) for (const m of this.meshes[type]) {
       if (!m || !m.list) continue;
+      const tout = m.tout; m.tout = false; // les pièces des cases hors champ (toutes, de très loin) gardent leur pose : 6,5 ms par image à 270 quartiers sinon
       // Pièces animées
       for (const p of m.parts) {
         const d = p.def;
         const sp = d.speed === 'wind' ? 2 + wind * 14 : d.speed === 'windfast' ? 0.6 + wind * 6 : d.speed;
         m.list.forEach((it, i) => {
+          if (!tout && cam && (loin || !F.intersectsSphere(S.set(v3.set(it.cell.x, it.cell.h, it.cell.z), 2)))) return;
           if (d.parapluie != null && (d.parapluie + it.phase * 0.16) % 1 >= pluie) { p.inst.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; } // parapluie fermé (le seuil varie d'une case à l'autre)
           if (d.foule != null && (d.foule + it.phase * 0.13) % 1 >= this.affluence) { p.inst.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; }
           this.baseMatrix(it, m4);

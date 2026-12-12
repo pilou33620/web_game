@@ -28,7 +28,7 @@ export const TEX = { size: 0, rt: null, ms: 0, u: { value: null }, mats: new Set
 export function textures(engine) {
   const r = engine.renderer;
   engine.tex = TEX; // (lu par les tests et les mesures)
-  if (r && engine.on && !TEX.moteurs.has(engine)) { TEX.moteurs.add(engine); engine.on('quality', () => textures(engine)); }
+  if (r && engine.on && !TEX.moteurs.has(engine)) { TEX.moteurs.add(engine); engine.on('quality', () => textures(engine)); engine.on('contextrestored', () => { TEX.size = 0; TEX.rt = null; textures(engine); }); } // (la cible rendue est perdue avec le contexte)
   const size = r ? Math.min(engine.q?.textures ?? 0, r.capabilities.maxTextureSize) : 0;
   if (size === TEX.size) return;
   TEX.rt?.dispose(); TEX.rt = TEX.u.value = null; TEX.size = size;

@@ -222,12 +222,12 @@ specialite('campus', 'numerique', {
 specialite('campus', 'robotique', {
   nom: 'Robotique', r: ['-', '-', '-'], p,
   icone: '🤖',
-  cout: 9000, entretien: 140, tech: 'automatisation',
-  plus: 'Production des zones industrielles +8 % sur toute l’île, et des brevets 📜.',
+  cout: 9000, entretien: 40, tech: 'automatisation',
+  plus: 'Production des zones industrielles +20 % sur toute l’île, et des brevets 📜.',
   moins: 'Chère, gourmande en électricité ⚡ et en électronique 💻 ; bancs d’essai bruyants.',
   effets: { emplois: 250, recherche: 2, prod: { brevets: 1 }, besoin: { electronique: 2 }, conso: { elec: 8 } },
   voisinage: { bruit: [1, 1] },
-  bonus: { production: 0.08 },
+  bonus: { production: 0.2 },
   profils: ['electronique', 'industrie'],
   dessin(m, rng, k, niveau, O) { poser(m, rng, k, [halleEssais, piste, soufflerie], O); },
 });

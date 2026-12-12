@@ -78,7 +78,7 @@ function propositions(m, ile) {
   const urgence = (type) => {
     const [k, f] = REPOND[type] || [];
     if (k) return B[k] * f;
-    if (type === 'port') return a('port') ? B.transport * 0.6 : Math.max(B.transport, 0.3); // (le premier port : commerce et transports)
+    if (type === 'port') return a('port') ? B.transport * 0.6 : Math.max(B.transport, ile.pop > 3000 ? 0.8 : 0.3); // (le premier port : commerce et transports ; pressant passé 3 000 habitants)
     if (type === 'tourisme') return ile.profil === 'tourisme' && (!a('tourisme') || ile.touristes > t.hotel * 0.8) ? 0.6 : 0.1;
     if (type === 'gouvernement') return ile.pop > 3000 ? 0.4 : 0;
     if (type === 'diplomatique') return 0.2;

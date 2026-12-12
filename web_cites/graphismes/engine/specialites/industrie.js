@@ -42,13 +42,13 @@ specialite('industrie', 'electronique', {
 // ── Assemblage robotisé : usine automatisée, ligne d'assemblage à bras robots sous portique, entrepôt automatique et ses chariots
 specialite('industrie', 'robotique', {
   nom: 'Assemblage robotisé', icone: '🤖',
-  cout: 12000, entretien: 150, tech: 'automatisation',
-  plus: 'Biens 📦 du quartier +70 % : la plus productive des usines.',
-  moins: 'Très chère ; 40 % d’emplois en moins, gourmande en électricité, et il lui faut de l’électronique 💻 et des brevets 📜. Plus de camions.',
-  effets: { besoin: { electronique: 2, brevets: 1 }, conso: { elec: 15 } },
-  mult: { prod: 1.7, emplois: 0.6 },
+  cout: 12000, entretien: 40, tech: 'automatisation',
+  plus: 'Biens 📦 du quartier ×2,5 : la plus productive des usines.',
+  moins: 'Très chère, gourmande en électricité, et il lui faut de l’électronique 💻. Plus de camions.',
+  effets: { besoin: { electronique: 2 }, conso: { elec: 15 } },
+  mult: { prod: 2.5 }, // (ré-étalonnée : à −40 % d'emplois et ×1,7, elle faisait fuir plus d'habitants qu'elle ne rapportait)
   voisinage: { trafic: [1, 1] },
-  bonus: { production: 0.05 },
+  bonus: { production: 0.1 },
   profils: ['industrie', 'electronique'],
   r: ['-', '-', '-'],
   dessin(m, rng, k, niveau, O) {

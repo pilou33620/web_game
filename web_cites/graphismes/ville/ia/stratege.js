@@ -7,7 +7,7 @@ import { dessinerPlan } from './urbaniste.js';
 const NOMS = { economie: 'l’économie', science: 'la science', expansion: 'l’expansion', commerce: 'le commerce', bonheur: 'le bonheur', infrastructure: 'les réseaux', defense: 'la protection', militaire: 'la rivalité' };
 export const VOIES = { tresor: 'le trésor', recherche: 'la recherche', population: 'la population' };
 const GOUT_VOIE = { tresor: 'commerce', recherche: 'science', population: 'expansion' }; // (Marchand → trésor, Savante → recherche, Pionnier → population)
-const puissance = (i) => i.pop + i.tresor / 4;
+const puissance = (i) => i.pop + i.tresor / 40; // (comme le classement)
 const cases = (i) => i.quartiers.length + i.routes.length;
 /** Le progrès d'une île sur chaque voie (0 à 1) : trésor / 60 000 €, technologies / 11, population / la plus peuplée. */
 export const progres = (m, i) => ({ tresor: clamp(i.tresor / 60000, 0, 1), recherche: Math.min(1, i.techs.length / 11), population: i.pop / Math.max(1, ...m.iles.map(x => x.pop)) });

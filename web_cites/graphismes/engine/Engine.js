@@ -53,6 +53,8 @@ export class Engine {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap; // (PCFSoftShadowMap n'existe plus dans three.js 0.187 : il retombait déjà sur celui-ci)
     if (!canvas) container.appendChild(r.domElement);
+    // contexte WebGL perdu puis rendu (pilote, veille) : three.js se réinitialise seul, ce qui n'avait été rendu qu'une fois est à refaire (Textures, Ambiance, le jeu)
+    r.domElement.addEventListener('webglcontextrestored', () => this.emit('contextrestored'));
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 1000);
@@ -97,6 +99,7 @@ export class Engine {
 
   _resize() {
     const w = this.sizeEl.clientWidth || window.innerWidth, h = this.sizeEl.clientHeight || window.innerHeight;
+    if (!w || !h) return; // (fenêtre réduite, onglet caché : un aspect nul casserait la caméra)
     // suréchantillonnage : le canevas est rendu à ssaa × sa taille et le navigateur le réduit à sa taille à l'écran (un filtre boîte à ×2) ;
     // borné par la plus grande texture que permet la carte graphique
     const pr = Math.min(window.devicePixelRatio || 1, this.q.dpr) * (this.q.ssaa || 1);

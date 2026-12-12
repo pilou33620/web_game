@@ -13,6 +13,7 @@ import { makeRng } from './noise.js';
 import { feuillage } from './shared.js'; // les arbres suivent la saison
 
 const _UP = new THREE.Vector3(0, 1, 0);
+const BOX = new THREE.BoxGeometry().toNonIndexed().attributes.position.array; // (±0,5, dans l'ordre de BoxGeometry)
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 
 export const PAL = {
@@ -28,22 +29,38 @@ export class Geo {
   get empty() { return this.pos.length === 0; }
   add(geo, color, t = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    const s = t.s ?? 1;
+    this.tris(g.attributes.position.array, color, t);
+    g.dispose(); geo.dispose?.();
+    return this;
+  }
+  /** Les triangles p (Float32Array sans index, modifié) posés selon t, à normales de facette : les mêmes calculs et arrondis float32 que
+   *  applyMatrix4 puis computeVertexNormals de three.js, sans leurs objets (l'essentiel du temps d'assemblage des quartiers). */
+  tris(p, color, t) {
+    const s = t.s ?? 1, n = new Float32Array(p.length);
     _m.compose(_p.set(t.x || 0, t.y || 0, t.z || 0), t.q ? _q.copy(t.q) : _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)),
       _s.set((t.sx ?? 1) * s, (t.sy ?? 1) * s, (t.sz ?? 1) * s));
-    g.applyMatrix4(_m);
-    g.computeVertexNormals();
-    const p = g.attributes.position.array, n = g.attributes.normal.array;
+    const e = _m.elements;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2];
+      p[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; p[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
     for (let i = 0; i < p.length; i += 9) {
+      const bx = p[i + 3], by = p[i + 4], bz = p[i + 5], cx = p[i + 6] - bx, cy = p[i + 7] - by, cz = p[i + 8] - bz, ax = p[i] - bx, ay = p[i + 1] - by, az = p[i + 2] - bz;
+      n[i] = cy * az - cz * ay; n[i + 1] = cz * ax - cx * az; n[i + 2] = cx * ay - cy * ax;
+      const l = 1 / (Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1);
+      n[i] *= l; n[i + 1] *= l; n[i + 2] *= l; n.copyWithin(i + 3, i, i + 3); n.copyWithin(i + 6, i, i + 3);
       if (typeof color === 'function') _c.set(color((p[i] + p[i + 3] + p[i + 6]) / 3, (p[i + 1] + p[i + 4] + p[i + 7]) / 3, (p[i + 2] + p[i + 5] + p[i + 8]) / 3, i / 9));
       else _c.set(color);
       for (let k = 0; k < 9; k++) { this.pos.push(p[i + k]); this.nor.push(n[i + k]); }
       for (let k = 0; k < 3; k++) this.col.push(_c.r, _c.g, _c.b);
     }
-    g.dispose(); geo.dispose?.();
     return this;
   }
-  box(w, h, d, c, t = {}) { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); return this.add(g, c, t); }
+  box(w, h, d, c, t = {}) { // (les 36 sommets écrits ici : ceux de BoxGeometry(w, h, d).translate(0, h / 2, 0), mêmes arrondis)
+    const p = new Float32Array(108);
+    for (let i = 0; i < 108; i += 3) { p[i] = BOX[i] * w; p[i + 1] = BOX[i + 1] * h; p[i + 1] += h / 2; p[i + 2] = BOX[i + 2] * d; }
+    return this.tris(p, c, t);
+  }
   cyl(rt, rb, h, seg, c, t = {}) { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(0, h / 2, 0); return this.add(g, c, t); }
   cone(r, h, seg, c, t = {}) { const g = new THREE.ConeGeometry(r, h, seg); g.translate(0, h / 2, 0); return this.add(g, c, t); }
   ball(r, c, t = {}, detail = 0) { return this.add(new THREE.IcosahedronGeometry(r, detail), c, t); }

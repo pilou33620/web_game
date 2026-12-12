@@ -8,6 +8,7 @@ import { alea, cle, nom, modRel, noter, signer, relation, embargo, transport, cl
 import { DIRIGEANTS, genes, dirigeantDe } from './dirigeants.js';
 import * as St from './stratege.js';
 import * as Cr from './crise.js';
+import { maxContrats, nContrats } from './negociant.js';
 
 const FAITS = { // effet sur la relation, demi-vie de la mémoire (mois), phrase pour le joueur
   pollution: { duree: 24, texte: 'vos rejets polluent nos plages' },
@@ -30,7 +31,7 @@ export function fait(m, de, contre, f, d = FAITS[f].d) {
 /** Les plaintes de pollution du mois (environnement.js : { de, contre, d }), branchées dans avancer. */
 export const plaintes = (m, liste) => { for (const p of liste) fait(m, p.de, p.contre, 'pollution', p.d); };
 
-const score = (i) => i.pop + i.tresor / 4;
+const score = (i) => i.pop + i.tresor / 40; // (comme le classement)
 /** L'agenda de `ile` envers `autre` : { attitude: +1 aimé, −1 détesté, 0, texte } (Stratège si présent, sinon les phrases de DIRIGEANTS). */
 export function agenda(m, ile, autre) {
   if (!ile.ia || ile === autre) return { attitude: 0, texte: '' };
@@ -141,11 +142,10 @@ export function relations(m) {
   }
   // l'aide après une catastrophe : une île amie (relation > 30) et riche offre l'eau ou l'électricité à prix coûtant pendant 6 mois
   for (const v of I) {
-    const d = v.ia && demande(m, v); if (!d) continue;
-    const res = RES[d] ? d : (v.bilan.eau?.solde ?? 0) < (v.bilan.elec?.solde ?? 0) ? 'eau' : 'elec';
-    const h = I.filter(x => x.ia && x !== v && relation(m, x.id, v.id) > 30 && x.tresor > 20000 && (x.bilan[res]?.solde ?? 0) > 2 && !transport(m, x.id, v.id, res).raison && transport(m, x.id, v.id, res).cout < x.tresor * 0.1)
+    const d = v.ia && demande(m, v), res = d?.res; if (!RES[res]) continue;
+    const h = I.filter(x => x.ia && x !== v && nContrats(m, x.id) < maxContrats(m, x) && relation(m, x.id, v.id) > 30 && x.tresor > 20000 && (x.bilan[res]?.solde ?? 0) > 2 && !transport(m, x.id, v.id, res).raison && transport(m, x.id, v.id, res).cout < x.tresor * 0.1)
       .sort((x, y) => relation(m, y.id, v.id) - relation(m, x.id, v.id))[0];
-    if (!h || alea(m) >= 0.3 + 0.4 * genes(m, h).prudence) continue;
+    if (!h || nContrats(m, v.id) >= maxContrats(m, v) || m.contrats.some(c => c.de === h.id && c.vers === v.id && c.res === res) || alea(m) >= 0.3 + 0.4 * genes(m, h).prudence) continue;
     signer(m, { de: h.id, vers: v.id, res, qte: Math.max(1, Math.round(Math.min(h.bilan[res].solde, 10))), prix: RES[res].prix, mois: 6 }, h.id);
     fait(m, v.id, h.id, 'aide');
     noter(m, `${h.nom} aide ${v.nom} après la catastrophe : ${RES[res].icone} à prix coûtant pendant 6 mois`, 'info', -1);

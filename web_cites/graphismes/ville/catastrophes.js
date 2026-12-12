@@ -26,7 +26,7 @@ const NOMS = { eruption: 'Éruption', razdemaree: 'Raz-de-marée', seisme: 'Séi
 
 /** Le mois qui commence : l'éruption annoncée arrive, puis chaque île peut subir une catastrophe (A : le hasard, N : le journal). */
 export function catastrophes(m, A, N) {
-  const K = CATASTROPHES[m.catastrophes]?.freq ?? 1, s = (m.mois - 1) % 12;
+  const K = CATASTROPHES[m.catastrophes]?.freq ?? 1, s = m.mois % 12; // (le mois qui commence, comme gestion.js evenements)
   for (const a of m.alertes.filter(a => a.type === 'eruption' && a.mois <= m.mois)) for (const id of a.iles) frapper(m, A, N, 'eruption', m.iles[id]);
   m.alertes = m.alertes.filter(a => a.type !== 'eruption' || a.mois > m.mois);
   if (!K) return;

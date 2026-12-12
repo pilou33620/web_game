@@ -119,7 +119,7 @@ export const TECHS = [
   { id: 'automatisation', nom: 'Robotique et automatisation', cout: 120, requiert: ['informatique'], desc: 'Usines et ports automatisés.' },
   { id: 'energie_av', nom: 'Énergies avancées', cout: 120, desc: 'Nucléaire, éolien en mer, stockage.' },
   { id: 'astronomie', nom: 'Astronomie et espace', cout: 150, requiert: ['informatique'], desc: 'Le spatioport.' },
-  { id: 'fusion', nom: 'Fusion nucléaire', cout: 250, requiert: ['energie_av'], desc: 'L’énergie des étoiles.' },
+  { id: 'fusion', nom: 'Fusion nucléaire', cout: 250, requiert: ['energie_av'], desc: 'L’énergie des étoiles : la centrale à fusion.' },
   // la branche militaire (militaire: true) : seulement en mode militaire (militaire.js)
   { id: 'instruction', militaire: true, nom: 'Instruction militaire', cout: 50, desc: 'Infanterie +15 % de force.' },
   { id: 'motorisation', militaire: true, nom: 'Motorisation', cout: 60, desc: 'Base niveau 2 : les blindés.' },
@@ -167,14 +167,14 @@ export const PROFIL_DE = { Paris: 'savoir', Marseille: 'chimie', Lyon: 'chimie',
 export const OBJECTIFS = [
   { id: 'pop', nom: 'Atteindre 15 000 habitants', test: (m, j) => j.pop >= 15000 },
   { id: 'contrats', nom: 'Avoir 3 contrats commerciaux en cours', test: (m, j) => m.contrats.filter(c => c.de === j.id || c.vers === j.id).length >= 3 },
-  { id: 'tresor', nom: 'Amasser 60 000 € de trésor', test: (m, j) => j.tresor >= 60000 },
-  { id: 'bonheur', nom: 'Garder un bonheur de 75 pendant 6 mois', test: (m, j) => j.moisHeureux >= 6 },
+  { id: 'tresor', nom: 'Amasser 250 000 € de trésor (net des emprunts)', test: (m, j) => j.tresor - (j.prets || []).reduce((s, p) => s + p.reste, 0) >= 250000 }, // (le capital restant dû, detteDe de gestion.js)
+  { id: 'bonheur', nom: 'Garder un bonheur de 75 pendant 6 mois avec 15 000 habitants', test: (m, j) => j.moisHeureux >= 6 },
   { id: 'touristes', nom: 'Accueillir 1 500 touristes par mois', test: (m, j) => j.touristes >= 1500 },
   { id: 'recherche', nom: 'Découvrir 4 technologies', test: (m, j) => j.techs.length >= 4 },
-  { id: 'premier', nom: 'Être l’île la plus peuplée de l’archipel', test: (m, j) => m.iles.every(i => i === j || i.pop < j.pop) },
+  { id: 'premier', nom: 'Être l’île la plus peuplée de l’archipel (après 10 ans)', test: (m, j) => m.mois >= 120 && m.iles.every(i => i === j || i.pop < j.pop) },
   { id: 'fusee', nom: 'Bâtir un spatioport', test: (m, j) => j.quartiers.some(q => q.type === 'spatioport' && q.etat === 'actif') },
 ];
-export let TRESOR_DEPART = 25000, FAILLITE = -30000;
+export let TRESOR_DEPART = 25000, FAILLITE = -10000;
 /** Change les réglages qui sont de simples nombres (NATURE_EFFACE, TRESOR_DEPART, FAILLITE) ; les objets se modifient directement.
  *  TRESOR_DEPART : trésor des îles de l'IA ; celui du joueur est DIFFICULTES[niveau].tresor (gestion.js), à changer aussi. */
 export function regler(v) { ({ NATURE_EFFACE = NATURE_EFFACE, TRESOR_DEPART = TRESOR_DEPART, FAILLITE = FAILLITE } = v); }

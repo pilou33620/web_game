@@ -7,7 +7,7 @@ import { genes, dirigeantDe, peutDepenser, penser } from './dirigeants.js';
 const r1 = (x) => Math.round(x * 10) / 10;
 /** Le nombre de contrats au plus : 3 + 5 × commerce (Marchand 8, Savante 5, Conquérant 4). */
 export const maxContrats = (m, ile) => Math.round(3 + 5 * genes(m, ile).commerce);
-const nContrats = (m, id) => m.contrats.filter(c => c.de === id || c.vers === id).length;
+export const nContrats = (m, id) => m.contrats.filter(c => c.de === id || c.vers === id).length;
 const solde = (ile, res) => ile.bilan[res]?.solde ?? 0;
 // « le Marchand accepte une marge plus faible mais signe plus souvent » (§ 6) : il vend dès 3,5 de trop et achète dès 3,3 de manque ; le Gardien attend 9 / 6,5
 const enTrop = (m, x, r) => solde(x, r) > 12 - 9 * genes(m, x).commerce;
@@ -20,6 +20,7 @@ function offre(m, de, vers, res, paye) {
   if (tr.raison || tr.cout >= lim || (tr.cout && !peutDepenser(m, paye, tr.cout))) return null;
   if (embargo(m, de.id, vers.id) || relation(m, de.id, vers.id) <= -30) return null;
   const v = prixIA(m, de, vers, res).vend, a = vers.ia ? prixIA(m, vers, de, res).achete : v, prix = r1(v <= a ? (v + a) / 2 : v);
+  if (!de.ia && v > a) return null; // (conseil au joueur vendeur : l'IA refuserait au-dessus de son prix d'achat)
   const qte = Math.max(1, Math.round(Math.min(solde(de, res), -solde(vers, res))));
   return { action: 'contrat', de: de.id, vers: vers.id, res, qte, prix, mois: relation(m, de.id, vers.id) > 40 ? 24 : 12, cout: tr.cout, rendu: prix + tr.cout / (qte * 12) };
 }

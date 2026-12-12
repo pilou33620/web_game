@@ -4,7 +4,7 @@
 //  proposent, le conseiller garde les 3 meilleures actions et leur raison, et signale les dépenses que la prévision refuserait.
 //  Sans ces IA : des conseils tirés des besoins, pesés comme le cerveau (0,4 + priorité / max + 2,5 × urgence).
 // ─────────────────────────────────────────────────────────────
-import { TYPES, ROUTE } from '../donnees.js';
+import { TYPES, ROUTE, ARRETS } from '../donnees.js';
 import { clamp, demandeRCI, coutAmelioration } from '../simulation.js';
 import { DIRIGEANTS, priorites, reserve, revenuNet, peutDepenser, reglages } from './dirigeants.js';
 import * as B from './batisseur.js';
@@ -19,6 +19,7 @@ const TEXTE = {
   impots: (p) => (p.taux != null ? `Impôts à ${p.taux} %` : 'Revoir les impôts'), budget: (p) => `Budget ${p.service || 'des services'}${p.valeur != null ? ` à ${Math.round(p.valeur * 100)} %` : ''}`,
   emprunt: (p) => `Emprunter${p.montant ? ` ${fmt(p.montant)} €` : ''}`, rembourser: () => 'Rembourser un prêt', reparer: (p) => `Réparer${p.type ? ' : ' + nomType(p.type) : ''}`,
   contrat: (p) => `Signer un contrat${p.res ? ` (${p.res})` : ''}`, ferry: () => 'Ouvrir une ligne de ferry',
+  arret: (p) => `Poser : ${ARRETS[p.genre]?.nom || 'un arrêt'}`, demolir: () => 'Démolir un quartier à l’abandon',
 };
 /** Ce que coûte une proposition (0 : rien à dépenser). */
 const coutDe = (ile, p) => p.cout ?? (p.action === 'construire' ? TYPES[p.type]?.cout || 0 : p.action === 'ameliorer' ? coutAmelioration(ile.quartiers.find(q => q.c === p.c) || { type: p.type, niveau: 1 }) : p.action === 'route' ? ROUTE.cout : 0);

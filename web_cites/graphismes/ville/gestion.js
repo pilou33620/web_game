@@ -17,7 +17,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const DIFFICULTES = {
   facile: { nom: 'Facile', tresor: 40000, freq: 0.5, force: 0.7, taux: 2, plafond: 1.5 },
   normal: { nom: 'Normal', tresor: TRESOR_DEPART, freq: 1, force: 1, taux: 3, plafond: 1 },
-  difficile: { nom: 'Difficile', tresor: 15000, freq: 1.6, force: 1.4, taux: 4.5, plafond: 0.7 },
+  difficile: { nom: 'Difficile', tresor: 20000, freq: 1.6, force: 1.4, taux: 4.5, plafond: 0.7 },
 };
 export const difficulte = (m) => DIFFICULTES[m.difficulte] || DIFFICULTES.normal;
 /** Les catastrophes naturelles (catastrophes.js), choisies au début de la partie : freq multiplie leur fréquence (0 : jamais). */
@@ -63,7 +63,7 @@ export function ajuster(v, q, ile) {
     v.entretien *= b;
     if (s === 'transports') v.transport *= e;
     else if (s === 'dechets' || s === 'reseaux') for (const r in v.prod) v.prod[r] *= e;
-    else for (const [g, [I, R]] of Object.entries(v.voisinage)) if (!VOISINAGE[g]?.mal) v.voisinage[g] = [I * e, R]; // (santé, sécurité, éducation…)
+    else for (const [g, [I, R]] of Object.entries(v.voisinage)) if (!VOISINAGE[g]?.mal) v.voisinage[g] = [I * e, R + Math.max(0, b - 1) * 2]; // (santé, sécurité, éducation… ; au-dessus de 100 %, une case de portée de plus à 150 %)
   }
   if (q.degats > 0) { for (const k of ['transport', 'hotel', 'attrait', 'loisir', 'recherche']) v[k] *= 0.5; v.logement *= 0.8; for (const r in v.prod) v.prod[r] *= 0.5; }
   if (ile.evts?.greve) for (const r in v.prod) if (RES[r]?.produit) v.prod[r] *= 0.7;
@@ -90,12 +90,12 @@ const aides = (m, ile) => (ile.ia ? DIFFICULTES.normal : difficulte(m)); // ia
 /** Ce que les banques prêtent au plus à l'île (dette comprise) : selon sa population et ses recettes. */
 export function plafondEmprunt(m, ile) {
   const F = ile.finances || {}, recettes = Math.max(0, (F.impots || 0) + (F.tourisme || 0) + (F.ventes || 0));
-  return Math.round(aides(m, ile).plafond * (15000 + ile.pop * 2 + recettes * 6) / 1000) * 1000;
+  return Math.round(aides(m, ile).plafond * (15000 + ile.pop + recettes * 2) / 1000) * 1000;
 }
 /** L'offre de la banque pour montant € sur mois mois : { taux (annuel, %), mensualite, total, plafond, raison ('' si accordé) }. */
 export function offreEmprunt(m, ile, montant, mois) {
   const dette = detteDe(ile), plafond = plafondEmprunt(m, ile), net = soldeMensuel(ile);
-  const raison = !(montant >= 5000 && montant <= 50000) ? 'Le montant va de 5 000 à 50 000 €'
+  const raison = !(Number.isFinite(montant) && montant >= 5000 && montant <= 50000) ? 'Le montant va de 5 000 à 50 000 €'
     : !(mois >= 12 && mois <= 120 && Number.isInteger(mois)) ? 'La durée va de 12 à 120 mois'
     : ile.tresor < FAILLITE / 2 ? 'Les banques ne prêtent plus à une île au bord de la faillite'
     : dette + montant > plafond ? `Plafond atteint : ${Math.max(0, plafond - dette)} € empruntables au plus` : '';

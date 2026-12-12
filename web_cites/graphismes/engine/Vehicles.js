@@ -72,7 +72,7 @@ export class Vehicles {
 
   mesh(kind, rngSeed) {
     const g = new THREE.Group();
-    const geo = rngSeed != null ? vehicleGeo(kind, makeRng(kind + rngSeed)) : this.geos[kind];
+    const v = rngSeed % 16, geo = rngSeed != null ? (this.geos[kind + ':' + v] ||= vehicleGeo(kind, makeRng(kind + v))) : this.geos[kind]; // (16 variantes partagées : rien à libérer quand un véhicule s'en va)
     const b = new THREE.Mesh(geo.body, this.bodyMat); b.castShadow = true; b.receiveShadow = true; g.add(b);
     if (geo.win) g.add(new THREE.Mesh(geo.win, this.winMat));
     this.group.add(g);

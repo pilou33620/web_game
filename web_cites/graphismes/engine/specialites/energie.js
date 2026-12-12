@@ -129,10 +129,10 @@ specialite('energie', 'solaire', {
 // ── Centrale nucléaire : deux tours de refroidissement et, entre elles, le bâtiment réacteur à dôme et la salle des machines.
 specialite('energie', 'nucleaire', {
   nom: 'Centrale nucléaire', icone: '☢️',
-  cout: 14000, entretien: 250, tech: 'energie_av',
-  plus: 'Une production énorme ⚡ sans fumée : de quoi vendre aux autres îles.', moins: 'Très chère, boit de l’eau 💧 pour son refroidissement, et le risque ☢️ inquiète loin à la ronde.',
-  effets: { emplois: 350, prod: { elec: 120 }, besoin: { eau: 20 } },
-  voisinage: { risque: [3, 3] },
+  cout: 14000, entretien: 180, tech: 'energie_av',
+  plus: 'Une production énorme ⚡ sans fumée : de quoi vendre aux autres îles.', moins: 'Très chère, boit de l’eau 💧 pour son refroidissement, et le risque ☢️ inquiète alentour.',
+  effets: { emplois: 350, prod: { elec: 160 }, besoin: { eau: 20 } },
+  voisinage: { risque: [2, 2] },
   profils: ['energie', 'industrie'],
   r: ['-', '-', '-'],
   dessin(m, rng, k, niveau, O) {
@@ -150,4 +150,14 @@ specialite('energie', 'nucleaire', {
       t.height = 0.25;
     });
   },
+});
+
+// ── Centrale à fusion : le tokamak d'InstallationsEnergie (hall circulaire, tore, plasma), les batteries et le poste de livraison.
+specialite('energie', 'fusion', {
+  nom: 'Centrale à fusion', icone: '⚛️',
+  cout: 15000, entretien: 250, tech: 'fusion',
+  plus: 'La plus grosse production ⚡ de l’archipel, sans fumée, sans risque ni eau de refroidissement.', moins: 'Très chère à poser et à entretenir : il faut une grande ville (ou des contrats) pour boire tout ce courant.',
+  effets: { emplois: 300, prod: { elec: 300 } },
+  profils: ['energie', 'industrie'],
+  r: ['e:fusion', 'e:batterie', 'e:poste'],
 });

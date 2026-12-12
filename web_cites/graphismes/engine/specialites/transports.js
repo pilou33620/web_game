@@ -152,12 +152,12 @@ baseModerne('aerodrome', { rues: 'acces', d: 'aeroportModerne', p: [], v: [[[0.1
 // ── Port ──────────────────────────────────────────────────────
 specialite('port', 'conteneurs', {
   nom: 'Terminal à conteneurs', icone: '🏗️',
-  cout: 9000, entretien: 160, tech: 'automatisation',
-  plus: 'Portiques automatisés : prix des contrats +8 % pour toute l’île, et beaucoup de capacité de transport.',
-  moins: 'Peu d’emplois (tout est automatisé), gourmand en électricité, et un défilé de camions 🚚 jusqu’à 2 cases.',
+  cout: 9000, entretien: 90, tech: 'automatisation',
+  plus: 'Portiques automatisés : prix des contrats +10 % pour toute l’île, et beaucoup de capacité de transport.',
+  moins: 'Peu d’emplois (tout est automatisé), gourmand en électricité, et un défilé de camions 🚚 alentour.',
   effets: { emplois: 150, transport: 4000, conso: { elec: 8 } },
-  voisinage: { trafic: [3, 2], bruit: [1, 1] },
-  bonus: { commerce: 0.08 },
+  voisinage: { trafic: [2, 1], bruit: [1, 1] },
+  bonus: { commerce: 0.1 },
   profils: ['chimie', 'industrie'],
   dessin(m, rng, k) { // un porte-conteneurs à quai, deux portiques automatisés, le parc et ses portiques de gerbage, la file des camions
     const s = flanc(k), X = u => s * u;
