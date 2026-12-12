@@ -488,7 +488,7 @@ function commerce() {
   const ia = m.iles.filter(i => i.ia), cible = m.iles[form.ile], sol = (i) => i.bilan[form.res].solde;
   const de = form.sens === 'acheter' ? cible.id : j.id, vers = form.sens === 'acheter' ? j.id : cible.id, tr = S.transport(m, de, vers, form.res);
   const prop = m.propositions.map(p => { const vend = p.de === p.auteur, tr2 = S.transport(m, p.de, p.vers, p.res);
-    return `<div class="carte"><b>${esc(m.iles[p.auteur].nom)}</b> ${vend ? 'vous vend' : 'vous achète'} <b>${p.qte} ${RES[p.res].icone}</b>/mois à <b>${p.prix} €</b> pendant ${p.mois} mois<br><small>${RES[p.res].nom} · expire dans ${p.expire - m.mois} mois${tr2.cout ? ` · ${esc(m.iles[p.auteur].nom)} pose le câble` : ''}</small><div class="ligne"><span></span><span><button data-accepter="${p.id}">Accepter</button> <button data-refuser="${p.id}">Refuser</button></span></div></div>`; }).join('');
+    return `<div class="carte"><b>${esc(m.iles[p.auteur].nom)}</b> ${vend ? 'vous vend' : 'vous achète'} <b>${p.qte} ${RES[p.res].icone}</b>/mois à <b>${p.prix} €</b> pendant ${p.mois} mois<br><small>${RES[p.res].nom} · expire dans ${p.expire - m.mois} mois${tr2.cout ? ` · ${(p.paye ?? p.auteur) === m.joueur ? `câble à vos frais (${tr2.cout} €)` : `${esc(m.iles[p.auteur].nom)} pose le câble`}` : ''}</small><div class="ligne"><span></span><span><button data-accepter="${p.id}">Accepter</button> <button data-refuser="${p.id}">Refuser</button></span></div></div>`; }).join('');
   const mes = m.contrats.filter(c => c.de === j.id || c.vers === j.id).map(c => { const vend = c.de === j.id, a = m.iles[vend ? c.vers : c.de];
     return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois)</small></span><button data-rompre="${c.id}" title="Rompre (relations −10)">✖</button></div>`; }).join('');
   const ferries = S.lignes(m, j.id).map(([a, b]) => { const x = m.iles[a === j.id ? b : a];
@@ -594,7 +594,7 @@ $('#contenu').onclick = (ev) => {
   else if (b.dataset.fermerFerry) { if (confirm('Fermer cette ligne de ferry ? Rien n’est remboursé.')) agir(() => S.fermerFerry(m, j, Number(b.dataset.fermerFerry)), 'Ligne fermée'); }
   else if (b.id === 'eEmprunter') agir(() => S.emprunter(m, j, form.montant, form.duree), `Prêt accordé : ${fmt(form.montant)} €`);
   else if (b.dataset.rembourser) agir(() => S.rembourser(m, j, Number(b.dataset.rembourser)), 'Prêt remboursé');
-  else if (b.dataset.accepter) agir(() => S.accepterProposition(m, Number(b.dataset.accepter)), 'Contrat signé');
+  else if (b.dataset.accepter) { if (!agir(() => S.accepterProposition(m, Number(b.dataset.accepter)), 'Contrat signé')) majCote(); } // (refusée : la proposition est retirée)
   else if (b.dataset.refuser) { S.refuserProposition(m, Number(b.dataset.refuser)); majTout(); }
   else if (b.dataset.rompre) { if (confirm('Rompre ce contrat ? Vos relations avec cette île baisseront.')) agir(() => { S.annulerContrat(m, Number(b.dataset.rompre)); return ''; }); }
   else if (b.dataset.tech) agir(() => S.choisirRecherche(j, b.dataset.tech));
