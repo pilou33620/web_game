@@ -9,6 +9,9 @@ const r1 = (x) => Math.round(x * 10) / 10;
 export const maxContrats = (m, ile) => Math.round(3 + 5 * genes(m, ile).commerce);
 const nContrats = (m, id) => m.contrats.filter(c => c.de === id || c.vers === id).length;
 const solde = (ile, res) => ile.bilan[res]?.solde ?? 0;
+// « le Marchand accepte une marge plus faible mais signe plus souvent » (§ 6) : il vend dès 3,5 de trop et achète dès 3,3 de manque ; le Gardien attend 9 / 6,5
+const enTrop = (m, x, r) => solde(x, r) > 12 - 9 * genes(m, x).commerce;
+const enManque = (m, x, r) => solde(x, r) < -(8 - 5 * genes(m, x).commerce);
 
 /** Le contrat de `de` vers `vers` pour res : prix (le vendeur demande au moins vend, l'acheteur paie au plus achete ; on coupe la poire
  *  en deux, et l'acheteur en manque paie le prix du vendeur), coût du câble, ou null si l'échange est impossible. `paye` : qui pose le câble. */
@@ -40,11 +43,11 @@ export function choixNegociant(m, ile) {
   const libre = (x) => !x.ia || nContrats(m, x.id) < maxContrats(m, x);
   if (libre(ile)) for (const r of Object.keys(RES)) {
     const s = solde(ile, r), vital = !RES[r].produit ? 2 : 1;
-    if (s < -5) { // manque : le vendeur au meilleur prix rendu (prix + câble)
-      const o = autres.filter(v => solde(v, r) > 8 && libre(v)).map(v => offre(m, v, ile, r, ile)).filter(Boolean).sort((a, b) => a.rendu - b.rendu)[0];
+    if (enManque(m, ile, r)) { // manque : le vendeur au meilleur prix rendu (prix + câble)
+      const o = autres.filter(v => enTrop(m, v, r) && libre(v)).map(v => offre(m, v, ile, r, ile)).filter(Boolean).sort((a, b) => a.rendu - b.rendu)[0];
       if (o) res.push({ ...o, score: -s * vital, raison: `${RES[r].nom} : il en manque ${-Math.round(s)} par mois, ${nom(m, o.de)} en vend ${o.qte} à ${o.prix} €${o.cout ? ` (câble ${o.cout} €)` : ''}` });
-    } else if (s > 8) { // surplus : aux îles en manque, les amies d'abord
-      const o = autres.filter(b => solde(b, r) < -5 && libre(b)).sort((a, b) => relation(m, ile.id, b.id) - relation(m, ile.id, a.id)).map(b => offre(m, ile, b, r, ile)).find(Boolean);
+    } else if (enTrop(m, ile, r)) { // surplus : aux îles en manque, les amies d'abord
+      const o = autres.filter(b => enManque(m, b, r) && libre(b)).sort((a, b) => relation(m, ile.id, b.id) - relation(m, ile.id, a.id)).map(b => offre(m, ile, b, r, ile)).find(Boolean);
       if (o) res.push({ ...o, score: s * 0.5, raison: `${RES[r].nom} : ${Math.round(s)} de trop, vendus à ${nom(m, o.vers)} (${o.qte} par mois à ${o.prix} €)` });
     }
   }
