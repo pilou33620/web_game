@@ -434,34 +434,42 @@ function majCote() {
 let coteEnAttente = false;
 function majCoteHorsSaisie() { if (document.activeElement?.matches('#contenu input, #contenu select')) coteEnAttente = true; else majCote(); }
 $('#contenu').addEventListener('focusout', (ev) => { if (coteEnAttente && !$('#contenu').contains(ev.relatedTarget)) { coteEnAttente = false; majCote(); } });
-/** L'aide « besoins de la ville » : la demande RCI expliquée, l'état de chaque besoin, puis les premiers pas et les manques du moment. */
+/** L'aide « besoins de la ville » : d'abord ce qui manque (le plus grave en tête, combien et quoi faire), ce qui va sur une ligne, puis la demande RCI et la météo. */
 function besoins() {
   const t = j._t, r = j.ratio, d = S.demandeRCI(j), traite = j.traite ?? 1, mot = (v) => v > 0.15 ? '<b class="bon">demandé</b>' : v < -0.15 ? '<b class="mal">en trop</b>' : 'équilibré';
-  const ligne = (ok, moyen, nom, val, aide) => `<tr><td>${ok ? '✅' : moyen ? '🟠' : '❌'}</td><td>${nom}${ok ? '' : `<br><small>${aide}</small>`}</td><td class="${ok ? '' : moyen ? '' : 'mal'}">${val}</td></tr>`;
-  const res = (k, nom, aide) => ligne(r[k] >= 1.1, r[k] >= 1, `${RES[k].icone} ${nom}`, `${Math.round(Math.min(r[k], 2) * 100)} %`, aide);
-  const afaire = aFaire().filter(([, ok]) => ok);
-  return `<h3>Demande RCI</h3><div class="ligne"><span class="pill rci grand">${jauges(d)}</span><small>
+  const af = Object.fromEntries(aFaire().filter(([, ok]) => ok).map(([k, , txt]) => [k, txt])), pris = new Set();
+  // un besoin : état (0 va, 1 juste, 2 manque), nom, valeur, aide par défaut, puis les clés de aFaire() qui le précisent (leur texte remplace l'aide ; les autres restent en cartes ⚠️)
+  const B = (etat, nom, val, aide, ...cles) => { const k = cles.find(k => af[k]); if (k) etat ||= 1; cles.forEach(k => pris.add(k)); return { etat, nom, val, aide: k ? af[k] : aide }; };
+  const res = (k, nom, aide, ...cles) => { const x = j.bilan[k], e = r[k] >= 1.1 ? 0 : r[k] >= 1 ? 1 : 2;
+    return B(e, `${RES[k].icone} ${nom}`, e === 2 ? `il manque <b>${fmt(-x.solde)} ${RES[k].icone}</b> par mois <small>(produit ${fmt(x.prod + x.imp)}, consommé ${fmt(x.conso + x.exp)})</small>` : e ? `tout juste assez (marge ${fmt(x.solde)} par mois)` : '', aide, ...cles); };
+  const e = t.educ, bloques = e.sansEcole + e.sansGrand, isoles = j.quartiers.filter(q => !t.serv.has(q.c)).length;
+  const l = [
+    res('elec', 'Électricité', 'Zone énergétique, amélioration ou achat de courant.', 'energie', 'elec'),
+    res('eau', 'Eau', 'Château d’eau, dessalement ou contrat.', 'eau', 'eauP'),
+    res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.', 'dechets', 'dechetsP'),
+    B(t.chomage <= 0.08 ? 0 : t.chomage <= 0.15 ? 1 : 2, '💼 Emplois', `chômage à ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.', 'emplois', 'chomage'),
+    B(j.pop <= t.logement * 0.85 ? 0 : j.pop <= t.logement ? 1 : 2, '🏠 Logements', `${fmt(j.pop)} habitants pour ${fmt(t.logement)} places`, 'Quartiers résidentiels, loin des nuisances.', 'logements'),
+    res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, silos, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}${t.silos?.cap ? ` Silos : ${Math.round(j.stock || 0)} / ${t.silos.cap} 🥖 en stock (+${Math.round(t.silos.entree)} / −${Math.round(t.silos.sortie)} ce mois).` : ''}`, 'alimentation'),
+    B(t.satisf >= 0.95 ? 0 : t.satisf >= 0.7 ? 1 : 2, '📦 Produits', `seulement ${Math.round(t.satisf * 100)} % des besoins couverts`, 'Industrie, quartiers agricoles, vignobles… ou achats aux autres îles.'),
+    B(t.congestion <= 0.9 ? 0 : t.congestion <= 1.1 ? 1 : 2, '🚗 Transports', `routes chargées à ${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier).', 'trafic'),
+    B(traite >= 0.95 || j.pop < 2000 ? 0 : traite >= 0.8 ? 1 : 2, '🚽 Égouts', `seuls ${Math.round(traite * 100)} % traités`, 'Station d’épuration.', 'egouts'),
+    B((j.malades || 0) <= j.pop * 0.01 ? 0 : (j.malades || 0) <= j.pop * 0.02 ? 1 : 2, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.', 'malades'),
+    B(bloques ? 2 : 0, '🎓 Éducation', `${bloques} quartier${bloques > 1 ? 's' : ''} bloqué${bloques > 1 ? 's' : ''} au niveau 2`,
+      [e.sansEcole && `${e.sansEcole} faute d’école : spécialité « École » d’un quartier résidentiel (elle sert aussi ses voisins).`, e.sansGrand && `${e.sansGrand} faute de campus ou de centre hospitalier à 3 cases.`].filter(Boolean).join(' '), 'niveau3'),
+    ...(e.bridees ? [B(2, '🔧 Industrie de pointe', 'tourne à 50 %', `Manque de travailleurs qualifiés : il faut ${100 * S.EDUC.qualifies} % des logements en éducation supérieure (école et campus à portée), ${Math.round(100 * e.sup)} % aujourd’hui.`)] : []),
+    B(j.bonheur >= 60 ? 0 : j.bonheur >= 45 ? 1 : 2, '😊 Bonheur', `${Math.round(j.bonheur)} / 100`, 'Parcs et loisirs, impôts doux, moins de nuisances.', 'bonheur'),
+    B(isoles ? 2 : 0, '🛣️ Desserte', `${isoles} quartier${isoles > 1 ? 's' : ''} non relié${isoles > 1 ? 's' : ''} au centre-ville`, 'Reliez-les au centre-ville avec l’outil Route (R).', 'route'),
+  ];
+  const manques = l.filter(x => x.etat).sort((a, b) => b.etat - a.etat), autres = Object.entries(af).filter(([k]) => !pris.has(k)).map(([, txt]) => txt);
+  return `<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
+  ${manques.map(x => `<div class="carte besoin${x.etat === 2 ? ' alerte' : ''}">${x.etat === 2 ? '❌' : '🟠'} <b>${x.nom}</b> : ${x.val}<br><small>→ ${esc(x.aide)}</small></div>`).join('')}
+  ${autres.map(txt => `<div class="carte">⚠️ ${esc(txt)}</div>`).join('')}
+  ${manques.length + autres.length ? '' : '<small class="bon">Rien ne manque : la ville tourne bien.</small>'}
+  ${manques.length < l.length ? `<p><small>Ça va : ${l.filter(x => !x.etat).map(x => `<span class="besoin">✅ ${x.nom}</span>`).join(' · ')}</small></p>` : ''}
+  <h3>Demande RCI</h3><div class="ligne"><span class="pill rci grand">${jauges(d)}</span><small>
     <b style="color:var(--vert)">R</b> logements : ${mot(d.r)}<br><b style="color:var(--bleu)">C</b> commerces : ${mot(d.c)}<br><b style="color:var(--or)">I</b> industries : ${mot(d.i)}</small></div>
   <small>Une barre au-dessus du trait : ce type de zone est demandé, il grandira vite. En dessous : il y en a trop, il restera vide.</small>
-  <h3>Besoins de la ville</h3><table class="besoin">
-  ${res('elec', 'Électricité', 'Zone énergétique, amélioration ou achat de courant.')}
-  ${res('eau', 'Eau', 'Château d’eau, dessalement ou contrat.')}
-  ${res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.')}
-  ${ligne(t.chomage <= 0.08, t.chomage <= 0.15, '💼 Emplois', `chômage ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.')}
-  ${ligne(j.pop <= t.logement * 0.85, j.pop <= t.logement, '🏠 Logements', `${fmt(j.pop)} / ${fmt(t.logement)}`, 'Quartiers résidentiels, loin des nuisances.')}
-  ${res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, silos, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}${j._t.silos?.cap ? ` Silos : ${Math.round(j.stock || 0)} / ${j._t.silos.cap} 🥖 en stock (+${Math.round(j._t.silos.entree)} / −${Math.round(j._t.silos.sortie)} ce mois).` : ''}`)}
-  ${ligne(t.satisf >= 0.95, t.satisf >= 0.7, '📦 Produits', `${Math.round(t.satisf * 100)} %`, 'Industrie, quartiers agricoles, vignobles… ou achats aux autres îles.')}
-  ${ligne(t.congestion <= 0.9, t.congestion <= 1.1, '🚗 Transports', `${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier).')}
-  ${ligne(traite >= 0.95 || j.pop < 2000, traite >= 0.8, '🚽 Égouts traités', j.pop < 2000 ? 'pas encore utile' : `${Math.round(traite * 100)} %`, 'Station d’épuration.')}
-  ${ligne((j.malades || 0) <= j.pop * 0.01, (j.malades || 0) <= j.pop * 0.02, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.')}
-  ${(e => ligne(!e.sansEcole && !e.sansGrand, false, '🎓 Éducation', e.sansEcole + e.sansGrand ? `${e.sansEcole + e.sansGrand} bloqué${e.sansEcole + e.sansGrand > 1 ? 's' : ''}` : `${Math.round(100 * e.sup)} % supérieure`,
-    [e.sansEcole && `${e.sansEcole} quartier${e.sansEcole > 1 ? 's' : ''} bloqué${e.sansEcole > 1 ? 's' : ''} au niveau 2 faute d’école : spécialité « École » d’un quartier résidentiel (elle sert aussi ses voisins).`, e.sansGrand && `${e.sansGrand} faute de campus ou de centre hospitalier à 3 cases.`].filter(Boolean).join(' '))
-    + (e.bridees ? ligne(false, false, '🔧 Industrie de pointe', 'à 50 %', `Manque de travailleurs qualifiés : il faut ${100 * S.EDUC.qualifies} % des logements en éducation supérieure (école et campus à portée), ${Math.round(100 * e.sup)} % aujourd’hui.`) : ''))(t.educ)}
-  ${ligne(j.bonheur >= 60, j.bonheur >= 45, '😊 Bonheur', `${Math.round(j.bonheur)}`, 'Parcs et loisirs, impôts doux, moins de nuisances.')}
-  ${ligne(t.serv.size >= j.quartiers.length, false, '🛣️ Desserte', (n => n ? `${n} isolé${n > 1 ? 's' : ''}` : 'tout est relié')(j.quartiers.filter(q => !t.serv.has(q.c)).length), 'Reliez-les au centre-ville avec l’outil Route (R).')}
-  </table>
-  <h3>Saison et météo du mois</h3>${j._meteo.textes.map(x => `<div class="carte">${esc(x)}</div>`).join('') || '<small>Rien de particulier ce mois-ci.</small>'}
-  <h3>À faire</h3>${afaire.length ? afaire.map(([, , txt]) => `<div class="carte">${esc(txt)}</div>`).join('') : '<small class="bon">Rien d’urgent : la ville tourne bien.</small>'}`;
+  <h3>Saison et météo du mois</h3>${j._meteo.textes.map(x => `<div class="carte">${esc(x)}</div>`).join('') || '<small>Rien de particulier ce mois-ci.</small>'}`;
 }
 function ville() {
   const t = j._t, b = j.bonus || {}, traite = j.traite ?? 1;
@@ -745,7 +753,7 @@ function basculerCalque(mode) {
 }
 $('#sCalque').onchange = (ev) => { basculerCalque(ev.target.value); ev.target.blur(); };
 
-// ── Les premiers pas et les manques (onglet Besoins, « À faire ») ─
+// ── Les premiers pas et les manques (onglet Besoins, « Ce qui manque ») ─
 function aFaire() {
   const t = j._t, r = j.ratio, a = (...types) => j.quartiers.some(q => types.includes(q.type)), solde = Object.values(j.finances).reduce((s, x) => s + (x || 0), 0);
   const alerte = m.alertes.find(x => x.iles.includes(j.id)), E = S.environnement(m);

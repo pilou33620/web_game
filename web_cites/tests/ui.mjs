@@ -235,7 +235,7 @@ const gestion = await p.evaluate(async () => {
   for (let k = 0; k < 3; k++) window.cites.moisSuivant();
   const M = () => window.cites.monde;
   // l'aide « besoins » : la jauge RCI de la barre ouvre l'onglet, avec ses trois jauges et la liste des besoins
-  $('#pRCI').click(); r.besoins = $('#pRCI').querySelectorAll('.j').length === 3 && /Demande RCI/.test($('#contenu').textContent) && document.querySelectorAll('#contenu .besoin tr').length >= 10;
+  $('#pRCI').click(); r.besoins = $('#pRCI').querySelectorAll('.j').length === 3 && /Ce qui manque.*Demande RCI/s.test($('#contenu').textContent) && document.querySelectorAll('#contenu .besoin').length >= 13;
   // budget
   $('#onglets [data-onglet="budget"]').click();
   const sante = $('#b_sante'); sante.value = 0.5; sante.dispatchEvent(new Event('input', { bubbles: true }));
