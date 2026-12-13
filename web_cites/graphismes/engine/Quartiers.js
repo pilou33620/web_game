@@ -1041,7 +1041,7 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
     let src, so, rp = e === null ? 0.1 : e === '-' ? 0.24 : typeof e === 'string' && e.startsWith('n:') ? (dense && { 'n:gratteciel': 0.14, 'n:immeuble': 0.2 }[e]) || 0.22 : sc * (dense ? 0.52 : 0.6);
     if (e !== null && e !== '-' && !/^(d:|n:)/.test(typeof e === 'string' ? e : '')) { const o = typeof e === 'string' ? { k: e } : e; src = modeleDe(o.k, ep, rng, o.v ?? k++, o.col); so = sc * (o.s ?? 1); } // (o.s : plus petit ou plus grand que les autres)
     const dec = typeof e === 'string' && e.startsWith('d:') ? M() : null; if (dec) DECOR[e.slice(2)](dec, ep, rng);
-    if (dense && m.rues && e !== '-') { let f; [x, z, f] = degager(x, z, src ? emprise(src) * so : dec ? emprise(dec) * sc : rp * 0.85, m.liens); sc *= f; so *= f; rp *= f; } // (pas sur les chaussées)
+    if (dense && m.rues && traversable(s) && e !== '-') { let f; [x, z, f] = degager(x, z, src ? emprise(src) * so : dec ? emprise(dec) * sc : rp * 0.85, m.liens); sc *= f; so *= f; rp *= f; } // (pas sur les chaussées du carrefour ; celles d'un quartier sans carrefour partent de ses bâtiments)
     else if (!dense && !q.cote && (src || dec)) { const r = (src ? emprise(src) * so : emprise(dec) * sc) * 0.8, d = hexN(x, z), lim = 0.77 - r; if (d > lim) { const f = Math.max(0, lim) / d; x *= f; z *= f; } } // (rien ne dépasse du sol du quartier : on le rapproche du milieu)
     pris.push([x, z, rp + (princ ? 0.07 : 0)]); // (le principal garde une petite place autour de lui)
     if (e === '-') return;
@@ -1053,8 +1053,10 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
   // les rues : en étoile entre les bâtiments autour d'une place, ou d'un bâtiment à l'autre et vers le bord de la case
   const voies = [];
   const jx = (rng() - 0.5) * 0.16, jz = (rng() - 0.5) * 0.16; // le carrefour : un peu à côté du milieu, sans place ni monument
-  if (dense) { if (s.rues !== false && (s.c || s.r?.length)) voies.push(...chaussees(m, PLACE[q.id] ?? 0.15, rng, liens)); else if (s.rues !== false && s.rues !== 'acces') voies.push(...allees(m, PLACE[q.id] ?? 0.15, rng)); } // (mode dense : six chaussées là où le mode normal a ses rues en étoile, sinon des allées piétonnes)
-  else if (s.rues !== false && (s.c || s.r?.length)) {
+  const pietons = dense && s.rues !== false && s.rues !== 'acces'; // (mode dense : six chaussées là où le mode normal a ses rues en étoile, sinon des allées piétonnes)
+  if (dense && traversable(s)) voies.push(...chaussees(m, PLACE[q.id] ?? 0.15, rng, liens));
+  else if (pietons && !s.p?.length) voies.push(...allees(m, PLACE[q.id] ?? 0.15, rng));
+  else if (traversable(s)) {
     for (let k = 0; k < 6; k++) { // de ce carrefour vers chaque bord ; jusqu'au milieu du bord (raccord avec la rue du voisin) seulement du côté d'un quartier ou d'une route (liens)
       const a = (k + 0.5) * Math.PI / 3, b = a + (rng() - 0.5) * 0.25, rm = 0.45 + (rng() - 0.5) * 0.1, relie = liens >> k & 1;
       const pts = [[jx, jz], [Math.sin(b) * rm, Math.cos(b) * rm], ...(relie ? [[Math.sin(a) * 0.88, Math.cos(a) * 0.88]] : [])];
@@ -1065,10 +1067,11 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
     for (let k = 0; k < 6; k += 2) { const a = (k + 0.5) * Math.PI / 3, d = 0.07; garnirRue(m, ep, Math.sin(a) * 0.7 + Math.cos(a) * d, Math.cos(a) * 0.7 - Math.sin(a) * d); }
   } else if (s.rues !== false && s.p?.length) {
     const pts = s.p.filter(([, , z]) => !(q.cote && z > 0.2)).map(([, x, z]) => [x, z]);
-    if (s.rues !== 'acces') for (let i = 1; i < pts.length; i++) { rue(m, ep, ...pts[i - 1], ...pts[i]); voies.push([pts[i - 1], pts[i]]); }
-    if (s.rues === 'acces' || ep === 'moderne' || !pts.length) for (const [x, z] of pts) { const d = Math.hypot(x, z); if (d < 0.15) continue; const v = [[x, z], [x / d * 0.88, z / d * 0.88]]; rue(m, ep, ...v[0], ...v[1]); voies.push(v); }
-    else for (let k = 0; k < 6; k++) if (liens >> k & 1) { // (avant 2000 : du bâtiment le plus proche au milieu de chaque côté relié, comme les rues en étoile)
-      const a = (k + 0.5) * Math.PI / 3, b = [Math.sin(a) * 0.88, Math.cos(a) * 0.88], p = pts.reduce((u, w) => Math.hypot(w[0] - b[0], w[1] - b[1]) < Math.hypot(u[0] - b[0], u[1] - b[1]) ? w : u);
+    if (pietons) voies.push(...allees(m, PLACE[q.id] ?? 0.15, rng));
+    if (s.rues !== 'acces' && !dense) for (let i = 1; i < pts.length; i++) { rue(m, ep, ...pts[i - 1], ...pts[i]); voies.push([pts[i - 1], pts[i]]); }
+    if (s.rues === 'acces' || !pts.length) { if (!dense) for (const [x, z] of pts) { const d = Math.hypot(x, z); if (d < 0.15) continue; const v = [[x, z], [x / d * 0.88, z / d * 0.88]]; rue(m, ep, ...v[0], ...v[1]); voies.push(v); }
+    } else for (let k = 0; k < 6; k++) if (liens >> k & 1) { // (du bâtiment le plus proche au milieu de chaque côté relié, où arrivent les routes et les rues des voisins ; mode dense : ces seules chaussées, entre les îlots)
+      const a = (k + 0.5) * Math.PI / 3, b = [Math.sin(a) * BORD, Math.cos(a) * BORD], p = pts.reduce((u, w) => Math.hypot(w[0] - b[0], w[1] - b[1]) < Math.hypot(u[0] - b[0], u[1] - b[1]) ? w : u);
       rue(m, ep, ...p, ...b); voies.push([p, b]); (m.rues ||= []).push([p, b]);
     }
   }
@@ -1187,7 +1190,7 @@ export const quartiersDe = ep => QUARTIERS.filter(q => specDe(q, ep)).map(q => `
 /** Un quartier traversable a des rues de bord à bord (en étoile ; en mode dense, ses chaussées vers les côtés reliés : CATALOG.liens, voir
  *  Buildings.relier) ; à refaire quand sa spécification change (baseModerne), sinon ses chaussées partent vers les six côtés. */
 const traversable = s => s.rues !== false && !!(s.c || s.r?.length);
-function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s) || (c.epoque !== 'moderne' && s.rues !== false && s.rues !== 'acces' && !!s.p?.length); c.liens = c.traverse; } // (liens : ses rues ne vont qu'aux côtés reliés, Buildings.relier)
+function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s) || (s.rues !== false && s.rues !== 'acces' && !!s.p?.length); c.liens = c.traverse; } // (liens : ses rues ne vont qu'aux côtés reliés, Buildings.relier)
 CATEGORIES.quartiers = 'Quartiers';
 for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUARTIERS) {
   const s = specDe(q, ep);
