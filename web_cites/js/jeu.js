@@ -1115,6 +1115,7 @@ function accueil() {
   $('#accueil').classList.add('on');
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }
+try { await e.precompiler?.(); } catch { /* sans précompilation : la 1re image compilera les programmes */ } // (pendant l'écran de chargement : compilés en parallèle quand le navigateur le permet)
 $('#chargement').remove();
 { let n = 0; e.on('frame', () => { if (++n === 10) try { localStorage.removeItem(CLE_DEMARRAGE); } catch { /* */ } }); } // (10 images dessinées : les cibles de rendu sont allouées, ce préréglage tient)
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
