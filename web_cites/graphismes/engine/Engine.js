@@ -32,6 +32,17 @@ function ombres(n) {
 				shadow /= ${n}.0;`);
 }
 
+/** iPhone et iPad (l'iPad se présente comme un Mac, mais tactile). Safari y tue l'onglet au-delà d'une mémoire qu'Apple ne publie pas
+ *  (≈ 1,5 à 3 Go selon l'appareil ; le GPU y compte, la mémoire étant partagée) : Ultra 2K demandait ≈ 2,5 Go sur un iPad Pro 13". */
+export const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0));
+const PIXELS_IOS = 4e6; // pixels rendus au plus sur iOS (les cibles de rendu du post-traitement suivent : ≈ 1 Go en Ultra 2K au lieu de 2,5)
+/** Les plafonds d'iOS : textures procédurales 1024, ombres 2048 (et PIXELS_IOS dans _resize). */
+function plafonner(q) {
+  if (!IOS) return q;
+  q = { ...q }; if (q.textures > 1024) q.textures = 1024; if (q.shadow > 2048) q.shadow = 2048;
+  return q;
+}
+
 export class Engine {
   /** container : l'élément qui reçoit le canevas ; ou, avec canvas (un canevas déjà dans la page), son parent, et la taille
    *  suivie est celle du canevas (une carte qui ne couvre qu'une partie de la page). quality : un préréglage de QUALITY ; reglages : des
@@ -61,7 +72,7 @@ export class Engine {
     this.rig = new CameraRig(this);
     this.clock = new THREE.Timer();
     this.qualityId = quality;
-    this.q = { ...QUALITY[quality], ...reglages };
+    this.q = plafonner({ ...QUALITY[quality], ...reglages });
     ombres(this.q.taps);
     this._resize();
     this.post = new PostFX(this, this.q);
@@ -78,7 +89,7 @@ export class Engine {
 
   setQuality(id) {
     this.qualityId = id;
-    this.q = { ...QUALITY[id] };
+    this.q = plafonner({ ...QUALITY[id] });
     this._resize();
     this.ambiance?.setShadowSize(this.q.shadow);
     this.post.q = this.q;
@@ -88,7 +99,7 @@ export class Engine {
 
   /** Change en cours de partie les réglages de EN_DIRECT (les autres clés sont ignorées : rechargement nécessaire). */
   setReglages(r) {
-    const a = this.q, d = EN_DIRECT.filter(k => k in r && r[k] !== a[k]); if (!d.length) return;
+    r = plafonner(r); const a = this.q, d = EN_DIRECT.filter(k => k in r && r[k] !== a[k]); if (!d.length) return;
     this.q = { ...a }; for (const k of d) this.q[k] = r[k];
     if (d.includes('shadow')) this.ambiance?.setShadowSize(this.q.shadow);
     this.post.q = this.q;
@@ -102,7 +113,8 @@ export class Engine {
     if (!w || !h) return; // (fenêtre réduite, onglet caché : un aspect nul casserait la caméra)
     // suréchantillonnage : le canevas est rendu à ssaa × sa taille et le navigateur le réduit à sa taille à l'écran (un filtre boîte à ×2) ;
     // borné par la plus grande texture que permet la carte graphique
-    const pr = Math.min(window.devicePixelRatio || 1, this.q.dpr) * (this.q.ssaa || 1);
+    let pr = Math.min(window.devicePixelRatio || 1, this.q.dpr) * (this.q.ssaa || 1);
+    if (IOS) pr = Math.min(pr, Math.sqrt(PIXELS_IOS / (w * h)));
     this.renderer.setPixelRatio(Math.min(pr, this.renderer.capabilities.maxTextureSize / Math.max(w, h, 1)));
     this.renderer.setSize(w, h, false);
     if (this.sizeEl === this.container) { this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%'; }

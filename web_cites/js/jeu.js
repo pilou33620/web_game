@@ -36,6 +36,19 @@ if (!G?.preset || !QUALITY[G.preset]) G = QUALITY[localStorage.getItem('web_cite
 const banc = sessionStorage.getItem(CLE_BANC) || (!G && new URLSearchParams(location.search).get('banc') !== 'non' ? 'premier' : '');
 sessionStorage.removeItem(CLE_BANC); // (un test interrompu ne se relance pas en boucle)
 if (!G) G = { preset: 'haute', reglages: {} }; else G.reglages ||= {};
+// Garde-fou du démarrage : la clé reste posée tant que les premières images n'ont pas été dessinées. Si elle est encore là au lancement
+// suivant (onglet tué faute de mémoire, comme Safari sur iPad avec Ultra, ou erreur), on redescend d'un préréglage.
+const CLE_DEMARRAGE = 'web_cites:demarrage', ORDRE = Object.keys(QUALITY); // (de Ultra 2K à Basse)
+let descendu = null;
+try {
+  if (!banc && localStorage.getItem(CLE_DEMARRAGE) === G.preset && G.preset !== 'basse') { descendu = G.preset; G = { preset: ORDRE[ORDRE.indexOf(G.preset) + 1], reglages: {} }; localStorage.setItem(CLE_GRAPHISMES, JSON.stringify(G)); }
+  if (!banc) localStorage.setItem(CLE_DEMARRAGE, G.preset);
+} catch { /* stockage indisponible : pas de garde-fou */ }
+addEventListener('error', (ev) => { // une erreur avant la fin du chargement : le dire, au lieu de rester sur « Préparation de l'archipel »
+  const c = $('#chargement'); if (!c) return; c.style.flexDirection = 'column'; c.style.gap = '12px'; c.style.textAlign = 'center';
+  c.innerHTML = `Le chargement a échoué : ${esc(ev.message || 'erreur inconnue')}<br><button id="chargementReessayer">Réessayer avec des graphismes plus légers</button>`;
+  $('#chargementReessayer').onclick = () => location.reload();
+});
 const METEO = { clair: '☀️ Clair', nuageux: '☁️ Nuageux', pluie: '🌧️ Pluie', brume: '🌫️ Brume', neige: '🌨️ Neige', gel: '❄️ Gel', canicule: '🥵 Canicule', orage: '⛈️ Orage', tempete: '🌪️ Tempête' };
 const VENTS = ['du nord', 'du nord-est', 'd’est', 'du sud-est', 'du sud', 'du sud-ouest', 'd’ouest', 'du nord-ouest'];
 const dateTxt = (mois) => `${MOIS[mois % 12]} ${2030 + Math.floor(mois / 12)}`;
@@ -1103,5 +1116,7 @@ function accueil() {
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }
 $('#chargement').remove();
+{ let n = 0; e.on('frame', () => { if (++n === 10) try { localStorage.removeItem(CLE_DEMARRAGE); } catch { /* */ } }); } // (10 images dessinées : les cibles de rendu sont allouées, ce préréglage tient)
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
+if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
 window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };
