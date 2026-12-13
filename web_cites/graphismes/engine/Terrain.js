@@ -11,7 +11,7 @@ import { textures } from './Textures.js';
 
 const BOTTOM = -3.2;   // base des piliers en bordure de carte
 const INNER = 0.93;    // rayon du dessus (le reste = liseré blanc aux ruptures de niveau)
-const _c = new THREE.Color(), _c2 = new THREE.Color(), _v2 = new THREE.Vector2(), _m4 = new THREE.Matrix4();
+const _c = new THREE.Color(), _c2 = new THREE.Color(), _coin = [0, 1, 2, 3, 4, 5].map(() => new THREE.Color()), _side = new THREE.Color(), _sideDark = new THREE.Color(), _rim = new THREE.Color(), _bas0 = new THREE.Color(), _bas1 = new THREE.Color(), _base = new THREE.Color(), _v2 = new THREE.Vector2(), _m4 = new THREE.Matrix4();
 const REFLET = 0.5; // définition de la réflexion plane (niveau d'eau 2), en part de celle de l'image : un quart des pixels
 const VERTS = new Set(['grass', 'meadow', 'forest', 'jungle', 'swamp']), SAISONS = { 0: [0xa59a78, 0.45], 1: [0xa6d860, 0.25], 3: [0xc8a050, 0.35] };
 // 1 herbe · 2 sable · 3 terre craquelée · 4 roche · 5 neige · 6 boue/volcan
@@ -27,30 +27,37 @@ export function abrite(c) {
   return t > 0 && l / t > 0.42;
 }
 
-/** Petit constructeur de géométrie non indexée à couleurs par sommet. */
+/** Petit constructeur de géométrie non indexée à couleurs par sommet (tampons Float32 qui doublent : des millions de sommets sur l'archipel). */
 export class MeshBuilder {
-  constructor() { this.p = []; this.c = []; this.s = []; this.soil = 0; }
+  constructor() { this.n = 0; this.P = new Float32Array(2304); this.C = new Float32Array(2304); this.S = new Float32Array(768); this.soil = 0; }
+  get p() { return this.P.subarray(0, 3 * this.n); } // (les positions posées ; p.length : vide ou non)
   tri(a, b, c, ca, cb = ca, cc = ca, expect = null) {
     if (expect) {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      if (nx * expect[0] + ny * expect[1] + nz * expect[2] < 0) { [b, c] = [c, b]; [cb, cc] = [cc, cb]; }
+      if (nx * expect[0] + ny * expect[1] + nz * expect[2] < 0) { const t = b, tc = cb; b = c; c = t; cb = cc; cc = tc; }
     }
-    if (this.out) { this.out.set([ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b], this.k); this.k += 9; return; } // (repeindre : les couleurs seules, à leur place)
-    this.p.push(...a, ...b, ...c);
-    this.c.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
-    this.s.push(this.soil, this.soil, this.soil);
+    let C = this.out, k = this.k; // (repeindre : les couleurs seules, à leur place)
+    if (C) this.k += 9;
+    else {
+      k = 3 * this.n;
+      if (k + 9 > this.P.length) { const g = (A) => { const B = new Float32Array(2 * A.length); B.set(A); return B; }; this.P = g(this.P); this.C = g(this.C); this.S = g(this.S); }
+      const P = this.P, S = this.S, n = this.n; C = this.C;
+      P[k] = a[0]; P[k + 1] = a[1]; P[k + 2] = a[2]; P[k + 3] = b[0]; P[k + 4] = b[1]; P[k + 5] = b[2]; P[k + 6] = c[0]; P[k + 7] = c[1]; P[k + 8] = c[2];
+      S[n] = S[n + 1] = S[n + 2] = this.soil; this.n += 3;
+    }
+    C[k] = ca.r; C[k + 1] = ca.g; C[k + 2] = ca.b; C[k + 3] = cb.r; C[k + 4] = cb.g; C[k + 5] = cb.b; C[k + 6] = cc.r; C[k + 7] = cc.g; C[k + 8] = cc.b;
   }
   quad(a, b, c, d, ca, cb, cc, cd, expect) { // a-b-c-d dans l'ordre du contour
     this.tri(a, b, c, ca, cb, cc, expect);
     this.tri(a, c, d, ca, cc, cd, expect);
   }
   build() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('aSoil', new THREE.Float32BufferAttribute(this.s, 1));
+    const g = new THREE.BufferGeometry(), n = this.n;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.P.subarray(0, 3 * n), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.C.subarray(0, 3 * n), 3));
+    g.setAttribute('aSoil', new THREE.Float32BufferAttribute(this.S.subarray(0, n), 1));
     g.computeVertexNormals(); // non indexé → normales de facettes (rendu low-poly)
     return g;
   }
@@ -74,6 +81,7 @@ export class Terrain {
       uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
       uShoreTex: { value: null }, uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflK: { value: 0 }, // niveaux d'eau 1 et 2
     };
+    this.refletVue = new THREE.Matrix4(); // projection × vue de la caméra au dernier rendu du reflet
     this.eau = 0; // niveau de l'eau (engine.q.eau) : 0 comme avant, 1 vaguelettes + ciel reflété + liseré d'écume, 2 + vrais reflets
   }
 
@@ -126,23 +134,24 @@ export class Terrain {
     const col = repeindre && this.mesh.geometry.attributes.color, debuts = repeindre ? this.debuts : this.debuts = new Int32Array(grid.cells.length);
     if (col) mb.out = col.array;
     for (const [ci, c] of grid.cells.entries()) {
-      if (!repeindre) debuts[ci] = mb.c.length;
+      if (!repeindre) debuts[ci] = 3 * mb.n;
       else if (!VERTS.has(c.biome) && !c.n.some(n => n && VERTS.has(n.biome))) continue; // (ni elle ni ses voisines n'ont de couleur de saison)
       else mb.k = debuts[ci];
       const b = BIOMES[c.biome] || BIOMES.grass;
       const h = c.h, cx = c.x, cz = c.z;
       const top = tops.get(c);
       // Couleur d'un coin : moyenne des cases de même niveau qui s'y touchent → le sol se fond d'une case à l'autre, sans contour
-      const coin = [0, 1, 2, 3, 4, 5].map((i) => {
-        const k = top.clone(); let w = 1;
-        for (const n of [c.n[(i + 5) % 6], c.n[i]]) if (n && Math.abs(n.h - h) < 0.03) { k.add(tops.get(n)); w++; }
-        return k.multiplyScalar(1 / w);
-      });
+      const coin = _coin;
+      for (let i = 0; i < 6; i++) {
+        const k = coin[i].copy(top); let w = 1;
+        for (let d = 5; d <= 6; d++) { const n = c.n[(i + d) % 6]; if (n && Math.abs(n.h - h) < 0.03) { k.add(tops.get(n)); w++; } }
+        k.multiplyScalar(1 / w);
+      }
       // terrasses : le sol s'assombrit au pied d'une case plus haute (ombre de contact)
       const pied = roc && h >= 0 ? c.n.map(n => !!n && n.h > h + 0.03) : null;
       if (pied) for (let i = 0; i < 6; i++) if (pied[(i + 5) % 6] || pied[i]) coin[i].multiplyScalar(0.75);
-      const side = new THREE.Color(b.side);
-      const sideDark = side.clone().multiplyScalar(0.86);
+      const side = _side.set(b.side);
+      const sideDark = _sideDark.copy(side).multiplyScalar(0.86);
       const center = [cx, h, cz];
       const inner = CORNERS.map(([x, z]) => [cx + x * INNER, h, cz + z * INNER]);
       // Dessus (texture procédurale selon le biome)
@@ -156,13 +165,13 @@ export class Terrain {
         const cliff = drop > 0.03, big = drop > 0.2;
         const bev = big ? 0.045 : cliff ? 0.025 : 0;
         const rimK = c.biome === 'volcanic' ? 0.18 : c.h < 0 ? 0 /* pas de liseré sous l'eau : le fond du lagon reste uni */ : big ? 0.88 : 0.6;
-        const rim = cliff ? (pied ? top.clone().lerp(LISERE, big ? 0.5 : 0.35) : top.clone().lerp(_c2.setHex(0xffffff), rimK)) : null;
+        const rim = cliff ? (pied ? _rim.copy(top).lerp(LISERE, big ? 0.5 : 0.35) : _rim.copy(top).lerp(_c2.setHex(0xffffff), rimK)) : null;
         mb.soil = cliff ? 0 : SOIL[c.biome] || 0; // à plat, la texture du sol continue jusqu'au bord
         const o0 = [cx + CORNERS[i][0], h - bev, cz + CORNERS[i][1]];
         const o1 = [cx + CORNERS[j][0], h - bev, cz + CORNERS[j][1]];
         const a = Math.PI / 3 * i;
         const outN = [Math.cos(a), 0, Math.sin(a)];
-        const bas0 = pied?.[i] ? coin[i].clone().multiplyScalar(0.55) : null, bas1 = pied?.[i] ? coin[j].clone().multiplyScalar(0.55) : null; // (le bord au pied du flanc voisin, plus sombre)
+        const bas0 = pied?.[i] ? _bas0.copy(coin[i]).multiplyScalar(0.55) : null, bas1 = pied?.[i] ? _bas1.copy(coin[j]).multiplyScalar(0.55) : null; // (le bord au pied du flanc voisin, plus sombre)
         mb.quad(inner[i], inner[j], o1, o0, rim || coin[i], rim || coin[j], rim || bas1 || coin[j], rim || bas0 || coin[i], [outN[0], 1, outN[2]]);
         mb.soil = 0;
         if (cliff && pied) this.flanc(mb, o0, o1, Math.max(nh - 0.06, BOTTOM), nh, ROCHE[c.biome] ?? 0xa88c6c, outN);
@@ -171,7 +180,7 @@ export class Terrain {
           const b0 = [o0[0], yb, o0[2]], b1 = [o1[0], yb, o1[2]];
           // Dégradé : plus sombre en bas (occlusion ambiante simulée)
           const t = Math.min(1, (h - yb) / 2.5);
-          const bottomCol = side.clone().lerp(sideDark, 0.35 + 0.65 * t);
+          const bottomCol = _bas0.copy(side).lerp(sideDark, 0.35 + 0.65 * t);
           mb.quad(o0, o1, b1, b0, side, side, bottomCol, bottomCol, outN);
         }
       }
@@ -188,14 +197,14 @@ export class Terrain {
   /** Flanc de falaise des terrasses, de o0-o1 jusqu'à yb : strates de roche (bandes de STRATE à hauteur fixe, donc alignées d'une case à l'autre),
    *  plus sombre en descendant et au pied (nh : le sol voisin) ; sous l'eau, un seul pan sombre. */
   flanc(mb, o0, o1, yb, nh, roche, outN) {
-    const top = o0[1], bas = Math.max(yb, Math.min(-0.1, top - STRATE)), base = new THREE.Color(roche);
-    const teinte = (y, k) => base.clone().multiplyScalar(TONS[(((k + 1000) * 2654435761) >>> 0) % TONS.length] * (1 - 0.3 * Math.min(1, (top - y) / 0.5)) * (0.68 + 0.32 * smoothstep(nh - 0.02, nh + 0.08, y)));
+    const top = o0[1], bas = Math.max(yb, Math.min(-0.1, top - STRATE)), base = _base.set(roche);
+    const teinte = (o, y, k) => o.copy(base).multiplyScalar(TONS[(((k + 1000) * 2654435761) >>> 0) % TONS.length] * (1 - 0.3 * Math.min(1, (top - y) / 0.5)) * (0.68 + 0.32 * smoothstep(nh - 0.02, nh + 0.08, y)));
     const pan = (y0, y1, c0, c1) => mb.quad([o0[0], y0, o0[2]], [o1[0], y0, o1[2]], [o1[0], y1, o1[2]], [o0[0], y1, o0[2]], c0, c0, c1, c1, outN);
     for (let y0 = top; y0 > bas + 1e-4;) {
       const k = Math.ceil(y0 / STRATE - 1e-4) - 1, y1 = Math.max(bas, k * STRATE); // la strate k va de k·STRATE à (k+1)·STRATE
-      pan(y0, y1, teinte(y0, k), teinte(y1, k)); y0 = y1;
+      pan(y0, y1, teinte(_bas0, y0, k), teinte(_bas1, y1, k)); y0 = y1;
     }
-    if (yb < bas) pan(bas, yb, teinte(bas, -1).multiplyScalar(0.8), base.clone().multiplyScalar(0.35));
+    if (yb < bas) pan(bas, yb, teinte(_bas0, bas, -1).multiplyScalar(0.8), _bas1.copy(base).multiplyScalar(0.35));
   }
 
   /** Texture de profondeur pour l'eau : R = profondeur, G = boue (marais), B = froid. */
@@ -408,7 +417,8 @@ export class Terrain {
   buildLava() { this.engine.volcano?.build(this.grid); }
 
 
-  /** Niveau de l'eau (engine.q.eau) : recompile le shader de la mer ; au niveau 2, la réflexion plane est rendue à chaque image. */
+  /** Niveau de l'eau (engine.q.eau) : recompile le shader de la mer ; au niveau 2, la réflexion plane est rendue à chaque image où la caméra
+   *  bouge, sinon une image sur deux (ce qui bouge dans la scène s'y reflète à mi-cadence, brouillé par les vaguelettes : invisible). */
   update() {
     const n = this.engine.q.eau ?? 0;
     if (n !== this.eau) {
@@ -419,7 +429,12 @@ export class Terrain {
     }
     // de haut et de loin (vue d'archipel), le reflet de la ville ne se voit plus : il s'efface et n'est plus rendu (ciel du niveau 1)
     const k = this.waterUniforms.uReflK.value = n >= 2 ? 1 - smoothstep(90, 150, this.engine.rig.dist) : 0;
-    if (k > 0 && this.water) this.renderReflet();
+    if (k > 0 && this.water) {
+      const cam = this.engine.camera; cam.updateMatrixWorld();
+      const vue = _m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      if (this.refletSaute || !this.reflet || !vue.equals(this.refletVue)) { this.refletSaute = false; this.refletVue.copy(vue); this.renderReflet(); }
+      else this.refletSaute = true; // (caméra immobile : le reflet de l'image précédente vaut encore)
+    }
   }
 
   /** Réflexion plane (niveau 2) : la scène vue en miroir sous la surface, à REFLET de la définition de l'image, sans l'eau ni ses

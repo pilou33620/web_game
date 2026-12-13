@@ -51,6 +51,23 @@ class Lot {
     const m = this.mesh = new THREE.BatchedMesh(this.maxI, this.maxV, 0, this.mat);
     m.castShadow = this.shadow; m.receiveShadow = true;
     m.frustumCulled = false; // (le tri se fait pièce par pièce : perObjectFrustumCulled)
+    m.sortObjects = false; // lots opaques : trier de l'avant vers l'arrière, à chaque passe, coûtait plus (1 ms et 300 Ko par image) qu'il ne gagnait
+    // Les passes d'une image (ombres, image, AO, arêtes) refont chacune la liste des pièces dans le champ : la même pour une caméra tant que rien
+    // n'a bougé (ni matrice : la version de la texture des matrices ; ni visibilité, instance ou géométrie : _visibilityChanged) ; on la garde par caméra.
+    const maj = m._updateDrawParameters, memo = new WeakMap(), M = new THREE.Matrix4(); let vis = 0;
+    m._updateDrawParameters = function (cam, geo, mat) {
+      if (this._visibilityChanged) vis++;
+      M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      const ind = this._indirectTexture, ver = this._matricesTexture.version, w = mat.wireframe; let c = memo.get(cam);
+      if (c && c.ver === ver && c.vis === vis && c.w === w && c.M.equals(M)) {
+        this._multiDrawStarts.set(c.s.subarray(0, c.n)); this._multiDrawCounts.set(c.c.subarray(0, c.n)); ind.image.data.set(c.i.subarray(0, c.n)); this._multiDrawCount = c.n; ind.needsUpdate = true; return;
+      }
+      maj.call(this, cam, geo, mat);
+      const n = this._multiDrawCount;
+      if (!c || c.s.length < n) memo.set(cam, c = { M: new THREE.Matrix4(), s: new Int32Array(this._multiDrawStarts.length), c: new Int32Array(this._multiDrawStarts.length), i: new Uint32Array(this._multiDrawStarts.length) });
+      Object.assign(c, { ver, vis, w, n }).M.copy(M);
+      c.s.set(this._multiDrawStarts.subarray(0, n)); c.c.set(this._multiDrawCounts.subarray(0, n)); c.i.set(ind.image.data.subarray(0, n));
+    };
     this.group.add(m);
   }
   /** Une géométrie du lot, avec l'interface de l'InstancedMesh qu'elle remplace : setMatrixAt(i, m) et count. */
@@ -114,6 +131,7 @@ const cle = it => it.liens == null ? it.variant : it.variant + (CATALOG[it.type]
  *  fait que basculer la visibilité de ces instances (pas de géométrie à refaire, pas d'à-coup) ; un peu de marge (10 %) évite le clignotement. */
 const PROCHE = [0, 7, 10], PROCHES = [0, 10, 20];
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+const _m4 = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _rm = new THREE.Matrix4(), _base = new THREE.Matrix4(), _v3 = new THREE.Vector3(), _fr = new THREE.Frustum(), _sph = new THREE.Sphere(), VIDE = []; // (objets de travail d'update : rien d'alloué par image)
 
 /** Ce qu'un type est : 'quartier' (Quartiers.js : une case de ville entière), 'unite' (armée, agent, défense : pas un bâtiment)
  *  ou 'batiment' (un bâtiment seul). */
@@ -302,9 +320,9 @@ export class Buildings {
     return { prod, cons, pop, count: this.items.size };
   }
 
-  baseMatrix(it, out = new THREE.Matrix4(), grow = 1) {
+  baseMatrix(it, out = new THREE.Matrix4(), grow = 1, mod) { // mod : son modèle, s'il est connu (le chercher crée une chaîne en mode dense)
     _q.setFromAxisAngle(UPV, it.rot);
-    const sink = STYLE.plots === 'herbe' && this.model(it.type, it.variant, it.liens).usesPlot ? 0.035 : 0; // pas de socle : on pose au sol
+    const sink = STYLE.plots === 'herbe' && (mod || this.model(it.type, it.variant, it.liens)).usesPlot ? 0.035 : 0; // pas de socle : on pose au sol
     return out.compose(_p.set(it.cell.x, it.cell.h - sink, it.cell.z), _q, _s.set(1, grow, 1));
   }
 
@@ -409,56 +427,54 @@ export class Buildings {
     const pluie = ws ? Math.min(1, Math.max(ws.rain, ws.snow * 0.6, ws.hail, ws.storm)) * 1.1 : 0; // part des passants qui ouvrent leur parapluie (pluie, neige, grêle, orage)
     const h = this.e.ambiance?.hour ?? 12, pointe = (h > 7 && h < 9.5) || (h > 16.5 && h < 19.5);
     this.affluence = h < 5.5 || h > 23 ? 0.1 : pointe ? 1 : h > 21 ? 0.35 : 0.6; // part des passants et des voitures des quartiers dehors : foule aux heures de pointe, rues presque vides la nuit
-    const m4 = new THREE.Matrix4(), pm = new THREE.Matrix4(), rm = new THREE.Matrix4(), v3 = new THREE.Vector3();
-    const P = this.e.particles, cam = this.e.camera, loin = this.e.rig?.dist > 150, F = this._fr ||= new THREE.Frustum(), S = this._sph ||= new THREE.Sphere();
-    if (cam) { cam.updateMatrixWorld(); F.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
-    for (const type in this.meshes) for (const m of this.meshes[type]) {
-      if (!m || !m.list) continue;
-      const tout = m.tout; m.tout = false; // les pièces des cases hors champ (toutes, de très loin) gardent leur pose : 6,5 ms par image à 270 quartiers sinon
-      // Pièces animées
-      for (const p of m.parts) {
-        const d = p.def;
-        const sp = d.speed === 'wind' ? 2 + wind * 14 : d.speed === 'windfast' ? 0.6 + wind * 6 : d.speed;
-        m.list.forEach((it, i) => {
-          if (!tout && cam && (loin || !F.intersectsSphere(S.set(v3.set(it.cell.x, it.cell.h, it.cell.z), 2)))) return;
-          if (d.parapluie != null && (d.parapluie + it.phase * 0.16) % 1 >= pluie) { p.inst.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; } // parapluie fermé (le seuil varie d'une case à l'autre)
-          if (d.foule != null && (d.foule + it.phase * 0.13) % 1 >= this.affluence) { p.inst.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; }
-          this.baseMatrix(it, m4);
-          if (d.envol && it.envol) { // une fusée qui décolle : allumage, puis elle monte de plus en plus vite et disparaît
-            const k = t - it.envol;
-            if (k > 16) it.envol = 0;
-            m4.multiply(pm.makeTranslation(0, k > 2.5 ? (k - 2.5) ** 2 * 0.3 : 0, 0));
-            if (P && k < 9) { v3.set(0, 0.06, 0.15).applyMatrix4(m4); P.emit('fire', v3.x, v3.y, v3.z); if (Math.random() < 0.5) P.emit('steam_q', v3.x + (Math.random() - 0.5) * 0.2, v3.y, v3.z + (Math.random() - 0.5) * 0.2); }
+    const P = this.e.particles, cam = this.e.camera, C = cam?.position, loin = this.e.rig?.dist > 150, R2 = PROCHE[2] ** 2, n = this._n = (this._n || 0) + 1;
+    if (cam) { cam.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
+    for (const type in this.meshes) for (let k = 0, ms = this.meshes[type]; k < ms.length; k++) {
+      const m = ms[k]; if (!m || !m.list) continue;
+      const tout = m.tout, L = m.list, ems = P ? m.mod.emitters : VIDE; m.tout = false;
+      if (!m.parts.length && !ems.length) continue;
+      for (let j = 0; j < m.parts.length; j++) { const p = m.parts[j], d = p.def; p.sp = d.speed === 'wind' ? 2 + wind * 14 : d.speed === 'windfast' ? 0.6 + wind * 6 : d.speed; p.ferme ||= []; }
+      for (let i = 0; i < L.length; i++) {
+        const it = L[i], c = it.cell; let base = false;
+        // Pièces animées, si la case est dans le champ (sinon elles gardent leur pose : 6,5 ms par image à 270 quartiers ; m.tout : toutes
+        // placées après rebuild) ; au-delà de PROCHE, une image sur deux, sur quatre au-delà du triple (de loin, ce retard ne se voit pas)
+        const d2 = cam && !tout && !loin ? (c.x - C.x) ** 2 + (c.h - C.y) ** 2 + (c.z - C.z) ** 2 : 0;
+        if (m.parts.length && (tout || !cam || (!loin && (d2 < R2 || ((n + i) & (d2 < 9 * R2 ? 1 : 3)) === 0) && _fr.intersectsSphere(_sph.set(_v3.set(c.x, c.h, c.z), 2))))) {
+          this.baseMatrix(it, _base, 1, m.mod); base = true;
+          for (let j = 0; j < m.parts.length; j++) { // (des boucles indicées : un for…of par case et par pièce allouait son itérateur)
+            const p = m.parts[j], d = p.def, ferme = (d.parapluie != null && (d.parapluie + it.phase * 0.16) % 1 >= pluie) || (d.foule != null && (d.foule + it.phase * 0.13) % 1 >= this.affluence); // parapluie fermé, passant rentré (le seuil varie d'une case à l'autre)
+            if (tout || ferme !== !!p.ferme[i]) { p.inst.setVisibleAt(i, !ferme); p.ferme[i] = ferme; } // (caché plutôt qu'écrasé à chaque image : ni écriture, ni tri)
+            if (ferme) continue;
+            _m4.copy(_base);
+            if (d.envol && it.envol) { // une fusée qui décolle : allumage, puis elle monte de plus en plus vite et disparaît
+              const k = t - it.envol;
+              if (k > 16) it.envol = 0;
+              _m4.multiply(_pm.makeTranslation(0, k > 2.5 ? (k - 2.5) ** 2 * 0.3 : 0, 0));
+              if (P && k < 9) { _v3.set(0, 0.06, 0.15).applyMatrix4(_m4); P.emit('fire', _v3.x, _v3.y, _v3.z); if (Math.random() < 0.5) P.emit('steam_q', _v3.x + (Math.random() - 0.5) * 0.2, _v3.y, _v3.z + (Math.random() - 0.5) * 0.2); }
+            }
+            if (d.move) { p.inst.setMatrixAt(i, _m4.multiply(d.move(t + it.phase, _rm, wind))); continue; } // mouvement propre à la pièce
+            _pm.makeTranslation(d.pivot[0], d.pivot[1], d.pivot[2]);
+            const a = t * p.sp + it.phase;
+            if (d.axis === 'z') _rm.makeRotationZ(a); else if (d.axis === 'x') _rm.makeRotationX(a); else _rm.makeRotationY(a);
+            p.inst.setMatrixAt(i, _m4.multiply(_pm).multiply(_rm));
           }
-          if (d.move) { p.inst.setMatrixAt(i, m4.multiply(d.move(t + it.phase, rm, wind))); return; } // mouvement propre à la pièce
-          pm.makeTranslation(d.pivot[0], d.pivot[1], d.pivot[2]);
-          const a = t * sp + it.phase;
-          if (d.axis === 'z') rm.makeRotationZ(a); else if (d.axis === 'x') rm.makeRotationX(a); else rm.makeRotationY(a);
-          m4.multiply(pm).multiply(rm);
-          p.inst.setMatrixAt(i, m4);
-        });
-        p.inst.instanceMatrix.needsUpdate = true;
-      }
-      // Fumées et vapeurs
-      if (P && m.mod.emitters.length) {
-        m.list.forEach(it => {
-          this.baseMatrix(it, m4);
-          for (const em of m.mod.emitters) {
-            it.acc += dt * em.rate;
-            while (it.acc >= 1) { it.acc -= 1; v3.set(em.x, em.y, em.z).applyMatrix4(m4); P.emit(em.type, v3.x, v3.y, v3.z); }
-          }
-        });
+        }
+        // Fumées et vapeurs
+        for (let j = 0; j < ems.length; j++) {
+          const em = ems[j]; it.acc += dt * em.rate;
+          while (it.acc >= 1) { it.acc -= 1; if (!base) { this.baseMatrix(it, _base, 1, m.mod); base = true; } _v3.set(em.x, em.y, em.z).applyMatrix4(_base); P.emit(em.type, _v3.x, _v3.y, _v3.z); }
+        }
       }
     }
     // Fusées
     for (const [it, r] of this.rockets) {
-      const base = this.baseMatrix(it, m4);
+      const base = this.baseMatrix(it, _m4);
       r.t += dt;
-      if (r.state === 'ignite') { if (P) for (let k = 0; k < 3; k++) { v3.set(-0.0, 0.1, 0).applyMatrix4(base); P.emit('fire', v3.x, v3.y + 0.1, v3.z); P.emit('steam', v3.x + (Math.random() - 0.5), v3.y, v3.z + (Math.random() - 0.5)); } if (r.t > 2) { r.state = 'fly'; r.t = 0; r.v = 0.2; } }
-      else if (r.state === 'fly') { r.v += dt * (1.2 + r.v * 0.8); r.y += r.v * dt; if (P) { v3.set(0, r.y, 0).applyMatrix4(base); P.emit('fire', v3.x, v3.y, v3.z); P.emit('fire', v3.x, v3.y - 0.1, v3.z); if (Math.random() < 0.8) P.emit('smoke', v3.x, v3.y - 0.2, v3.z); } if (r.y > 80) { r.state = 'gone'; r.t = 0; r.g.visible = false; } }
+      if (r.state === 'ignite') { if (P) for (let k = 0; k < 3; k++) { _v3.set(-0.0, 0.1, 0).applyMatrix4(base); P.emit('fire', _v3.x, _v3.y + 0.1, _v3.z); P.emit('steam', _v3.x + (Math.random() - 0.5), _v3.y, _v3.z + (Math.random() - 0.5)); } if (r.t > 2) { r.state = 'fly'; r.t = 0; r.v = 0.2; } }
+      else if (r.state === 'fly') { r.v += dt * (1.2 + r.v * 0.8); r.y += r.v * dt; if (P) { _v3.set(0, r.y, 0).applyMatrix4(base); P.emit('fire', _v3.x, _v3.y, _v3.z); P.emit('fire', _v3.x, _v3.y - 0.1, _v3.z); if (Math.random() < 0.8) P.emit('smoke', _v3.x, _v3.y - 0.2, _v3.z); } if (r.y > 80) { r.state = 'gone'; r.t = 0; r.g.visible = false; } }
       else if (r.state === 'gone' && r.t > 15) { r.state = 'pad'; r.y = 0; r.v = 0; r.g.visible = true; }
       r.g.matrixAutoUpdate = false;
-      r.g.matrix.copy(base).multiply(pm.makeTranslation(0, 0.115 + r.y, 0.05));
+      r.g.matrix.copy(base).multiply(_pm.makeTranslation(0, 0.115 + r.y, 0.05));
       r.g.matrixWorldNeedsUpdate = true;
     }
   }

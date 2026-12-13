@@ -10,7 +10,8 @@ import { surfaceMaterial, saisonne } from './shared.js';
 export { saisonne };
 import { abrite } from './Terrain.js';
 
-const SECTEUR = 16; // côté d'un secteur de végétation (unités du monde)
+const SECTEUR = 32; // côté d'un secteur de végétation (unités du monde) ; 16 : 1,5 fois plus d'appels de dessin pour 12 % de triangles en moins
+const BLANC = new THREE.Color(1, 1, 1);
 
 const PALETTE = {
   temperate: [0x8fb63c, 0xa4c23f, 0x7aa63e, 0xc4cc48, 0xd6d250, 0xb4c644, 0x9cbc40, 0x6c9c3a],
@@ -269,7 +270,8 @@ export class Vegetation {
           if (kind === 'wheat' || !k.shadow) crown.userData.noAO = true;
           crown.castShadow = !!k.shadow; crown.receiveShadow = true;
           let trunk = null;
-          if (k.trunk) { trunk = new THREE.InstancedMesh(k.trunk, this.trunkMat, cap); trunk.castShadow = true; trunk.receiveShadow = true; this.group.add(trunk); }
+          // (troncs teintés de blanc comme les couronnes : une seule variante du matériau d'ombre partagé, sinon three refait getProgram à chaque alternance)
+          if (k.trunk) { trunk = new THREE.InstancedMesh(k.trunk, this.trunkMat, cap).setColorAt(0, BLANC); trunk.castShadow = true; trunk.receiveShadow = true; this.group.add(trunk); }
           this.group.add(crown);
           ms = this.secteurs[cle] = { crown, trunk, cap };
         }

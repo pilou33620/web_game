@@ -7,7 +7,7 @@
 //  trois), et le repère de la facette sert aussi de repère tangent aux normales. Les dérivées viennent de la position monde (textureGrad) :
 //  pas de couture de mipmap aux arêtes.
 //  Mémoire (RGBA8, mipmaps compris) : 11 couches × 4 octets × 1,33 ≈ 59 Mio en 1024, ≈ 235 Mio en 2048 (plus, le temps de la génération,
-//  une cible de travail de 4 ou 16 Mio). Durée : un rendu par couche et par passe, mesurée dans TEX.ms.
+//  une cible de travail de 4 ou 16 Mio). Durée : un rendu par couche et par passe ; TEX.ms est le temps de soumission (sans attendre le GPU).
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 
@@ -132,7 +132,6 @@ function generer(r, n) {
     q.material = m1; r.setRenderTarget(tmp); r.render(q, cam);
     q.material = m2; r.setRenderTarget(rt, i); r.render(q, cam);
   }
-  r.readRenderTargetPixels(rt, 0, 0, 1, 1, new Uint8Array(4)); // (attend la fin du calcul : TEX.ms est la vraie durée)
   r.setRenderTarget(avant, face, niv);
   m1.dispose(); m2.dispose(); q.geometry.dispose(); tmp.dispose();
   return rt;

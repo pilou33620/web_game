@@ -5,6 +5,7 @@ import * as THREE from '../three/three.module.js';
 import { makeRng, clamp } from './noise.js';
 import { U } from './shared.js';
 
+const _blanc = new THREE.Color(); // (objet de travail de update)
 const PLUS = 8; // niveau de ciel 2 : boules de plus par cumulus (18 cumulus)
 
 export class Clouds {
@@ -153,7 +154,7 @@ export class Clouds {
       this.u.uShade.value.copy(A.fog).multiplyScalar(0.9 + flash * 1.5).lerp(A.hg, 0.08);
       const sunK = this.e.ambiance.sun.intensity;
       this.u.uLitHi.value.setRGB(1, 1, 1).lerp(A.sun, 0.5).multiplyScalar(Math.min(1.15, 0.35 + sunK * 0.25) + flash * 2.5);
-      this.u.uShadeHi.value.copy(A.zen).lerp(A.fog, 0.45).lerp(new THREE.Color(1, 1, 1).multiplyScalar(1 - A.night * 0.75), 0.45).multiplyScalar(0.85 + flash * 1.5);
+      this.u.uShadeHi.value.copy(A.zen).lerp(A.fog, 0.45).lerp(_blanc.setRGB(1, 1, 1).multiplyScalar(1 - A.night * 0.75), 0.45).multiplyScalar(0.85 + flash * 1.5);
       if (this.ciel) { // nuits : nuages éteints, gris bleuté ; pluie et orage : ventres sombres
         const sombre = (1 - A.night * 0.45) * (1 - (W?.rain || 0) * 0.15 - (W?.storm || 0) * 0.2);
         this.u.uLitHi.value.multiplyScalar(sombre); this.u.uShadeHi.value.multiplyScalar(sombre * (1 - (W?.rain || 0) * 0.1) + flash);

@@ -144,6 +144,13 @@ export class Engine {
     return null;
   }
 
+  /** Compile d'avance les programmes WebGL de la scène (en parallèle, sans figer la page, si KHR_parallel_shader_compile existe), puis rend
+   *  une image pour ceux des ombres et du post-traitement : à attendre une fois la scène posée, avant start() (sinon la 1re image les compile tous). */
+  async precompiler() {
+    await this.renderer.compileAsync(this.scene, this.camera);
+    this.post.render(0, this.time);
+  }
+
   start() {
     this.clock.reset();
     let acc = 0, frames = 0, dernier = 0;

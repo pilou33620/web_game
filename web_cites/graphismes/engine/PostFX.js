@@ -14,9 +14,24 @@ import { OutputPass } from '../three/examples/jsm/postprocessing/OutputPass.js';
 import { GTAOPass } from '../three/examples/jsm/postprocessing/GTAOPass.js';
 import { Pass, FullScreenQuad } from '../three/examples/jsm/postprocessing/Pass.js';
 
+/** Rendu secondaire de la scène (G-buffer) : ombres et matrices sont déjà à jour pour cette image (rendu principal), pas recalculées. */
+function secondaire(renderer, scene, f) {
+  const sm = renderer.shadowMap, au = sm.autoUpdate, mw = scene.matrixWorldAutoUpdate;
+  sm.autoUpdate = false; scene.matrixWorldAutoUpdate = false; f(); sm.autoUpdate = au; scene.matrixWorldAutoUpdate = mw;
+}
+
+/** Le rendu de la scène dans la seule cible multiéchantillonnée, puis recopié (résolu) dans la chaîne, dont les cibles n'ont ni MSAA ni profondeur. */
+class MSAARenderPass extends RenderPass {
+  constructor(scene, camera, ms, copie) { super(scene, camera); this.ms = ms; this.copie = copie; }
+  setSize(w, h) { this.ms.setSize(w, h); }
+  render(renderer, writeBuffer, readBuffer) { super.render(renderer, writeBuffer, this.ms); this.copie.render(renderer, readBuffer, this.ms); }
+  dispose() { this.ms.dispose(); super.dispose(); }
+}
+
 /** GTAO à demi-résolution qui ignore aussi le ciel, les nuages et les objets transparents. */
 class HexaAOPass extends GTAOPass {
   setSize(w, h) { super.setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2))); }
+  _renderOverride(renderer, ...a) { secondaire(renderer, this.scene, () => super._renderOverride(renderer, ...a)); }
   _overrideVisibility() {
     const cache = this._visibilityCache;
     this.scene.traverse((o) => {
@@ -61,7 +76,7 @@ class EdgePass extends Pass {
   constructor(engine) {
     super();
     this.e = engine;
-    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.rt = new THREE.WebGLRenderTarget(1, 1); // (normales en RGBA8 : moitié moins de mémoire que HalfFloat, même rendu)
     this.rt.depthTexture = new THREE.DepthTexture(1, 1);
     this.nMat = new THREE.MeshNormalMaterial();
     this.flag = new THREE.MeshBasicMaterial({ color: 0x000000 }); // feuillage : normale nulle, ignoré
@@ -80,7 +95,7 @@ class EdgePass extends Pass {
     });
     const bg = scene.background, fog = scene.fog, cc = renderer.getClearColor(this._c), ca = renderer.getClearAlpha();
     scene.background = null; scene.fog = null;
-    renderer.setRenderTarget(this.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, camera);
+    renderer.setRenderTarget(this.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); secondaire(renderer, scene, () => renderer.render(scene, camera));
     renderer.setClearColor(cc, ca); scene.background = bg; scene.fog = fog;
     for (let i = 0; i < cache.length; i += 2) { if (cache[i + 1] === null) cache[i].visible = true; else cache[i].material = cache[i + 1]; }
     cache.length = 0;
@@ -186,12 +201,13 @@ export class PostFX {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     for (const p of this.composer?.passes || []) p.dispose(); // (les cibles de rendu des passes : un changement de réglage les refait)
     this.composer?.dispose?.();
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.q.msaa });
-    this.composer = new EffectComposer(renderer, rt);
-    this.composer.addPass(new RenderPass(scene, camera));
+    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: !this.q.msaa }));
+    this.composer.addPass(this.q.msaa ? new MSAARenderPass(scene, camera, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.q.msaa }), this.composer.copyPass)
+      : new RenderPass(scene, camera));
     this.ao = null;
     if (this.q.ao && this.aoEnabled !== false) {
       this.ao = new HexaAOPass(scene, camera, size.x, size.y);
+      this.ao.normalRenderTarget.texture.type = THREE.UnsignedByteType; // (ses normales aussi : pas encore allouée)
       this.ao.output = GTAOPass.OUTPUT.Default;
       this.ao.blendIntensity = 1.0;
       this.ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12, distanceFallOff: 1 });
@@ -206,9 +222,8 @@ export class PostFX {
     this.rays = new ShaderPass(RaysShader);
     this.rays.enabled = !!this.q.rays && this.raysEnabled !== false;
     this.composer.addPass(this.rays);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 0.92);
-    this.bloom.enabled = this.q.bloom;
-    this.composer.addPass(this.bloom);
+    this.bloom = this.q.bloom ? new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 0.92) : null; // (coupé : pas de cibles)
+    if (this.bloom) this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.finish = new ShaderPass(FinishShader);
     this.composer.addPass(this.finish);
@@ -230,7 +245,7 @@ export class PostFX {
     const fu = this.finish.uniforms;
     fu.uTime.value = t;
     if (amb) {
-      this.bloom.strength = amb.bloom;
+      if (this.bloom) this.bloom.strength = amb.bloom;
       fu.uSat.value = amb.sat;
       fu.uTint.value.copy(amb.tint);
       const W = this.e.weather?.s;

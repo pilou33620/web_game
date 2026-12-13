@@ -32,7 +32,13 @@ export const PRESETS = [
   { id: 'nuit', name: 'Nuit', hour: 0.5 },
 ];
 
-const _c = new THREE.Color(), _blanc = new THREE.Color(1, 1, 1), _c2 = new THREE.Color();
+const _c = new THREE.Color(), _blanc = new THREE.Color(1, 1, 1), _c2 = new THREE.Color(), _ca = new THREE.Color(), _cb = new THREE.Color();
+const _gris = new THREE.Color(), _jour = new THREE.Vector3(), _zero = new THREE.Vector3(); // (objets de travail : rien d'alloué à chaque image)
+const C = (...a) => new THREE.Color(...a), COUVERT = C(0.8, 0.86, 1), OCRE = C(1, 0.8, 0.55), CANICULE = C(1, 0.9, 0.72), CHAUD = C(0xf4e2c0), FROID = C(0.82, 0.9, 1);
+const AURORE_HS = C(0.25, 1, 0.6), AURORE_HG = C(0.6, 0.35, 1), AURORE = C(0.6, 1, 0.85), AURORE_EAU = C(0.3, 1, 0.65);
+// ombre recalculée si le soleil a tourné de plus de 0,2°, sinon au moins toutes les OMBRE_N images : ce qui bouge (voitures, bateaux) garde
+// son ombre à quelques images près, invisible ; et une moyenne sur 5 images (tests/eau.mjs) compte toujours autant d'appels de dessin
+const OMBRE_N = 5, COS_OMBRE = Math.cos(0.2 * Math.PI / 180);
 const MOON = new THREE.Vector3(-0.45, 0.75, -0.35).normalize(); // la lune (et la lumière de la nuit)
 const COLOR_KEYS = ['zen', 'hor', 'fog', 'sun', 'hs', 'hg', 'deep', 'shal', 'tint'];
 const NUM_KEYS = ['sunI', 'hi', 'night', 'bloom', 'sat', 'exp', 'haze']; // haze : voile d'air (lointains noyés dans la couleur de la brume)
@@ -139,12 +145,13 @@ export class Ambiance {
           c += uSun * (pow(s, 200.0) * 18.0 + pow(s, 8.0) * 0.35) * step(0.0, d.y + 0.05);
           gl_FragColor = vec4(c, 1.0); }`,
     })));
-    this.envRT = null; this.envSig = new Float32Array(15); this.envT = 0;
+    this.envRT = null; this.envSig = new Float32Array(15); this.envV = new Float32Array(15); this.envT = 0;
+    this.ombre = { n: 0, x: NaN, z: NaN, half: 0, dir: new THREE.Vector3() }; // (le dernier calcul de l'ombre)
     this.flash = 0;
     this.update(0);
   }
 
-  /** Éclairage d'environnement : recuit le ciel (au plus 4 fois par seconde, et seulement s'il a changé de façon visible). */
+  /** Éclairage d'environnement : recuit le ciel (au plus une fois par seconde, et seulement s'il a changé de façon visible), dans la même cible. */
   majEnv(on, overcast) {
     const sc = this.e.scene;
     if (!on) { if (this.envRT && sc.environment === this.envRT.texture) sc.environment = null; return; }
@@ -154,15 +161,16 @@ export class Ambiance {
     u.uSun.value.copy(s.sun).multiplyScalar(s.sunI * (1 - overcast * 0.85) * 0.35 * (1 - s.night));
     u.uSunDir.value.copy(this.sunDir);
     const sig = this.envSig, now = performance.now();
-    const vals = [u.uZen.value, u.uHor.value, u.uGnd.value, u.uSun.value, u.uSunDir.value].flatMap(v => v.toArray());
-    const ecart = vals.reduce((t, x, k) => t + Math.abs(x - sig[k]), 0);
-    if (this.envRT && (ecart < 0.02 || now - this.envT < 250)) { sc.environment = this.envRT.texture; return; }
+    const vals = this.envV; u.uZen.value.toArray(vals, 0); u.uHor.value.toArray(vals, 3); u.uGnd.value.toArray(vals, 6); u.uSun.value.toArray(vals, 9); u.uSunDir.value.toArray(vals, 12);
+    let ecart = 0; for (let k = 0; k < 15; k++) ecart += Math.abs(vals[k] - sig[k]);
+    if (this.envRT && (ecart < 0.05 || now - this.envT < 1000)) { sc.environment = this.envRT.texture; return; }
     sig.set(vals); this.envT = now;
-    this.pmrem ||= new THREE.PMREMGenerator(this.e.renderer);
-    const old = this.envRT;
+    if (!this.pmrem) { // shortcut: _allocateTarget est privée (three r187, fromScene n'accepte pas de cible) ; à revoir si PMREMGenerator change
+      const p = this.pmrem = new THREE.PMREMGenerator(this.e.renderer), alloue = p._allocateTarget;
+      p._allocateTarget = () => this.envRT || alloue.call(p); // recuit dans la même cible : ni allocation ni programmes réévalués (même texture)
+    }
     this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 50);
     sc.environment = this.envRT.texture; sc.environmentIntensity = 0.6;
-    old?.dispose();
   }
 
   setHour(h) { this.hour = ((h % 24) + 24) % 24; }
@@ -181,8 +189,7 @@ export class Ambiance {
     const a = KEYS[i], b = KEYS[i + 1];
     const t = clamp((h - a.h) / (b.h - a.h), 0, 1);
     const st = t * t * (3 - 2 * t);
-    const ca = new THREE.Color(), cb = new THREE.Color();
-    for (const k of COLOR_KEYS) this.s[k].copy(ca.setHex(a[k])).lerp(cb.setHex(b[k]), st);
+    for (const k of COLOR_KEYS) this.s[k].copy(_ca.setHex(a[k])).lerp(_cb.setHex(b[k]), st);
     for (const k of NUM_KEYS) this.s[k] = lerp(a[k] ?? 0, b[k] ?? 0, st);
   }
 
@@ -196,37 +203,37 @@ export class Ambiance {
     const dayT = (this.hour - 6) / 12;
     const elev = 0.12 + Math.max(0, Math.sin(dayT * Math.PI)) * 0.68; // soleil assez bas : ombres longues
     const az = dayT * Math.PI + 0.6;
-    const dayDir = new THREE.Vector3(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev) * 0.6 + 0.4).normalize();
+    const dayDir = _jour.set(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev) * 0.6 + 0.4).normalize();
     const moonDir = MOON;
     this.sunDir.copy(dayDir).lerp(moonDir, clamp((s.night - 0.3) / 0.6, 0, 1)).normalize();
 
     // Effets de la météo : ciel couvert = moins de soleil, couleurs grisées
     const overcast = clamp(W.cloud * 0.75 + W.rain * 0.4, 0, 1);
-    const grey = new THREE.Color().setRGB(0.55, 0.58, 0.64).multiplyScalar(1 - s.night * 0.8);
+    const grey = _gris.setRGB(0.55, 0.58, 0.64).multiplyScalar(1 - s.night * 0.8);
     s.fog.lerp(grey, overcast * 0.6);
     s.hor.lerp(grey, overcast * 0.6);
     s.zen.lerp(grey, overcast * 0.7);
     s.sat *= 1 - overcast * 0.25;
     s.exp *= 1 - overcast * 0.12;
-    s.tint.lerp(new THREE.Color(0.8, 0.86, 1), overcast * 0.6);
+    s.tint.lerp(COUVERT, overcast * 0.6);
     // Sable : tout vire à l'ocre ; canicule : lumière blanche et chaude ; gel : teinte froide
     const dust = W.dust || 0, heat = W.heat || 0, frost = W.frost || 0;
     if (dust > 0.01) {
-      const sand = new THREE.Color(0xd9a066).multiplyScalar(1 - s.night * 0.75);
+      const sand = _c.setHex(0xd9a066).multiplyScalar(1 - s.night * 0.75);
       s.fog.lerp(sand, dust * 0.8); s.hor.lerp(sand, dust * 0.8); s.zen.lerp(sand, dust * 0.55);
-      s.tint.lerp(new THREE.Color(1, 0.8, 0.55), dust * 0.6); s.sunI *= 1 - dust * 0.45;
+      s.tint.lerp(OCRE, dust * 0.6); s.sunI *= 1 - dust * 0.45;
     }
     if (heat > 0.01) {
-      s.tint.lerp(new THREE.Color(1, 0.9, 0.72), heat * 0.5); s.sunI *= 1 + heat * 0.18; s.exp *= 1 + heat * 0.05; s.sat *= 1 - heat * 0.06;
-      s.fog.lerp(new THREE.Color(0xf4e2c0), heat * 0.35); s.hor.lerp(new THREE.Color(0xf4e2c0), heat * 0.3);
+      s.tint.lerp(CANICULE, heat * 0.5); s.sunI *= 1 + heat * 0.18; s.exp *= 1 + heat * 0.05; s.sat *= 1 - heat * 0.06;
+      s.fog.lerp(CHAUD, heat * 0.35); s.hor.lerp(CHAUD, heat * 0.3);
     }
-    if (frost > 0.01) { s.tint.lerp(new THREE.Color(0.82, 0.9, 1), frost * 0.55); s.sat *= 1 - frost * 0.12; s.fog.lerp(new THREE.Color(0xdde9f5).multiplyScalar(1 - s.night * 0.7), frost * 0.4); }
+    if (frost > 0.01) { s.tint.lerp(FROID, frost * 0.55); s.sat *= 1 - frost * 0.12; s.fog.lerp(_c.setHex(0xdde9f5).multiplyScalar(1 - s.night * 0.7), frost * 0.4); }
 
     // Lueur d'aurore : teinte verte/violette qui pulse doucement sur toute la carte
     const au = (W.aurora || 0) * (0.75 + 0.25 * Math.sin(e.time * 0.4));
     if (au > 0.01) {
-      s.hs.lerp(new THREE.Color(0.25, 1, 0.6), au * 0.2); s.hg.lerp(new THREE.Color(0.6, 0.35, 1), au * 0.12);
-      s.tint.lerp(new THREE.Color(0.6, 1, 0.85), au * 0.16);
+      s.hs.lerp(AURORE_HS, au * 0.2); s.hg.lerp(AURORE_HG, au * 0.12);
+      s.tint.lerp(AURORE, au * 0.16);
       s.hi *= 1 + au * 0.06;
     }
 
@@ -243,7 +250,7 @@ export class Ambiance {
     this.majEnv(ibl, overcast);
 
     // Ombres qui suivent la caméra (cadre accroché à la grille de texels pour éviter le scintillement)
-    const tgt = rig ? rig.target : new THREE.Vector3();
+    const tgt = rig ? rig.target : _zero;
     const half = clamp((rig ? rig.dist : 40) * 1.05, 5, 70); // (serré : les ombres des petits bâtiments restent nettes de près)
     const sc = this.sun.shadow.camera;
     if (sc.right !== half) { sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix(); }
@@ -252,6 +259,12 @@ export class Ambiance {
     this.sun.target.position.set(tx, 0, tz);
     this.sun.position.set(tx + this.sunDir.x * 120, this.sunDir.y * 120, tz + this.sunDir.z * 120);
     this.sun.target.updateMatrixWorld();
+    // l'ombre n'est recalculée que si besoin (voir OMBRE_N), ou si son cadre a bougé d'un texel ou changé de taille
+    const sm = e.renderer.shadowMap, o = this.ombre;
+    sm.autoUpdate = false;
+    if (!this.sun.shadow.map || ++o.n >= OMBRE_N || tx !== o.x || tz !== o.z || half !== o.half || this.sunDir.dot(o.dir) < COS_OMBRE) {
+      sm.needsUpdate = true; o.n = 0; o.x = tx; o.z = tz; o.half = half; o.dir.copy(this.sunDir);
+    }
 
     // Ciel + brouillard
     this.skyU.uZen.value.copy(s.zen); this.skyU.uHor.value.copy(s.hor);
@@ -290,7 +303,7 @@ export class Ambiance {
     if (wu) {
       wu.uDeep.value.copy(s.deep).lerp(grey, overcast * 0.3);
       wu.uShallow.value.copy(s.shal);
-      wu.uSky.value.copy(s.hor).lerp(new THREE.Color(0.3, 1, 0.65), au * 0.4); // reflets d'aurore sur l'eau
+      wu.uSky.value.copy(s.hor).lerp(AURORE_EAU, au * 0.4); // reflets d'aurore sur l'eau
       U.uSkyHor.value.copy(wu.uSky.value); U.uSkyZen.value.copy(s.zen); // (niveaux d'eau 1 et 2 : le ciel reflété)
       wu.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.45 * (1 - s.night * 0.9));
       wu.uWave.value = 0.7 + (e.weather?.s.wind ?? 0.4) * 1.2;
