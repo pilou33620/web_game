@@ -352,43 +352,100 @@ export function modeleUnite(id, C = 0x3a6ea5, ameliorations = []) {
 }
 
 // ── Défenses posées ──────────────────────────────────────────
-/** Une défense : socle fixe selon le niveau (sacs de sable, casemate de béton, plate-forme blindée ; version robotisée : socle blanc lumineux),
- *  tourelle (pièce 'tourelle', tournée vers la cible) selon le type : mitrailleuses, canon antichar, canons et missiles antiaériens, batterie côtière. */
+/** Une défense, en site de missiles : socle fixe selon le niveau (1 : dalle hexagonale balisée et groupe électrogène ; 2 : casemate de béton
+ *  à bandeau aux couleurs du camp ; 3 : plate-forme blindée à deux étages, mât de capteurs ; version robotisée : socle blanc et anneau lumineux),
+ *  et lanceur (pièce 'tourelle', tournée vers la cible) selon le type : tourelle automatique à canons rotatifs (anti-infanterie), rampes de
+ *  missiles filoguidés (antichar), caissons de missiles sol-air dressés vers le ciel et radar (antiaérien), conteneurs de missiles antinavires. */
 export function modeleDefense(type, niveau = 1, robot = false, C = 0x3a6ea5, ameliorations = []) {
-  const A = new Set(ameliorations), n = Math.max(1, Math.min(3, niveau | 0)), m = nouveau(C, A, robot ? 0xdfe3e8 : mix(C, OLIVE, 0.6));
-  const { g, w, P } = m, sombre = robot ? 0x4a5058 : mix(OLIVE, NOIR, 0.45), L = A.has('portee') ? 1.4 : 1;
-  if (robot) { g.cyl(0.11, 0.13, 0.04, 6, 0xe8ecf0); w.cyl(0.112, 0.112, 0.006, 6, BLEU, { y: 0.03 }); g.cyl(0.07, 0.08, 0.03, 12, 0xc8ccd2, { y: 0.04 }); }
-  else if (n === 1) { for (let k = 0; k < 10; k++) { const a = k / 10 * PI * 2; if (k === 6) continue; g.box(0.05, 0.022, 0.026, SACS, { x: Math.sin(a) * 0.1, z: Math.cos(a) * 0.1, ry: a }); g.box(0.045, 0.02, 0.024, mix(SACS, BRUN, 0.2), { x: Math.sin(a + 0.3) * 0.1, y: 0.022, z: Math.cos(a + 0.3) * 0.1, ry: a }); } }
-  else { g.cyl(n === 3 ? 0.13 : 0.11, n === 3 ? 0.15 : 0.12, 0.05, 8, BETON); g.cyl(0.08, 0.09, 0.025, 8, mix(BETON, NOIR, 0.15), { y: 0.05 }); if (n === 3) for (let k = 0; k < 4; k++) g.box(0.04, 0.03, 0.03, sombre, { x: Math.sin(k * PI / 2 + 0.4) * 0.13, z: Math.cos(k * PI / 2 + 0.4) * 0.13, ry: k * PI / 2 + 0.4 }); }
-  g.cyl(0.05, 0.05, 0.004, 12, m.C, { y: robot ? 0.07 : n === 1 ? 0.002 : 0.075 });
-  const y0 = robot ? 0.07 : n === 1 ? 0.01 : 0.075, T = m.piece('tourelle', [0, y0, 0]), tg = T.g, tw = T.w;
-  const tube = (x, y, z, r, l, c = NOIR, rx = PI / 2) => tg.cyl(r, r * 1.1, l, 8, c, { x, y, z, rx });
-  if (type === 'antiinfanterie') {
-    if (robot) { tg.ball(0.04, 0xe8ecf0, { y: 0.03 }, 1); tw.box(0.03, 0.008, 0.006, ROUGE, { y: 0.035, z: 0.036 }); for (const s of [-1, 1]) tube(s * 0.03, 0.025, 0.02, 0.005, 0.07 * L); }
-    else if (n === 1) { tg.seg([0, 0, 0], [0, 0.03, 0], 0.003, NOIR); tg.box(0.012, 0.012, 0.05, NOIR, { y: 0.03, z: 0.01 }); tube(0, 0.035, 0.03, 0.003, 0.05 * L); tg.box(0.04, 0.03, 0.004, sombre, { y: 0.025, z: 0.025 }); }
-    else if (n === 2) { tg.box(0.06, 0.035, 0.06, P); for (const s of [-1, 1]) tube(s * 0.012, 0.02, 0.03, 0.004, 0.06 * L); }
-    else { tg.cyl(0.04, 0.045, 0.04, 8, P); tube(0, 0.022, 0.03, 0.012, 0.03, sombre); for (let k = 0; k < 6; k++) tube(Math.cos(k) * 0.007, 0.022 + Math.sin(k) * 0.007, 0.05, 0.002, 0.05 * L); }
-  } else if (type === 'antichar') {
-    if (robot) { tg.box(0.06, 0.03, 0.08, 0xe8ecf0); for (const s of [-1, 1]) tg.box(0.006, 0.01, 0.16 * L, sombre, { x: s * 0.01, y: 0.012, z: 0.08 }); tw.box(0.008, 0.006, 0.14 * L, BLEU, { y: 0.016, z: 0.08 }); }
-    else if (n === 1) { tg.box(0.07, 0.04, 0.004, sombre, { y: 0.005, z: 0.02 }); tube(0, 0.025, 0.0, 0.005, 0.13 * L, NOIR); for (const s of [-1, 1]) tg.seg([0, 0.012, 0], [s * 0.05, 0, -0.07], 0.003, sombre); }
-    else { tg.add(plaque([[-0.05, -0.05], [0.05, -0.05], [0.045, 0.04], [-0.045, 0.04]], n === 3 ? 0.045 : 0.035), P); tube(0, 0.02, 0.04, n === 3 ? 0.008 : 0.006, (n === 3 ? 0.16 : 0.12) * L); if (n === 3) tube(0, 0.02, 0.04 + 0.15 * L, 0.011, 0.02); }
-  } else if (type === 'antiaerien') {
-    const leve = -PI / 4; // les tubes pointés vers le ciel
-    if (robot) { tg.ball(0.045, 0xe8ecf0, { y: 0.03, sy: 0.8 }, 1); tw.cyl(0.008, 0.008, 0.08, 8, ROUGE, { y: 0.05, z: 0.0, rx: -leve }); }
-    else if (n === 3 || A.has('missiles')) { tg.box(0.05, 0.02, 0.04, sombre); const b = { y: 0.03, rx: leve }; tg.box(0.07, 0.05, 0.1, P, b); for (let k = 0; k < 4; k++) tg.cyl(0.01, 0.01, 0.004, 8, m.C, { x: -0.018 + (k % 2) * 0.036, y: 0.06 + (k >> 1) * 0.022, z: 0.05, rx: PI / 2 + leve }); }
-    else { tg.box(0.05, 0.03, 0.05, P); const nb = n === 2 ? 4 : 2; for (let k = 0; k < nb; k++) tube((k - (nb - 1) / 2) * (nb === 2 ? 0.024 : 0.012), 0.03, 0.02, 0.0035, 0.09 * L, NOIR, PI / 2 + leve); }
-    if (n >= 2 || robot) radar(m, -0.09, y0, -0.07, 0.022);
+  const A = new Set(ameliorations), n = Math.max(1, Math.min(3, niveau | 0)), m = nouveau(C, A, robot ? 0xe6eaee : mix(C, OLIVE, 0.62));
+  const { g, w, P } = m, sombre = robot ? 0x4a5058 : mix(OLIVE, NOIR, 0.5), L = A.has('portee') ? 1.25 : 1, LUM = robot ? BLEU : 0x7ff0ff;
+  const JAUNE = 0xe0b830, bord = mix(BETON, NOIR, 0.25);
+  // ── le socle
+  let y0;
+  if (robot) {
+    g.cyl(0.13, 0.15, 0.035, 6, 0xeef1f4); w.cyl(0.132, 0.132, 0.008, 6, BLEU, { y: 0.024 }); g.cyl(0.1, 0.12, 0.03, 6, 0xdfe3e8, { y: 0.035 });
+    w.cyl(0.095, 0.095, 0.004, 6, BLEU, { y: 0.064 }); y0 = 0.066;
+  } else if (n === 1) {
+    g.cyl(0.13, 0.135, 0.012, 6, BETON); for (let k = 0; k < 6; k++) { const a = k * PI / 3 + PI / 6; g.box(0.13, 0.004, 0.008, k % 2 ? JAUNE : NOIR, { x: Math.sin(a) * 0.112, y: 0.012, z: Math.cos(a) * 0.112, ry: a }); }
+    g.box(0.045, 0.03, 0.03, sombre, { x: -0.09, z: -0.06, ry: 0.5 }); w.box(0.012, 0.006, 0.002, 0x60ff80, { x: -0.085, y: 0.02, z: -0.044, ry: 0.5 }); // groupe électrogène et son voyant
+    g.seg([-0.09, 0.005, -0.06], [0, 0.012, 0], 0.003, NOIR); y0 = 0.014;
   } else {
-    if (robot) { tg.box(0.08, 0.035, 0.1, 0xe8ecf0); for (const s of [-1, 1]) tg.box(0.02, 0.02, 0.1, sombre, { x: s * 0.05, y: 0.01 }); tw.box(0.03, 0.006, 0.004, BLEU, { y: 0.03, z: 0.05 }); tube(0, 0.018, 0.05, 0.007, 0.12 * L); }
-    else if (n === 3) { tg.box(0.08, 0.02, 0.1, sombre); for (const s of [-1, 1]) tg.cyl(0.016, 0.016, 0.14 * L, 8, P, { x: s * 0.022, y: 0.03, z: -0.06, rx: PI / 2 - 0.25 }); }
-    else { tg.add(plaque([[-0.05, -0.06], [0.05, -0.06], [0.045, 0.05], [-0.045, 0.05]], 0.04), P); for (const s of n === 2 ? [-1, 1] : [0]) tube(s * 0.016, 0.02, 0.05, 0.008, 0.16 * L); }
+    const R0 = n === 3 ? 0.15 : 0.13;
+    g.cyl(R0 - 0.015, R0, 0.05, 6, BETON); g.cyl(R0 - 0.014, R0 - 0.014, 0.012, 6, m.C, { y: 0.034 }); w.cyl(R0 - 0.012, R0 - 0.012, 0.004, 6, LUM, { y: 0.026 });
+    g.cyl(R0 - 0.03, R0 - 0.015, 0.012, 6, bord, { y: 0.05 });
+    g.box(0.03, 0.03, 0.004, 0x3a3e44, { x: 0, z: R0 - 0.012, ry: 0 }); // la porte blindée
+    for (let k = 0; k < 3; k++) g.box(0.03, 0.006, 0.004, NOIR, { x: Math.sin(k * 2.1 + 1) * (R0 - 0.02), y: 0.015, z: Math.cos(k * 2.1 + 1) * (R0 - 0.02), ry: k * 2.1 + 1 }); // les ouïes
+    y0 = 0.062;
+    if (n === 3) {
+      g.cyl(0.085, 0.1, 0.022, 6, mix(BETON, BLANC, 0.2), { y: y0 }); w.cyl(0.086, 0.086, 0.004, 6, LUM, { y: y0 + 0.012 });
+      for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.5; g.box(0.06, 0.04, 0.012, sombre, { x: Math.sin(a) * 0.14, z: Math.cos(a) * 0.14, ry: a, rx: -0.25 }); } // les plaques de blindage
+      g.seg([0.1, y0, -0.06], [0.1, y0 + 0.13, -0.06], 0.003, 0x8a8f99); g.ball(0.012, BLANC, { x: 0.1, y: y0 + 0.135, z: -0.06 }, 1); w.ball(0.004, ROUGE, { x: 0.1, y: y0 + 0.152, z: -0.06 }); // le mât de capteurs
+      y0 += 0.022;
+    }
   }
-  if (A.has('blindage')) for (const s of [-1, 1]) tg.box(0.006, 0.03, 0.06, sombre, { x: s * 0.05, y: 0.004 });
-  if (A.has('radar') && !(type === 'antiaerien' && (n >= 2 || robot))) radar(m, 0.1, 0.0, -0.06, 0.025);
-  if (A.has('missiles') && type !== 'antiaerien') { tg.box(0.02, 0.02, 0.05, sombre, { x: -0.05, y: 0.01 }); tg.box(0.02, 0.004, 0.01, m.C, { x: -0.05, y: 0.03, z: 0.02 }); }
-  if (A.has('camouflage')) g.add(plaque([[-0.14, -0.1], [0.12, -0.14], [0.14, 0.1], [-0.1, 0.14]], 0.003), peinture(0x4a5a30, true), { y: robot ? 0.04 : 0.002 });
-  if (A.has('moteur')) { g.box(0.05, 0.035, 0.04, sombre, { x: -0.1, z: 0.07 }); w.cyl(0.004, 0.004, 0.006, 6, FEU, { x: -0.1, y: 0.035, z: 0.07 }); }
-  if (A.has('portee')) { g.seg([0.08, 0, 0.08], [0.08, 0.16, 0.08], 0.0015, NOIR); w.ball(0.004, ROUGE, { x: 0.08, y: 0.162, z: 0.08 }); }
+  g.cyl(0.05, 0.055, 0.008, 12, sombre, { y: y0 }); y0 += 0.008; // la couronne d'orientation
+  const T = m.piece('tourelle', [0, y0, 0]), tg = T.g, tw = T.w;
+  const coque = robot ? 0xe8ecf0 : P, ogive = robot ? 0xf4f6f8 : BLANC;
+  /** Un caisson de missiles : nc × nr alvéoles, de profondeur l, dressé de e radians, posé au-dessus du pivot à la hauteur h (avant : +z). */
+  const caisson = (x, h, z, nc, nr, l, e, c = coque) => {
+    const r = 0.011, W = nc * r * 2.3 + 0.008, H = nr * r * 2.3 + 0.008, q = { x, y: h, z, rx: PI / 2 - e };
+    tg.box(W, l, H, c, q); tg.box(W + 0.004, 0.004, H + 0.004, sombre, { ...q, sy: 1 }); // le caisson et son cadre arrière
+    const ce = Math.cos(e), se = Math.sin(e), fy = h + se * l, fz = z + ce * l;
+    for (let i = 0; i < nc; i++) for (let j = 0; j < nr; j++) {
+      const dx = (i - (nc - 1) / 2) * r * 2.3, dv = (j - (nr - 1) / 2) * r * 2.3;
+      const px = x + dx, py = fy + dv * ce, pz = fz - dv * se;
+      tg.cyl(r * 0.85, r * 0.85, 0.004, 8, j === 0 && i === 0 && !robot ? m.C : ogive, { x: px, y: py, z: pz, rx: PI / 2 - e }); // les opercules
+    }
+    tw.box(W * 0.8, 0.004, 0.003, LUM, { x, y: h + H / 2 * ce + 0.002, z: z - H / 2 * se + 0.01, rx: PI / 2 - e }); // le liseré lumineux
+  };
+  const berceau = (W, h) => { for (const s of [-1, 1]) tg.box(0.008, h, 0.04, sombre, { x: s * W / 2, z: -0.01 }); }; // les flasques du berceau
+  if (type === 'antiaerien') {
+    tg.box(0.08, 0.025, 0.07, coque); tg.box(0.06, 0.006, 0.05, sombre, { y: 0.025 });
+    if (robot) { berceau(0.11, 0.05); for (const s of [-1, 1]) caisson(s * 0.04, 0.04, -0.03, 2, 3, 0.1 * L, 0.85); }
+    else if (n === 1) { berceau(0.07, 0.045); caisson(0, 0.04, -0.03, 2, 2, 0.09 * L, 0.75); }
+    else if (n === 2) { berceau(0.09, 0.05); caisson(0, 0.045, -0.035, 3, 2, 0.1 * L, 0.8); }
+    else { berceau(0.12, 0.05); for (const s of [-1, 1]) caisson(s * 0.035, 0.045, -0.035, 2, 3, 0.11 * L, 0.85); }
+    if (n >= 2 || robot) { const p = radar(m, -0.09, y0 + 0.01, -0.08, 0.03, robot ? 0xeef1f4 : ACIER); p.g.box(0.004, 0.02, 0.004, NOIR, { y: -0.004 }); }
+  } else if (type === 'antinavire') {
+    tg.box(0.1, 0.02, 0.1, coque, { z: -0.01 }); berceau(0.1, 0.035);
+    const nb = robot ? 4 : n === 1 ? 2 : n === 2 ? 4 : 6, cols = nb <= 2 ? 2 : nb === 4 ? 2 : 3, rows = nb / cols, e = 0.35, l = (robot ? 0.2 : 0.17 + n * 0.015) * L;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const x = (i - (cols - 1) / 2) * 0.03, h = 0.03 + j * 0.028, z = -0.06;
+      tg.cyl(0.013, 0.013, l, 10, coque, { x, y: h, z, rx: PI / 2 - e }); // le conteneur, à l'oblique
+      tg.cyl(0.0145, 0.0145, 0.006, 10, sombre, { x, y: h, z, rx: PI / 2 - e }); tg.cyl(0.0145, 0.0145, 0.006, 10, sombre, { x: x, y: h + Math.sin(e) * l * 0.6, z: z + Math.cos(e) * l * 0.6, rx: PI / 2 - e });
+      tg.cyl(0.011, 0.011, 0.004, 10, robot ? BLEU : j === rows - 1 ? m.C : ogive, { x, y: h + Math.sin(e) * l, z: z + Math.cos(e) * l, rx: PI / 2 - e });
+    }
+    tg.box(0.025, 0.03, 0.03, sombre, { x: 0.055, y: 0.02, z: 0.03 }); tw.box(0.012, 0.008, 0.002, ROUGE, { x: 0.055, y: 0.035, z: 0.046 }); // le poste de visée
+  } else if (type === 'antichar') {
+    if (n === 1 && !robot) {
+      for (let k = 0; k < 3; k++) { const a = k * 2.094; tg.seg([0, 0.035, 0], [Math.sin(a) * 0.05, -0.006, Math.cos(a) * 0.05 - 0.01], 0.003, sombre); } // le trépied
+      tg.cyl(0.011, 0.011, 0.11 * L, 10, coque, { y: 0.04, z: -0.05, rx: PI / 2 - 0.08 }); tg.cyl(0.009, 0.009, 0.004, 10, ogive, { y: 0.049, z: 0.06 * L, rx: PI / 2 - 0.08 });
+      tg.box(0.02, 0.018, 0.03, sombre, { x: 0.02, y: 0.035, z: -0.01 }); tw.box(0.008, 0.008, 0.002, ROUGE, { x: 0.02, y: 0.044, z: 0.006 }); // la lunette
+    } else {
+      const k = robot || n === 3 ? 2 : 1;
+      tg.add(plaque([[-0.045, -0.05], [0.045, -0.05], [0.04, 0.035], [0.015, 0.055], [-0.015, 0.055], [-0.04, 0.035]], 0.04), coque);
+      tg.box(0.07, 0.006, 0.07, sombre, { y: 0.04, z: -0.005 });
+      for (const s of [-1, 1]) for (let j = 0; j < k; j++) { const x = s * 0.052, h = 0.012 + j * 0.022;
+        tg.box(0.02, 0.02, 0.1 * L, sombre, { x, y: h, z: 0.0 }); tg.cyl(0.007, 0.007, 0.004, 8, ogive, { x: x - 0.004, y: h + 0.01, z: 0.05 * L, rx: PI / 2 }); tg.cyl(0.007, 0.007, 0.004, 8, ogive, { x: x + 0.004, y: h + 0.01, z: 0.05 * L, rx: PI / 2 }); }
+      tg.ball(0.016, sombre, { y: 0.05, z: 0.03 }, 1); tw.cyl(0.008, 0.008, 0.004, 10, robot ? BLEU : ROUGE, { y: 0.05, z: 0.045, rx: PI / 2 }); // la boule de visée
+    }
+  } else {
+    const r = robot ? 0.045 : n === 1 ? 0.03 : 0.04, ng = robot || n === 3 ? 2 : 1;
+    tg.ball(r, coque, { y: r * 0.7, sy: 0.75 }, 1); tg.cyl(r * 1.05, r * 1.1, 0.01, 10, sombre);
+    for (let i = 0; i < ng; i++) { const x = ng === 1 ? 0 : (i - 0.5) * r * 1.4;
+      tg.cyl(0.011, 0.011, 0.03, 8, sombre, { x, y: r * 0.6, z: r * 0.5, rx: PI / 2 });
+      for (let k = 0; k < 6; k++) tg.cyl(0.0025, 0.0025, 0.05 * L, 4, NOIR, { x: x + Math.cos(k) * 0.006, y: r * 0.6 + Math.sin(k) * 0.006, z: r * 0.5 + 0.03, rx: PI / 2 }); } // les canons rotatifs
+    tw.box(r * 0.9, 0.006, 0.003, robot ? BLEU : ROUGE, { y: r * 1.05, z: r * 0.75 }); // l'œil du capteur
+    if (n >= 2 && !robot) { tg.box(0.006, 0.03, 0.05, sombre, { x: -r - 0.006, y: 0.004 }); tg.box(0.006, 0.03, 0.05, sombre, { x: r + 0.006, y: 0.004 }); }
+    if (n === 3 || robot) { tg.box(0.03, 0.025, 0.035, sombre, { y: 0.004, z: -r - 0.01 }); } // la réserve de munitions
+  }
+  // ── les améliorations, visibles
+  if (A.has('blindage')) for (const s of [-1, 1]) tg.box(0.008, 0.035, 0.07, sombre, { x: s * 0.065, y: 0.004, rz: s * 0.15 });
+  if (A.has('radar') && !(type === 'antiaerien' && (n >= 2 || robot))) radar(m, 0.1, y0 - 0.008, -0.07, 0.025);
+  if (A.has('missiles') && type === 'antiinfanterie') caisson(0.06, 0.03, -0.03, 1, 2, 0.05, 0.6);
+  if (A.has('camouflage')) g.add(plaque([[-0.15, -0.11], [0.13, -0.15], [0.15, 0.11], [-0.11, 0.15]], 0.003), peinture(0x4a5a30, true), { y: y0 - 0.004 });
+  if (A.has('moteur')) { g.box(0.05, 0.035, 0.04, sombre, { x: -0.1, z: 0.08 }); w.cyl(0.004, 0.004, 0.006, 6, FEU, { x: -0.1, y: 0.035, z: 0.08 }); }
+  if (A.has('portee')) { g.seg([0.09, 0, 0.09], [0.09, 0.17, 0.09], 0.0015, NOIR); w.ball(0.004, ROUGE, { x: 0.09, y: 0.172, z: 0.09 }); }
   return finir(m);
 }
 
@@ -440,15 +497,8 @@ export function modeleLaboratoire(C) {
   w.ball(0.006, BLEU, { x: 0.13, y: 0.155, z: 0.018 });
   return finir(m);
 }
-/** Une défense côtière de la base (niveau 4) : bunker bas et sa batterie de deux canons (pièce 'tourelle'). */
-export function modeleBatterie(C) {
-  const m = nouveau(C, new Set(), BETON), { g, w } = m;
-  g.cyl(0.13, 0.15, 0.04, 8, BETON); g.box(0.1, 0.03, 0.06, mix(BETON, NOIR, 0.1), { x: -0.1, z: -0.06 }); w.box(0.07, 0.006, 0.004, 0xfff0c8, { x: -0.1, y: 0.015, z: -0.029 });
-  g.cyl(0.05, 0.05, 0.004, 10, C, { y: 0.04 });
-  const T = m.piece('tourelle', [0, 0.04, 0]); T.g.add(plaque([[-0.06, -0.05], [0.06, -0.05], [0.05, 0.05], [-0.05, 0.05]], 0.04), mix(C, OLIVE, 0.6));
-  for (const s of [-1, 1]) T.g.cyl(0.007, 0.008, 0.16, 8, NOIR, { x: s * 0.02, y: 0.02, z: 0.05, rx: PI / 2 });
-  return finir(m);
-}
+/** Une défense côtière de la base (niveau 4) : la batterie antinavire de niveau 3 (casemate, conteneurs de missiles : pièce 'tourelle'). */
+export const modeleBatterie = (C) => modeleDefense('antinavire', 3, false, C);
 /** Un cratère d'obus : cuvette sombre et bourrelet de terre. */
 export function modeleCratere() {
   const g = new Geo(); g.cyl(0.11, 0.12, 0.006, 10, 0x6a5a48); g.cyl(0.08, 0.09, 0.008, 10, 0x2a2420); g.cyl(0.04, 0.05, 0.009, 8, 0x1a1614);

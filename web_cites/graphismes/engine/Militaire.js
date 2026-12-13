@@ -448,9 +448,8 @@ export class Militaire {
     const fx = this.bud.fx, n = d.niveau ?? 1, taux = { antiinfanterie: 2.2, antichar: 0.45, antiaerien: 1.6, antinavire: 0.35 }[d.type] || 1;
     d.feu = (d.feu ?? Math.random()) + dt * taux * (0.7 + n * 0.2 + (d.robot ? 0.4 : 0)) * fx; if (d.feu < 1) return; d.feu--;
     const a = _u.set(d.c.x + Math.sin(d.tour) * 0.16, y + 0.18, d.c.z + Math.cos(d.tour) * 0.16), b = _w.copy(cible).add(_v.set(R() * 0.5, d.type === 'antiaerien' ? R() * 0.6 : 0, R() * 0.5));
-    const missile = (n >= 3 || d.robot || d.ameliorations?.includes('missiles')) && Math.random() < 0.3;
-    if (d.type === 'antiaerien') this.tirer(missile ? 'missile' : 'flak', a, b);
-    else this.tirer(missile ? 'missile' : d.type === 'antiinfanterie' ? 'traceur' : 'obus', a, b);
+    const missile = d.type !== 'antiinfanterie' || (d.ameliorations?.includes('missiles') && Math.random() < 0.3); // (les défenses sont des sites de missiles)
+    this.tirer(missile ? 'missile' : 'traceur', a, b);
   }
   /** Les salves des combats du mois, les ripostes autour des objectifs en combat, les projectiles en vol, les explosions. */
   effets(dt, t) {
