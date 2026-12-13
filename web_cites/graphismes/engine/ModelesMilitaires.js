@@ -51,38 +51,61 @@ function radar(m, x, y, z, r = 0.03, c = ACIER) {
 }
 
 // ── Infanterie ───────────────────────────────────────────────
+/** Une demi-sphère (dôme) de rayon r, base en y = 0. */
+const dome = (geo, r, c, t = {}) => geo.add(new THREE.SphereGeometry(r, 10, 5, 0, PI * 2, 0, PI / 2), c, t);
+/** Un fantassin, de trois genres : 'classique' (figurine trapue, gros casque, gros fusil), 'moderne' (exosquelette : épaulières,
+ *  visière lumineuse, réacteurs dorsaux), 'robot' (drone bipède à jambes inversées et œil-capteur). Jambes : pièces jambeG / jambeD. */
 function soldat(m, genre) {
   const { g, w, P, C, A } = m, robot = genre === 'robot', mod = genre === 'moderne';
-  const tenue = robot ? ACIER : P, sombre = robot ? 0x4a4f58 : mix(OLIVE, NOIR, 0.4);
-  for (const s of [-1, 1]) { // les jambes, pivot à la hanche
-    const j = m.piece(s < 0 ? 'jambeG' : 'jambeD', [s * 0.011, 0.054, 0]);
-    j.g.box(robot ? 0.01 : 0.014, 0.046, robot ? 0.012 : 0.016, robot ? 0x5a606a : tenue, { y: -0.046 });
-    j.g.box(0.016, 0.009, 0.022, robot ? NOIR : 0x2a2520, { y: -0.054, z: 0.003 });
-    if (mod || A.has('blindage')) j.g.box(0.016, 0.01, 0.006, sombre, { y: -0.03, z: 0.009 });
+  const tenue = robot ? 0xd8dce2 : P, sombre = robot ? 0x3a3f48 : mix(OLIVE, NOIR, 0.45), LUM = robot ? ROUGE : 0x7ff0ff;
+  let yArme, xArme = 0.012, L = A.has('portee') ? 0.085 : 0.06;
+  if (genre === 'classique') { // ── la figurine : tête et casque énormes, corps court, petites jambes
+    for (const s of [-1, 1]) {
+      const j = m.piece(s < 0 ? 'jambeG' : 'jambeD', [s * 0.011, 0.034, 0]);
+      j.g.box(0.015, 0.026, 0.017, tenue, { y: -0.026 }); j.g.box(0.019, 0.012, 0.026, 0x3a2a20, { y: -0.036, z: 0.004 });
+    }
+    g.box(0.04, 0.036, 0.028, tenue, { y: 0.032 }); g.box(0.042, 0.007, 0.03, 0x5a4030, { y: 0.034 }); g.box(0.008, 0.007, 0.004, 0xd8c040, { y: 0.034, z: 0.015 }); // le ceinturon et sa boucle
+    for (const s of [-1, 1]) g.box(0.012, 0.026, 0.013, tenue, { x: s * 0.025, y: 0.042, z: 0.01, rx: -0.9 }); // les bras, en joue
+    g.ball(0.021, PEAU, { y: 0.088 }, 1); for (const s of [-1, 1]) g.box(0.004, 0.006, 0.002, NOIR, { x: s * 0.008, y: 0.088, z: 0.02 }); // la tête et ses yeux
+    dome(g, 0.026, mix(tenue, OLIVE, 0.3), { y: 0.093 }); g.cyl(0.03, 0.03, 0.004, 12, mix(tenue, NOIR, 0.25), { y: 0.092 }); g.box(0.012, 0.008, 0.004, C, { y: 0.106, z: 0.024 }); // le gros casque, l'insigne
+    g.box(0.03, 0.03, 0.014, 0x7a6a4a, { y: 0.03, z: -0.02 }); g.cyl(0.006, 0.006, 0.03, 6, 0x9a8a5a, { y: 0.06, z: -0.02, rz: PI / 2, x: -0.015 }); // le sac et sa couverture roulée
+    yArme = 0.05; L *= 1.15;
+    g.box(0.008, 0.012, L, 0x4a3a2a, { x: xArme, y: yArme, z: L / 2 - 0.006 }); g.box(0.006, 0.006, 0.02, NOIR, { x: xArme, y: yArme + 0.004, z: L + 0.004 }); // le gros fusil (crosse de bois)
+  } else if (mod) { // ── l'exosquelette
+    for (const s of [-1, 1]) {
+      const j = m.piece(s < 0 ? 'jambeG' : 'jambeD', [s * 0.013, 0.056, 0]);
+      j.g.box(0.017, 0.026, 0.019, tenue, { y: -0.026 }); j.g.box(0.02, 0.012, 0.012, C, { y: -0.03, z: 0.008 }); // la cuisse, la genouillère
+      j.g.box(0.019, 0.026, 0.021, sombre, { y: -0.052 }); j.g.seg([s * 0.011, -0.004, -0.006], [s * 0.011, -0.046, -0.006], 0.0018, ACIER); // le tibia renforcé, le vérin
+      j.g.box(0.022, 0.008, 0.028, NOIR, { y: -0.058, z: 0.004 });
+    }
+    g.box(0.034, 0.024, 0.024, sombre, { y: 0.048 }); g.box(0.044, 0.03, 0.03, tenue, { y: 0.066 }); g.box(0.028, 0.008, 0.004, mix(tenue, BLANC, 0.15), { y: 0.08, z: 0.015 }); // le bassin, la cuirasse
+    w.box(0.012, 0.004, 0.003, LUM, { y: 0.07, z: 0.0165 }); // le voyant de poitrine
+    for (const s of [-1, 1]) { g.box(0.024, 0.016, 0.03, C, { x: s * 0.03, y: 0.084, rz: -s * 0.25 }); g.box(0.012, 0.028, 0.014, sombre, { x: s * 0.03, y: 0.056, z: 0.008, rx: -0.8 }); } // les épaulières, les bras
+    g.box(0.022, 0.02, 0.024, tenue, { y: 0.095 }); dome(g, 0.0135, tenue, { y: 0.113, sz: 1.05 }); g.box(0.006, 0.006, 0.026, C, { y: 0.122 }); w.box(0.024, 0.006, 0.004, LUM, { y: 0.104, z: 0.012 }); // le casque, sa crête, sa visière
+    g.box(0.03, 0.034, 0.014, sombre, { y: 0.054, z: -0.021 }); for (const sx of [-1, 1]) { g.cyl(0.006, 0.008, 0.02, 8, ACIER, { x: sx * 0.009, y: 0.044, z: -0.03 }); w.cyl(0.005, 0.005, 0.004, 8, A.has('moteur') ? FEU : BLEU, { x: sx * 0.009, y: 0.04, z: -0.03 }); } // les réacteurs
+    yArme = 0.06; g.box(0.01, 0.014, L, 0x2e3238, { x: xArme + 0.004, y: yArme, z: L / 2 - 0.004 }); tw(w, xArme + 0.004, yArme, L);
+  } else { // ── le drone bipède
+    for (const s of [-1, 1]) {
+      const j = m.piece(s < 0 ? 'jambeG' : 'jambeD', [s * 0.014, 0.06, 0]);
+      const H = [0, 0, 0], G = [0, -0.028, -0.012], T = [0, -0.054, 0.004]; // la hanche, le genou (en arrière : jambe inversée), la cheville
+      j.g.seg(H, G, 0.005, tenue); j.g.seg(G, T, 0.004, sombre); j.g.ball(0.006, sombre, { y: G[1], z: G[2] }); j.g.seg([0, -0.01, -0.004], [0, -0.03, -0.016], 0.002, ACIER);
+      j.g.box(0.014, 0.005, 0.024, sombre, { y: -0.06, z: 0.008 }); // le pied
+    }
+    g.box(0.03, 0.03, 0.026, tenue, { y: 0.06 }); g.box(0.032, 0.008, 0.028, C, { y: 0.075 }); g.box(0.02, 0.012, 0.03, sombre, { y: 0.054, z: -0.004 });
+    g.box(0.026, 0.016, 0.024, mix(tenue, BLANC, 0.3), { y: 0.086 }); g.box(0.028, 0.004, 0.026, sombre, { y: 0.102 }); w.cyl(0.004, 0.004, 0.003, 10, LUM, { y: 0.094, z: 0.012, rx: PI / 2 }); // la tête-capteur, son œil
+    g.seg([-0.008, 0.106, -0.006], [-0.008, 0.13, -0.01], 0.0012, NOIR); w.ball(0.0025, BLEU, { x: -0.008, y: 0.131, z: -0.01 });
+    for (const s of [-1, 1]) g.box(0.009, 0.03, 0.01, sombre, { x: s * 0.021, y: 0.05, z: 0.006, rx: -0.6 });
+    yArme = 0.066; xArme = 0.024; g.cyl(0.007, 0.008, L, 8, NOIR, { x: xArme, y: yArme, z: 0.0, rx: PI / 2 }); w.box(0.002, 0.003, L * 0.6, BLEU, { x: xArme + 0.007, y: yArme, z: L * 0.4 }); // le canon du bras droit
   }
-  g.box(robot ? 0.032 : 0.036, 0.042, 0.022, tenue, { y: 0.052 });
-  g.box(0.038, 0.006, 0.024, sombre, { y: 0.052 });
-  for (const s of [-1, 1]) g.box(0.009, 0.034, 0.011, robot ? 0x5a606a : tenue, { x: s * 0.022, y: 0.06, z: 0.008, rx: -0.6 });
-  g.box(0.01, 0.007, 0.013, C, { x: -0.023, y: 0.083 });
-  if (robot) {
-    g.box(0.024, 0.02, 0.022, ACIER, { y: 0.095 }); w.box(0.026, 0.006, 0.004, BLEU, { y: 0.104, z: 0.011 });
-    for (const s of [-1, 1]) g.box(0.014, 0.01, 0.026, C, { x: s * 0.02, y: 0.088 });
-    g.seg([0.008, 0.115, -0.006], [0.008, 0.145, -0.006], 0.0012, NOIR); w.ball(0.003, ROUGE, { x: 0.008, y: 0.146, z: -0.006 });
-  } else {
-    g.ball(0.011, PEAU, { y: 0.104 });
-    g.cyl(mod ? 0.014 : 0.0125, 0.0145, mod ? 0.012 : 0.009, 8, sombre, { y: 0.106 });
-    if (mod) { g.box(0.04, 0.03, 0.026, mix(sombre, ton(P, OLIVE), 0.4), { y: 0.058 }); w.box(0.02, 0.005, 0.005, VERRE, { y: 0.108, z: 0.01 }); }
-  }
-  g.box(0.026, 0.03, 0.012, sombre, { y: 0.056, z: -0.017 }); // le sac
-  const L = A.has('portee') ? 0.09 : robot ? 0.05 : 0.055; // l'arme, tenue devant soi
-  if (robot) g.cyl(0.006, 0.007, L, 6, NOIR, { x: 0.022, y: 0.062, z: 0.0, rx: PI / 2 });
-  else { g.box(0.006, 0.009, L, NOIR, { x: 0.01, y: 0.064, z: L / 2 - 0.004 }); if (mod || A.has('portee')) g.box(0.005, 0.006, 0.016, NOIR, { x: 0.01, y: 0.073, z: 0.012 }); }
-  if (A.has('blindage')) { g.box(0.034, 0.052, 0.004, 0x3a3e44, { x: -0.02, y: 0.028, z: 0.03 }); w.box(0.012, 0.004, 0.005, VERRE, { x: -0.02, y: 0.066, z: 0.031 }); for (const s of [-1, 1]) g.box(0.014, 0.008, 0.02, sombre, { x: s * 0.022, y: 0.088 }); }
-  if (A.has('radar')) { g.seg([-0.01, 0.07, -0.022], [-0.01, 0.14, -0.022], 0.0012, NOIR); g.cyl(0.008, 0.003, 0.004, 8, ACIER, { x: -0.01, y: 0.138, z: -0.022 }); }
-  if (A.has('missiles')) { g.cyl(0.007, 0.007, 0.075, 6, mix(OLIVE, NOIR, 0.2), { x: 0.024, y: 0.09, z: -0.04, rx: PI / 2 }); g.cyl(0.0072, 0.0072, 0.008, 6, C, { x: 0.024, y: 0.09, z: 0.03, rx: PI / 2 }); }
-  if (A.has('camouflage') && !robot) for (const [x, z] of [[-0.008, 0], [0.008, 0.004], [0, -0.008]]) g.ball(0.006, 0x4a6a2a, { x, y: 0.116, z });
-  if (A.has('moteur')) for (const s of [-1, 1]) { g.cyl(0.006, 0.006, 0.03, 6, ACIER, { x: s * 0.008, y: 0.045, z: -0.026 }); w.cyl(0.005, 0.004, 0.006, 6, FEU, { x: s * 0.008, y: 0.039, z: -0.026 }); }
+  // ── les améliorations, visibles
+  if (A.has('blindage')) { g.box(0.034, 0.05, 0.004, 0x3a3e44, { x: -0.022, y: 0.026, z: 0.032 }); w.box(0.012, 0.004, 0.005, VERRE, { x: -0.022, y: 0.062, z: 0.033 }); }
+  if (A.has('radar')) { g.seg([-0.012, 0.07, -0.026], [-0.012, 0.14, -0.026], 0.0012, NOIR); g.cyl(0.008, 0.003, 0.004, 8, ACIER, { x: -0.012, y: 0.138, z: -0.026 }); }
+  if (A.has('missiles')) { g.cyl(0.007, 0.007, 0.07, 6, mix(OLIVE, NOIR, 0.2), { x: 0.026, y: 0.09, z: -0.04, rx: PI / 2 }); g.cyl(0.0072, 0.0072, 0.008, 6, C, { x: 0.026, y: 0.09, z: 0.03, rx: PI / 2 }); }
+  if (A.has('camouflage') && !robot) for (const [x, z] of [[-0.01, 0], [0.01, 0.004], [0, -0.01]]) g.ball(0.007, 0x4a6a2a, { x, y: mod ? 0.124 : 0.118, z });
+  if (A.has('moteur') && !mod) for (const s of [-1, 1]) { g.cyl(0.006, 0.006, 0.03, 6, ACIER, { x: s * 0.008, y: 0.04, z: -0.03 }); w.cyl(0.005, 0.004, 0.006, 6, FEU, { x: s * 0.008, y: 0.034, z: -0.03 }); }
 }
+/** Le liseré lumineux d'une arme futuriste. */
+const tw = (w, x, y, L) => w.box(0.003, 0.003, L * 0.7, 0x7ff0ff, { x: x + 0.0055, y: y + 0.004, z: L * 0.35 });
 
 // ── Véhicules ────────────────────────────────────────────────
 function chenilles(g, W, L) {
@@ -130,34 +153,51 @@ function blinde(m, mod) {
 
 /** Le grand robot piloté : deux jambes massives (genou en avant, pieds à trois orteils), un buste large où le pilote est assis sous une
  *  verrière ronde, un canon au bras droit, un bouclier-pince au bras gauche, un réacteur dorsal qui luit. */
+/** Le grand robot piloté : mech lourd et trapu. Jambes puissantes (pièces jambeG / jambeD : cuisse, genouillère du camp, tibia, pied à
+ *  orteils), bassin, torse large à cockpit-trappe vitré, tête-capteur, épaules massives, bras canon rotatif (droit) et poing blindé (gauche),
+ *  réacteurs dorsaux. */
 function grandRobot(m) {
-  const { g, w, P, C, A } = m, H = 0.24, sombre = 0x3e4148, metal = mix(GRIS, 0x50555e, 0.4);
+  const { g, w, P, C, A } = m, H = 0.2, sombre = 0x34373e, metal = mix(GRIS, 0x50555e, 0.45), clair = mix(ton(P, GRIS), BLANC, 0.15), LUM = 0xffb040;
   for (const s of [-1, 1]) {
-    const j = m.piece(s < 0 ? 'jambeG' : 'jambeD', [s * 0.065, H, 0]);
-    j.g.box(0.05, 0.11, 0.055, P, { y: -0.115 });
-    j.g.ball(0.026, sombre, { y: -0.12, z: 0.012 }, 1);
-    j.g.box(0.044, 0.11, 0.05, metal, { y: -0.225, z: 0.008 });
-    j.g.box(0.046, 0.03, 0.03, C, { y: -0.17, z: 0.03 }); // genouillère aux couleurs du camp
-    for (const a of [-0.45, 0, 0.45]) j.g.box(0.018, 0.016, 0.06, sombre, { y: -H, z: 0.025, ry: a, x: Math.sin(a) * 0.02 });
-    j.g.box(0.03, 0.016, 0.03, sombre, { y: -H, z: -0.025 });
-    if (A.has('blindage')) j.g.box(0.05, 0.07, 0.008, mix(sombre, ton(P, GRIS), 0.3), { y: -0.21, z: 0.036 });
+    const j = m.piece(s < 0 ? 'jambeG' : 'jambeD', [s * 0.075, H, 0]);
+    j.g.ball(0.034, sombre, {}, 1); // la rotule de hanche
+    j.g.box(0.072, 0.085, 0.074, P, { y: -0.09 }); j.g.box(0.076, 0.03, 0.06, clair, { y: -0.06, z: 0.008 }); // la cuisse
+    j.g.seg([s * 0.04, -0.02, -0.035], [s * 0.04, -0.15, -0.04], 0.006, ACIER); // le vérin
+    j.g.ball(0.03, sombre, { y: -0.1, z: 0.004 }, 1); j.g.box(0.06, 0.05, 0.02, C, { y: -0.125, z: 0.042, rx: -0.2 }); // le genou et sa genouillère
+    j.g.box(0.066, 0.075, 0.07, metal, { y: -0.185, z: 0.0 }); j.g.box(0.07, 0.04, 0.012, clair, { y: -0.17, z: 0.037 }); // le tibia
+    j.g.box(0.08, 0.022, 0.06, sombre, { y: -H, z: -0.012 }); for (const a of [-0.35, 0.35]) j.g.box(0.026, 0.018, 0.05, sombre, { x: Math.sin(a) * 0.022, y: -H, z: 0.035, ry: a }); // le pied et ses orteils
+    if (A.has('blindage')) j.g.box(0.06, 0.06, 0.008, mix(sombre, ton(P, GRIS), 0.3), { y: -0.2, z: 0.034 });
   }
-  g.box(0.16, 0.05, 0.07, sombre, { y: H - 0.02 });
-  g.add(plaque([[-0.1, -0.07], [0.1, -0.07], [0.11, 0.02], [0.06, 0.07], [-0.06, 0.07], [-0.11, 0.02]], 0.1), P, { y: H + 0.02 });
-  g.box(0.21, 0.012, 0.13, C, { y: H + 0.12 });
-  g.add(plaque([[-0.08, -0.05], [0.08, -0.05], [0.07, 0.04], [-0.07, 0.04]], 0.03), P, { y: H + 0.132 });
-  w.ball(0.045, VERRE, { y: H + 0.085, z: 0.06, sx: 1.1, sy: 0.8, sz: 0.7 }, 1);
-  g.box(0.07, 0.01, 0.02, sombre, { y: H + 0.04, z: 0.075 });
-  for (const s of [-1, 1]) { w.box(0.012, 0.01, 0.004, 0xfff2c0, { x: s * 0.05, y: H + 0.05, z: 0.072 }); g.box(0.05, 0.06, 0.07, P, { x: s * 0.13, y: H + 0.07 }); }
-  g.cyl(0.016, 0.018, 0.1, 8, sombre, { x: 0.15, y: H + 0.05, z: 0.0, rx: PI / 2 }); g.cyl(0.008, 0.008, (A.has('portee') ? 0.16 : 0.1), 6, NOIR, { x: 0.15, y: H + 0.058, z: 0.08, rx: PI / 2 }); // le canon du bras droit
-  g.box(0.012, 0.11, 0.09, metal, { x: -0.165, y: H - 0.02, z: 0.02 }); g.box(0.004, 0.09, 0.07, C, { x: -0.172, y: H - 0.01, z: 0.02 }); // le bouclier
-  g.cyl(0.035, 0.035, 0.08, 8, sombre, { y: H + 0.06, z: -0.08 }); w.cyl(0.022, 0.022, 0.07, 8, A.has('moteur') ? FEU : BLEU, { y: H + 0.065, z: -0.1 });
-  g.seg([0.05, H + 0.16, -0.03], [0.05, H + 0.24, -0.04], 0.0015, NOIR);
-  if (A.has('moteur')) for (const s of [-1, 1]) { g.cyl(0.012, 0.016, 0.06, 6, sombre, { x: s * 0.05, y: H + 0.12, z: -0.1 }); w.cyl(0.011, 0.011, 0.005, 6, FEU, { x: s * 0.05, y: H + 0.18, z: -0.1 }); }
-  if (A.has('missiles')) { g.box(0.06, 0.04, 0.05, sombre, { x: -0.12, y: H + 0.13 }); for (let k = 0; k < 4; k++) g.cyl(0.006, 0.006, 0.006, 6, C, { x: -0.135 + (k % 2) * 0.03, y: H + 0.14 + (k >> 1) * 0.015, z: 0.025, rx: PI / 2 }); }
-  if (A.has('radar')) radar(m, 0.06, H + 0.16, -0.02, 0.03);
-  if (A.has('blindage')) g.box(0.12, 0.06, 0.01, mix(sombre, GRIS, 0.5), { y: H + 0.02, z: 0.072 });
-  if (A.has('camouflage')) g.box(0.16, 0.012, 0.08, 0x4a5a30, { y: H + 0.162 });
+  g.box(0.12, 0.045, 0.08, sombre, { y: H - 0.02 }); // le bassin
+  g.add(plaque([[-0.11, -0.075], [0.11, -0.075], [0.125, 0.02], [0.085, 0.085], [-0.085, 0.085], [-0.125, 0.02]], 0.12), P, { y: H + 0.02 }); // le torse
+  g.add(plaque([[-0.1, -0.07], [0.1, -0.07], [0.11, 0.02], [0.075, 0.075], [-0.075, 0.075], [-0.11, 0.02]], 0.02), clair, { y: H + 0.14 });
+  g.box(0.24, 0.012, 0.03, C, { y: H + 0.12, z: -0.03 }); // la bande du camp
+  // le cockpit : trappe blindée encadrée, vitrage, phares
+  g.box(0.1, 0.07, 0.012, sombre, { y: H + 0.04, z: 0.085, rx: -0.15 }); w.box(0.07, 0.03, 0.006, VERRE, { y: H + 0.07, z: 0.091, rx: -0.15 }); g.box(0.09, 0.008, 0.006, clair, { y: H + 0.058, z: 0.094, rx: -0.15 });
+  for (const s of [-1, 1]) w.box(0.014, 0.008, 0.004, 0xfff2c0, { x: s * 0.07, y: H + 0.1, z: 0.07 });
+  // la tête-capteur
+  g.box(0.06, 0.035, 0.05, metal, { y: H + 0.16, z: 0.02 }); w.box(0.05, 0.008, 0.004, LUM, { y: H + 0.176, z: 0.046 }); g.box(0.062, 0.006, 0.052, sombre, { y: H + 0.195, z: 0.02 });
+  g.seg([0.025, H + 0.2, -0.0], [0.03, H + 0.27, -0.01], 0.0015, NOIR);
+  // les épaules et les bras
+  for (const s of [-1, 1]) {
+    const x = s * 0.15;
+    g.ball(0.035, sombre, { x: s * 0.13, y: H + 0.1 }, 1); g.box(0.075, 0.05, 0.09, P, { x, y: H + 0.11, rz: -s * 0.15 }); g.box(0.08, 0.012, 0.094, C, { x, y: H + 0.16, rz: -s * 0.15 }); // l'épaulière
+    g.box(0.045, 0.08, 0.05, metal, { x: s * 0.16, y: H + 0.03 }); g.ball(0.022, sombre, { x: s * 0.16, y: H + 0.03 }, 1); // le bras
+  }
+  // bras droit : le canon rotatif ; bras gauche : le poing blindé
+  g.box(0.055, 0.055, 0.09, sombre, { x: 0.16, y: H - 0.03, z: 0.03 });
+  const Lc = A.has('portee') ? 0.16 : 0.11; g.cyl(0.022, 0.022, 0.02, 10, metal, { x: 0.16, y: H - 0.003, z: 0.075, rx: PI / 2 });
+  for (let k = 0; k < 6; k++) g.cyl(0.005, 0.005, Lc, 6, NOIR, { x: 0.16 + Math.cos(k) * 0.012, y: H - 0.003 + Math.sin(k) * 0.012, z: 0.09, rx: PI / 2 });
+  g.box(0.06, 0.06, 0.07, P, { x: -0.16, y: H - 0.05, z: 0.015 }); g.box(0.062, 0.05, 0.045, sombre, { x: -0.16, y: H - 0.09, z: 0.03 }); for (let k = 0; k < 3; k++) g.box(0.012, 0.012, 0.018, metal, { x: -0.178 + k * 0.018, y: H - 0.07, z: 0.058 }); // l'avant-bras et le poing
+  // les réacteurs dorsaux
+  g.box(0.14, 0.09, 0.04, sombre, { y: H + 0.04, z: -0.09 });
+  for (const s of [-1, 1]) { g.cyl(0.022, 0.028, 0.06, 10, metal, { x: s * 0.045, y: H + 0.02, z: -0.115 }); w.cyl(0.018, 0.018, 0.006, 10, A.has('moteur') ? FEU : BLEU, { x: s * 0.045, y: H + 0.015, z: -0.115 }); }
+  // les améliorations
+  if (A.has('missiles')) { g.box(0.07, 0.045, 0.06, sombre, { x: -0.1, y: H + 0.17, z: -0.03 }); for (let k = 0; k < 6; k++) g.cyl(0.006, 0.006, 0.006, 6, k ? BLANC : C, { x: -0.12 + (k % 3) * 0.02, y: H + 0.18 + (k > 2 ? 0.018 : 0), z: 0.0, rx: PI / 2 }); }
+  if (A.has('radar')) radar(m, 0.08, H + 0.16, -0.05, 0.03);
+  if (A.has('moteur')) for (const s of [-1, 1]) { g.cyl(0.012, 0.016, 0.05, 6, sombre, { x: s * 0.06, y: H + 0.13, z: -0.11 }); w.cyl(0.011, 0.011, 0.005, 6, FEU, { x: s * 0.06, y: H + 0.18, z: -0.11 }); }
+  if (A.has('blindage')) g.box(0.13, 0.05, 0.012, mix(sombre, GRIS, 0.5), { y: H + 0.0, z: 0.085 });
+  if (A.has('camouflage')) g.box(0.18, 0.012, 0.1, 0x4a5a30, { y: H + 0.162 });
 }
 
 // ── Aviation ─────────────────────────────────────────────────
