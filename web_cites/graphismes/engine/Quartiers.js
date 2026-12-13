@@ -1069,7 +1069,7 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
     const pts = s.p.filter(([, , z]) => !(q.cote && z > 0.2)).map(([, x, z]) => [x, z]);
     if (pietons) voies.push(...allees(m, PLACE[q.id] ?? 0.15, rng));
     if (s.rues !== 'acces' && !dense) for (let i = 1; i < pts.length; i++) { rue(m, ep, ...pts[i - 1], ...pts[i]); voies.push([pts[i - 1], pts[i]]); }
-    if (s.rues === 'acces' || !pts.length) { if (!dense) for (const [x, z] of pts) { const d = Math.hypot(x, z); if (d < 0.15) continue; const v = [[x, z], [x / d * 0.88, z / d * 0.88]]; rue(m, ep, ...v[0], ...v[1]); voies.push(v); }
+    if (s.rues === 'acces' || (ep === 'moderne' && q.cote) || !pts.length) { if (!dense) for (const [x, z] of pts) { const d = Math.hypot(x, z); if (d < 0.15) continue; const v = [[x, z], [x / d * 0.88, z / d * 0.88]]; rue(m, ep, ...v[0], ...v[1]); voies.push(v); }
     } else for (let k = 0; k < 6; k++) if (liens >> k & 1) { // (du bâtiment le plus proche au milieu de chaque côté relié, où arrivent les routes et les rues des voisins ; mode dense : ces seules chaussées, entre les îlots)
       const a = (k + 0.5) * Math.PI / 3, b = [Math.sin(a) * BORD, Math.cos(a) * BORD], p = pts.reduce((u, w) => Math.hypot(w[0] - b[0], w[1] - b[1]) < Math.hypot(u[0] - b[0], u[1] - b[1]) ? w : u);
       rue(m, ep, ...p, ...b); voies.push([p, b]); (m.rues ||= []).push([p, b]);
@@ -1190,7 +1190,7 @@ export const quartiersDe = ep => QUARTIERS.filter(q => specDe(q, ep)).map(q => `
 /** Un quartier traversable a des rues de bord à bord (en étoile ; en mode dense, ses chaussées vers les côtés reliés : CATALOG.liens, voir
  *  Buildings.relier) ; à refaire quand sa spécification change (baseModerne), sinon ses chaussées partent vers les six côtés. */
 const traversable = s => s.rues !== false && !!(s.c || s.r?.length);
-function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s) || (s.rues !== false && s.rues !== 'acces' && !!s.p?.length); c.liens = c.traverse; } // (liens : ses rues ne vont qu'aux côtés reliés, Buildings.relier)
+function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s) || (s.rues !== false && s.rues !== 'acces' && !!s.p?.length && !(c.epoque === 'moderne' && c.rule === 'coast')); c.liens = c.traverse; } // (liens : ses rues ne vont qu'aux côtés reliés, Buildings.relier) (moderne au bord de l'eau : pas traversable, tourné vers la mer ses côtés ne tombent pas sur ceux de la grille)
 CATEGORIES.quartiers = 'Quartiers';
 for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUARTIERS) {
   const s = specDe(q, ep);
