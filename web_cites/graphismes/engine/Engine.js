@@ -36,6 +36,9 @@ function ombres(n) {
  *  (≈ 1,5 à 3 Go selon l'appareil ; le GPU y compte, la mémoire étant partagée) : Ultra 2K demandait ≈ 2,5 Go sur un iPad Pro 13". */
 export const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0));
 const PIXELS_IOS = 4e6; // pixels rendus au plus sur iOS (les cibles de rendu du post-traitement suivent : ≈ 1 Go en Ultra 2K au lieu de 2,5)
+// pixels rendus au plus ailleurs : ceux d'un écran 4K. Ultra 2K (ssaa 1,5) suréchantillonne un écran 1440p jusque-là ; sur un écran Retina
+// (dpr 2), ssaa × dpr faisait jusqu'à 9 fois les pixels de l'écran (18 millions sur un 4K), avec l'anticrénelage ×4 en plus.
+const PIXELS_MAX = 3840 * 2160;
 /** Les plafonds d'iOS : textures procédurales 1024, ombres 2048 (et PIXELS_IOS dans _resize). */
 function plafonner(q) {
   if (!IOS) return q;
@@ -114,7 +117,7 @@ export class Engine {
     // suréchantillonnage : le canevas est rendu à ssaa × sa taille et le navigateur le réduit à sa taille à l'écran (un filtre boîte à ×2) ;
     // borné par la plus grande texture que permet la carte graphique
     let pr = Math.min(window.devicePixelRatio || 1, this.q.dpr) * (this.q.ssaa || 1);
-    if (IOS) pr = Math.min(pr, Math.sqrt(PIXELS_IOS / (w * h)));
+    pr = Math.min(pr, Math.sqrt((IOS ? PIXELS_IOS : PIXELS_MAX) / (w * h)));
     this.renderer.setPixelRatio(Math.min(pr, this.renderer.capabilities.maxTextureSize / Math.max(w, h, 1)));
     this.renderer.setSize(w, h, false);
     if (this.sizeEl === this.container) { this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%'; }
