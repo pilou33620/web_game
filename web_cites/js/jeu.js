@@ -17,10 +17,11 @@ import * as S from '../graphismes/ville/simulation.js';
 import * as P from '../graphismes/ville/politique.js'; // politique (lois, opinion, élections)
 import { DIRIGEANTS, CLES, REGLAGES, attribuer } from '../graphismes/ville/ia/dirigeants.js'; // ia (le socle des dirigeants)
 import * as Cons from '../graphismes/ville/ia/conseiller.js'; // ia
+import { Tuto } from './tuto.js';
 import * as Dip from '../graphismes/ville/ia/diplomate.js'; // ia (humeur : agenda et raisons, s'il l'expose)
 
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('fr-FR'), signe = (n) => (n > 0 ? '+' : '') + fmt(n);
-const CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller', CLE_STYLE = 'web_cites:conseiller-style';
+const CLE_TUTO = 'web_cites:tuto', CLE = 'web_cites:partie', EMPLACEMENTS = [1, 2, 3].map(k => 'web_cites:emplacement' + k), CLE_CONSEIL = 'web_cites:conseiller', CLE_STYLE = 'web_cites:conseiller-style';
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const DUREE_MOIS = 60; // secondes réelles d'une journée de jeu à la vitesse 1 ; une journée (24 h, un cycle jour/nuit) = un mois de simulation
 const ANNULATIONS = 10; // niveaux d'annulation
@@ -150,7 +151,8 @@ function demarrer(monde) {
   m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; avantReglage = null; compris = ''; vuePensees.ile = null;
   attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
-  const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.focus(c.x, c.z + 2, 34);
+  tuto.arreter(false); // (une autre partie : sans le tutoriel)
+  const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.tilt = e.rig.goalTilt = 0.45; e.rig.focus(c.x, c.z + 2, 40); // (vue plongeante sur le centre-ville et l'île autour)
   for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
   document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); disposer();
   for (const o of $('#sCalque').options) if (o.value === 'defenses') o.hidden = !m.militaire;
@@ -804,6 +806,10 @@ for (const el of [$('#conseilStyle'), $('#mStyle')]) {
 }
 
 // ── Tout rafraîchir ──────────────────────────────────────────
+// ── Le tutoriel (tuto.js) ────────────────────────────────────
+const tuto = new Tuto({ get m() { return m; }, get j() { return j; }, get outil() { return outil; }, get onglet() { return onglet; }, get vitesse() { return vitesse; }, rig: e.rig,
+  pause: () => { vitesse = 0; majVitesse(); }, montrerPalette: () => basculer('sans-palette', false), montrerCote: () => basculer('sans-cote', false),
+  fin: () => { try { localStorage.setItem(CLE_TUTO, 'fait'); } catch { /* stockage indisponible */ } compris = ''; majConseil(); } });
 function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
@@ -1119,6 +1125,12 @@ function accueil() {
     const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked });
     monde.graine = graine; demarrer(monde);
   };
+  const premier = !localStorage.getItem(CLE_TUTO) && !sauve; $('#aTuto').classList.toggle('on', premier); // (première visite : le tutoriel en avant)
+  $('#aTuto').onclick = () => {
+    if (resume(CLE) && !confirm('Une partie est en cours : la remplacer par le tutoriel ?')) return;
+    const ile = carte.iles.findIndex(v => v.nom === 'Bordeaux'), graine = graineDe('tutoriel');
+    const monde = S.creerMonde(carte, ile, graine, { difficulte: 'facile', catastrophes: 'aucune', militaire: false }); monde.graine = graine; demarrer(monde); tuto.lancer();
+  };
   $('#aSpectateur').onclick = () => regarder(graineDe($('#aGraine').value.trim()), { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked }, 12 * Number($('#aDuree').value));
   $('#accueil').classList.add('on');
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
@@ -1128,4 +1140,4 @@ $('#chargement').remove();
 { let n = 0; e.on('frame', () => { if (++n === 10) try { localStorage.removeItem(CLE_DEMARRAGE); } catch { /* */ } }); } // (10 images dessinées : les cibles de rendu sont allouées, ce préréglage tient)
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
-window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; } };
+window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto };

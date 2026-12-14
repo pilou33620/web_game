@@ -119,6 +119,14 @@
   .rang::before { content: attr(data-rang); width: 100%; font-size: 11px; color: var(--doux); }
   .tech { flex: 1 1 140px; text-align: left; padding: 5px 7px; font-size: 12px; } .tech.fait { border-color: rgba(123, 224, 138, 0.6); background: rgba(123, 224, 138, 0.12); } .tech.encours { border-color: var(--or); }
   .tech small { display: block; } .tech:disabled.fait, .tech:disabled.encours { opacity: 1; cursor: default; }
+  /* le tutoriel (tuto.js) : la boîte de Margot à la place du conseiller, un cadre qui pulse autour de ce qu'il faut toucher */
+  #tuto { left: var(--sl); bottom: 8px; width: min(360px, calc(100vw - var(--sl) - 16px)); padding: 10px 12px; display: none; z-index: 35; border-color: rgba(255, 201, 77, 0.7); }
+  body.tuto #tuto { display: block; } body.tuto #conseil { display: none; }
+  #tuto p { margin: 6px 0 9px; line-height: 1.45; } #tutoN { color: var(--doux); }
+  #tutoCadre { position: fixed; display: none; z-index: 34; pointer-events: none; border: 3px solid var(--or); border-radius: 10px; box-shadow: 0 0 0 4px rgba(255, 201, 77, 0.3); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(255, 201, 77, 0); } }
+  @media (max-width: 1000px) { #tuto { left: 8px; right: 8px; width: auto; } }
+  @media (prefers-reduced-motion: reduce) { #tutoCadre { animation: none; } }
   /* le mode spectateur : ni outils, ni onglets, ni ce qui modifie la partie ; le panneau de droite : classement et journal de l'archipel */
   body.spectateur :is(#palette, #tPalette, #bPalette, #onglets, #pTresor, #pPop, #pBonheur, #pRCI, #pElec, #pEau, #pDechets, #pTrafic, #pTour, #bAnnuler, #bRefaire, #sCalque, #fin .panneau > p) { display: none; }
 </style>
@@ -151,6 +159,7 @@
   <p class="doux">La France est devenue un archipel. Choisissez votre île de départ : les onze autres sont gouvernées par des IA, à la fois partenaires commerciaux et rivales.
   Bâtissez des quartiers, spécialisez-les, gérez l'eau, l'électricité, les déchets et les transports, ménagez le voisinage, levez l'impôt et commercez d'île en île.</p>
   <div id="reprendre"></div>
+  <p><button id="aTuto">🎓 Apprendre à jouer</button> <small>Margot, votre adjointe, vous guide pas à pas sur l’île de Bordeaux (une dizaine de minutes).</small></p>
   <p><button id="aGraphismes">⚙️ Graphismes</button></p>
   <details><summary>Charger une sauvegarde</summary><div id="aSauvegardes"></div></details>
   <h3>Nouvelle partie</h3>
@@ -167,7 +176,8 @@
   <h3>Sauvegardes</h3><div id="mSauvegardes"></div><small>La sauvegarde automatique a lieu tous les trois mois et à la fermeture.</small>
   <h3>Conseiller</h3><label><input type="checkbox" id="mConseiller"> Afficher les conseils (les 3 meilleures actions du moment et leurs raisons)</label> <label>Style <select id="mStyle" aria-label="Style du conseiller"></select></label>
   <h3>Aide</h3>
-  <p class="doux">Choisissez un quartier dans la palette puis touchez (ou cliquez) une case de votre île ; un quartier ne marche que s'il est relié au centre-ville par d'autres quartiers ou des routes.
+  <p class="doux">Pour apprendre pas à pas : « 🎓 Apprendre à jouer » à l’accueil (Menu → Nouvelle partie).
+  Choisissez un quartier dans la palette puis touchez (ou cliquez) une case de votre île ; un quartier ne marche que s'il est relié au centre-ville par d'autres quartiers ou des routes.
   Au doigt : un toucher fait l'action de l'outil, un appui long inspecte la case (fiche et aperçu) ; deux doigts zooment et tournent, la bulle d'orientation incline la vue.
   Les quartiers montent de niveau (tout seuls pour les zones, avec « Améliorer » pour les équipements) ; aux niveaux 2 et 3, un emplacement de spécialité s'ouvre.
   Bâtissez deux gares, puis ouvrez une ligne de train depuis la fiche d'une gare : la voie se trace seule (elle contourne les quartiers, peut longer les routes) ; autour d'une gare desservie, l'industrie produit plus, le tourisme attire plus et les habitants vont plus vite au travail.

@@ -9,6 +9,7 @@ Ouvrir `index.html` par un serveur web (le launcher de web_game, ou `python3 -m 
 À l'accueil : la difficulté (facile, normal, difficile) et une graine facultative (vide : au hasard ; la même graine, la même difficulté et la même île redonnent la même partie ; elle est rappelée dans le menu).
 La partie est sauvegardée automatiquement tous les trois mois et à la fermeture ; le menu offre en plus trois emplacements (sauver, charger, supprimer), aussi chargeables depuis l'accueil.
 
+- **Tutoriel** (🎓 « Apprendre à jouer », à l'accueil) : Margot, l'adjointe, guide une partie facile sur l'île de Bordeaux, sans catastrophes, en 16 étapes (caméra, compteurs, électricité, eau, déchets, logements, emplois, temps, fiche, budget, besoins, objectifs) ; un cadre montre ce qu'il faut toucher, chaque étape passe seule une fois faite, « Passer le tutoriel » l'arrête. Mis en avant à la première visite.
 - **Construire** : choisir un quartier dans la palette, puis une case de votre île. Une route relie chaque quartier au centre-ville.
 - **Gérer** : impôts, électricité, eau, déchets, transports, santé, sécurité, éducation. Les déficits pèsent sur le bonheur, et le bonheur sur la population.
 - **Budget** (onglet 💶) : impôts, finances du mois (mensualités comprises), budget de six services (50 à 150 %), emprunts (simulateur : taux, mensualité, total, plafond), liste des prêts et remboursement anticipé.
@@ -37,6 +38,7 @@ Sur tablette : un toucher fait l'action de l'outil (puis montre la case), un app
 ```
 index.html             l'interface
 js/jeu.js              le rendu (moteur) et l'interface
+js/tuto.js             le tutoriel (ses étapes : ETAPES)
 graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation
 outils/maj-graphismes.sh
 tests/
@@ -62,6 +64,7 @@ Le workflow `.github/workflows/graphismes-web_cites.yml` le fait chaque lundi et
 
 ```bash
 node tests/jeu.mjs <dossier>      # le jeu dans Chromium, avec des captures
+node tests/tuto.mjs <dossier>     # le tutoriel joué de bout en bout, la caméra de départ
 node tests/ui.mjs <dossier>       # l'interface : accueil, budget, emprunt, réparation, dépollution, calques, ferry, sauvegardes, annuler, tablette
 ```
 
