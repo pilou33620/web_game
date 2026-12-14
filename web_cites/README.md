@@ -10,7 +10,7 @@ Ouvrir `index.html` par un serveur web (le launcher de web_game, ou `python3 -m 
 La partie est sauvegardée automatiquement tous les trois mois et à la fermeture ; le menu offre en plus trois emplacements (sauver, charger, supprimer), aussi chargeables depuis l'accueil.
 
 - **Tutoriel** (🎓 « Apprendre à jouer », à l'accueil) : Margot, l'adjointe, guide une partie facile sur l'île de Bordeaux, sans catastrophes, en 16 étapes (caméra, compteurs, électricité, eau, déchets, logements, emplois, temps, fiche, budget, besoins, objectifs) ; un cadre montre ce qu'il faut toucher, chaque étape passe seule une fois faite, « Passer le tutoriel » l'arrête. Mis en avant à la première visite.
-- **Construire** : choisir un quartier dans la palette, puis une case de votre île. Une route relie chaque quartier au centre-ville.
+- **Construire** : choisir un quartier dans la palette, puis une case de votre île. Au doigt, un appui long sur une case de votre île ouvre la **roue des constructions** : glisser sur une famille (zones, énergie, transports…) déplie ses quartiers, lâcher sur l'un d'eux le bâtit ; lâchée sur place, la roue reste et se touche bulle par bulle (Inspecter, Route, Démolir y sont aussi). Une bulle grisée dit pourquoi c'est impossible ici. Une route relie chaque quartier au centre-ville.
 - **Gérer** : impôts, électricité, eau, déchets, transports, santé, sécurité, éducation. Les déficits pèsent sur le bonheur, et le bonheur sur la population.
 - **Budget** (onglet 💶) : impôts, finances du mois (mensualités comprises), budget de six services (50 à 150 %), emprunts (simulateur : taux, mensualité, total, plafond), liste des prêts et remboursement anticipé.
 - **Météo et événements** : la météo vient de la simulation ; tempêtes et crues sont annoncées dans la barre du haut avec leur délai, comme la grève, la canicule ou la manifestation en cours. Un quartier endommagé se répare depuis sa fiche.
@@ -39,6 +39,7 @@ Sur tablette : un toucher fait l'action de l'outil (puis montre la case), un app
 index.html             l'interface
 js/jeu.js              le rendu (moteur) et l'interface
 js/tuto.js             le tutoriel (ses étapes : ETAPES)
+js/roue.js             la roue des constructions (appui long, au doigt)
 graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation
 outils/maj-graphismes.sh
 tests/

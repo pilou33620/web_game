@@ -18,6 +18,7 @@ import * as P from '../graphismes/ville/politique.js'; // politique (lois, opini
 import { DIRIGEANTS, CLES, REGLAGES, attribuer } from '../graphismes/ville/ia/dirigeants.js'; // ia (le socle des dirigeants)
 import * as Cons from '../graphismes/ville/ia/conseiller.js'; // ia
 import { Tuto } from './tuto.js';
+import { Roue } from './roue.js';
 import * as Dip from '../graphismes/ville/ia/diplomate.js'; // ia (humeur : agenda et raisons, s'il l'expose)
 
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('fr-FR'), signe = (n) => (n > 0 ? '+' : '') + fmt(n);
@@ -269,6 +270,8 @@ const relationTxt = (i) => { const r = Math.round(S.relation(m, i.id, j.id)); re
 const niveau = (x) => (x < 0.05 ? 'sain' : x < 0.3 ? 'faible' : x < 0.6 ? 'moyen' : 'fort');
 const classeNiveau = (x) => (x < 0.05 ? 'bon' : x < 0.3 ? '' : 'mal');
 const envTxt = (env) => `<span class="voisin ${classeNiveau(env.air / 6)}" title="Pollution de l’air (stock)">🌫️ Air ${niveau(env.air / 6)}</span><span class="voisin ${classeNiveau(env.eau / 6)}" title="Pollution de l’eau au bord de la case">💧 Eau ${niveau(env.eau / 6)}</span><span class="voisin ${classeNiveau(env.sol)}" title="Pollution du sol">🟫 Sol ${Math.round(env.sol * 100)} %</span>`;
+const raisonRoute = (C, o) => C.ile !== j.id ? 'Hors de votre île' : o ? 'Case occupée' : !(C.sol || C.fleuve) ? 'Impraticable' : '';
+const raisonDemolir = (o) => o?.ile === j && o.q !== j.quartiers[0] ? '' : 'Rien à démolir chez vous';
 let tBulle = 0;
 function survol(p, mode = outil.mode) {
   const cell = m && e.pickCell(p.x, p.y), b = $('#bulle');
@@ -286,10 +289,10 @@ function survol(p, mode = outil.mode) {
     raison = S.peutPoserDefense(m, j, outil.type, cell.i); e.militaire?.portees?.(true, cell.i);
     html = `<b>${D.icone} ${esc(D.nom)}</b> · ${fmt(D.cout)} €<br>Portée ${p} case${p > 1 ? 's' : ''} : protège ${n} quartier${n > 1 ? 's' : ''}<br>${raison ? `<span class="mal">${esc(raison)}</span>` : '<span class="bon">Toucher pour poser</span>'}`;
   } else if (mode === 'route') {
-    raison = C.ile !== j.id ? 'Hors de votre île' : o ? 'Case occupée' : !(C.sol || C.fleuve) ? 'Impraticable' : '';
+    raison = raisonRoute(C, o);
     html = `🛣️ Route · ${C.fleuve ? ROUTE.cout * 4 + ' € (pont)' : ROUTE.cout + ' €'}<br>${raison ? `<span class="mal">${raison}</span>` : ''}`;
   } else if (mode === 'demolir') {
-    raison = o?.ile === j && o.q !== j.quartiers[0] ? '' : 'Rien à démolir chez vous';
+    raison = raisonDemolir(o);
     html = raison ? `<span class="mal">${raison}</span>` : `🧨 Démolir ${o.q ? esc(TYPES[o.q.type].nom) : o.defense ? esc(S.DEFENSES[o.defense.type].nom) : 'la route'}`;
   } else if (o?.defense) {
     const D = S.DEFENSES[o.defense.type];
@@ -315,13 +318,17 @@ e.on('hover', (p) => survol(p));
 e.on('tap', (p) => {
   if (appuiLong || !j) return; // (l'appui long a déjà inspecté ; le spectateur ne bâtit pas)
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
-  if (outil.mode === 'construire') { const t = outil.type; if (agir(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`) && TYPES[t].unique) choisirOutil('inspecter'); }
-  else if (outil.mode === 'defense') { const t = outil.type; agir(() => S.poserDefense(m, j, t, cell.i), `${S.DEFENSES[t].nom} posée`); }
-  else if (outil.mode === 'route') agir(() => S.poserRoute(m, j, cell.i));
-  else if (outil.mode === 'demolir') agir(() => S.demolir(m, j, cell.i));
-  else inspecter(p);
+  if (outil.mode === 'inspecter') inspecter(p);
+  else if (agirSur(cell, outil.mode, outil.type) && outil.mode === 'construire' && TYPES[outil.type].unique) choisirOutil('inspecter');
   if (p.pointerType !== 'mouse') bulleBreve(p, 'inspecter'); // (au doigt : ce qui est maintenant sur la case)
 });
+/** L'action d'un outil sur une case (le toucher, la roue) : vrai si elle a eu lieu. */
+function agirSur(cell, mode, t) {
+  if (mode === 'construire') return agir(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`);
+  if (mode === 'defense') return agir(() => S.poserDefense(m, j, t, cell.i), `${S.DEFENSES[t].nom} posée`);
+  if (mode === 'route') return agir(() => S.poserRoute(m, j, cell.i));
+  if (mode === 'demolir') return agir(() => S.demolir(m, j, cell.i));
+}
 e.on('rightclick', () => choisirOutil('inspecter'));
 // l'appui long (doigt ou stylet) : inspecter la case, quel que soit l'outil
 let appui = null, appuiLong = false;
@@ -330,7 +337,7 @@ toile.addEventListener('pointerdown', (ev) => {
   appuiLong = false; clearTimeout(appui?.t); appui = null;
   if (ev.pointerType === 'mouse' || !ev.isPrimary) return;
   const p = { x: ev.clientX, y: ev.clientY };
-  appui = { ...p, t: setTimeout(() => { appuiLong = true; appui = null; inspecter(p); bulleBreve(p); /* la fiche, et la bulle de l'outil (aperçu sans bâtir) */ navigator.vibrate?.(15); }, 550) };
+  appui = { ...p, t: setTimeout(() => { appuiLong = true; appui = null; navigator.vibrate?.(15); if (!ouvrirRoue(p, ev.pointerId)) { inspecter(p); bulleBreve(p); } /* (ailleurs : la fiche et la bulle de l'outil) */ }, 550) };
 });
 toile.addEventListener('pointermove', (ev) => { if (appui && Math.hypot(ev.clientX - appui.x, ev.clientY - appui.y) > 10) { clearTimeout(appui.t); appui = null; } });
 for (const t of ['pointerup', 'pointercancel']) toile.addEventListener(t, () => { clearTimeout(appui?.t); appui = null; });
@@ -338,6 +345,24 @@ for (const t of ['pointerup', 'pointercancel']) toile.addEventListener(t, () => 
 toile.addEventListener('webglcontextlost', () => message('Affichage perdu : rechargement…', 'mal'));
 toile.addEventListener('webglcontextrestored', () => { sauvegarder(); location.reload(); });
 
+// la roue des constructions (roue.js) : à l'appui long sur une case de votre île ; elle agit sur la case sans changer l'outil de la palette
+const roue = new Roue();
+const FAMILLES = { zones: ['🏘️', '#3f8f55'], reseaux: ['⚡', '#b8862a'], transport: ['🚉', '#3a74b8'], services: ['🏥', '#b84a46'], loisirs: ['🎭', '#7f55b5'], special: ['✨', '#b5558c'] }, GRIS = '#4a5260';
+function ouvrirRoue(p, doigt) {
+  const cell = m && j && !$('.ecran.on') && e.pickCell(p.x, p.y); if (!cell || carte.cases[cell.i].ile !== j.id) return false;
+  const C = carte.cases[cell.i], o = S.quartierEn(m, cell.i);
+  e.rig.pointers.clear(); e.rig.vel.set(0, 0, 0); // (le doigt pilote la roue : la caméra ne le suit plus)
+  survol(p, 'inspecter'); $('#bulle').style.display = 'none'; // (le contour de la case visée)
+  const entrees = [
+    { id: 'inspecter', icone: '🔍', nom: 'Inspecter', couleur: GRIS },
+    { id: 'route', icone: '🛣️', nom: 'Route', info: (C.fleuve ? ROUTE.cout * 4 : ROUTE.cout) + ' €', raison: raisonRoute(C, o), couleur: GRIS },
+    { id: 'demolir', icone: '🧨', nom: 'Démolir', raison: raisonDemolir(o), couleur: GRIS },
+    ...Object.entries(CATEGORIES).map(([cat, nom]) => ({ id: cat, icone: FAMILLES[cat]?.[0] || '◆', nom, couleur: FAMILLES[cat]?.[1] || GRIS,
+      sous: Object.entries(TYPES).filter(([, T]) => T.cat === cat).map(([k, T]) => ({ id: k, icone: icone(k), nom: T.nom, info: fmt(T.cout) + ' €', raison: S.peutConstruire(m, j, k, cell.i), couleur: FAMILLES[cat]?.[1] || GRIS })) })),
+  ];
+  roue.ouvrir(p.x, p.y, doigt, entrees, (x) => { if (x.id === 'inspecter') inspecter(p); else agirSur(cell, TYPES[x.id] ? 'construire' : x.id, x.id); });
+  return true;
+}
 const occupeTxt = (q) => q.occupe ? `<br><span class="mal">🚩 Occupé par ${q.occupe.par < 0 ? 'les envahisseurs' : esc(m.iles[q.occupe.par].nom)}</span>` : ''; // militaire (graphismes/ville/militaire.js : q.occupe = { par })
 const etatTxt = (q) => q.etat === 'actif' ? `niveau ${q.niveau}` : q.etat === 'chantier' ? `🏗️ chantier (${q.mois} mois)` : q.etat === 'friche' ? '<span class="mal">à l’abandon</span>' : '<span class="mal">en ruine</span>';
 const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0.3).sort((a, b) => b[1] - a[1]); return l.length ? l.map(([g, x]) => `<span class="voisin ${VOISINAGE[g].mal ? 'mal' : 'bon'}" title="${VOISINAGE[g].desc}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${x.toFixed(1)}</span>`).join('') : '<small>Voisinage neutre</small>'; };
@@ -1140,4 +1165,4 @@ $('#chargement').remove();
 { let n = 0; e.on('frame', () => { if (++n === 10) try { localStorage.removeItem(CLE_DEMARRAGE); } catch { /* */ } }); } // (10 images dessinées : les cibles de rendu sont allouées, ce préréglage tient)
 if (banc) testerPerformances(); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
-window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto };
+window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };

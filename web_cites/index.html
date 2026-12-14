@@ -127,6 +127,15 @@
   @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(255, 201, 77, 0); } }
   @media (max-width: 1000px) { #tuto { left: 8px; right: 8px; width: auto; } }
   @media (prefers-reduced-motion: reduce) { #tutoCadre { animation: none; } }
+  /* la roue des constructions (roue.js), au doigt */
+  #roue { position: fixed; inset: 0; z-index: 36; display: none; touch-action: none; } #roue.on { display: block; }
+  #roue svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: rgba(20, 22, 28, 0.88); stroke: rgba(20, 22, 28, 0.88); stroke-width: 62; stroke-linecap: round; }
+  #roue button { position: absolute; width: 50px; height: 50px; min-height: 0; margin: -25px 0 0 -25px; padding: 0; border-radius: 50%; font-size: 23px; line-height: 1; color: #fff;
+    border: 2px solid rgba(255, 255, 255, 0.28); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); transition: transform 0.12s; }
+  #roue button.vise { transform: scale(1.28); border-color: #fff; z-index: 1; } #roue button.off { filter: grayscale(0.85) brightness(0.65); }
+  #roue .doigt { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25); pointer-events: none; }
+  #roue .info { position: absolute; display: none; max-width: 220px; padding: 5px 9px; border-radius: 9px; background: rgba(20, 22, 28, 0.94); border: 1px solid var(--bord); font-size: 12px; pointer-events: none; z-index: 2; }
+  @media (prefers-reduced-motion: reduce) { #roue button { transition: none; } }
   /* le mode spectateur : ni outils, ni onglets, ni ce qui modifie la partie ; le panneau de droite : classement et journal de l'archipel */
   body.spectateur :is(#palette, #tPalette, #bPalette, #onglets, #pTresor, #pPop, #pBonheur, #pRCI, #pElec, #pEau, #pDechets, #pTrafic, #pTour, #bAnnuler, #bRefaire, #sCalque, #fin .panneau > p) { display: none; }
 </style>
@@ -178,7 +187,7 @@
   <h3>Aide</h3>
   <p class="doux">Pour apprendre pas à pas : « 🎓 Apprendre à jouer » à l’accueil (Menu → Nouvelle partie).
   Choisissez un quartier dans la palette puis touchez (ou cliquez) une case de votre île ; un quartier ne marche que s'il est relié au centre-ville par d'autres quartiers ou des routes.
-  Au doigt : un toucher fait l'action de l'outil, un appui long inspecte la case (fiche et aperçu) ; deux doigts zooment et tournent, la bulle d'orientation incline la vue.
+  Au doigt : un toucher fait l'action de l'outil ; un appui long sur une case de votre île ouvre la roue des constructions (glisser sur une famille, puis lâcher sur un quartier ; ou lâcher et toucher les bulles), ailleurs il inspecte la case ; deux doigts zooment et tournent, la bulle d'orientation incline la vue.
   Les quartiers montent de niveau (tout seuls pour les zones, avec « Améliorer » pour les équipements) ; aux niveaux 2 et 3, un emplacement de spécialité s'ouvre.
   Bâtissez deux gares, puis ouvrez une ligne de train depuis la fiche d'une gare : la voie se trace seule (elle contourne les quartiers, peut longer les routes) ; autour d'une gare desservie, l'industrie produit plus, le tourisme attire plus et les habitants vont plus vite au travail.
   Chaque quartier répand autour de lui pollution, bruit, odeurs… ou sécurité, santé, nature : la carte du voisinage 🗺️ aide à bien les placer.

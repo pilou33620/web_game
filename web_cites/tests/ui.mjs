@@ -521,13 +521,25 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
     // toucher = l'outil : une route au doigt
     $('#palette [data-outil="route"]').click();
     const c = libre(j); taper(c, 'touch'); r.route = window.cites.monde.iles[m.joueur].routes.includes(c); r.bulle = getComputedStyle($('#bulle')).display === 'block';
-    // appui long = inspecter (la fiche s'ouvre, rien n'est bâti)
+    // appui long = la roue des constructions (rien n'est bâti) ; lâchée sur place, elle reste : « Inspecter » ouvre la fiche
     $('#palette [data-type="residentiel"]').click();
-    const q = j.quartiers[0], cell = hexa.grid.cells[q.c], v = hexa.camera.position.clone().set(cell.x, cell.h, cell.z).project(hexa.camera);
-    const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, toile = hexa.renderer.domElement, n = window.cites.monde.iles[m.joueur].quartiers.length;
-    const ev = (type) => toile.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, bubbles: true }));
-    ev('pointerdown'); await new Promise(f => setTimeout(f, 1200)); ev('pointerup');
-    r.appuiLong = $('#fiche').classList.contains('on') && window.cites.monde.iles[m.joueur].quartiers.length === n;
+    const ecran = (c) => { const cell = hexa.grid.cells[c], v = hexa.camera.position.clone().set(cell.x, cell.h, cell.z).project(hexa.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
+    const toile = hexa.renderer.domElement, nb = () => window.cites.monde.iles[m.joueur].quartiers.length, n = nb(), dort = (ms) => new Promise(f => setTimeout(f, ms));
+    const ev = (type, x, y, cible = toile) => cible.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, bubbles: true }));
+    const centreDe = (s) => { const b = $(s).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    let [x, y] = ecran(j.quartiers[0].c);
+    ev('pointerdown', x, y); await dort(1200); ev('pointerup', x, y);
+    r.roue = window.cites.roue.ouverte && document.querySelectorAll('#roue [data-roue]').length >= 9 && nb() === n;
+    $('#roue [data-roue="inspecter"]').click();
+    r.appuiLong = $('#fiche').classList.contains('on') && !window.cites.roue.ouverte && nb() === n;
+    $('#fiche [data-f="fermer"]').click();
+    // glisser : appui long sur une case libre, le doigt glisse sur « Zones » puis sur le quartier résidentiel, et lâche : le chantier part
+    const { S } = window.cites, C = m.carte.cases, libreR = j.quartiers.flatMap(q => C[q.c].v).find(k => !S.peutConstruire(m, j, 'residentiel', k));
+    [x, y] = ecran(libreR); ev('pointerdown', x, y); await dort(1200);
+    ev('pointermove', ...centreDe('#roue [data-roue="zones"]'));
+    const [rx, ry] = centreDe('#roue [data-roue="residentiel"]'); ev('pointermove', rx, ry); ev('pointerup', rx, ry);
+    r.glisser = nb() === n + 1 && j.quartiers.at(-1).type === 'residentiel' && j.quartiers.at(-1).c === libreR && !window.cites.roue.ouverte;
+    window.cites.annuler(); // (le quartier en moins : la suite du test comme avant)
     // la bulle de caméra reste accessible (rien par-dessus)
     const bc = $('.bulle-cam').getBoundingClientRect(), dessus = document.elementFromPoint(bc.x + bc.width / 2, bc.y + bc.height / 2);
     r.bulleCam = !!dessus?.closest('.bulle-cam');
@@ -539,7 +551,7 @@ for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage',
   });
   for (const [k, v] of Object.entries(r)) ok(v, `tablette ${nom} : ${k} (${JSON.stringify(r)})`);
   await t.waitForTimeout(1000); await t.screenshot({ path: `${out}/ui-tablette-${nom}.png` });
-  await t.evaluate(() => { document.querySelector('#fiche [data-f="fermer"]').click(); document.querySelector('#bCote')?.click(); document.querySelector('#onglets [data-onglet="budget"]').click(); });
+  await t.evaluate(() => { document.querySelector('#fiche [data-f="fermer"]')?.click(); document.querySelector('#bCote')?.click(); document.querySelector('#onglets [data-onglet="budget"]').click(); });
   await t.waitForTimeout(800); await t.screenshot({ path: `${out}/ui-tablette-${nom}-budget.png` });
   await t.context().close();
 }

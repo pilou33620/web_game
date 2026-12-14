@@ -22,7 +22,7 @@ export const ETAPES = [
     texte: 'Commençons par l’électricité. Dans la palette à gauche, choisissez « Zone énergétique ».',
     fait: (J) => J.outil.type === 'energie' },
   { titre: 'Poser la centrale',
-    texte: 'Touchez une case de l’île, à deux ou trois cases du centre-ville. Un quartier ne fonctionne que s’il est relié au centre-ville (par d’autres quartiers ou par une route 🛣️). Et la centrale est bruyante : gardez de la place pour les logements !',
+    texte: 'Touchez une case de l’île, à deux ou trois cases du centre-ville. Un quartier ne fonctionne que s’il est relié au centre-ville (par d’autres quartiers ou par une route 🛣️). Et la centrale est bruyante : gardez de la place pour les logements ! (Au doigt, un appui long sur une case ouvre aussi la roue des constructions.)',
     fait: (J) => nb(J.j, 'energie') > 0 },
   { titre: 'L’eau courante', cible: '#palette [data-type="aqueduc"]',
     texte: 'Le chantier démarre : il faut quelques mois pour bâtir. Passons à l’eau : choisissez « Château d’eau et réseau » et posez-le près du centre.',
