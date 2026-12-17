@@ -37,9 +37,16 @@ Sur tablette : un toucher fait l'action de l'outil (puis montre la case), un app
 
 ```
 index.html             l'interface
-js/jeu.js              le rendu (moteur) et l'interface
+js/jeu.js              le rendu (moteur), l'état de la partie, la carte (survol, clics), la palette, la barre, le conseiller, le test des performances
+js/commun.js           les petits outils partagés (sélecteur, nombres, échappement, mois, clés du stockage)
+js/panneau.js          le panneau de droite et ses onglets (besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique)
+js/fiche.js            la fiche de la case choisie
+js/militaire.js        le mode militaire (onglet Armée, fiches de la base et des défenses)
+js/accueil.js          l'accueil et les sauvegardes
+js/reglages-graphismes.js  les graphismes de l'appareil et le menu Graphismes
 js/tuto.js             le tutoriel (ses étapes : ETAPES)
 js/roue.js             la roue des constructions (appui long, au doigt)
+                       (l'état (m, j…) appartient à jeu.js : les autres modules le lisent par ses exports et le changent par ses fonctions)
 graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation
 outils/maj-graphismes.sh
 tests/
