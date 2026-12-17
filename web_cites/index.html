@@ -55,6 +55,13 @@
   #fiche.on { display: block; } #fiche .fermer { position: sticky; float: right; top: 0; }
   .voisin { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 7px; border-radius: 9px; background: var(--fond2); }
   .slot { border: 1px dashed var(--bord); border-radius: 10px; padding: 6px 8px; margin: 5px 0; }
+  img.apercu { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; margin: 2px 0 8px; background: rgba(255, 255, 255, 0.05); }
+  img.mini { float: left; width: 88px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; margin: 2px 8px 2px 0; }
+  #fiche img.apercu { max-width: 320px; } #palette img.apercu { margin: 4px 0 2px; }
+  figure.vue { margin: 0 0 6px; } figure.vue figcaption { font-size: 12px; color: var(--doux); }
+  .toast.postale { display: flex; gap: 10px; align-items: center; animation-duration: 7s; } .toast.postale img.apercu { width: 160px; margin: 0; }
+  #tutoImg { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; margin-top: 8px; } #tutoImg[hidden] { display: none; }
+  #roue .info img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; margin-bottom: 4px; }
   .choix { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
   /* bulle de survol, messages, noms des îles */
   #bulle { position: fixed; pointer-events: none; z-index: 20; max-width: 280px; padding: 6px 9px; border-radius: 9px; background: rgba(20, 22, 28, 0.94); border: 1px solid var(--bord); display: none; font-size: 12px; }

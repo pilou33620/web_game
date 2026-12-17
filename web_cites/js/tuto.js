@@ -7,10 +7,11 @@
 const $ = (s) => document.querySelector(s);
 const nb = (j, ...types) => j.quartiers.filter(q => types.includes(q.type)).length;
 
-/** titre, texte, cible (ce qu'il faut toucher), fait (jeu, état au début de l'étape : mois, caméra) : (un quartier déjà bâti compte : l'ordre est libre) passe seule à la suivante, suivant : bouton « Suivant »,
+const V = (vue) => `img/apercus/${vue}.webp`; // (une vignette des quartiers, rendue dans Blender : js/apercus.js)
+/** titre, texte, image (une vignette, facultative), cible (ce qu'il faut toucher), fait (jeu, état au début de l'étape : mois, caméra) : (un quartier déjà bâti compte : l'ordre est libre) passe seule à la suivante, suivant : bouton « Suivant »,
  *  entree (jeu) : à l'ouverture de l'étape. */
 export const ETAPES = [
-  { titre: 'Bienvenue, Maire !', suivant: 'Je vous suis',
+  { titre: 'Bienvenue, Maire !', suivant: 'Je vous suis', image: V('centre__ville_bordeaux'),
     texte: 'Félicitations, Bordeaux vient de vous élire ! Je suis Margot, votre première adjointe. Depuis la montée des eaux, la France est un archipel… et notre ville n’a plus ni électricité, ni eau courante, ni ramassage des déchets. 600 habitants comptent sur vous. Heureusement, il reste 40 000 € dans les caisses. Je vous fais visiter ?',
     entree: (J) => J.pause() },
   { titre: 'Votre île', suivant: 'J’ai compris',
@@ -18,22 +19,22 @@ export const ETAPES = [
     fait: (J, d) => Math.hypot(J.rig.target.x - d.cam.x, J.rig.target.z - d.cam.z) > 2 || Math.abs(J.rig.dist - d.cam.dist) > 6 || Math.abs(J.rig.yaw - d.cam.yaw) > 0.4 },
   { titre: 'Les compteurs', cible: '#pElec', suivant: 'Suivant',
     texte: 'En haut, les compteurs de la ville. ⚡ « 0/6 » : nous produisons 0 et il en faut 6. Même chose pour l’eau 💧 et les déchets ♻️. Tant qu’ils sont rouges, les habitants râlent et le bonheur baisse. On s’y met ?' },
-  { titre: 'Le courant', cible: '#palette [data-type="energie"]', entree: (J) => J.montrerPalette(),
+  { titre: 'Le courant', image: V('energie_n1'), cible: '#palette [data-type="energie"]', entree: (J) => J.montrerPalette(),
     texte: 'Commençons par l’électricité. Dans la palette à gauche, choisissez « Zone énergétique ».',
     fait: (J) => J.outil.type === 'energie' },
   { titre: 'Poser la centrale',
     texte: 'Touchez une case de l’île, à deux ou trois cases du centre-ville. Un quartier ne fonctionne que s’il est relié au centre-ville (par d’autres quartiers ou par une route 🛣️). Et la centrale est bruyante : gardez de la place pour les logements ! (Au doigt, un appui long sur une case ouvre aussi la roue des constructions.)',
     fait: (J) => nb(J.j, 'energie') > 0 },
-  { titre: 'L’eau courante', cible: '#palette [data-type="aqueduc"]',
+  { titre: 'L’eau courante', image: V('aqueduc_n1'), cible: '#palette [data-type="aqueduc"]',
     texte: 'Le chantier démarre : il faut quelques mois pour bâtir. Passons à l’eau : choisissez « Château d’eau et réseau » et posez-le près du centre.',
     fait: (J) => nb(J.j, 'aqueduc') > 0 },
-  { titre: 'Les déchets', cible: '#palette [data-type="dechets"]',
+  { titre: 'Les déchets', image: V('dechets_n1'), cible: '#palette [data-type="dechets"]',
     texte: 'Les poubelles débordent déjà… Le « Pôle déchets » sent mauvais : placez-le à l’écart, là où personne n’habitera.',
     fait: (J) => nb(J.j, 'dechets') > 0 },
-  { titre: 'Des logements', cible: '#pRCI',
+  { titre: 'Des logements', image: V('residentiel_n1'), cible: '#pRCI',
     texte: 'La jauge R C I en haut dit ce que la ville demande : R des logements, C des commerces, I des industries. Les familles veulent s’installer : posez un « Quartier résidentiel » près du centre, loin de la centrale et des déchets.',
     fait: (J) => nb(J.j, 'residentiel') > 0 },
-  { titre: 'Des emplois', cible: '#palette [data-type="industrie"]',
+  { titre: 'Des emplois', image: V('industrie_n1'), cible: '#palette [data-type="industrie"]',
     texte: 'Qui dit habitants dit emplois. Une « Zone industrielle » fabrique des biens à vendre aux autres îles, mais elle pollue : mettez-la loin des logements. (Une « Zone commerciale », plus propre, convient aussi.)',
     fait: (J) => nb(J.j, 'industrie', 'commerce') > 0 },
   { titre: 'Le temps', cible: '#barre [data-v="1"]', entree: (J) => J.pause(),
@@ -64,7 +65,7 @@ export class Tuto {
     this.J = jeu; this.i = -1; this.t = 0;
     const b = this.boite = document.createElement('div');
     b.id = 'tuto'; b.className = 'panneau'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-live', 'polite'); b.setAttribute('aria-label', 'Tutoriel');
-    b.innerHTML = '<div class="ligne"><b>👩‍💼 <span id="tutoTitre"></span></b><small id="tutoN"></small></div><p id="tutoTxt"></p><div class="ligne"><button id="tutoPasser">Passer le tutoriel</button><button id="tutoSuivant" class="on"></button></div>';
+    b.innerHTML = '<div class="ligne"><b>👩‍💼 <span id="tutoTitre"></span></b><small id="tutoN"></small></div><img id="tutoImg" alt="" hidden><p id="tutoTxt"></p><div class="ligne"><button id="tutoPasser">Passer le tutoriel</button><button id="tutoSuivant" class="on"></button></div>';
     this.cadre = document.createElement('div'); this.cadre.id = 'tutoCadre';
     document.body.append(b, this.cadre);
     $('#tutoPasser').onclick = () => this.arreter();
@@ -83,6 +84,7 @@ export class Tuto {
     this.debut = { mois: J.m.mois, cam: { x: J.rig.target.x, z: J.rig.target.z, dist: J.rig.dist, yaw: J.rig.yaw } };
     E.entree?.(J);
     $('#tutoTitre').textContent = E.titre; $('#tutoN').textContent = `${i + 1} / ${ETAPES.length}`; $('#tutoTxt').textContent = E.texte;
+    $('#tutoImg').hidden = !E.image; if (E.image) $('#tutoImg').src = E.image;
     $('#tutoSuivant').textContent = E.suivant || ''; $('#tutoSuivant').hidden = !E.suivant;
     const c = E.cible && $(E.cible); if (c) c.scrollIntoView({ block: 'nearest' });
     this.verifier();

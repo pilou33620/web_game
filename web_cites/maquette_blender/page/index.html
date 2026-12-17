@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bordeaux, du jeu à Blender</title>
+<meta name="claude:search" content="Comparaison avant/après entre le rendu temps réel d'un city builder en hexagones et un rendu Blender Cycles de la même scène, exportée telle quelle du jeu (mêmes modèles, textures et effets de shaders). Un curseur glisse sur chaque paire d'images (île de Bordeaux, centre-ville, archipel entier), suivie de gros plans Blender sur les quartiers de Bordeaux.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f1e8d4,#1b232c);--ink:light-dark(#1d242c,#efe5cf);--mute:light-dark(#5b5f63,#a8a99f);--slate:light-dark(#2a3542,#0f151b);--vin:#8a2038;--line:light-dark(#d8cbb0,#2f3a46)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--slate);color:#efe5cf;padding:28px 0 22px}
+header p{max-width:68ch;margin:10px 0 0;color:#cfc6b2}
+.cmp{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:16/9;background:#000;user-select:none}
+.cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cmp .haut{clip-path:inset(0 calc(100% - var(--x,50%)) 0 0)}
+.cmp .trait{position:absolute;top:0;bottom:0;left:var(--x,50%);width:2px;background:#fff;box-shadow:0 0 6px #0008;pointer-events:none}
+.cmp .trait::after{content:"";position:absolute;top:50%;left:-15px;width:32px;height:32px;margin-top:-16px;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0006}
+.cmp input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
+.cmp:focus-within .trait::after{outline:3px solid var(--vin);outline-offset:2px}
+.tag{position:absolute;top:10px;padding:4px 10px;border-radius:4px;font:600 13px Inter,sans-serif;background:#000a;color:#fff;pointer-events:none}
+.tag.g{left:10px}.tag.d{right:10px;background:var(--vin)}
+.vues{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 12px}
+.vues button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.vues button[aria-pressed=true]{background:var(--vin);border-color:var(--vin);color:#fff}
+.vues button:focus-visible{outline:3px solid var(--vin);outline-offset:2px}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+section{padding:36px 0}
+.diff{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--line)}
+.diff div{padding:12px 12px 12px 0;border-bottom:1px solid var(--line)}
+.diff .t{font-weight:600}.diff .h{font:600 14px Inter;color:var(--mute)}
+.diff .b{color:var(--ink)}
+@media(max-width:640px){.diff{grid-template-columns:minmax(0,1fr)}.diff .h{display:none}.diff .t{padding-top:16px;border:0}.diff .j::before{content:"Jeu : ";font-weight:600}.diff .b::before{content:"Blender : ";font-weight:600;color:var(--vin)}}
+.galerie{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:18px}
+figure{margin:0}figure img{width:100%;display:block;border-radius:6px;aspect-ratio:16/9;object-fit:cover}
+figcaption{margin-top:8px;font-size:15px}figcaption b{font-family:Archivo,sans-serif}
+footer{background:var(--slate);color:#cfc6b2;padding:22px 0;font-size:14px}
+footer code{color:#efe5cf}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Bordeaux, du jeu à Blender</h1>
+<p>La scène du jeu exportée telle quelle dans Blender : terrain, quartiers, végétation, routes, tous les modèles et couleurs du moteur, vus par les mêmes caméras (projection vérifiée au pixel près). Rien d'inventé : les effets des shaders du jeu (textures procédurales, sols, feuillage, mer, brouillard, finition de l'image) sont refaits dans Blender ; seul le calcul de la lumière change. À gauche le moteur temps réel, à droite Blender Cycles.</p>
+</div></header>
+
+<section><div class="wrap">
+<div class="vues" role="group" aria-label="Choix de la vue" id="vues"></div>
+<div class="cmp" id="cmp" style="--x:50%">
+  <img id="imgB" alt="">
+  <img id="imgJ" class="haut" alt="">
+  <div class="trait"></div>
+  <span class="tag g">Jeu (WebGL, temps réel)</span><span class="tag d">Blender Cycles</span>
+  <input type="range" id="curseur" min="0" max="100" value="50" aria-label="Partage entre le rendu du jeu et le rendu Blender">
+</div>
+<p class="note" id="legende"></p>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+<h2>Ce qui change d'un rendu à l'autre</h2>
+<div class="diff" id="diff"><div class="h"></div><div class="h">Jeu</div><div class="h">Blender</div></div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+<h2>Bordeaux en gros plan, dans Blender</h2>
+<div class="galerie" id="galerie"></div>
+<p class="note">Vues propres à Blender, plus près du sol que la caméra du jeu, avec une profondeur de champ courte qui donne l'effet maquette. Ce sont les bâtiments du jeu, à l'identique.</p>
+</div></section>
+
+<footer><div class="wrap">Maquette : <code>maquette_blender/maquette_jeu_blender.blend</code>. La scène est exportée depuis la page du jeu (<code>exporter_scene.mjs</code> : 12 millions de sommets, 44 000 instances, les 11 textures du moteur), importée par <code>importer_jeu.py</code> qui refait les shaders en nœuds (<code>noeuds.py</code>) ; <code>decor.py</code> pose la mer, le ciel, le soleil et les caméras ; <code>rendre.py</code> rend, <code>finition.py</code> applique la finition d'image du jeu.</div></footer>
+
+<script>
+{
+const VUES = [
+  ['bordeaux_ile', "L'île de Bordeaux", "Caméra du jeu à 34 unités, inclinaison 0,62. Mêmes terrasses, plages, quartiers et forêts, même mer à moutons et estuaire brun ; côté Blender, les ombres couvrent toute l'île (le jeu ne les calcule qu'autour du centre de l'écran)."],
+  ['bordeaux_centre', 'Le centre-ville', "Caméra rapprochée (15 unités). Les mêmes quartiers, case par case : tours du centre, parcs, zones agricoles et maisons aux toits rouges. Blender garde tous les détails nets là où le jeu les simplifie au loin."],
+  ['archipel', "L'archipel entier", "Vue de dessus à 420 unités. Toutes les îles. La mer de Blender reprend le shader du jeu (profondeur, écume, moutons, reflets des nuages) ; le jeu montre ici la carte des quartiers, Blender les vrais bâtiments."],
+];
+const DIFF = [
+  ['Lumière', 'Soleil directionnel et lumière d\'hémisphère, ombres par carte d\'ombre', 'Tracé de chemins avec le soleil et le ciel du jeu (mêmes couleurs, mêmes intensités) : lumière qui rebondit, ombres douces sur toute la carte'],
+  ['Eau', 'Shader stylisé turquoise, écume, reflets calculés', 'Le même shader recopié : profondeur, écume, rouleaux, moutons, vaguelettes, ciel et nuages reflétés, scintillement'],
+  ['Matières', 'Textures procédurales (brique, tuile, crépi, herbe, sable, roche…), sols, feuillage peint', 'Les mêmes textures, exportées du moteur, et les mêmes motifs recopiés en nœuds'],
+  ['Couleurs', 'Tone mapping ACES, exposition 0,71', 'La même chaîne : halo, ACES de three.js (exposition 0,71), ombres violettes, lumières chaudes, saturation 1,12, vignette'],
+  ['Bâtiments', 'Modèles du catalogue, détails et herbes allégés au loin', 'Les mêmes modèles, tous en pleine définition (pas de version simplifiée au loin)'],
+  ['Effets', 'Bloom, occlusion ambiante, arêtes, flou de bord (tilt-shift)', 'Halo et finition identiques ; arêtes refaites au lancer de rayons ; vraie profondeur de champ'],
+  ['Coût', '60 images par seconde dans le navigateur', 'Environ 40 s par image (GPU Metal, 128 échantillons, débruitage)'],
+];
+const PLANS = [
+  ['gros_plan_centre', 'Le centre', "Les tours du quartier central, ses parcs et les quartiers de service autour, jusqu'à la côte."],
+  ['gros_plan_quartiers', 'Les quartiers résidentiels', "Maisons aux toits rouges, immeubles et parcs, sur les terrasses de l'île."],
+  ['gros_plan_cote', 'Le port et la côte', "Grues du port, château d'eau et quartiers modernes au bord de l'eau, entre palmiers et forêt."],
+];
+const $ = (i) => document.getElementById(i), cmp = $('cmp');
+const montrer = (k) => {
+  const [id, nom, txt] = VUES[k];
+  $('imgJ').src = 'jeu_' + id + '.jpg'; $('imgJ').alt = nom + ', rendu du jeu';
+  $('imgB').src = 'blender_' + id + '.jpg'; $('imgB').alt = nom + ', rendu Blender';
+  $('legende').textContent = txt;
+  [...$('vues').children].forEach((b, i) => b.setAttribute('aria-pressed', i === k));
+};
+$('vues').innerHTML = VUES.map(([, nom]) => `<button type="button">${nom}</button>`).join('');
+[...$('vues').children].forEach((b, i) => b.onclick = () => montrer(i));
+$('curseur').oninput = (e) => cmp.style.setProperty('--x', e.target.value + '%');
+$('diff').insertAdjacentHTML('beforeend', DIFF.map(([t, j, b]) => `<div class="t">${t}</div><div class="j">${j}</div><div class="b">${b}</div>`).join(''));
+$('galerie').innerHTML = PLANS.map(([id, nom, txt]) => `<figure><img src="blender_${id}.jpg" alt="${nom}, rendu Blender" loading="lazy"><figcaption><b>${nom}.</b> ${txt}</figcaption></figure>`).join('');
+montrer(0);
+}
+</script>
+</body>
+</html>

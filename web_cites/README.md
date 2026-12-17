@@ -46,6 +46,8 @@ js/accueil.js          l'accueil et les sauvegardes
 js/reglages-graphismes.js  les graphismes de l'appareil et le menu Graphismes
 js/tuto.js             le tutoriel (ses étapes : ETAPES)
 js/roue.js             la roue des constructions (appui long, au doigt)
+js/monuments.js        les lieux typiques de chaque ville dans son centre-ville
+js/apercus.js          les vignettes des quartiers (img/apercus/, rendus Blender de maquette_blender/) : fiche, palette, roue, onglet Ville, montées de niveau, tutoriel
                        (l'état (m, j…) appartient à jeu.js : les autres modules le lisent par ses exports et le changent par ses fonctions)
 graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation
 outils/maj-graphismes.sh

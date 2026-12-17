@@ -2,7 +2,7 @@
 //  La roue des constructions (au doigt) : un appui long sur une case l'ouvre sous le doigt, tournée vers le milieu de l'écran.
 //  Glisser sur une famille (Zones, Énergie…) déplie ses quartiers sur un second anneau ; lâcher sur l'un d'eux agit sur la case.
 //  Lâcher sans avoir bougé : la roue reste ouverte, et se touche bulle par bulle ; toucher à côté (ou Échap) la ferme.
-//  Les entrées viennent du jeu : { id, icone, nom, couleur, info, raison (impossible ici, et pourquoi), sous (les entrées d'une famille) }.
+//  Les entrées viennent du jeu : { id, icone, nom, couleur, info, image (une vignette, facultative), raison (impossible ici, et pourquoi), sous (les entrées d'une famille) }.
 // ─────────────────────────────────────────────────────────────
 const R1 = 104, R2 = 176, PAS1 = 27, PAS2 = 22; // rayons des deux anneaux (px) et écart entre deux bulles (degrés)
 const RAD = Math.PI / 180;
@@ -76,9 +76,10 @@ export class Roue {
   montrer(e) {
     const i = this.el.querySelector('.info'), b = e && this.el.querySelector(`[data-roue="${CSS.escape(e.id)}"]`);
     if (!b) { i.style.display = 'none'; return; } // (après deplier, la bulle est redessinée : on la cherche par son identifiant)
-    i.innerHTML = `<b>${esc(e.nom)}</b>${e.info ? ' · ' + esc(e.info) : ''}${e.raison ? `<br><span class="mal">${esc(e.raison)}</span>` : ''}`;
+    i.innerHTML = `${e.image ? `<img src="${esc(e.image)}" alt="">` : ''}<b>${esc(e.nom)}</b>${e.info ? ' · ' + esc(e.info) : ''}${e.raison ? `<br><span class="mal">${esc(e.raison)}</span>` : ''}`;
     const r = b.getBoundingClientRect();
-    Object.assign(i.style, { display: 'block', left: Math.max(8, Math.min(r.right + 6, innerWidth - 230)) + 'px', top: Math.max(8, Math.min(r.top - 4, innerHeight - 60)) + 'px' });
+    i.style.display = 'block'; // (affichée d'abord : sa hauteur, vignette comprise, la garde dans l'écran)
+    Object.assign(i.style, { left: Math.max(8, Math.min(r.right + 6, innerWidth - 230)) + 'px', top: Math.max(8, Math.min(r.top - 4, innerHeight - i.offsetHeight - 8)) + 'px' });
   }
   lacher(b) {
     const e = this.parId.get(b.dataset.roue); if (!e) return;

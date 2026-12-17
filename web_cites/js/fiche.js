@@ -4,6 +4,7 @@ import { RES, TYPES, ARRETS, VOISINAGE } from '../graphismes/ville/donnees.js';
 import { specialitesDe } from '../graphismes/ville/specialites.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, icone, signe } from './commun.js';
+import { apercu, imgApercu } from './apercus.js';
 import { agir, carte, depense, disposer, envTxt, etatTxt, fermerFiche, j, m, occupeTxt, sel, voisinsTxt } from './jeu.js';
 import { montrerOnglet } from './panneau.js';
 import { ficheBase, ficheDefense } from './militaire.js';
@@ -12,7 +13,8 @@ import { ficheBase, ficheDefense } from './militaire.js';
 function ficheQuartier({ q, ile }) {
   const T = TYPES[q.type], v = S.valeurs(q, ile), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
   const ress = (obj, s = '') => Object.entries(obj).filter(([, x]) => x).map(([r, x]) => `${RES[r].icone} ${s}${fmt(x)}`).join(' ');
-  let h = `<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
+  const vue = q.etat === 'ruine' ? '' : apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), ile.nom);
+  let h = `${imgApercu(vue, 'apercu', T.nom)}<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small>${S.raisonNiveau3(q) ? `<br><span class="mal">Niveau 3 bloqué : ${S.raisonNiveau3(q)}.</span>` : ''}</div>` : ''}
@@ -27,7 +29,7 @@ function ficheQuartier({ q, ile }) {
     for (let k = 0; k < 2; k++) {
       const id = q.specs[k], s = id && specs.find(x => x.id === id);
       if (s) h += `<div class="slot"><div class="ligne"><b>${s.icone} ${esc(s.nom)}</b>${moi ? `<button data-f="retirer" data-id="${s.id}" title="Retirer (sans remboursement)">Retirer</button>` : ''}</div><small><span class="bon">+ ${esc(s.plus)}</span><br><span class="mal">− ${esc(s.moins)}</span></small></div>`;
-      else if (S.slots(q) > k) h += `<div class="slot"><b>Emplacement libre</b>${moi ? choix.filter(c => !q.specs.includes(c.s.id)).map(({ s, raison }) => `<div class="choix"><span><b>${s.icone} ${esc(s.nom)}</b> · ${fmt(s.cout)} €${s.entretien ? ` · ${fmt(s.entretien)} €/mois` : ''}<br><small><span class="bon">+ ${esc(s.plus)}</span> <span class="mal">− ${esc(s.moins)}</span>${raison ? `<br><i>${esc(raison)}</i>` : ''}</small></span><button data-f="specialiser" data-id="${s.id}" ${raison ? 'disabled' : ''}>Choisir</button></div>`).join('') : ''}</div>`;
+      else if (S.slots(q) > k) h += `<div class="slot"><b>Emplacement libre</b>${moi ? choix.filter(c => !q.specs.includes(c.s.id)).map(({ s, raison }) => `<div class="choix"><span>${imgApercu(apercu(q.type, 3, [s.id]), 'mini')}<b>${s.icone} ${esc(s.nom)}</b> · ${fmt(s.cout)} €${s.entretien ? ` · ${fmt(s.entretien)} €/mois` : ''}<br><small><span class="bon">+ ${esc(s.plus)}</span> <span class="mal">− ${esc(s.moins)}</span>${raison ? `<br><i>${esc(raison)}</i>` : ''}</small></span><button data-f="specialiser" data-id="${s.id}" ${raison ? 'disabled' : ''}>Choisir</button></div>`).join('') : ''}</div>`;
       else h += `<div class="slot doux">Emplacement ${k + 1} : ouvert au niveau ${k + 2}${T.croit ? ' (le quartier grandit quand la ville va bien)' : ''}</div>`;
     }
   }

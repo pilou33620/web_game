@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Cités de l'archipel</title>
+<meta name="claude:search" content="Page de présentation d'un city builder : une France devenue archipel de douze îles, chacune avec sa ville. Grandes images de quartiers en 3D, une galerie des douze centres-villes et leurs monuments, l'évolution d'un quartier sur trois niveaux et des spécialités. Sorte de page vitrine ou de plaquette de jeu vidéo.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--mer:light-dark(#0e7c86,#0a4d55);--bg:light-dark(#ffffff,#08262c);--ink:light-dark(#10282c,#e8f4f2);--doux:light-dark(#4b6a6e,#9fc2c2);--sable:light-dark(#f4e6c8,#123a40);--corail:#ef5b3b;--carte:light-dark(#ffffff,#0d3239)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(40px,6vw,64px)}h2{font-size:clamp(30px,4vw,44px)}h3{font-size:20px}
+img{max-width:100%;display:block}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin-inline:auto}
+.hero{background:var(--mer);color:#fff}
+.hero .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,48px);align-items:center}
+.hero p{font-size:clamp(17px,1.6vw,20px);max-width:34em;margin:18px 0 0;color:#e2f5f3}
+.hero figure{margin:0}.hero img{border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.28);aspect-ratio:16/9;object-fit:cover;width:100%}
+.hero figcaption{font-size:14px;color:#cbeeea;margin-top:10px}
+.chiffres{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:26px}
+.chiffres b{display:block;font:600 34px/1 Fredoka,sans-serif;color:#fff}.chiffres span{font-size:14px;color:#cbeeea}
+.tete{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.tete p{margin:8px 0 0;color:var(--doux);max-width:40em}
+.nav{display:flex;gap:8px}
+.nav button{width:48px;height:48px;border-radius:50%;border:2px solid var(--mer);background:var(--carte);color:var(--ink);font-size:22px;cursor:pointer}
+.nav button:focus-visible,.rail:focus-visible{outline:3px solid var(--corail);outline-offset:3px}
+.rail{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:12px;scrollbar-width:thin}
+.ville{flex:0 0 min(78vw,400px);scroll-snap-align:start;margin:0;background:var(--carte);border-radius:16px;overflow:hidden;box-shadow:0 2px 10px rgba(0,40,45,.12)}
+.ville img,.spe img,.niv img{aspect-ratio:16/9;object-fit:cover;width:100%}
+.ville figcaption{padding:12px 14px 14px}.ville figcaption span{display:block;color:var(--doux);font-size:15px}
+.sable{background:var(--sable)}
+.quartier{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:18px;align-items:center;padding-block:18px;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+.quartier:first-of-type{border-top:0}
+.quartier p{margin:6px 0 0;color:var(--doux);font-size:15px}
+.niveaux{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.niv{margin:0;position:relative}.niv img{border-radius:12px}
+.niv figcaption{position:absolute;left:8px;top:8px;background:rgba(10,30,34,.78);color:#fff;font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px}
+.niv:last-child figcaption{background:var(--corail)}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:18px}
+.spe{margin:0;background:var(--carte);border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(0,40,45,.1)}
+.spe figcaption{padding:10px 13px 13px;font-size:15px}.spe figcaption b{display:block;font-size:17px}
+.gerer{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 36px;margin-top:8px}
+.gerer h3{color:var(--mer)}:root[data-theme=dark] .gerer h3{color:#6fd0d6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .gerer h3{color:#6fd0d6}}
+.gerer p{margin:6px 0 0;color:var(--doux);font-size:16px}
+footer{background:var(--mer);color:#e2f5f3;font-size:15px}
+footer p{margin:0;max-width:60em}
+@media(max-width:900px){.hero .in{grid-template-columns:minmax(0,1fr)}.quartier{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.niveaux{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.rail{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band hero"><div class="in">
+  <div>
+    <h1>Cités de l'archipel</h1>
+    <p>La montée des eaux a fait de la France un archipel. Prenez la tête d'une des douze îles, bâtissez votre ville quartier par quartier, et tenez tête aux onze autres, gouvernées par des IA qui bâtissent, commercent et rivalisent avec vous.</p>
+    <div class="chiffres">
+      <div><b>12</b><span>îles et leurs villes</span></div>
+      <div><b>27</b><span>types de quartiers</span></div>
+      <div><b>3</b><span>niveaux par quartier</span></div>
+    </div>
+  </div>
+  <figure><img src="img/centre__ville_paris.webp" alt="Le centre-ville de Paris, avec la tour Eiffel et l'Arc de triomphe, sur son île hexagonale"><figcaption>Paris : la tour Eiffel et l'Arc de triomphe au cœur du centre-ville</figcaption></figure>
+</div></header>
+
+<section class="band"><div class="in">
+  <div class="tete">
+    <div><h2>Douze villes, chacune son visage</h2><p>Chaque centre-ville garde ses tours autour du carrefour et y ajoute un ou deux lieux qui font la ville.</p></div>
+    <div class="nav"><button id="prec" aria-label="Ville précédente">‹</button><button id="suiv" aria-label="Ville suivante">›</button></div>
+  </div>
+  <div class="rail" id="rail" tabindex="0" aria-label="Les douze centres-villes"></div>
+</div></section>
+
+<section class="band sable"><div class="in">
+  <div class="tete"><div><h2>Un quartier grandit avec la ville</h2><p>Quand la ville va bien, les quartiers montent de niveau ; chaque niveau ouvre une place de spécialité.</p></div></div>
+  <div id="quartiers"></div>
+</div></section>
+
+<section class="band"><div class="in">
+  <div class="tete"><div><h2>Spécialisez vos quartiers</h2><p>Chaque type de quartier a ses spécialités, avec leurs avantages et leurs inconvénients ; certaines demandent une recherche.</p></div></div>
+  <div class="grille" id="specs"></div>
+</div></section>
+
+<section class="band sable"><div class="in">
+  <h2>Tout ce que vous gérez</h2>
+  <div class="gerer">
+    <div><h3>Les réseaux</h3><p>Électricité, eau, déchets, transports : des compteurs qui doivent passer au vert, sinon le bonheur baisse.</p></div>
+    <div><h3>Le voisinage</h3><p>Pollution, bruit, odeurs, sécurité, nature, prestige : chaque quartier en répand autour de lui, et ses voisins le sentent.</p></div>
+    <div><h3>Le budget</h3><p>Impôts, budget de six services, emprunts : trop d'impôts fait fuir, pas assez mène à la faillite.</p></div>
+    <div><h3>Le commerce</h3><p>Contrats d'électricité, d'eau ou de produits avec les autres îles, câbles, conduites et ferries entre les ports.</p></div>
+    <div><h3>La politique</h3><p>Dix-sept lois, l'opinion quartier par quartier et des élections tous les quatre ans.</p></div>
+    <div><h3>Les catastrophes</h3><p>Éruption à Clermont-Ferrand, raz-de-marée, grande crue, séisme, tornade : digues, pompiers et hôpitaux limitent les dégâts.</p></div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="in"><p>Images : rendus Blender (Cycles) des modèles du jeu, à partir de la vitrine des quartiers. En jeu, l'image est celle du moteur temps réel, un peu moins détaillée.</p></div></footer>
+
+<script>
+{
+  const villes = [
+    ['paris', 'Paris', 'Tour Eiffel et Arc de triomphe'], ['marseille', 'Marseille', 'Notre-Dame-de-la-Garde et Vieux-Port'],
+    ['lyon', 'Lyon', 'Fourvière et tour Part-Dieu'], ['toulouse', 'Toulouse', 'Capitole et Cité de l’espace'],
+    ['nice', 'Nice', 'Promenade des Anglais'], ['nantes', 'Nantes', 'Château des ducs et Grand Éléphant'],
+    ['montpellier', 'Montpellier', 'Opéra Comédie et Peyrou'], ['strasbourg', 'Strasbourg', 'Cathédrale et Petite France'],
+    ['bordeaux', 'Bordeaux', 'Place de la Bourse et Grosse Cloche'], ['lille', 'Lille', 'Beffroi et Vieille Bourse'],
+    ['bayonne', 'Bayonne', 'Cathédrale Sainte-Marie et quais de la Nive'], ['clermontferrand', 'Clermont-Ferrand', 'Cathédrale et place de Jaude'],
+  ];
+  const quartiers = [
+    ['residentiel', 'Quartier résidentiel', 'Des maisons aux immeubles : logements, population et impôts.'],
+    ['port', 'Port', 'Le lien avec les autres îles : produits, ferries et touristes.'],
+    ['energie', 'Zone énergétique', 'Le courant de toute la ville, du plus polluant au plus propre.'],
+  ];
+  const specs = [
+    ['agricole__vignoble', 'Vignoble', 'Quartier agricole'], ['energie__eolien', 'Parc éolien', 'Zone énergétique'],
+    ['port__conteneurs', 'Terminal à conteneurs', 'Port'], ['tourisme__thalasso', 'Thalasso et spa', 'Station balnéaire'],
+    ['parc__zoo', 'Zoo et aquarium', 'Parc aquatique'], ['campus__observatoire', 'Observatoire astronomique', 'Campus'],
+    ['residentiel__ecoquartier', 'Écoquartier', 'Quartier résidentiel'], ['divertissement__attractions', 'Parc d’attractions', 'Complexe de loisirs'],
+  ];
+  const $ = (i) => document.getElementById(i);
+  $('rail').innerHTML = villes.map(([id, nom, lieux]) => `<figure class="ville"><img src="img/centre__ville_${id}.webp" alt="Centre-ville de ${nom} : ${lieux}" loading="lazy"><figcaption><h3>${nom}</h3><span>${lieux}</span></figcaption></figure>`).join('');
+  $('quartiers').innerHTML = quartiers.map(([id, nom, txt]) => `<div class="quartier"><div><h3>${nom}</h3><p>${txt}</p></div><div class="niveaux">${[1, 2, 3].map(k => `<figure class="niv"><img src="img/${id}_n${k}.webp" alt="${nom}, niveau ${k}" loading="lazy"><figcaption>Niveau ${k}</figcaption></figure>`).join('')}</div></div>`).join('');
+  $('specs').innerHTML = specs.map(([id, nom, base]) => `<figure class="spe"><img src="img/${id}.webp" alt="${base} : ${nom}" loading="lazy"><figcaption><b>${nom}</b>${base}</figcaption></figure>`).join('');
+  const rail = $('rail'), pas = (d) => rail.scrollBy({ left: d * (rail.firstElementChild.getBoundingClientRect().width + 16), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  $('prec').onclick = () => pas(-1); $('suiv').onclick = () => pas(1);
+  rail.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') { pas(-1); e.preventDefault(); } if (e.key === 'ArrowRight') { pas(1); e.preventDefault(); } });
+}
+</script>
+</body>
+</html>

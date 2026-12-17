@@ -18,6 +18,8 @@ import * as P from '../graphismes/ville/politique.js'; // politique (lois, opini
 import { DIRIGEANTS, CLES, attribuer } from '../graphismes/ville/ia/dirigeants.js'; // ia (le socle des dirigeants)
 import * as Cons from '../graphismes/ville/ia/conseiller.js'; // ia
 import { Tuto } from './tuto.js';
+import { centreDe } from './monuments.js'; // (les lieux typiques de chaque ville, dans son centre-ville)
+import { apercu, imgApercu } from './apercus.js'; // (les vignettes des quartiers, rendues dans Blender)
 import { Roue } from './roue.js';
 import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, signe } from './commun.js';
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
@@ -64,6 +66,12 @@ function message(texte, genre = '') {
   const d = document.createElement('div'); d.className = 'toast ' + genre; d.textContent = texte; $('#messages').appendChild(d);
   setTimeout(() => d.remove(), 4600); while ($('#messages').children.length > 4) $('#messages').firstChild.remove();
 }
+/** Une carte postale : la vignette d'un quartier et une ligne, comme un message (un peu plus longtemps). */
+function postale(src, texte) {
+  if (!src) return message(texte, 'bon');
+  const d = document.createElement('div'); d.className = 'toast postale'; d.innerHTML = `${imgApercu(src)}<span>${esc(texte)}</span>`; $('#messages').appendChild(d);
+  setTimeout(() => d.remove(), 7000); while ($('#messages').children.length > 4) $('#messages').firstChild.remove();
+}
 /** Une action du joueur : f() la fait et rend '' ou la raison du refus. Réussie, elle peut s'annuler. */
 function agir(f, ok) {
   const avant = S.sauver(m), raison = f();
@@ -87,7 +95,7 @@ function synchroniser() {
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c);
-      Vi.poser(cell, q.type, { specialites: q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
+      Vi.poser(cell, q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
@@ -140,7 +148,7 @@ function sauvegarder() { if (m && !m.banc && j) try { localStorage.setItem(CLE, 
 addEventListener('beforeunload', sauvegarder); addEventListener('pagehide', sauvegarder); // (pagehide : les tablettes ne préviennent pas toujours par beforeunload)
 
 function moisSuivant() {
-  const avant = m.journal.length ? m.journal[0] : null;
+  const avant = m.journal.length ? m.journal[0] : null, niv = new Map(j?.quartiers.map(q => [q.c, q.niveau]));
   S.avancer(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes();
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
     const ev = [...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
@@ -150,6 +158,8 @@ function moisSuivant() {
     return;
   }
   for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) message(x.texte, x.genre);
+  for (const q of j.quartiers.filter(q => q.etat === 'actif' && niv.has(q.c) && q.niveau > niv.get(q.c)).slice(0, 2)) // (deux au plus par mois)
+    postale(apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), j.nom), `${icone(q.type)} ${TYPES[q.type].nom} : niveau ${q.niveau} !`);
   if (m.mois % 3 === 0) sauvegarder();
   const gouv = j.quartiers.find(q => q.type === 'gouvernement' && q.etat === 'actif'); // (le cortège part de la place du gouvernement)
   if ((j.evts.greve || j.evts.manif) && gouv) e.quartiersVie.evenement('cortege', grid.cells[gouv.c]);
@@ -336,7 +346,7 @@ function ouvrirRoue(p, doigt) {
     { id: 'route', icone: '🛣️', nom: 'Route', info: (C.fleuve ? ROUTE.cout * 4 : ROUTE.cout) + ' €', raison: raisonRoute(C, o), couleur: GRIS },
     { id: 'demolir', icone: '🧨', nom: 'Démolir', raison: raisonDemolir(o), couleur: GRIS },
     ...Object.entries(CATEGORIES).map(([cat, nom]) => ({ id: cat, icone: FAMILLES[cat]?.[0] || '◆', nom, couleur: FAMILLES[cat]?.[1] || GRIS,
-      sous: Object.entries(TYPES).filter(([, T]) => T.cat === cat).map(([k, T]) => ({ id: k, icone: icone(k), nom: T.nom, info: fmt(T.cout) + ' €', raison: S.peutConstruire(m, j, k, cell.i), couleur: FAMILLES[cat]?.[1] || GRIS })) })),
+      sous: Object.entries(TYPES).filter(([, T]) => T.cat === cat).map(([k, T]) => ({ id: k, icone: icone(k), nom: T.nom, info: fmt(T.cout) + ' €', image: apercu(k, 1, [], j.nom), raison: S.peutConstruire(m, j, k, cell.i), couleur: FAMILLES[cat]?.[1] || GRIS })) })),
   ];
   roue.ouvrir(p.x, p.y, doigt, entrees, (x) => { if (x.id === 'inspecter') inspecter(p); else agirSur(cell, TYPES[x.id] ? 'construire' : x.id, x.id); });
   return true;
@@ -349,7 +359,7 @@ const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0
 function choisirOutil(mode, type = null) { outil = { mode, type }; majPalette(); if (m?.militaire) e.militaire?.portees?.(mode === 'defense' || modeCalque === 'defenses'); }
 function majPalette() {
   if (!m) return;
-  let desc = ''; // (la description sans survol de l'outil choisi : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
+  let desc = '', vue = ''; // (la description sans survol de l'outil choisi, et sa vignette : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
   let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
     h += `<h3>${titre}</h3>`;
@@ -357,7 +367,7 @@ function majPalette() {
       const verrou = T.tech && !j.techs.includes(T.tech), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
       const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${T.fertile ? ' Sur terre fertile (calque « Fertilité »).' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
       h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${verrou || fait ? 'disabled' : ''} title="${esc(titreB)}"><i>${verrou ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${trop ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
-      if (outil.type === k) desc = titreB;
+      if (outil.type === k) { desc = titreB; vue = imgApercu(apercu(k, 1, [], j.nom), 'apercu', T.nom); }
     }
   }
   if (m.militaire) { // militaire : la base et les défenses
@@ -370,7 +380,7 @@ function majPalette() {
       if (outil.mode === 'defense' && outil.type === k) desc = titre;
     }
   }
-  $('#palette').innerHTML = h + (desc ? `<small class="desc">${esc(desc)}</small>` : '');
+  $('#palette').innerHTML = h + (desc ? `${vue}<small class="desc">${esc(desc)}</small>` : '');
 }
 $('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.outil) choisirOutil(b.dataset.outil); else if (b.dataset.type) choisirOutil('construire', b.dataset.type); else if (b.dataset.def) choisirOutil('defense', b.dataset.def); };
 

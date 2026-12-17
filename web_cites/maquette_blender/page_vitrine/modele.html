@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tous les quartiers, du jeu à Blender</title>
+<meta name="claude:search" content="Galerie de comparaison des quartiers d'un city builder en hexagones : chaque quartier à ses trois niveaux et avec chacune de ses spécialités, rendu par le moteur temps réel du jeu puis par Blender Cycles. On choisit un quartier, on fait glisser un curseur avant/après entre les deux rendus, ou on bascule toutes les vignettes de l'un à l'autre. Vue plongeante sur des îles vertes et une mer turquoise.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eaf4fb,#0c1c2b);--card:light-dark(#fff,#13293d);--ink:light-dark(#0f2a3d,#e6f1f8);--doux:light-dark(#4b6577,#9db6c7);--mer:#2d9fb3;--mer2:light-dark(#5bd9d0,#1d6f80);--herbe:#6fae3a;--acc:#ff7a3d;--ligne:light-dark(#cfe0ec,#24415a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.bande{background:linear-gradient(180deg,#afd0f3,#5bd9d0);color:#0b2536;padding:28px 16px 20px}
+.bande>div,main,footer>div{max-width:1240px;margin:0 auto}
+.bande h1{font-size:clamp(30px,5vw,48px)}
+.bande p{margin:10px 0 0;max-width:68ch;font-size:17px}
+.chiffres{display:flex;flex-wrap:wrap;gap:8px 26px;margin-top:14px}
+.chiffres b{font:600 28px Fredoka,sans-serif;display:block;line-height:1}
+.chiffres span{font-size:14px}
+main{padding:0 16px}
+#vue{margin:-4px auto 0;padding-top:18px}
+.cmp{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#afd0f3;box-shadow:0 10px 30px rgba(10,40,60,.25);touch-action:none;cursor:ew-resize;user-select:none}
+.cmp .im{position:absolute;inset:0;pointer-events:none}
+.im,.carte .vg{background-repeat:no-repeat}
+#imB{clip-path:inset(0 0 0 var(--x,50%))}
+.trait{position:absolute;top:0;bottom:0;left:var(--x,50%);width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.4)}
+.trait::after{content:"";position:absolute;top:50%;left:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);background-image:linear-gradient(90deg,transparent 11px,#0f2a3d 11px 13px,transparent 13px 25px,#0f2a3d 25px 27px,transparent 27px)}
+.etq{position:absolute;top:10px;padding:3px 10px;border-radius:20px;background:rgba(10,30,45,.7);color:#fff;font-size:13px;font-weight:700}
+.etq.g{left:10px}.etq.d{right:10px;background:var(--acc)}
+.barre{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0 4px}
+.barre h2{font-size:clamp(22px,3vw,30px);flex:1 1 260px}
+.barre small{display:block;font:600 15px Nunito,sans-serif;color:var(--doux);margin-top:4px}
+button{font:700 15px Nunito,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--ligne);border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--mer);border-color:var(--mer);color:#fff}
+.outils{background:var(--bg);padding:10px 0;margin-top:18px;border-bottom:1px solid var(--ligne)}
+.scroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.scroll button{flex:none}
+.ligne2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:15px;color:var(--doux)}
+section{margin:26px 0}
+section h3{font-size:24px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+section h3 small{font:600 14px Nunito,sans-serif;color:var(--doux)}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px;margin-top:10px}
+.carte{padding:0;border-radius:12px;overflow:hidden;text-align:left;display:block;width:100%;background:var(--card)}
+.carte .vg{display:block;width:100%;aspect-ratio:16/9;background-color:#afd0f3}
+.carte span{display:block;padding:7px 10px 9px;font-size:15px}
+.carte i{font-style:normal;color:var(--doux);font-weight:600;font-size:13px;display:block}
+.carte.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+footer{background:#0f2a3d;color:#e6f1f8;padding:26px 16px 34px;margin-top:30px}
+footer h3{font-size:22px;margin-bottom:8px}
+footer p{max-width:75ch;margin:8px 0}
+footer code{background:rgba(255,255,255,.1);padding:1px 5px;border-radius:5px}
+.diff{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 26px;margin-top:12px}
+.diff div{border-top:2px solid #2d9fb3;padding-top:8px}
+.diff b{display:block;font-family:Fredoka,sans-serif;font-weight:600;font-size:17px}
+@media(min-width:900px){.outils{position:sticky;top:0;z-index:5}}
+@media(max-width:600px){.bande{padding-top:20px}.bande p{font-size:15px}.chiffres{gap:6px 18px}.chiffres b{font-size:22px}}
+</style>
+</head>
+<body>
+<header class="bande"><div>
+<h1>Tous les quartiers, du jeu à Blender</h1>
+<p>Chaque quartier de Cités de l'archipel, à ses trois niveaux, avec chacune de ses spécialités puis deux à la fois, et le centre-ville de chaque ville de la carte avec ses lieux typiques, posé sur les îles du jeu. Le même plan rendu deux fois : par le moteur temps réel du jeu, puis par Blender Cycles avec les mêmes modèles, matières, mer et réglage de l'image.</p>
+<div class="chiffres">
+<div><b>27</b><span>quartiers</span></div><div><b>81</b><span>niveaux</span></div><div><b>__NS__</b><span>spécialités</span></div><div><b>__NC__</b><span>combinaisons</span></div><div><b>__NV__</b><span>centres-villes</span></div><div><b>__NB__</b><span>vues comparées</span></div>
+</div>
+</div></header>
+<main>
+<div id="vue">
+<div class="barre"><h2 id="titre">Quartier</h2>
+<button id="prec" aria-label="Quartier précédent">←</button><button id="suiv" aria-label="Quartier suivant">→</button></div>
+<div class="cmp" id="cmp" role="slider" tabindex="0" aria-label="Partage entre le rendu du jeu et le rendu Blender" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+<div class="im" id="imJ" role="img" aria-label="Rendu du jeu"></div><div class="im" id="imB" role="img" aria-label="Rendu Blender"></div><div class="trait"></div>
+<span class="etq g">Jeu (temps réel)</span><span class="etq d">Blender Cycles</span>
+</div>
+</div>
+<div class="outils">
+<div class="scroll" id="cats"></div>
+<div class="ligne2">Vignettes :<button id="vJ" aria-pressed="false">Jeu</button><button id="vB" aria-pressed="true">Blender</button><span>Faites glisser le curseur de l'image, ou utilisez ← → pour changer de quartier.</span></div>
+</div>
+<div id="liste"></div>
+</main>
+<footer><div>
+<h3>Comment ces images sont faites</h3>
+<p>Une page de vitrine (<code>maquette_blender/vitrine.html</code>) monte la scène du jeu sur l'archipel et pose les __NB__ variantes chacune sur sa case, avec la nature dégagée autour. Le temps est figé : voitures, passants, vagues et nuages sont au même instant dans les deux rendus. Le moteur capture chaque vue ; la scène entière est exportée telle quelle (modèles, couleurs, textures procédurales) et importée dans Blender, qui la rend depuis exactement la même caméra.</p>
+<div class="diff">
+<div><b>Lumière</b>Le jeu calcule la lumière directe et des ombres autour du point visé ; Blender suit les rebonds de la lumière, avec des ombres douces et des coins plus profonds.</div>
+<div><b>Mer et matières</b>Le shader de la mer, les sols, les textures et le feuillage du jeu sont recopiés en nœuds Blender : mêmes couleurs, même écume.</div>
+<div><b>Image</b>Même finition : halo, courbe ACES, saturation et vignette du jeu. Le flou de bord du jeu devient une vraie profondeur de champ.</div>
+<div><b>Le même instant</b>Animaux des forêts, voitures, passants, brume basse et brouillard sont relevés vue par vue dans le jeu et posés tels quels dans Blender. Le hasard du jeu est recopié aussi, tel que la carte graphique le calcule : nappes de brume et ombres des nuages tombent aux mêmes endroits.</div>
+<div><b>Toits</b>Comme le jeu, les petits éléments posés sur un toit (gravier, édicules bas) n'y jettent pas d'ombre : les toits plats retrouvent le gris clair du jeu.</div>
+<div><b>Arêtes</b>La passe du jeu qui dessine les arêtes (coins éclaircis, creux assombris, liseré clair des silhouettes) est refaite à l'identique sur les normales et la profondeur du rendu Blender.</div>
+<div><b>Détail en plus</b>Blender garde les motifs fins que le jeu efface à cette distance (dalles, gravier des toits, crépi, grain du bitume), en relief, et des vitres qui reflètent le ciel.</div>
+</div>
+</div></footer>
+<script>
+{
+const D=__DONNEES__;
+const CATS=__CATS__;
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const lib=it=>it.g==='n'?'Niveau '+it.etat.slice(-1):it.sp;
+const GENRE={n:'Sans spécialité',s:'Spécialité',c:'Deux spécialités',v:'Lieux typiques'};
+const hash=it=>it.id.replace(/_/g,'-');
+let cur=0,cat='tout',mode='blender';
+// une bande d'images par quartier (bandes/<base>.jpg) : une ligne par vue, le jeu à gauche, Blender à droite
+const rang=it=>{const l=D.filter(x=>x.base===it.base);return[l.indexOf(it),l.length]};
+const fond=(it,m)=>{const[k,n]=rang(it);return 'background-image:url(bandes/'+it.base+'.jpg);background-size:200% '+n*100+'%;background-position:'+(m==='jeu'?0:100)+'% '+(k/(n-1)*100)+'%'};
+function montrer(k,maj=true){
+  cur=(k+D.length)%D.length;const it=D[cur];
+  $('imJ').style.cssText=fond(it,'jeu');$('imB').style.cssText=fond(it,'blender');
+  $('titre').innerHTML=esc(it.nom)+'<small>'+esc(lib(it))+(it.g!=='n'?' · niveau 3':'')+(it.lieux?' · '+esc(it.lieux):'')+'</small>';
+  document.querySelectorAll('.carte').forEach(c=>c.classList.toggle('on',+c.dataset.k===cur));
+  if(maj)history.replaceState(null,'','#'+hash(it));
+}
+function liste(){
+  const bases=[...new Set(D.map(x=>x.base))].filter(b=>cat==='tout'||CATS[b][1]===cat);
+  $('liste').innerHTML=bases.map(b=>{const its=D.map((x,k)=>[x,k]).filter(([x])=>x.base===b),ns=its.filter(([x])=>x.g==='s').length,nc=its.filter(([x])=>x.g==='c').length,nv=its.filter(([x])=>x.g==='v').length;
+    return '<section><h3>'+esc(its[0][0].nom)+'<small>'+esc(CATS[b][0])+' · 3 niveaux'+(ns?' · '+ns+' spécialité'+(ns>1?'s':''):'')+(nc?' · '+nc+' combinaison'+(nc>1?'s':''):'')+(nv?' · '+nv+' villes':'')+'</small></h3><div class="grille">'+
+    its.map(([x,k])=>'<button class="carte'+(k===cur?' on':'')+'" data-k="'+k+'"><span class="vg" style="'+fond(x,mode)+'"></span><span>'+esc(lib(x))+'<i>'+(x.lieux?esc(x.lieux):GENRE[x.g])+'</i></span></button>').join('')+'</div></section>'}).join('');
+}
+const cats=[['tout','Tous'],...[...new Set(Object.values(CATS).map(c=>c[1]))].map(c=>[c,Object.values(CATS).find(x=>x[1]===c)[0]])];
+$('cats').innerHTML=cats.map(([c,n])=>'<button data-c="'+c+'" aria-pressed="'+(c==='tout')+'">'+esc(n)+'</button>').join('');
+$('cats').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.c;$('cats').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));liste();});
+$('liste').addEventListener('click',e=>{const b=e.target.closest('.carte');if(!b)return;montrer(+b.dataset.k);$('vue').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});});
+const setMode=m=>{mode=m;$('vJ').setAttribute('aria-pressed',m==='jeu');$('vB').setAttribute('aria-pressed',m==='blender');document.querySelectorAll('.carte').forEach(c=>c.querySelector('.vg').style.cssText=fond(D[+c.dataset.k],m));};
+$('vJ').onclick=()=>setMode('jeu');$('vB').onclick=()=>setMode('blender');
+$('prec').onclick=()=>montrer(cur-1);$('suiv').onclick=()=>montrer(cur+1);
+const cmp=$('cmp');let x=50;
+const poser=v=>{x=Math.max(0,Math.min(100,v));cmp.style.setProperty('--x',x+'%');cmp.setAttribute('aria-valuenow',Math.round(x));};
+const depuis=e=>{const r=cmp.getBoundingClientRect();poser((e.clientX-r.left)/r.width*100);};
+cmp.addEventListener('pointerdown',e=>{cmp.setPointerCapture(e.pointerId);depuis(e);});
+cmp.addEventListener('pointermove',e=>{if(cmp.hasPointerCapture(e.pointerId))depuis(e);});
+cmp.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();poser(x+(e.key==='ArrowLeft'?-5:5));}});
+addEventListener('keydown',e=>{if(e.target.closest?.('input,textarea'))return;if(e.key==='ArrowLeft')montrer(cur-1);if(e.key==='ArrowRight')montrer(cur+1);});
+const deHash=()=>{const k=D.findIndex(it=>'#'+hash(it)===location.hash);montrer(k<0?D.findIndex(it=>it.id==='centre_n3'):k,false);};
+addEventListener('hashchange',deHash);
+liste();deHash();poser(50);
+}
+</script>
+</body>
+</html>

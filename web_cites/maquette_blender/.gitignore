@@ -1,0 +1,12 @@
+# Lourd ou régénérable : les scènes Blender (.blend de 200 à 300 Mo, au-delà de la limite de GitHub), les exports de scène,
+# les captures du jeu et les rendus bruts. Les scripts ci-dessus les refont.
+*.blend
+*.blend1
+*.exr
+__pycache__/
+scene_jeu/
+scene_vitrine/
+vitrine/
+vitrine_blender*/
+rendus/
+version_monuments/rendus/

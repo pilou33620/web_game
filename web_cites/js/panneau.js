@@ -7,6 +7,8 @@ import * as P from '../graphismes/ville/politique.js';
 import { DIRIGEANTS } from '../graphismes/ville/ia/dirigeants.js';
 import * as Dip from '../graphismes/ville/ia/diplomate.js';
 import { $, MOIS, dateTxt, esc, fmt, signe } from './commun.js';
+import { lieuxDe } from './monuments.js';
+import { apercu, imgApercu } from './apercus.js';
 import { ALERTE, agir, allerA, basculer, carte, empiler, form, ileVue, j, jauges, m, majBarre, majTout, relationTxt, reprendreVisite, visite } from './jeu.js';
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 
@@ -68,7 +70,8 @@ function besoins() {
 function ville() {
   const t = j._t, b = j.bonus || {}, traite = j.traite ?? 1;
   const si = j._t.silos || { entree: 0, sortie: 0 }; // (les silos : comptés à part, pas comme des contrats)
-  return `<h3>Ressources (par mois)</h3><table><tr><th></th><th>Prod.</th><th>Besoin</th><th>Imp.</th><th>Exp.</th><th>Solde</th></tr>${Object.entries(RES).map(([k, R]) => { const x = j.bilan[k]; return `<tr><td title="${R.nom}">${R.icone} ${R.nom.split(' ')[0]}</td><td>${fmt(x.prod)}</td><td>${fmt(x.conso)}</td><td>${fmt(x.imp - (k === 'alimentation' ? si.sortie : 0))}</td><td>${fmt(x.exp - (k === 'alimentation' ? si.entree : 0))}</td><td class="${x.solde < 0 ? 'mal' : x.solde > 0 ? 'bon' : ''}">${signe(x.solde)}</td></tr>`; }).join('')}</table>${si.cap ? `<small>🌾 Silos : ${fmt(j.stock || 0)} / ${fmt(si.cap)} 🥖 en stock ; ce mois ${si.entree ? `+${fmt(si.entree)} mis de côté` : `−${fmt(si.sortie)} rendus`} (compté dans le solde, pas dans Imp./Exp.).</small><br>` : ''}
+  const centre = j.quartiers.find(q => q.type === 'centre'), lieux = lieuxDe(j.nom);
+  return `${centre ? `<figure class="vue">${imgApercu(apercu('centre', centre.niveau, [], j.nom), 'apercu', 'Centre-ville de ' + j.nom)}<figcaption>Centre-ville de ${esc(j.nom)}${lieux ? ` · ${esc(lieux)}` : ''}</figcaption></figure>` : ''}<h3>Ressources (par mois)</h3><table><tr><th></th><th>Prod.</th><th>Besoin</th><th>Imp.</th><th>Exp.</th><th>Solde</th></tr>${Object.entries(RES).map(([k, R]) => { const x = j.bilan[k]; return `<tr><td title="${R.nom}">${R.icone} ${R.nom.split(' ')[0]}</td><td>${fmt(x.prod)}</td><td>${fmt(x.conso)}</td><td>${fmt(x.imp - (k === 'alimentation' ? si.sortie : 0))}</td><td>${fmt(x.exp - (k === 'alimentation' ? si.entree : 0))}</td><td class="${x.solde < 0 ? 'mal' : x.solde > 0 ? 'bon' : ''}">${signe(x.solde)}</td></tr>`; }).join('')}</table>${si.cap ? `<small>🌾 Silos : ${fmt(j.stock || 0)} / ${fmt(si.cap)} 🥖 en stock ; ce mois ${si.entree ? `+${fmt(si.entree)} mis de côté` : `−${fmt(si.sortie)} rendus`} (compté dans le solde, pas dans Imp./Exp.).</small><br>` : ''}
   <small>Les produits en surplus se vendent au marché libre (40 % du prix avec un port, 15 % sans) ; les contrats rapportent le prix plein.</small>
   <h3>La ville</h3><table>
   <tr><td>Logements</td><td>${fmt(t.logement)}</td></tr><tr><td>Emplois</td><td>${fmt(t.emplois)} <small>(${fmt(t.actifsPop)} actifs)</small></td></tr>
