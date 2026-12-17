@@ -330,9 +330,11 @@ e.on('tap', (p) => {
   if (p.pointerType !== 'mouse') bulleBreve(p, 'inspecter'); // (au doigt : ce qui est maintenant sur la case)
 });
 /** L'action d'un outil sur une case (le toucher, la roue) : vrai si elle a eu lieu. */
+/** f, une dépense du joueur ; réussie, elle est notée au journal avec son prix (un clic de trop se voit, et s'annule avant la fin du mois). */
+const depense = (f, texte) => () => { const avant = j.tresor, raison = f(); if (!raison) m.journal.unshift({ mois: m.mois + 1, texte: `${texte} (−${fmt(avant - j.tresor)} €)`, genre: 'info' }); return raison; }; // (mois + 1 : le journal date ses lignes du mois écoulé, noté au passage du mois)
 function agirSur(cell, mode, t) {
-  if (mode === 'construire') return agir(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`);
-  if (mode === 'defense') return agir(() => S.poserDefense(m, j, t, cell.i), `${S.DEFENSES[t].nom} posée`);
+  if (mode === 'construire') return agir(depense(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`), `${TYPES[t].nom} : chantier lancé`);
+  if (mode === 'defense') return agir(depense(() => S.poserDefense(m, j, t, cell.i), `${S.DEFENSES[t].nom} posée`), `${S.DEFENSES[t].nom} posée`);
   if (mode === 'route') return agir(() => S.poserRoute(m, j, cell.i));
   if (mode === 'demolir') return agir(() => S.demolir(m, j, cell.i));
 }
@@ -378,6 +380,7 @@ const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0
 function choisirOutil(mode, type = null) { outil = { mode, type }; majPalette(); if (m?.militaire) e.militaire?.portees?.(mode === 'defense' || modeCalque === 'defenses'); }
 function majPalette() {
   if (!m) return;
+  let desc = ''; // (la description sans survol de l'outil choisi : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
   let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
     h += `<h3>${titre}</h3>`;
@@ -385,20 +388,20 @@ function majPalette() {
       const verrou = T.tech && !j.techs.includes(T.tech), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
       const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${T.fertile ? ' Sur terre fertile (calque « Fertilité »).' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
       h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${verrou || fait ? 'disabled' : ''} title="${esc(titreB)}"><i>${verrou ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${trop ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
-      if (outil.type === k) h += `<small class="desc">${esc(titreB)}</small>`; // (la description sans survol : sous l'outil choisi)
+      if (outil.type === k) desc = titreB;
     }
   }
   if (m.militaire) { // militaire : la base et les défenses
     const T = TYPES.militaire, fait = !!S.baseDe(j);
     h += `<h3>⚔️ Défense</h3><button class="outil ${outil.type === 'militaire' ? 'on' : ''}" data-type="militaire" ${fait ? 'disabled' : ''} title="${esc(T.desc)}${fait ? ' Déjà bâtie.' : ''}"><i>⚔️</i><span>${esc(T.nom)}</span><b class="${j.tresor < T.cout ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
-    if (outil.type === 'militaire') h += `<small class="desc">${esc(T.desc)}</small>`;
+    if (outil.type === 'militaire') desc = T.desc;
     for (const [k, D] of Object.entries(S.DEFENSES)) {
       const verrou = D.tech && !j.techs.includes(D.tech), titre = `${D.desc} Portée ${S.porteeDefense(j)} case(s) ; entretien ${D.entretien} €/mois par niveau.${D.cote ? ' Sur la côte.' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === D.tech).nom}.` : ''}${fait ? '' : ' Il faut d’abord la base.'}`;
       h += `<button class="outil ${outil.mode === 'defense' && outil.type === k ? 'on' : ''}" data-def="${k}" ${verrou || !fait ? 'disabled' : ''} title="${esc(titre)}"><i>${verrou ? '🔒' : D.icone}</i><span>${esc(D.nom)}</span><b class="${j.tresor < D.cout ? 'mal' : ''}">${fmt(D.cout)}</b></button>`;
-      if (outil.mode === 'defense' && outil.type === k) h += `<small class="desc">${esc(titre)}</small>`;
+      if (outil.mode === 'defense' && outil.type === k) desc = titre;
     }
   }
-  $('#palette').innerHTML = h;
+  $('#palette').innerHTML = h + (desc ? `<small class="desc">${esc(desc)}</small>` : '');
 }
 $('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.outil) choisirOutil(b.dataset.outil); else if (b.dataset.type) choisirOutil('construire', b.dataset.type); else if (b.dataset.def) choisirOutil('defense', b.dataset.def); };
 
@@ -737,7 +740,7 @@ function majFiche() {
 $('#fiche').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const a = b.dataset.f;
   if (a === 'fermer') { sel = null; majFiche(); }
-  else if (a === 'ameliorer') agir(() => S.ameliorer(m, j, sel), 'Amélioration lancée');
+  else if (a === 'ameliorer') agir(depense(() => S.ameliorer(m, j, sel), `${TYPES[j.quartiers.find(q => q.c === sel)?.type]?.nom} : amélioration lancée`), 'Amélioration lancée');
   else if (a === 'reconstruire') agir(() => S.reconstruire(m, j, sel), 'Reconstruction lancée');
   else if (a === 'reparer') agir(() => S.reparer(m, j, sel), 'Quartier réparé');
   else if (a === 'depolluer') agir(() => S.depolluer(m, j, sel), 'Dépollution lancée');
@@ -1099,7 +1102,7 @@ $('#contenu').addEventListener('click', (ev) => {
   else if (d.licencier) agir(() => S.licencier(m, j, d.licencier), 'Unité dissoute');
   else if (d.paix) agir(() => S.faireLaPaix(m, j, Number(d.paix)), 'La paix est signée');
   else if (d.rappeler) agir(() => S.rappeler(m, j, d.rappeler), 'Mission rappelée');
-  else if (d.mil === 'ameliorerBase') agir(() => S.ameliorer(m, j, S.baseDe(j).c), 'Base : amélioration lancée');
+  else if (d.mil === 'ameliorerBase') agir(depense(() => S.ameliorer(m, j, S.baseDe(j).c), 'Base : amélioration lancée'), 'Base : amélioration lancée');
   else if (d.mil === 'declarer' && confirm(`Déclarer la guerre à ${m.iles[formMil.guerre].nom} ?`)) agir(() => S.declarerGuerre(m, j, formMil.guerre), `Guerre déclarée à ${m.iles[formMil.guerre].nom}`);
   else if (d.mil === 'lancer') { const ids = S.unitesPour(j, formMil.type).filter(u => !formMil.unites || formMil.unites.has(u.id)).map(u => u.id); if (agir(() => S.lancerMission(m, j, formMil.type, formMil.type === 'escorte' ? j.id : formMil.cible, ids), `${S.MISSIONS[formMil.type].nom} : les unités partent`)) formMil.unites = null; }
 });
