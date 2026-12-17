@@ -35,6 +35,13 @@ const COULEURS = [0x3a6ea5, 0xc0392b, 0x27ae60, 0xd68910, 0x8e44ad, 0x16a085, 0x
 const CLE_GRAPHISMES = 'web_cites:graphismes', CLE_BANC = 'web_cites:banc';
 let G = (() => { try { return JSON.parse(localStorage.getItem(CLE_GRAPHISMES)); } catch { return null; } })();
 if (!G?.preset || !QUALITY[G.preset]) G = QUALITY[localStorage.getItem('web_cites:qualite')] ? { preset: localStorage.getItem('web_cites:qualite'), reglages: {} } : null;
+// Carte graphique modeste (Raspberry Pi, rendu logiciel sous Linux) : pas de test des performances (il charge le contenu de Haute),
+// Basse d'emblée. (SwiftShader, le rendu logiciel des tests, n'en fait pas partie : les tests font le test des performances.)
+const modeste = () => /V3D|VideoCore|llvmpipe/i.test((() => { try {
+  const gl = document.createElement('canvas').getContext('webgl2'), x = gl?.getExtension('WEBGL_debug_renderer_info');
+  const nom = gl ? gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : ''; gl?.getExtension('WEBGL_lose_context')?.loseContext(); return nom;
+} catch { return ''; } })());
+if (!G && modeste()) { G = { preset: 'basse', reglages: {} }; try { localStorage.setItem(CLE_GRAPHISMES, JSON.stringify(G)); } catch { /* */ } }
 const banc = sessionStorage.getItem(CLE_BANC) || (!G && new URLSearchParams(location.search).get('banc') !== 'non' ? 'premier' : '');
 sessionStorage.removeItem(CLE_BANC); // (un test interrompu ne se relance pas en boucle)
 if (!G) G = { preset: 'haute', reglages: {} }; else G.reglages ||= {};
