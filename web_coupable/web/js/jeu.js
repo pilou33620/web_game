@@ -8,7 +8,7 @@ import { Rendu } from './rendu.js';
 
 const $ = (id) => document.getElementById(id);
 const rendu = new Rendu($('scene'));
-const LETTRES = ['A', 'B', 'C', 'D'];
+const LETTRES = ['A', 'B', 'C', 'D', 'E']; // (jusqu'à 3 fileurs + 2 leurres)
 const BLEU = '#2f7cf6';
 const METEO = { jour: '', pluie: 'sous la pluie', brouillard: 'dans le brouillard', nuit: 'de nuit' };
 const MISSION = {
@@ -133,7 +133,7 @@ async function question() {
   $('qTitre').textContent = MODES[P.mode].question;
   $('qAide').textContent = deux ? `Choisis les ${nb} ${P.mode === 'espion' ? 'fileurs' : 'complices'}, puis valide.` : 'Touche un suspect, ici ou sur la place.';
   $('bValider').hidden = !deux; $('bValider').disabled = true;
-  $('suspects').className = 'suspects' + (jeu.sus.length > 3 ? ' quatre' : '');
+  $('suspects').className = 'suspects' + (jeu.sus.length === 4 ? ' quatre' : '');
   $('suspects').innerHTML = '';
   jeu.sus.forEach((i, k) => {
     const b = document.createElement('button'); b.className = 'suspect'; b.setAttribute('aria-label', `Suspect ${LETTRES[k]}`);

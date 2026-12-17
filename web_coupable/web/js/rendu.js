@@ -114,6 +114,10 @@ export class Rendu {
     if (M === 'nuit') { ciel.set('#0d0b1c'); hemi *= 0.3; soleil *= 0.12; cSoleil = '#8aa0ff'; }
     else if (M === 'pluie') { ciel.lerp(new THREE.Color('#6a7488'), 0.7); hemi *= 0.8; soleil *= 0.35; }
     else if (M === 'brouillard') { ciel.lerp(new THREE.Color('#d8dce2'), 0.85); soleil *= 0.55; }
+    this.scene?.traverse(o => { // la manche d'avant : sans cela la mémoire du GPU grossit à chaque manche
+      o.geometry?.dispose(); o.dispose?.();
+      for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); }
+    });
     const s = this.scene = new THREE.Scene();
     s.background = ciel;
     s.fog = new THREE.Fog(ciel, 30, 70);
@@ -264,7 +268,7 @@ export class Rendu {
     }
     // Flaque sous la victime, anneaux de surbrillance
     this.flaque = mesh(new THREE.CircleGeometry(0.3, 18).rotateX(-Math.PI / 2), '#c8182c', 0, 0, 0); this.flaque.visible = false; this.scene.add(this.flaque);
-    this.anneaux = [0, 1, 2, 3, 4, 5].map(() => { const a = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd23f').multiplyScalar(2), toneMapped: false })); a.visible = false; this.scene.add(a); return a; });
+    this.anneaux = Array.from({ length: 8 }, () => { const a = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd23f').multiplyScalar(2), toneMapped: false })); a.visible = false; this.scene.add(a); return a; }); // (jusqu'à 3 cibles + 5 suspects)
   }
 
   effets() {
@@ -302,6 +306,7 @@ export class Rendu {
 
   post() {
     const r = this.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
+    this.composer?.passes.forEach(p => p.dispose?.()); // (le bloom garde ses propres cibles de rendu)
     this.composer?.dispose?.();
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     const c = this.composer = new EffectComposer(r, rt);

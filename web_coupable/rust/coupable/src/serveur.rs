@@ -22,8 +22,8 @@ use crate::sim::{Config, Partie};
 
 pub const PORT: u16 = 8830;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Manches gardées en mémoire (les plus anciennes sont oubliées).
-const MANCHES_MAX: usize = 6;
+/// Manches gardées en mémoire, tous joueurs confondus (les plus anciennes sont oubliées) ; ~3 Mo chacune au plus.
+const MANCHES_MAX: usize = 16;
 
 /// La racine du jeu (web/) : le dossier courant s'il contient web/index.html, sinon le premier dossier
 /// au-dessus de l'exécutable qui le contient.
@@ -165,7 +165,8 @@ impl App {
             }
             ("POST", "/api/alerter") => {
                 let i = usize_de(&e, "i").unwrap_or(usize::MAX);
-                (200, json!({"ok": true, "repere": p.alerter(i)}))
+                p.alerter(i);
+                (200, json!({"ok": true})) // (pas « repéré » : l'inspecteur réseau dirait qui est coupable)
             }
             ("POST", "/api/arreter") => {
                 let Some(i) = usize_de(&e, "i").filter(|&i| i < n) else { return erreur(400, "suspect ?") };
