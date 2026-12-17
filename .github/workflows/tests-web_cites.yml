@@ -1,0 +1,40 @@
+name: tests web_cites
+
+# Les tests de Cités de l'archipel dans Chromium (web_cites/tests : le jeu, le tutoriel, l'interface), à chaque changement
+# du jeu. La demande de fusion des graphismes (graphismes-web_cites.yml) les lance aussi sur sa branche : une demande ouverte
+# par une action ne déclenche pas les autres workflows, d'où le workflow_dispatch.
+on:
+  push:
+    paths: ["web_cites/**", ".github/workflows/tests-web_cites.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [jeu, tuto, ui]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: web_cites
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright et Chromium
+        run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
+      - name: node tests/${{ matrix.test }}.mjs
+        run: mkdir -p captures && node tests/${{ matrix.test }}.mjs captures
+      - name: Captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-${{ matrix.test }}
+          path: web_cites/captures
+          if-no-files-found: ignore
