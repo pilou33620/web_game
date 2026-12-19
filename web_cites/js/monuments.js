@@ -290,45 +290,87 @@ function degager(m, x, z, r, y0 = 0.037) { // (y0 : au-dessus des pelouses, pav�
   couper(m, (P, i) => { for (let v = i; v < i + 9; v += 3) if (Math.hypot(P[v] - x, P[v + 2] - z) > r) return false; return P[i + 1] > y0 || P[i + 4] > y0 || P[i + 7] > y0; });
 }
 /** Le centre-ville à cheval sur son fleuve (T : le tracé du fleuve dans la case, js/plans.js ; le modèle n'est pas tourné, voir jeu.js) :
- *  tout ce qui touche la bande d'eau et de sable est ôté (le fleuve du moteur coule dessous), le sol des deux rives refait, les quais et
- *  le pont de pierre posés ; les lieux sur la rive gauche, au bord de l'eau, la façade vers le fleuve. */
-function enjamber(m, T, lieux, O) {
+ *  tout ce qui touche la bande d'eau et de sable est ôté (le fleuve du moteur coule dessous), le sol des deux rives refait, les quais posés.
+ *  Rive gauche : les lieux au bord de l'eau (le premier face au fleuve), des façades de pierre sur le quai, les tours du centre derrière ;
+ *  rive droite : une promenade sur le quai, un jardin et des immeubles bas. Le pont de pierre en amont, le pont levant en aval. */
+function enjamber(m, T, lieux, O, rng) {
   const [ax, az] = T.A, [bx, bz] = T.B, l = Math.hypot(bx - ax, bz - az), u = [(bx - ax) / l, (bz - az) / l], n = [-u[1], u[0]]; // u : le courant ; n : vers la rive droite
   const qx = (ax + 2 * T.M[0] + bx) / 4, qz = (az + 2 * T.M[1] + bz) / 4, B = T.berge; // (le milieu de la courbe du fleuve)
-  const cote = (x, z) => (x - qx) * n[0] + (z - qz) * n[1], ici = (t, s) => [qx + u[0] * t + n[0] * s, qz + u[1] * t + n[1] * s];
+  const cote = (x, z) => (x - qx) * n[0] + (z - qz) * n[1], long = (x, z) => (x - qx) * u[0] + (z - qz) * u[1], ici = (t, s) => [qx + u[0] * t + n[0] * s, qz + u[1] * t + n[1] * s];
+  const ryU = Math.atan2(-u[1], u[0]), ryN = Math.atan2(-n[1], n[0]), versD = Math.atan2(n[0], n[1]); // (x local le long du fleuve ; x local en travers ; façade +z vers la rive droite)
+  const cx = (P, i) => (P[i] + P[i + 3] + P[i + 6]) / 3, cz = (P, i) => (P[i + 2] + P[i + 5] + P[i + 8]) / 3, haut = (P, i, y) => Math.max(P[i + 1], P[i + 4], P[i + 7]) > y;
   // le sol du quartier (son plateau hexagonal : rayon et dessus, couleur au centre), lu avant la coupe
-  let r = 0, sol = null; const P = m.body.pos;
-  for (let v = 0; v < P.length; v += 3) if (P[v + 1] < 0.04) { const d = Math.hypot(P[v], P[v + 2]); r = Math.max(r, d); if (d < 0.01 && (!sol || P[v + 1] > sol.y)) sol = { y: P[v + 1], c: m.body.col.slice(v, v + 3) }; }
-  couper(m, (P, i) => { const d = [0, 3, 6].map(v => cote(P[i + v], P[i + v + 2])); return !(Math.min(...d) > B || Math.max(...d) < -B); });
-  // le sol de chaque rive : l'hexagone coupé par la berge (Sutherland-Hodgman), en éventail
+  let r = 0, sol = null; const P0 = m.body.pos;
+  for (let v = 0; v < P0.length; v += 3) if (P0[v + 1] < 0.04) { const d = Math.hypot(P0[v], P0[v + 2]); r = Math.max(r, d); if (d < 0.01 && (!sol || P0[v + 1] > sol.y)) sol = { y: P0[v + 1], c: m.body.col.slice(v, v + 3) }; }
+  const Y1 = sol.y, dedans = (x, z, marge = 0) => [0, 1, 2, 3, 4, 5].every(k => x * Math.cos(k * Math.PI / 3) + z * Math.sin(k * Math.PI / 3) <= r * 0.866 - marge); // (dans l'hexagone, à la marge près)
+  couper(m, (P, i) => { const d = [0, 3, 6].map(v => cote(P[i + v], P[i + v + 2])); return !(Math.min(...d) > B || Math.max(...d) < -B); }); // la bande du fleuve
+  couper(m, (P, i) => cote(cx(P, i), cz(P, i)) > B && Math.hypot(cx(P, i), cz(P, i)) < r * 0.8); // la rive droite, toute à refaire (sauf la bordure du quartier)
+  // le sol de chaque rive : l'hexagone coupé par la droite cote = c0 (Sutherland-Hodgman), en éventail, à la hauteur y
   const hex = Array.from({ length: 6 }, (_, k) => [r * Math.sin(k * Math.PI / 3), r * Math.cos(k * Math.PI / 3)]);
-  for (const sg of [-1, 1]) {
-    const f = ([x, z]) => sg * cote(x, z) - B, poly = [];
+  const rive = (sg, c0, y, col) => {
+    const f = ([x, z]) => sg * cote(x, z) - c0, poly = [];
     hex.forEach((a, k) => { const b = hex[(k + 1) % 6], fa = f(a), fb = f(b); if (fa >= 0) poly.push(a); if (fa * fb < 0) { const t = fa / (fa - fb); poly.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } });
     for (let k = 1; k + 1 < poly.length; k++) {
       let [p, q, w] = [poly[0], poly[k], poly[k + 1]]; if ((w[0] - q[0]) * (p[1] - q[1]) - (w[1] - q[1]) * (p[0] - q[0]) < 0) [q, w] = [w, q]; // (dessus vers le haut)
-      for (const [x, z] of [p, q, w]) { m.body.pos.push(x, sol.y, z); m.body.nor.push(0, 1, 0); m.body.col.push(...sol.c); }
+      for (const [x, z] of [p, q, w]) { m.body.pos.push(x, y, z); m.body.nor.push(0, 1, 0); m.body.col.push(...col); }
     }
-    // le quai : un mur de pierre le long de la berge, d'un bord à l'autre de la case, et son parapet
-    const bout = poly.filter(([x, z]) => Math.abs(f([x, z])) < 1e-6);
-    if (bout.length === 2) {
-      const [[x1, z1], [x2, z2]] = bout, ry = Math.atan2(-u[1], u[0]), lg = Math.hypot(x2 - x1, z2 - z1);
-      m.body.box(lg, sol.y + 0.006, 0.03, PIERRE, { x: (x1 + x2) / 2 - n[0] * sg * 0.015, z: (z1 + z2) / 2 - n[1] * sg * 0.015, y: 0, ry });
-      m.body.box(lg, 0.012, 0.008, 0xd8ccb2, { x: (x1 + x2) / 2, z: (z1 + z2) / 2, y: sol.y, ry });
+    return poly.filter(p => Math.abs(f(p)) < 1e-6); // (les deux bouts de la coupe)
+  };
+  const VERT_JARDIN = [0.05, 0.2, 0.03], PROMENADE = [0.72, 0.66, 0.55]; // (couleurs déjà linéaires, comme col)
+  for (const sg of [-1, 1]) {
+    const bout = rive(sg, B, Y1, sg > 0 ? PROMENADE : sol.c);
+    if (bout.length === 2) { // le quai : un mur de pierre le long de la berge, d'un bord à l'autre de la case, et son parapet
+      const [[x1, z1], [x2, z2]] = bout, lg = Math.hypot(x2 - x1, z2 - z1);
+      m.body.box(lg, Y1 + 0.006, 0.03, PIERRE, { x: (x1 + x2) / 2 - n[0] * sg * 0.015, z: (z1 + z2) / 2 - n[1] * sg * 0.015, y: 0, ry: ryU });
+      m.body.box(lg, 0.012, 0.008, 0xd8ccb2, { x: (x1 + x2) / 2, z: (z1 + z2) / 2, y: Y1, ry: ryU });
     }
   }
-  // le pont de pierre, en amont : tablier, parapets, piles dans l'eau
-  const [px, pz] = ici(-0.42, 0), rp = Math.atan2(-n[1], n[0]);
-  m.body.box(2 * B + 0.06, 0.012, 0.08, 0xc9b99a, { x: px, z: pz, y: sol.y - 0.004, ry: rp });
-  for (const e of [-1, 1]) m.body.box(2 * B + 0.06, 0.01, 0.008, PIERRE, { x: px + u[0] * e * 0.036, z: pz + u[1] * e * 0.036, y: sol.y + 0.008, ry: rp });
-  for (const s of [-B / 2, 0, B / 2]) { const [x, z] = ici(-0.42, s); m.body.box(0.03, sol.y, 0.07, 0xbfae8e, { x, z, y: 0, ry: rp }); }
-  // les lieux : la Bourse face à l'eau, le Grand Théâtre derrière, en aval
-  const SCB = 0.42, places = [[0.02, -(B + 0.18), Math.atan2(n[0], n[1])], [0.52, -(B + 0.2), Math.atan2(-u[0], -u[1])]];
+  // rive droite (la Bastide) : le jardin derrière la promenade, ses arbres, et des immeubles bas au fond
+  rive(1, B + 0.09, Y1 + 0.0015, VERT_JARDIN);
+  for (const t of [-0.3, 0.3]) { const [x, z] = ici(t, B + 0.2); m.body.box(0.02, 0.003, 0.24, 0xd9cfb4, { x, z, y: Y1 + 0.002, ry: ryU + Math.PI / 2 }); } // (les allées)
+  { const [x, z] = ici(0, B + 0.2); m.body.cyl(0.035, 0.035, 0.006, 12, 0xd9cfb4, { x, z, y: Y1 + 0.002 }); m.body.cyl(0.022, 0.022, 0.008, 12, 0x5fa8c8, { x, z, y: Y1 + 0.003 }); } // (le bassin)
+  for (let k = 0; k < 26; k++) { const t = (rng() - 0.5) * 1.6, s = B + 0.12 + rng() * 0.18, [x, z] = ici(t, s); if (dedans(x, z, 0.05) && Math.abs(t) > 0.06) arbre(m, x, z, 0.8 + rng() * 0.5); }
+  for (let t = -0.75; t <= 0.75; t += 0.16) { const [x, z] = ici(t, B + 0.06); if (dedans(x, z, 0.03)) arbre(m, x, z, 0.45); } // (les arbres de la promenade)
+  for (let t = -0.7; t <= 0.71; t += 0.175) { const s = B + 0.38, [x, z] = ici(t, s); if (!dedans(x, z, 0.05)) continue; bloc(m, 0.14, 0.05, 0.09, [0xe9dcc0, 0xf1e7d2, 0xdccdb0][Math.floor(rng() * 3)], x, z, 4, 1, Y1, ryU); m.body.roof(0.14, 0.07, 0.025, 0xb5634a, { x, y: Y1 + 0.05, z, ry: ryU }); }
+  // rive gauche : les lieux (le premier face à l'eau, le second derrière, en aval), après avoir dégagé leur place
+  const places = [[-0.02, -(B + 0.28), 0.5, versD], [0.46, -(B + 0.36), 0.42, Math.atan2(-u[0], -u[1])]];
   lieux.forEach(([lieu], j) => {
-    const [t, s, ry] = places[j], [x, z] = ici(t, s), src = nouveauModele(); DES[lieu](src);
-    couper(m, (P, i) => Math.hypot((P[i] + P[i + 3] + P[i + 6]) / 3 - x, (P[i + 2] + P[i + 5] + P[i + 8]) / 3 - z) < 0.66 * SCB && Math.max(P[i + 1], P[i + 4], P[i + 7]) > sol.y + 0.012); // (sa place : tours et arbres ôtés)
-    O.incruster(m, src, x, z, SCB, ry, sol.y);
+    const [t, s, sc, ry] = places[j], [x, z] = ici(t, s), src = nouveauModele(); DES[lieu](src);
+    couper(m, (P, i) => Math.hypot(cx(P, i) - x, cz(P, i) - z) < 0.62 * sc && haut(P, i, Y1 + 0.012)); // (sa place : tours et arbres ôtés)
+    O.incruster(m, src, x, z, sc, ry, Y1);
   });
+  // les façades de pierre blonde sur le quai (toits d'ardoise), là où ni lieu ni pont : les tours du centre restent derrière
+  const facades = (t0, t1) => {
+    couper(m, (P, i) => { const s = cote(cx(P, i), cz(P, i)), t = long(cx(P, i), cz(P, i)); return s < -B && s > -(B + 0.16) && t > t0 - 0.02 && t < t1 + 0.02 && haut(P, i, Y1 + 0.004); });
+    for (let t = t0 + 0.045; t < t1; t += 0.09) {
+      const [x, z] = ici(t, -(B + 0.08)); if (!dedans(x, z, 0.04)) continue;
+      const h = 0.07 + rng() * 0.02; bloc(m, 0.086, h, 0.1, [PIERRE, 0xe6d6b4, 0xf0e6cc][Math.floor(rng() * 3)], x, z, 3, 2, Y1, versD);
+      m.body.roof(0.086, 0.08, 0.03, ARDOISE, { x, y: Y1 + h, z, ry: versD });
+    }
+  };
+  facades(0.27, 0.64); facades(-0.9, -0.52);
+  // le pont de pierre, en amont : arches de pierre sur des piles, tablier de brique, médaillons blancs au-dessus des piles
+  const tp = -0.45, larg = 2 * B + 0.1, nA = 7, pas = larg / nA, rA = pas * 0.4, yT = 0.012 + rA + 0.004, ep = 0.07;
+  const enTravers = (o) => ici(tp, o); // (o : la position le long du pont, de rive gauche à rive droite)
+  { const [x, z] = enTravers(0); m.body.box(larg + 0.08, 0.014, ep, 0xa9583e, { x, z, y: yT, ry: ryN }); }
+  for (const e of [-1, 1]) { const [x, z] = ici(tp + e * (ep / 2 - 0.003), 0); m.body.box(larg + 0.08, 0.012, 0.006, PIERRE, { x, z, y: yT + 0.014, ry: ryN }); }
+  for (let k = 0; k <= nA; k++) {
+    const o = -larg / 2 + k * pas, [x, z] = enTravers(o);
+    m.body.box(pas - 2 * rA, yT, ep, 0xd8c8a4, { x, z, y: 0, ry: ryN }); // la pile
+    for (const e of [-1, 1]) { const [mx, mz] = ici(tp + e * (ep / 2 + 0.001), o); m.body.cyl(0.006, 0.006, 0.002, 8, BLANC, { x: mx, z: mz, y: yT - 0.004, rx: Math.PI / 2, ry: ryN }); }
+    if (k === nA) break;
+    for (let a = 0; a < 6; a++) { // la voûte : six claveaux sur un demi-cercle
+      const am = (a + 0.5) / 6 * Math.PI, [vx, vz] = enTravers(o + pas / 2 - Math.cos(am) * rA);
+      m.body.box(rA * Math.PI / 6 + 0.002, 0.006, ep, 0xcdbd98, { x: vx, z: vz, y: 0.012 + Math.sin(am) * rA - 0.003, ry: ryN, rz: am - Math.PI / 2 });
+    }
+  }
+  // le pont levant (Chaban-Delmas), en aval : quatre pylônes, leurs traverses, le tablier entre eux
+  const tc = 0.74, yC = 0.05;
+  { const [x, z] = ici(tc, 0); m.body.box(2 * B + 0.12, 0.012, 0.06, 0x8e959c, { x, z, y: yC, ry: ryN }); }
+  for (const sg of [-1, 1]) {
+    for (const e of [-1, 1]) { const [x, z] = ici(tc + e * 0.04, sg * (B + 0.02)); m.body.box(0.026, 0.34, 0.026, 0xc4c9ce, { x, z, y: 0, ry: ryU }); }
+    for (const y of [0.2, 0.33]) { const [x, z] = ici(tc, sg * (B + 0.02)); m.body.box(0.1, 0.014, 0.018, 0xb0b6bc, { x, z, y, ry: ryU }); }
+  }
 }
 const ID = {}; // nom de ville → identifiant de la variante
 const SC = 0.48, R = 0.44; // (l'échelle d'un lieu dans la case, et sa distance au carrefour : plus grand qu'une tour de la couronne)
@@ -337,7 +379,7 @@ for (const [ville, [nom, a, b]] of Object.entries(LIEUX)) {
   const sp = nouvelleSpecialite('centre', id, {
     nom, ...(traverse(ville) ? {} : { r: ['-', b ? '-' : 'n:gratteciel', 'n:gratteciel'] }), // (secteurs 0, 2, 4 : les vides « - » gardent la place des lieux, que le remplissage dense contourne)
     dessin(m, rng, k, niveau, O) {
-      const T = traversee(ville); if (T) return enjamber(m, T, lieux, O); // (le centre-ville à cheval sur le fleuve)
+      const T = traversee(ville); if (T) return enjamber(m, T, lieux, O, rng); // (le centre-ville à cheval sur le fleuve)
       for (const [lieu, j] of lieux) {
         const t = j * Math.PI / 3, src = nouveauModele(); DES[lieu](src);
         degager(m, Math.sin(t) * R, Math.cos(t) * R, 0.6 * SC); // (les arbres que le moteur plante aux coins du square tombaient sur les lieux)

@@ -11,7 +11,7 @@ import { calculer } from '../graphismes/ville/simulation.js';
 const PLANS = {
   // la Garonne monte du sud-est et traverse le centre-ville (le port de la Lune : rive gauche, la place de la Bourse face à l'eau ; rive droite,
   // la Bastide), puis file au nord vers l'estuaire ; la rocade fait le tour des deux rives (traverse : le centre-ville enjambe le fleuve, monuments.js)
-  Bordeaux: { fleuve: [[2.5, 5], [1.5, 2.5], [0.5, 1], [0, 0], [-0.5, -1], [-0.5, -3], [-0.5, -5]], large: 1.2, traverse: true, rocade: { centre: [0, 0], rayon: 4 }, avenues: [0, 3] },
+  Bordeaux: { fleuve: [[2.5, 5], [1.5, 2.5], [0.5, 1], [0, 0], [-0.5, -1], [-0.5, -3], [-0.5, -5]], large: 0.85, traverse: true, rocade: { centre: [0, 0], rayon: 4 }, avenues: [0, 3] },
 };
 
 const caseA = (g, c, [x, z]) => g.at(c.x + x * Math.sqrt(3), c.z + z * 1.5);
