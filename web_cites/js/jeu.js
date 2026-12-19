@@ -18,6 +18,7 @@ import * as P from '../graphismes/ville/politique.js'; // politique (lois, opini
 import { DIRIGEANTS, CLES, attribuer } from '../graphismes/ville/ia/dirigeants.js'; // ia (le socle des dirigeants)
 import * as Cons from '../graphismes/ville/ia/conseiller.js'; // ia
 import { Tuto } from './tuto.js';
+import { planterFleuves, poserPlans } from './plans.js';
 import { centreDe } from './monuments.js'; // (les lieux typiques de chaque ville, dans son centre-ville)
 import { apercu, imgApercu } from './apercus.js'; // (les vignettes des quartiers, rendues dans Blender)
 import { Roue } from './roue.js';
@@ -37,7 +38,7 @@ const heure = () => acc / DUREE_MOIS * 24;
 const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 🕐 ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`; };
 
 // ── Le moteur ────────────────────────────────────────────────
-const grid = carteArchipel({ terrasses: true });
+const grid = carteArchipel({ terrasses: true }); planterFleuves(grid, ILES); // (les fleuves des vraies villes : js/plans.js)
 const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
 window.hexa = e;
 const carte = S.carteDepuisGrille(grid, ILES);
@@ -132,6 +133,7 @@ function synchroniserMilitaire() {
 // ── La partie ────────────────────────────────────────────────
 function demarrer(monde) {
   m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; oublierReglage(); compris = ''; vuePensees.ile = null;
+  poserPlans(m, grid); // (la rocade et les avenues des vraies villes, en début de partie)
   attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
   tuto.arreter(false); // (une autre partie : sans le tutoriel)
