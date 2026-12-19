@@ -18,7 +18,7 @@ import * as P from '../graphismes/ville/politique.js'; // politique (lois, opini
 import { DIRIGEANTS, CLES, attribuer } from '../graphismes/ville/ia/dirigeants.js'; // ia (le socle des dirigeants)
 import * as Cons from '../graphismes/ville/ia/conseiller.js'; // ia
 import { Tuto } from './tuto.js';
-import { planterFleuves, poserPlans } from './plans.js';
+import { planterFleuves, poserPlans, centresSurLeFleuve, traverse } from './plans.js';
 import { centreDe } from './monuments.js'; // (les lieux typiques de chaque ville, dans son centre-ville)
 import { apercu, imgApercu } from './apercus.js'; // (les vignettes des quartiers, rendues dans Blender)
 import { Roue } from './roue.js';
@@ -41,6 +41,7 @@ const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 
 const grid = carteArchipel({ terrasses: true }); planterFleuves(grid, ILES); // (les fleuves des vraies villes : js/plans.js)
 const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
 window.hexa = e;
+centresSurLeFleuve(ILES); // (le centre-ville à cheval sur le fleuve reste une case de terre)
 const carte = S.carteDepuisGrille(grid, ILES);
 e.ambiance.setHour(10); e.ambiance.speed = 0;
 const bulleCam = e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
@@ -96,7 +97,8 @@ function synchroniser() {
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c);
-      Vi.poser(cell, q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
+      const it = Vi.poser(cell, q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
+      if (it && q.type === 'centre' && traverse(ile.nom)) it.rot = 0; // (son dessin suit le fleuve : le modèle n'est pas tourné)
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
