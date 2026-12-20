@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studios 3D — Cités de l'archipel</title>
+<style>
+  :root {
+    --bg1: #231e33;
+    --bg2: #3c3354;
+    --card: rgba(255, 248, 238, 0.08);
+    --border: rgba(255, 224, 178, 0.22);
+    --txt: #f8f2e8;
+    --muted: #cbbfb5;
+    --gold: #f0b95b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--txt); }
+  body {
+    background: radial-gradient(circle at 20% 10%, #5c465c 0%, transparent 45%),
+                radial-gradient(circle at 80% 80%, #2a5374 0%, transparent 50%),
+                linear-gradient(150deg, var(--bg1), var(--bg2));
+    padding: 40px 24px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header { max-width: 980px; width: 100%; margin-bottom: 28px; }
+  header h1 { margin: 0 0 8px; font-size: 28px; color: var(--gold); letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--muted); max-width: 680px; }
+  .grid {
+    max-width: 980px; width: 100%;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 18px;
+  }
+  a.card {
+    text-decoration: none; color: inherit;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 22px; display: flex; flex-direction: column; gap: 10px;
+    backdrop-filter: blur(12px);
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  }
+  a.card:hover {
+    transform: translateY(-4px);
+    border-color: var(--gold);
+    background: rgba(240, 185, 91, 0.14);
+  }
+  .icon { font-size: 34px; }
+  .card h2 { margin: 0; font-size: 18px; color: #fff6e6; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; flex: 1; }
+  .badge-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 999px;
+    background: rgba(240, 185, 91, 0.18); color: var(--gold); border: 1px solid rgba(240, 185, 91, 0.35);
+    font-weight: 600;
+  }
+  .meta { max-width: 980px; width: 100%; margin-top: 26px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .meta a { color: var(--gold); text-decoration: none; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>🏛️ Studios 3D — Cités de l'archipel</h1>
+    <p>Bibliothèque complète de modèles 3D Three.js (.glb) au style ensoleillé « heure dorée » : plateaux hexagonaux pointy-top blancs, flore &amp; rivière animée, 27 familles de quartiers modernisés, 13 centres-villes personnalisés (dont Brest) et carte complète de l'archipel de France.</p>
+  </header>
+
+  <main class="grid">
+    <a class="card" href="./archipel/">
+      <div class="icon">🗺️</div>
+      <h2>Carte Archipel de France (+ Brest)</h2>
+      <p>Rendu complet des 14 îles (13 grandes villes + la Corse), fleuves, massifs, volcan du Puy de Dôme, train animé, bateaux, montgolfières, oiseaux et tous les modèles de <code>/modeles/</code> assemblés en direct.</p>
+      <div class="badge-row">
+        <span class="badge">14 îles</span>
+        <span class="badge">13 centres-villes</span>
+        <span class="badge">+ Brest</span>
+      </div>
+    </a>
+
+    <a class="card" href="./quartiers/">
+      <div class="icon">🏙️</div>
+      <h2>Quartiers, Centres-villes &amp; Props</h2>
+      <p>Les 27 quartiers (N1→N3 + toutes les spécialités superposées sur la base), les 13 centres-villes personnalisés, résidences modernes, train, rails, routes, voitures, port, coraux et monuments.</p>
+      <div class="badge-row">
+        <span class="badge">197 GLB</span>
+        <span class="badge">693 778 tris</span>
+        <span class="badge">72,94 Mo</span>
+      </div>
+    </a>
+
+    <a class="card" href="./arbres/">
+      <div class="icon">🌳</div>
+      <h2>Arbres, Flore &amp; Rivière animée</h2>
+      <p>Palmiers, feuillus, conifères, cyprès, buissons, fleurs, blé, marais, volcan, éolienne, phare, montgolfière, voilier, biodôme et onglet dédié à la rivière animée multi-teintes avec poissons sauteurs.</p>
+      <div class="badge-row">
+        <span class="badge">55 GLB</span>
+        <span class="badge">Vent unifié</span>
+        <span class="badge">Rivière fBM</span>
+      </div>
+    </a>
+  </main>
+
+  <div class="meta">
+    <span>Tous les exports binaires : <a href="./quartiers/glb/manifest.json">quartiers/glb/manifest.json</a> • <a href="./arbres/glb/manifest.json">arbres/glb/manifest.json</a></span>
+    <span><a href="../">← Retour au jeu</a></span>
+  </div>
+</body>
+</html>

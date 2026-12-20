@@ -1,0 +1,61 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  catalogue.js — Registre unifié des 197 modèles 3D (quartiers N1→N3,
+//  variantes, 13 centres-villes personnalisés dont Brest, nature, transports,
+//  routes, véhicules, monuments & décors).
+// ─────────────────────────────────────────────────────────────────────────────
+import { createKit } from './commun.js';
+import { createNatureProps } from './nature_props.js';
+import { createZones } from './zones.js';
+import { createEnergieEau } from './energie_eau.js';
+import { createTransports } from './transports.js';
+import { createServicesLoisirs } from './services_loisirs.js';
+import { createCentresVilles } from './centres_villes.js';
+
+export function createCatalogue(THREE) {
+  const kit = createKit(THREE);
+  const packs = [
+    createNatureProps(kit),
+    createZones(kit),
+    createEnergieEau(kit),
+    createTransports(kit),
+    createServicesLoisirs(kit),
+    createCentresVilles(kit),
+  ];
+
+  const CATALOG = [];
+  const builders = {};
+  for (const p of packs) {
+    for (const item of p.CATALOG) CATALOG.push(item);
+    Object.assign(builders, p.builders);
+  }
+
+  /** Liste ordonnée des 27 familles de quartiers (pour le Comparateur N1→N2→N3). */
+  const QUARTIERS_MAP = new Map();
+  for (const item of CATALOG) {
+    if (!item.quartierId) continue;
+    if (!QUARTIERS_MAP.has(item.quartierId)) {
+      QUARTIERS_MAP.set(item.quartierId, {
+        id: item.quartierId,
+        category: item.category,
+        items: [],
+      });
+    }
+    QUARTIERS_MAP.get(item.quartierId).items.push(item);
+  }
+  const QUARTIERS = [...QUARTIERS_MAP.values()];
+
+  function createById(id, seed = 42, opts = {}) {
+    const fn = builders[id];
+    if (!fn) throw new Error(`Modèle inconnu : ${id}`);
+    return fn(seed, opts);
+  }
+
+  return {
+    kit,
+    CATALOG,
+    QUARTIERS,
+    builders,
+    createById,
+    measure: kit.measure,
+  };
+}

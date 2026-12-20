@@ -1,0 +1,942 @@
+{
+  "generatedAt": "2026-12-19T19:08:01.586Z",
+  "threeVersion": "187",
+  "hexRadius": 1,
+  "models": [
+    {
+      "id": "palmier",
+      "label": "Palmier courbé",
+      "category": "arbres",
+      "desc": "Stipe annelé courbé, couronne de 10 palmes plumeuses retombantes et noix de coco.",
+      "file": "glb/palmier.glb",
+      "bytes": 116204,
+      "meshes": 2,
+      "vertices": 3174,
+      "triangles": 1058,
+      "size": {
+        "x": 0.735,
+        "y": 1.095,
+        "z": 0.835
+      },
+      "minY": -0.018
+    },
+    {
+      "id": "palmier_nain",
+      "label": "Palmier nain",
+      "category": "arbres",
+      "desc": "Jeune palmier bas / touffe dense de palmes arquées des plateaux.",
+      "file": "glb/palmier_nain.glb",
+      "bytes": 58760,
+      "meshes": 2,
+      "vertices": 1578,
+      "triangles": 526,
+      "size": {
+        "x": 0.524,
+        "y": 0.344,
+        "z": 0.565
+      },
+      "minY": -0.033
+    },
+    {
+      "id": "feuillu_olive",
+      "label": "Feuillu rond (olive)",
+      "category": "arbres",
+      "desc": "Houppier rond multi-lobes à normales radiales veloutées, teinte olive chaude.",
+      "file": "glb/feuillu_olive.glb",
+      "bytes": 122892,
+      "meshes": 3,
+      "vertices": 3336,
+      "triangles": 1112,
+      "size": {
+        "x": 0.501,
+        "y": 0.698,
+        "z": 0.376
+      },
+      "minY": -0.016
+    },
+    {
+      "id": "feuillu_dore",
+      "label": "Feuillu rond (doré)",
+      "category": "arbres",
+      "desc": "Variante ensoleillée jaune-olive des hauteurs de falaises.",
+      "file": "glb/feuillu_dore.glb",
+      "bytes": 122892,
+      "meshes": 3,
+      "vertices": 3336,
+      "triangles": 1112,
+      "size": {
+        "x": 0.501,
+        "y": 0.698,
+        "z": 0.376
+      },
+      "minY": -0.016
+    },
+    {
+      "id": "feuillu_prune",
+      "label": "Feuillu rond (prune)",
+      "category": "arbres",
+      "desc": "Variante stylisée mauve/prune visible dans les bosquets de gauche.",
+      "file": "glb/feuillu_prune.glb",
+      "bytes": 122892,
+      "meshes": 3,
+      "vertices": 3336,
+      "triangles": 1112,
+      "size": {
+        "x": 0.501,
+        "y": 0.698,
+        "z": 0.376
+      },
+      "minY": -0.016
+    },
+    {
+      "id": "feuillu_etage",
+      "label": "Feuillu parasol étagé",
+      "category": "arbres",
+      "desc": "Tronc fourchu portant trois nuages de feuillage en étages asymétriques.",
+      "file": "glb/feuillu_etage.glb",
+      "bytes": 183408,
+      "meshes": 2,
+      "vertices": 5040,
+      "triangles": 1680,
+      "size": {
+        "x": 0.663,
+        "y": 0.711,
+        "z": 0.472
+      },
+      "minY": -0.019
+    },
+    {
+      "id": "sapin",
+      "label": "Sapin élancé",
+      "category": "arbres",
+      "desc": "Conifère haut et effilé à 5 étages étoilés, inspiré de la forêt de droite.",
+      "file": "glb/sapin.glb",
+      "bytes": 57888,
+      "meshes": 2,
+      "vertices": 1554,
+      "triangles": 518,
+      "size": {
+        "x": 0.464,
+        "y": 1.32,
+        "z": 0.46
+      },
+      "minY": -0.015
+    },
+    {
+      "id": "sapin_jeune",
+      "label": "Sapin compact",
+      "category": "arbres",
+      "desc": "Jeune conifère à 4 étages pour varier les lisières de pinède.",
+      "file": "glb/sapin_jeune.glb",
+      "bytes": 48824,
+      "meshes": 2,
+      "vertices": 1302,
+      "triangles": 434,
+      "size": {
+        "x": 0.431,
+        "y": 0.7,
+        "z": 0.427
+      },
+      "minY": -0.015
+    },
+    {
+      "id": "cypres",
+      "label": "Cyprès méditerranéen",
+      "category": "arbres",
+      "desc": "Silhouette en flamme effilée, vue autour des maisons et de la place.",
+      "file": "glb/cypres.glb",
+      "bytes": 88312,
+      "meshes": 3,
+      "vertices": 2376,
+      "triangles": 792,
+      "size": {
+        "x": 0.208,
+        "y": 1.081,
+        "z": 0.218
+      },
+      "minY": -0.012
+    },
+    {
+      "id": "buisson",
+      "label": "Buisson olive",
+      "category": "sous-bois",
+      "desc": "Arbuste bas à 3 lobes souples pour garnir le pied des arbres.",
+      "file": "glb/buisson.glb",
+      "bytes": 70180,
+      "meshes": 3,
+      "vertices": 1872,
+      "triangles": 624,
+      "size": {
+        "x": 0.35,
+        "y": 0.209,
+        "z": 0.269
+      },
+      "minY": -0.022
+    },
+    {
+      "id": "buisson_fleur",
+      "label": "Buisson fleuri corail",
+      "category": "sous-bois",
+      "desc": "Arbuste ponctué de fleurs corail et orangées (parvis & village).",
+      "file": "glb/buisson_fleur.glb",
+      "bytes": 111232,
+      "meshes": 3,
+      "vertices": 3012,
+      "triangles": 1004,
+      "size": {
+        "x": 0.35,
+        "y": 0.225,
+        "z": 0.269
+      },
+      "minY": -0.022
+    },
+    {
+      "id": "buisson_mauve",
+      "label": "Buisson mauve",
+      "category": "sous-bois",
+      "desc": "Arbuste lavande/prune typique des terrasses hexagonales.",
+      "file": "glb/buisson_mauve.glb",
+      "bytes": 96108,
+      "meshes": 3,
+      "vertices": 2592,
+      "triangles": 864,
+      "size": {
+        "x": 0.35,
+        "y": 0.229,
+        "z": 0.269
+      },
+      "minY": -0.022
+    },
+    {
+      "id": "herbe_doree",
+      "label": "Touffe d’herbe dorée",
+      "category": "sous-bois",
+      "desc": "Brins courbés lumineux captant le contre-jour doré.",
+      "file": "glb/herbe_doree.glb",
+      "bytes": 29788,
+      "meshes": 2,
+      "vertices": 774,
+      "triangles": 258,
+      "size": {
+        "x": 0.28,
+        "y": 0.336,
+        "z": 0.276
+      },
+      "minY": -0.001
+    },
+    {
+      "id": "herbe_epaisse",
+      "label": "Massif d’herbe épaisse",
+      "category": "sous-bois",
+      "desc": "Tapis dense et lumineux jaune-olive bordant rails et falaises.",
+      "file": "glb/herbe_epaisse.glb",
+      "bytes": 23536,
+      "meshes": 2,
+      "vertices": 600,
+      "triangles": 200,
+      "size": {
+        "x": 0.33,
+        "y": 0.278,
+        "z": 0.351
+      },
+      "minY": 0
+    },
+    {
+      "id": "rocher",
+      "label": "Rocher stylisé",
+      "category": "sous-bois",
+      "desc": "Ensemble de pierres facettées aux nuances gris-lavande.",
+      "file": "glb/rocher.glb",
+      "bytes": 42936,
+      "meshes": 3,
+      "vertices": 1125,
+      "triangles": 375,
+      "size": {
+        "x": 0.312,
+        "y": 0.212,
+        "z": 0.244
+      },
+      "minY": -0.046
+    },
+    {
+      "id": "nenuphar",
+      "label": "Nénuphar fleuri",
+      "category": "sous-bois",
+      "desc": "Bouquet de feuilles échancrées vert vif et lotus rose-violet flottant.",
+      "file": "glb/nenuphar.glb",
+      "bytes": 81272,
+      "meshes": 2,
+      "vertices": 2208,
+      "triangles": 736,
+      "size": {
+        "x": 0.574,
+        "y": 0.089,
+        "z": 0.489
+      },
+      "minY": -0.012
+    },
+    {
+      "id": "sarracenie",
+      "label": "Sarracénie jaune",
+      "category": "sous-bois",
+      "desc": "Plante-pichet élancée jaune chartreuse émergeant des marais.",
+      "file": "glb/sarracenie.glb",
+      "bytes": 85260,
+      "meshes": 1,
+      "vertices": 2337,
+      "triangles": 779,
+      "size": {
+        "x": 0.208,
+        "y": 0.564,
+        "z": 0.249
+      },
+      "minY": -0.002
+    },
+    {
+      "id": "massette",
+      "label": "Massette de marais",
+      "category": "sous-bois",
+      "desc": "Roseaux fins coiffés d’épis brun velours des eaux peu profondes.",
+      "file": "glb/massette.glb",
+      "bytes": 44920,
+      "meshes": 2,
+      "vertices": 1194,
+      "triangles": 398,
+      "size": {
+        "x": 0.25,
+        "y": 0.589,
+        "z": 0.179
+      },
+      "minY": -0.001
+    },
+    {
+      "id": "pampa",
+      "label": "Plumet de pampa",
+      "category": "sous-bois",
+      "desc": "Hautes herbes blondes côtières ondulant au vent doré.",
+      "file": "glb/pampa.glb",
+      "bytes": 60632,
+      "meshes": 3,
+      "vertices": 1608,
+      "triangles": 536,
+      "size": {
+        "x": 0.357,
+        "y": 0.777,
+        "z": 0.351
+      },
+      "minY": -0.001
+    },
+    {
+      "id": "fougere",
+      "label": "Fougère tropicale",
+      "category": "sous-bois",
+      "desc": "Larges frondes arquées vert tendre bordant palmeraies et berges.",
+      "file": "glb/fougere.glb",
+      "bytes": 20612,
+      "meshes": 2,
+      "vertices": 519,
+      "triangles": 173,
+      "size": {
+        "x": 0.48,
+        "y": 0.238,
+        "z": 0.446
+      },
+      "minY": -0.002
+    },
+    {
+      "id": "tulipe_violette",
+      "label": "Tulipes violettes",
+      "category": "sous-bois",
+      "desc": "Touffe vive de tulipes mauves et violettes en calice (prairie & rails).",
+      "file": "glb/tulipe_violette.glb",
+      "bytes": 98728,
+      "meshes": 2,
+      "vertices": 2688,
+      "triangles": 896,
+      "size": {
+        "x": 0.279,
+        "y": 0.405,
+        "z": 0.263
+      },
+      "minY": -0.002
+    },
+    {
+      "id": "ble",
+      "label": "Touffe de blé doré",
+      "category": "sous-bois",
+      "desc": "Épis denses ambre-or prêts à instancier en grand champ.",
+      "file": "glb/ble.glb",
+      "bytes": 67204,
+      "meshes": 1,
+      "vertices": 1836,
+      "triangles": 612,
+      "size": {
+        "x": 0.329,
+        "y": 0.562,
+        "z": 0.347
+      },
+      "minY": -0.001
+    },
+    {
+      "id": "arbre_fruitier",
+      "label": "Pommier / Arbre fruitier",
+      "category": "monuments",
+      "desc": "Feuillu vert lumineux chargé de pommes rouges brillantes et de jeunes pousses.",
+      "file": "glb/arbre_fruitier.glb",
+      "bytes": 94808,
+      "meshes": 3,
+      "vertices": 2556,
+      "triangles": 852,
+      "size": {
+        "x": 0.476,
+        "y": 0.575,
+        "z": 0.363
+      },
+      "minY": -0.013
+    },
+    {
+      "id": "rocher_volcanique",
+      "label": "Rocher volcanique & lave",
+      "category": "monuments",
+      "desc": "Basalte sombre veiné de magma incandescent orange et rouge.",
+      "file": "glb/rocher_volcanique.glb",
+      "bytes": 29640,
+      "meshes": 2,
+      "vertices": 768,
+      "triangles": 256,
+      "size": {
+        "x": 0.446,
+        "y": 0.281,
+        "z": 0.347
+      },
+      "minY": -0.062
+    },
+    {
+      "id": "eolienne",
+      "label": "Éolienne côtière",
+      "category": "monuments",
+      "desc": "Mât blanc effilé, socle à anneau orange, nacelle et rotor à 3 pales.",
+      "file": "glb/eolienne.glb",
+      "bytes": 29444,
+      "meshes": 2,
+      "vertices": 768,
+      "triangles": 256,
+      "size": {
+        "x": 0.618,
+        "y": 1.242,
+        "z": 0.36
+      },
+      "minY": -0.002
+    },
+    {
+      "id": "phare",
+      "label": "Phare rouge & blanc",
+      "category": "monuments",
+      "desc": "Tour rayée sur socle rocheux, galerie noire et lanterne dorée lumineuse.",
+      "file": "glb/phare.glb",
+      "bytes": 48160,
+      "meshes": 3,
+      "vertices": 1260,
+      "triangles": 420,
+      "size": {
+        "x": 0.448,
+        "y": 1.137,
+        "z": 0.43
+      },
+      "minY": -0.044
+    },
+    {
+      "id": "montgolfiere",
+      "label": "Montgolfière rayée",
+      "category": "monuments",
+      "desc": "Ballon orange et crème à côtes, nacelle en osier et brûleur lumineux.",
+      "file": "glb/montgolfiere.glb",
+      "bytes": 35632,
+      "meshes": 3,
+      "vertices": 912,
+      "triangles": 304,
+      "size": {
+        "x": 0.49,
+        "y": 1,
+        "z": 0.49
+      },
+      "minY": 0
+    },
+    {
+      "id": "voilier",
+      "label": "Voilier côtier",
+      "category": "monuments",
+      "desc": "Coque bois à ligne rouge, mât, grand-voile crème et foc corail.",
+      "file": "glb/voilier.glb",
+      "bytes": 13800,
+      "meshes": 2,
+      "vertices": 330,
+      "triangles": 110,
+      "size": {
+        "x": 0.218,
+        "y": 0.72,
+        "z": 0.752
+      },
+      "minY": 0
+    },
+    {
+      "id": "biodome",
+      "label": "Biodôme géodésique",
+      "category": "monuments",
+      "desc": "Serre géodésique turquoise vitrée à armature dorée abritant des palmiers.",
+      "file": "glb/biodome.glb",
+      "bytes": 232272,
+      "meshes": 5,
+      "vertices": 6330,
+      "triangles": 2110,
+      "size": {
+        "x": 0.98,
+        "y": 0.491,
+        "z": 0.98
+      },
+      "minY": 0
+    },
+    {
+      "id": "foret_palmeraie",
+      "label": "Palmeraie hexagonale",
+      "category": "forets",
+      "desc": "Tuile de plateau terre rouge avec 6 palmiers, palmiers nains, buissons et herbe dorée.",
+      "file": "glb/foret_palmeraie.glb",
+      "bytes": 1334664,
+      "meshes": 44,
+      "vertices": 36099,
+      "triangles": 12033,
+      "size": {
+        "x": 2.076,
+        "y": 1.468,
+        "z": 2.045
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_feuillue",
+      "label": "Bois feuillu mixte",
+      "category": "forets",
+      "desc": "Bosquet mêlant feuillus olive, dorés et prunes avec sous-bois mauve.",
+      "file": "glb/foret_feuillue.glb",
+      "bytes": 1282664,
+      "meshes": 41,
+      "vertices": 34734,
+      "triangles": 11578,
+      "size": {
+        "x": 1.805,
+        "y": 0.986,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_coniferes",
+      "label": "Pinède dense",
+      "category": "forets",
+      "desc": "Forêt serrée de 11 sapins élancés de hauteurs variées avec rochers.",
+      "file": "glb/foret_coniferes.glb",
+      "bytes": 810240,
+      "meshes": 38,
+      "vertices": 21648,
+      "triangles": 7216,
+      "size": {
+        "x": 1.729,
+        "y": 1.631,
+        "z": 2.008
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_mixte",
+      "label": "Lisière / Bocage",
+      "category": "forets",
+      "desc": "Transition de terrasse mêlant palmiers, feuillus, cyprès et buissons fleuris.",
+      "file": "glb/foret_mixte.glb",
+      "bytes": 1119972,
+      "meshes": 37,
+      "vertices": 30294,
+      "triangles": 10098,
+      "size": {
+        "x": 2.053,
+        "y": 1.392,
+        "z": 2
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_parc_cypres",
+      "label": "Bosquet de cyprès",
+      "category": "forets",
+      "desc": "Composition urbaine de cyprès élancés, arbre d’ornement et arbustes fleuris.",
+      "file": "glb/foret_parc_cypres.glb",
+      "bytes": 891664,
+      "meshes": 34,
+      "vertices": 24048,
+      "triangles": 8016,
+      "size": {
+        "x": 1.729,
+        "y": 1.322,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_marais",
+      "label": "Marais fleuri",
+      "category": "forets",
+      "desc": "Eau peu profonde ambre/boue avec nénuphars fleuris, sarracénies, massettes et pampa.",
+      "file": "glb/foret_marais.glb",
+      "bytes": 822888,
+      "meshes": 26,
+      "vertices": 22257,
+      "triangles": 7419,
+      "size": {
+        "x": 1.729,
+        "y": 1.018,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_ble",
+      "label": "Champ de blé doré",
+      "category": "forets",
+      "desc": "Tuile agricole recouverte de rangées serrées de blé mûr doré.",
+      "file": "glb/foret_ble.glb",
+      "bytes": 1007076,
+      "meshes": 4,
+      "vertices": 27873,
+      "triangles": 9291,
+      "size": {
+        "x": 1.808,
+        "y": 1.004,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_prairie",
+      "label": "Prairie aux tulipes",
+      "category": "forets",
+      "desc": "Prairie ensoleillée parsemée de tulipes violettes, feuillus dorés et herbes épaisses.",
+      "file": "glb/foret_prairie.glb",
+      "bytes": 1071512,
+      "meshes": 33,
+      "vertices": 29028,
+      "triangles": 9676,
+      "size": {
+        "x": 1.729,
+        "y": 0.932,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_plage",
+      "label": "Berge / Plage côtière",
+      "category": "forets",
+      "desc": "Sable pêche-doré, palmiers côtiers inclinés, pampa blonde et fougères.",
+      "file": "glb/foret_plage.glb",
+      "bytes": 788672,
+      "meshes": 35,
+      "vertices": 21135,
+      "triangles": 7045,
+      "size": {
+        "x": 1.729,
+        "y": 1.29,
+        "z": 2.262
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_volcan",
+      "label": "Cratère volcanique",
+      "category": "forets",
+      "desc": "Basalte sombre, cratère de lave incandescente, fumée et sapins calcinés.",
+      "file": "glb/foret_volcan.glb",
+      "bytes": 163344,
+      "meshes": 9,
+      "vertices": 4320,
+      "triangles": 1440,
+      "size": {
+        "x": 1.729,
+        "y": 1.326,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_verger",
+      "label": "Verger de pommiers",
+      "category": "forets",
+      "desc": "Tuile bordée de terre rouge plantée de pommiers lumineux chargés de fruits.",
+      "file": "glb/foret_verger.glb",
+      "bytes": 763088,
+      "meshes": 30,
+      "vertices": 20556,
+      "triangles": 6852,
+      "size": {
+        "x": 1.729,
+        "y": 0.846,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_pivot",
+      "label": "Ferme à pivot circulaire",
+      "category": "forets",
+      "desc": "Cultures dorées en cercles concentriques avec bras d’irrigation métallique.",
+      "file": "glb/foret_pivot.glb",
+      "bytes": 71984,
+      "meshes": 5,
+      "vertices": 1884,
+      "triangles": 628,
+      "size": {
+        "x": 1.729,
+        "y": 0.38,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_vigne",
+      "label": "Parcelle de vignes",
+      "category": "forets",
+      "desc": "Motif géométrique en trèfle bordé de blanc, rangs verts et lavande.",
+      "file": "glb/foret_vigne.glb",
+      "bytes": 37788,
+      "meshes": 3,
+      "vertices": 972,
+      "triangles": 324,
+      "size": {
+        "x": 1.729,
+        "y": 0.302,
+        "z": 1.996
+      },
+      "minY": -0.24
+    },
+    {
+      "id": "foret_palmeraie_sans_socle",
+      "label": "palmeraie (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt palmeraie prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_palmeraie_sans_socle.glb",
+      "bytes": 1325180,
+      "meshes": 42,
+      "vertices": 35883,
+      "triangles": 11961,
+      "size": {
+        "x": 2.076,
+        "y": 1.264,
+        "z": 2.042
+      },
+      "minY": -0.036
+    },
+    {
+      "id": "foret_feuillue_sans_socle",
+      "label": "feuillue (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt feuillue prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_feuillue_sans_socle.glb",
+      "bytes": 1273184,
+      "meshes": 39,
+      "vertices": 34518,
+      "triangles": 11506,
+      "size": {
+        "x": 1.657,
+        "y": 0.77,
+        "z": 1.46
+      },
+      "minY": -0.024
+    },
+    {
+      "id": "foret_coniferes_sans_socle",
+      "label": "coniferes (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt coniferes prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_coniferes_sans_socle.glb",
+      "bytes": 800764,
+      "meshes": 36,
+      "vertices": 21432,
+      "triangles": 7144,
+      "size": {
+        "x": 1.683,
+        "y": 1.433,
+        "z": 1.673
+      },
+      "minY": -0.042
+    },
+    {
+      "id": "foret_mixte_sans_socle",
+      "label": "mixte (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt mixte prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_mixte_sans_socle.glb",
+      "bytes": 1110492,
+      "meshes": 35,
+      "vertices": 30078,
+      "triangles": 10026,
+      "size": {
+        "x": 2.023,
+        "y": 1.171,
+        "z": 1.935
+      },
+      "minY": -0.019
+    },
+    {
+      "id": "foret_parc_cypres_sans_socle",
+      "label": "parc_cypres (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt parc_cypres prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_parc_cypres_sans_socle.glb",
+      "bytes": 882188,
+      "meshes": 32,
+      "vertices": 23832,
+      "triangles": 7944,
+      "size": {
+        "x": 1.174,
+        "y": 1.101,
+        "z": 1.222
+      },
+      "minY": -0.019
+    },
+    {
+      "id": "foret_marais_sans_socle",
+      "label": "marais (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt marais prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_marais_sans_socle.glb",
+      "bytes": 813424,
+      "meshes": 24,
+      "vertices": 22041,
+      "triangles": 7347,
+      "size": {
+        "x": 1.606,
+        "y": 0.793,
+        "z": 1.828
+      },
+      "minY": -0.015
+    },
+    {
+      "id": "foret_ble_sans_socle",
+      "label": "ble (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt ble prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_ble_sans_socle.glb",
+      "bytes": 997624,
+      "meshes": 2,
+      "vertices": 27657,
+      "triangles": 9219,
+      "size": {
+        "x": 1.802,
+        "y": 0.766,
+        "z": 1.73
+      },
+      "minY": -0.002
+    },
+    {
+      "id": "foret_prairie_sans_socle",
+      "label": "prairie (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt prairie prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_prairie_sans_socle.glb",
+      "bytes": 1062044,
+      "meshes": 31,
+      "vertices": 28812,
+      "triangles": 9604,
+      "size": {
+        "x": 1.514,
+        "y": 0.709,
+        "z": 1.449
+      },
+      "minY": -0.017
+    },
+    {
+      "id": "foret_plage_sans_socle",
+      "label": "plage (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt plage prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_plage_sans_socle.glb",
+      "bytes": 779196,
+      "meshes": 33,
+      "vertices": 20919,
+      "triangles": 6973,
+      "size": {
+        "x": 1.639,
+        "y": 1.069,
+        "z": 2.262
+      },
+      "minY": -0.019
+    },
+    {
+      "id": "foret_volcan_sans_socle",
+      "label": "volcan (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt volcan prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_volcan_sans_socle.glb",
+      "bytes": 153876,
+      "meshes": 7,
+      "vertices": 4104,
+      "triangles": 1368,
+      "size": {
+        "x": 1.556,
+        "y": 1.192,
+        "z": 1.439
+      },
+      "minY": -0.106
+    },
+    {
+      "id": "foret_verger_sans_socle",
+      "label": "verger (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt verger prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_verger_sans_socle.glb",
+      "bytes": 753780,
+      "meshes": 28,
+      "vertices": 20340,
+      "triangles": 6780,
+      "size": {
+        "x": 1.49,
+        "y": 0.606,
+        "z": 1.72
+      },
+      "minY": -0.001
+    },
+    {
+      "id": "foret_pivot_sans_socle",
+      "label": "pivot (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt pivot prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_pivot_sans_socle.glb",
+      "bytes": 62688,
+      "meshes": 3,
+      "vertices": 1668,
+      "triangles": 556,
+      "size": {
+        "x": 1.624,
+        "y": 0.14,
+        "z": 1.624
+      },
+      "minY": 0
+    },
+    {
+      "id": "foret_vigne_sans_socle",
+      "label": "vigne (sans socle)",
+      "category": "forets-sans-socle",
+      "desc": "Assemblage de forêt vigne prêt à poser sur une tuile ou un terrain existant.",
+      "file": "glb/foret_vigne_sans_socle.glb",
+      "bytes": 28336,
+      "meshes": 1,
+      "vertices": 756,
+      "triangles": 252,
+      "size": {
+        "x": 1.324,
+        "y": 0.062,
+        "z": 1.149
+      },
+      "minY": 0
+    }
+  ]
+}

@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio 3D — 197 Quartiers, Centres-villes & Props (Three.js)</title>
+<style>
+  :root {
+    --bg: rgba(20, 18, 28, 0.84);
+    --card: rgba(255, 245, 232, 0.08);
+    --border: rgba(255, 224, 178, 0.18);
+    --txt: #f8f2e8;
+    --muted: #cabcb2;
+    --gold: #f0b95b;
+    --gold-dark: #25190d;
+    --cyan: #54e1ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font: 12.5px/1.36 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--txt); background: #262135;
+  }
+  #canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; }
+  #canvas:active { cursor: grabbing; }
+  .panel {
+    position: fixed; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 13px;
+    backdrop-filter: blur(12px); box-shadow: 0 12px 32px rgba(10, 8, 18, 0.42);
+    z-index: 10;
+  }
+  #topbar {
+    top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px; flex-wrap: nowrap; overflow-x: auto;
+  }
+  #topbar h1 { font-size: 12.5px; margin: 0 2px 0 0; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .seg { display: flex; gap: 2px; background: rgba(0, 0, 0, 0.28); padding: 2px; border-radius: 9px; flex-shrink: 0; }
+  button, select, input, a.nav-link {
+    font: inherit; color: var(--txt);
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 4px 7px; text-decoration: none; white-space: nowrap;
+  }
+  button, select, a.nav-link { cursor: pointer; }
+  button:hover, a.nav-link:hover { background: rgba(240, 185, 91, 0.24); }
+  .seg button { border: none; background: transparent; padding: 4px 9px; }
+  .seg button.active, button.active {
+    background: var(--gold); color: var(--gold-dark); border-color: var(--gold); font-weight: 700;
+  }
+  select { background: #262033; }
+  #sidebar {
+    top: 62px; left: 10px; bottom: 10px; width: 246px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #searchWrap { padding: 8px 8px 6px; border-bottom: 1px solid rgba(255, 224, 178, 0.12); display: flex; flex-direction: column; gap: 6px; }
+  #searchInput { width: 100%; background: rgba(0, 0, 0, 0.34); color: var(--txt); padding: 5px 9px; }
+  #catFilter { width: 100%; font-size: 11.5px; }
+  #sidebar-scroll { flex: 1; overflow-y: auto; padding: 6px 8px 10px; }
+  .cat-title {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--gold); margin: 9px 4px 4px; font-weight: 700;
+  }
+  .item-btn {
+    width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 5px 8px; margin: 1.5px 0; border-radius: 7px;
+    border: 1px solid transparent; background: rgba(255, 255, 255, 0.035); font-size: 11.5px;
+  }
+  .item-btn:hover { background: rgba(240, 185, 91, 0.18); border-color: rgba(240, 185, 91, 0.32); }
+  .item-btn.active { background: var(--gold); color: var(--gold-dark); font-weight: 600; }
+  .item-btn small { font-size: 10px; opacity: 0.68; white-space: nowrap; }
+  #inspector {
+    top: 62px; right: 10px; width: 256px; padding: 11px;
+  }
+  #inspector h2 { font-size: 14.5px; margin: 0 0 4px; color: var(--gold); }
+  #inspector p { margin: 0 0 9px; color: var(--muted); font-size: 11.5px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 9px; }
+  .stat {
+    background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 224, 178, 0.12);
+    border-radius: 7px; padding: 5px 7px;
+  }
+  .stat b { display: block; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .actions { display: flex; flex-direction: column; gap: 5px; }
+  .btn-primary {
+    display: inline-flex; justify-content: center; align-items: center; gap: 5px;
+    background: var(--gold); color: var(--gold-dark); font-weight: 700;
+    border: none; border-radius: 8px; padding: 7px 10px; text-decoration: none; cursor: pointer;
+  }
+  .row { display: flex; gap: 5px; } .row > * { flex: 1; }
+  #districtPickWrap { display: none; margin-bottom: 8px; }
+  #districtSelect { width: 100%; }
+  pre.snippet {
+    margin: 9px 0 0; padding: 7px; border-radius: 7px;
+    background: rgba(10, 8, 16, 0.72); border: 1px solid rgba(255, 224, 178, 0.14);
+    color: #f4d8a8; font: 10px/1.38 ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-x: auto; white-space: pre;
+  }
+  .hint {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    padding: 4px 12px; border-radius: 999px; font-size: 11px; color: var(--muted);
+    background: rgba(20, 18, 28, 0.65); backdrop-filter: blur(8px); pointer-events: none;
+  }
+  @media (max-width: 1120px) {
+    #sidebar { width: 196px; } #inspector { width: 210px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<header id="topbar" class="panel">
+  <h1>🏙️ Studio Quartiers 3D (197)</h1>
+  <div class="seg" id="modeSeg">
+    <button data-mode="vitrine" class="active">Vitrine ville</button>
+    <button data-mode="centres">Centres-villes (13)</button>
+    <button data-mode="compare">N1→N2→N3</button>
+    <button data-mode="props">Nature & Props (37)</button>
+    <button data-mode="single">Inspecteur</button>
+  </div>
+  <div class="spacer"></div>
+  <select id="lightingSelect" title="Ambiance">
+    <option value="doree">☀️ Heure dorée</option>
+    <option value="nuit">🌙 Nuit douce</option>
+    <option value="bleu">🌤️ Ciel bleu</option>
+  </select>
+  <button id="btnWire">⬡ Fil de fer</button>
+  <button id="btnReset">↺ Caméra</button>
+  <a class="nav-link" href="../arbres/">🌳 Arbres</a>
+  <a class="nav-link" href="../archipel/">🗺️ Archipel</a>
+  <a class="nav-link" href="../">⌂ Hub</a>
+</header>
+
+<aside id="sidebar" class="panel">
+  <div id="searchWrap">
+    <input id="searchInput" type="search" placeholder="Rechercher parmi 197 modèles…">
+    <select id="catFilter">
+      <option value="all">Toutes les familles (197)</option>
+      <option value="centres_villes">🏛️ Centres-villes personnalisés (13)</option>
+      <option value="technique">⚡ Technique : énergie, eau, déchets (24)</option>
+      <option value="zones">🏘️ Zones & Centre-ville (35)</option>
+      <option value="transports">🚆 Transports (25)</option>
+      <option value="services">🏥 Services (21)</option>
+      <option value="loisirs">🌴 Loisirs & Tourisme (30)</option>
+      <option value="special">🚀 Spécial & Militaire (12)</option>
+      <option value="nature">🪸 Nature & Flore extra (5)</option>
+      <option value="transports_props">🚗 Train, rails, routes, voitures (16)</option>
+      <option value="infra_props">⚓ Port, rues, ambiance (10)</option>
+      <option value="batiments_props">🗼 Monuments & décors (6)</option>
+    </select>
+  </div>
+  <div id="sidebar-scroll"></div>
+</aside>
+
+<section id="inspector" class="panel">
+  <div id="districtPickWrap">
+    <label style="font-size:10.5px;color:var(--muted);display:block;margin-bottom:3px;">Quartier à comparer :</label>
+    <select id="districtSelect"></select>
+  </div>
+  <h2 id="insTitle">Vitrine complète</h2>
+  <p id="insDesc">Aperçu des quartiers, du pôle technique modernisé, du train, des routes, des voiliers et des monuments.</p>
+  <div class="stats">
+    <div class="stat"><b id="stTris">—</b><span>Triangles</span></div>
+    <div class="stat"><b id="stVerts">—</b><span>Sommets</span></div>
+    <div class="stat"><b id="stSize">—</b><span>Taille</span></div>
+    <div class="stat"><b id="stFile">197 GLB</b><span>Fichier</span></div>
+  </div>
+  <div class="actions">
+    <a id="btnDownload" class="btn-primary" href="glb/manifest.json" download>⬇ manifest.json</a>
+    <div class="row">
+      <button id="btnSeed">🎲 Variante</button>
+      <button id="btnBase" class="active">⬡ Socle</button>
+    </div>
+  </div>
+  <pre class="snippet" id="insSnippet"></pre>
+</section>
+
+<div class="hint">Glisser : orbiter • Molette : zoomer • Clic droit / Shift+glisser : déplacer</div>
+
+<script type="module">
+import * as THREE from '../../graphismes/three/three.module.js';
+import { createCatalogue } from './catalogue.js';
+
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const fog = new THREE.FogExp2(0xe6cfb0, 0.022);
+scene.fog = fog;
+
+// Dôme ciel
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: {
+    uTop: { value: new THREE.Color(0x8e79a8) },
+    uMid: { value: new THREE.Color(0xf0c9a0) },
+    uBot: { value: new THREE.Color(0xf6e6c5) },
+  },
+  vertexShader: `varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `uniform vec3 uTop,uMid,uBot; varying vec3 vD; void main(){ float h=clamp(vD.y,-0.2,1.0); vec3 c=h<0.15?mix(uBot,uMid,smoothstep(-0.15,0.15,h)):mix(uMid,uTop,smoothstep(0.15,0.85,h)); gl_FragColor=vec4(c,1.0); }`,
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(120, 28, 18), skyMat));
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 260);
+const hemi = new THREE.HemisphereLight(0xfbe8d2, 0x715e88, 1.12);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe4ad, 2.35);
+sun.position.set(-10, 14, 9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 55;
+sun.shadow.camera.left = -16; sun.shadow.camera.right = 16;
+sun.shadow.camera.top = 16; sun.shadow.camera.bottom = -16;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xc2b8f0, 0.72);
+rim.position.set(12, 6, -10);
+scene.add(rim);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(85, 56).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x3b6f98, roughness: 0.35, metalness: 0.15 })
+);
+ground.position.y = -0.45;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Contrôleur d'orbite amorti
+const orbit = {
+  t: new THREE.Vector3(), dt: new THREE.Vector3(),
+  r: 16, dr: 16, th: 0.28, dth: 0.28, ph: 1.0, dph: 1.0,
+  drag: false, pan: false, lx: 0, ly: 0,
+};
+function setView(tx, ty, tz, r, th, ph, instant = false) {
+  orbit.dt.set(tx, ty, tz); orbit.dr = r; orbit.dth = th; orbit.dph = ph;
+  if (instant) { orbit.t.copy(orbit.dt); orbit.r = r; orbit.th = th; orbit.ph = ph; }
+}
+function updateOrbit() {
+  orbit.t.lerp(orbit.dt, 0.14);
+  orbit.r += (orbit.dr - orbit.r) * 0.14;
+  orbit.th += (orbit.dth - orbit.th) * 0.14;
+  orbit.ph += (orbit.dph - orbit.ph) * 0.14;
+  const s = Math.sin(orbit.ph);
+  camera.position.set(orbit.t.x + orbit.r * s * Math.sin(orbit.th), orbit.t.y + orbit.r * Math.cos(orbit.ph), orbit.t.z + orbit.r * s * Math.cos(orbit.th));
+  camera.lookAt(orbit.t);
+}
+canvas.addEventListener('pointerdown', (e) => { orbit.drag = true; orbit.pan = e.button === 2 || e.shiftKey; orbit.lx = e.clientX; orbit.ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!orbit.drag) return;
+  const dx = e.clientX - orbit.lx, dy = e.clientY - orbit.ly;
+  orbit.lx = e.clientX; orbit.ly = e.clientY;
+  if (orbit.pan) {
+    const sc = orbit.r * 0.0014;
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(orbit.t, camera.position).normalize(), new THREE.Vector3(0, 1, 0)).normalize();
+    orbit.dt.addScaledVector(right, -dx * sc); orbit.dt.y += dy * sc * 0.85;
+  } else {
+    orbit.dth -= dx * 0.0068; orbit.dph = Math.max(0.18, Math.min(1.48, orbit.dph - dy * 0.0058));
+  }
+});
+canvas.addEventListener('pointerup', () => { orbit.drag = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); orbit.dr = Math.max(1.2, Math.min(36, orbit.dr * (1 + Math.sign(e.deltaY) * 0.09))); }, { passive: false });
+
+const cat = createCatalogue(THREE);
+let manifestMap = new Map();
+fetch('glb/manifest.json').then((r) => r.json()).then((m) => {
+  for (const it of m.models) manifestMap.set(it.id, it);
+  updateInspector();
+}).catch(() => {});
+
+const axial = (q, r) => [Math.sqrt(3) * (q + r / 2), 1.5 * r];
+
+const stage = new THREE.Group();
+scene.add(stage);
+let currentMode = 'vitrine';
+let selectedId = 'energie_n3';
+let selectedQuartier = 'energie';
+let currentSeed = 42;
+let showBase = true;
+let wireOn = false;
+let trainGroup = null;
+let birdsGroup = null;
+
+function applyWire() {
+  Object.values(cat.kit.MAT).forEach((m) => { m.wireframe = wireOn; });
+}
+
+// 1. Vitrine ville complète sur grille nid d'abeille exacte
+function buildVitrine() {
+  stage.clear();
+  trainGroup = null;
+  birdsGroup = null;
+  const root = new THREE.Group();
+  const layout = [
+    // Pôle technique modernisé (gauche & arrière-gauche)
+    { q: -3, r: 0, h: 0.28, id: 'energie_eolien' },
+    { q: -3, r: 1, h: 0.24, id: 'energie_solaire' },
+    { q: -2, r: -1, h: 0.36, id: 'energie_fusion' },
+    { q: -2, r: 0, h: 0.30, id: 'energie_n2' },
+    { q: -2, r: 1, h: 0.22, id: 'aqueduc_n3' },
+    { q: -2, r: 2, h: 0.14, id: 'dessalement_n3' },
+    { q: -1, r: 2, h: 0.12, id: 'epuration_n3' },
+    { q: -3, r: 2, h: 0.16, id: 'dechets_recyclage' },
+
+    // Cœur urbain, recherche & services
+    { q: -1, r: -1, h: 0.42, id: 'campus_n2' },
+    { q: -1, r: 0, h: 0.46, id: 'centre_n3' },
+    { q: -1, r: 1, h: 0.32, id: 'hopital_n3' },
+    { q: 0, r: -2, h: 0.34, id: 'campus_n3' },
+    { q: 0, r: -1, h: 0.44, id: 'gouvernement_n3' },
+    { q: 0, r: 0, h: 0.40, id: 'commerce_affaires' },
+    { q: 0, r: 1, h: 0.26, id: 'theatre_n3' },
+    { q: 0, r: 2, h: 0.18, id: 'securite_n3' },
+
+    // Résidentiel, loisirs, tourisme & spécial
+    { q: 1, r: -2, h: 0.30, id: 'spatioport_n3' },
+    { q: 1, r: -1, h: 0.34, id: 'residentiel_n3' },
+    { q: 1, r: 0, h: 0.26, id: 'residentiel_n1' },
+    { q: 1, r: 1, h: 0.22, id: 'parc_n3' },
+    { q: 1, r: 2, h: 0.16, id: 'tourisme_n3' },
+    { q: 2, r: -2, h: 0.28, id: 'militaire_n2' },
+    { q: 2, r: -1, h: 0.26, id: 'divertissement_attractions' },
+    { q: 2, r: 0, h: 0.22, id: 'agricole_n2' },
+    { q: 2, r: 1, h: 0.18, id: 'agricole_vignoble' },
+    { q: 3, r: -1, h: 0.20, id: 'gare_n3' },
+    { q: 3, r: 0, h: 0.14, id: 'aerodrome_n3' },
+    { q: 2, r: 2, h: 0.10, id: 'port_croisieres' },
+    { q: 3, r: 1, h: 0.10, id: 'port_conteneurs' },
+  ];
+
+  for (const t of layout) {
+    const [x, z] = axial(t.q, t.r);
+    const g = cat.createById(t.id, currentSeed + Math.abs(t.q * 7 + t.r * 13), { includeBase: true, cliffHeight: t.h + 0.56 });
+    g.position.set(x, t.h, z);
+    root.add(g);
+  }
+
+  // Corridor ferroviaire animé devant le port (rails + locomotive rouge + wagons vert/rouge)
+  for (let i = -4; i <= 4; i++) {
+    const seg = cat.createById('rail_droit', 1);
+    seg.rotation.y = Math.PI / 2;
+    seg.position.set(i * 1.0, -0.05, 4.9);
+    root.add(seg);
+  }
+  trainGroup = new THREE.Group();
+  const loco = cat.createById('locomotive', 1);
+  const w1 = cat.createById('wagon_vert', 1); w1.position.z = -1.05;
+  const w2 = cat.createById('wagon_rouge', 1); w2.position.z = -2.05;
+  trainGroup.add(loco, w1, w2);
+  trainGroup.rotation.y = Math.PI / 2;
+  trainGroup.position.set(-2.2, 0.0, 4.9);
+  root.add(trainGroup);
+
+  // Récif corallien, algues, bouée, barque au niveau de l'eau (ground.y = -0.34)
+  const c1 = cat.createById('corail', 1); c1.position.set(-4.2, -0.34, 4.5); c1.scale.setScalar(1.3); root.add(c1);
+  const a1 = cat.createById('algues', 2); a1.position.set(-3.4, -0.34, 4.8); a1.scale.setScalar(1.2); root.add(a1);
+  const bu = cat.createById('bouee', 1); bu.position.set(0.6, -0.34, 6.2); bu.userData.bob = 1.1; root.add(bu);
+  const bk = cat.createById('barque', 1); bk.position.set(2.2, -0.34, 6.0); bk.userData.bob = 0.4; root.add(bk);
+
+  // Oiseaux tournoyant dans le ciel
+  birdsGroup = cat.createById('oiseaux', 1);
+  birdsGroup.position.set(-3.0, 2.5, 0.5);
+  birdsGroup.scale.setScalar(1.35);
+  root.add(birdsGroup);
+
+  stage.add(root);
+  ground.position.y = -0.34;
+  setView(-0.2, 0.45, 0.8, 17.5, 0.16, 0.96);
+  updateInspector();
+}
+
+// 2. Comparateur N1 → N2 → N3 + toutes les variantes d'un quartier
+function buildCompare() {
+  stage.clear(); trainGroup = null; birdsGroup = null;
+  const q = cat.QUARTIERS.find((x) => x.id === selectedQuartier) || cat.QUARTIERS[0];
+  const items = q.items;
+  const perRow = Math.min(5, items.length);
+  const rows = Math.ceil(items.length / perRow);
+  const root = new THREE.Group();
+
+  items.forEach((it, idx) => {
+    const row = Math.floor(idx / perRow);
+    const col = idx % perRow;
+    const colsInRow = row === rows - 1 ? items.length - row * perRow : perRow;
+    const g = cat.createById(it.id, currentSeed + idx * 5, { includeBase: showBase, cliffHeight: 0.24 });
+    g.position.set((col - (colsInRow - 1) / 2) * 2.25, showBase ? 0.24 : 0, (row - (rows - 1) / 2) * 2.35);
+    root.add(g);
+  });
+
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.max(8, perRow * 2.5), 0.14, Math.max(4.5, rows * 2.6 + 1.5)),
+    new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: 0.92 })
+  );
+  floor.position.y = -0.07; floor.receiveShadow = true;
+  root.add(floor);
+  stage.add(root);
+  ground.position.y = -0.25;
+  setView(0, 0.45, 0.1, Math.max(7.2, perRow * 2.6 + (rows - 1) * 2.2), 0.0, 1.02);
+  updateInspector();
+}
+
+// 3. Galerie dédiée Nature, Transports, Routes, Voitures & Props (37 modèles)
+function buildProps() {
+  stage.clear(); trainGroup = null; birdsGroup = null;
+  const props = cat.CATALOG.filter((c) => !c.quartierId);
+  const perRow = 8;
+  const rows = Math.ceil(props.length / perRow);
+  const root = new THREE.Group();
+  props.forEach((it, idx) => {
+    const row = Math.floor(idx / perRow);
+    const col = idx % perRow;
+    const g = cat.createById(it.id, currentSeed + idx * 3, { includeBase: false });
+    g.position.set((col - (perRow - 1) / 2) * 1.48, it.id === 'oiseaux' ? 0.45 : 0, (row - (rows - 1) / 2) * 1.65);
+    root.add(g);
+  });
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(perRow * 1.62 + 1.5, 0.12, rows * 1.82 + 1.5),
+    new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.92 })
+  );
+  floor.position.y = -0.06; floor.receiveShadow = true;
+  root.add(floor);
+  stage.add(root);
+  ground.position.y = -0.22;
+  setView(0, 0.4, 0, 16.5, 0.0, 1.02);
+  updateInspector();
+}
+
+// 4. Inspecteur individuel
+function buildSingle() {
+  stage.clear(); trainGroup = null; birdsGroup = null;
+  const item = cat.CATALOG.find((c) => c.id === selectedId);
+  const isHex = !!item?.quartierId || selectedId === 'parc_fontaine' || selectedId === 'place_lumineuse';
+  const obj = cat.createById(selectedId, currentSeed, { includeBase: showBase, cliffHeight: 0.26 });
+  const pedR = isHex ? 1.32 : 0.78;
+  const ped = new THREE.Mesh(
+    new THREE.CylinderGeometry(pedR, pedR * 1.04, 0.14, 6),
+    new THREE.MeshStandardMaterial({ color: 0xeae5dc, roughness: 0.88 })
+  );
+  ped.position.y = isHex && showBase ? -0.35 : -0.07;
+  ped.receiveShadow = true; ped.castShadow = true;
+  stage.add(ped);
+  stage.add(obj);
+  ground.position.y = ped.position.y - 0.1;
+  const st = cat.measure(obj);
+  const dist = Math.max(1.5, Math.max(st.size.x, st.size.y, st.size.z) * 2.35);
+  setView(0, Math.max(0.18, st.size.y * 0.4), 0, dist, 0.56, 1.06);
+  updateInspector(st);
+}
+
+// 3b. Galerie des 13 centres-villes personnalisés (dont Brest)
+function buildCentres() {
+  stage.clear(); trainGroup = null; birdsGroup = null;
+  const items = cat.CATALOG.filter((c) => c.category === 'centres_villes');
+  const root = new THREE.Group();
+  const cols = 5;
+  const rows = Math.ceil(items.length / cols);
+  items.forEach((it, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const g = cat.createById(it.id, currentSeed, { includeBase: showBase, cliffHeight: 0.28 });
+    g.position.set((col - (cols - 1) / 2) * 2.45, 0, (row - (rows - 1) / 2) * 2.65);
+    root.add(g);
+  });
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(cols * 2.65 + 1.8, 0.14, rows * 2.85 + 1.8),
+    new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.9 })
+  );
+  floor.position.y = showBase ? -0.35 : -0.07;
+  floor.receiveShadow = true;
+  root.add(floor);
+  stage.add(root);
+  ground.position.y = floor.position.y - 0.12;
+  setView(0, 0.55, 0, 15.8, 0.18, 0.98);
+  updateInspector();
+}
+
+function rebuild() {
+  if (currentMode === 'vitrine') buildVitrine();
+  else if (currentMode === 'centres') buildCentres();
+  else if (currentMode === 'compare') buildCompare();
+  else if (currentMode === 'props') buildProps();
+  else buildSingle();
+  applyWire();
+}
+
+// UI Sidebar + recherche + filtre
+const scrollEl = document.getElementById('sidebar-scroll');
+const searchEl = document.getElementById('searchInput');
+const filterEl = document.getElementById('catFilter');
+const distSel = document.getElementById('districtSelect');
+
+cat.QUARTIERS.forEach((q) => {
+  const opt = document.createElement('option');
+  opt.value = q.id;
+  opt.textContent = `${q.id} (${q.items.length})`;
+  distSel.appendChild(opt);
+});
+distSel.value = selectedQuartier;
+distSel.addEventListener('change', (e) => { selectedQuartier = e.target.value; currentMode = 'compare'; syncBtns(); rebuild(); });
+
+const CAT_LABELS = {
+  centres_villes: 'Centres-villes personnalisés',
+  technique: 'Technique (Énergie, Eau, Déchets)',
+  zones: 'Zones & Centre-ville',
+  transports: 'Transports',
+  services: 'Services',
+  loisirs: 'Loisirs & Tourisme',
+  special: 'Spécial',
+  militaire: 'Militaire',
+  nature: 'Nature extra',
+  transports_props: 'Train, rails, routes, voitures',
+  infra_props: 'Port, rues, ambiance',
+  batiments_props: 'Monuments & décors',
+};
+
+function renderSidebar() {
+  const q = searchEl.value.trim().toLowerCase();
+  const f = filterEl.value;
+  scrollEl.innerHTML = '';
+  const groups = new Map();
+  for (const it of cat.CATALOG) {
+    if (f !== 'all' && it.category !== f) continue;
+    if (q && !`${it.id} ${it.label} ${it.quartierId || ''} ${it.desc || ''}`.toLowerCase().includes(q)) continue;
+    if (!groups.has(it.category)) groups.set(it.category, []);
+    groups.get(it.category).push(it);
+  }
+  for (const [k, list] of groups.entries()) {
+    const h = document.createElement('div');
+    h.className = 'cat-title';
+    h.textContent = `${CAT_LABELS[k] || k} (${list.length})`;
+    scrollEl.appendChild(h);
+    for (const it of list) {
+      const b = document.createElement('button');
+      b.className = 'item-btn' + (currentMode === 'single' && selectedId === it.id ? ' active' : '');
+      b.dataset.id = it.id;
+      b.innerHTML = `<span>${it.label}</span><small>${it.niveau ? 'N' + it.niveau : (it.variante ? 'var' : 'glb')}</small>`;
+      b.addEventListener('click', () => {
+        selectedId = it.id;
+        if (it.quartierId) { selectedQuartier = it.quartierId; distSel.value = it.quartierId; }
+        currentMode = 'single'; syncBtns(); rebuild();
+      });
+      scrollEl.appendChild(b);
+    }
+  }
+}
+searchEl.addEventListener('input', renderSidebar);
+filterEl.addEventListener('change', renderSidebar);
+
+function syncBtns() {
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === currentMode));
+  document.getElementById('btnWire').classList.toggle('active', wireOn);
+  document.getElementById('btnBase').classList.toggle('active', showBase);
+  document.getElementById('districtPickWrap').style.display = currentMode === 'compare' ? 'block' : 'none';
+  renderSidebar();
+}
+
+function updateInspector(liveStats = null) {
+  const titleEl = document.getElementById('insTitle');
+  const descEl = document.getElementById('insDesc');
+  const stTris = document.getElementById('stTris');
+  const stVerts = document.getElementById('stVerts');
+  const stSize = document.getElementById('stSize');
+  const stFile = document.getElementById('stFile');
+  const dlBtn = document.getElementById('btnDownload');
+  const snip = document.getElementById('insSnippet');
+
+  if (currentMode === 'vitrine') {
+    const st = cat.measure(stage);
+    titleEl.textContent = 'Vitrine complète (29 hex)';
+    descEl.textContent = 'Tous les pôles : énergie & eau contemporaines, centre & campus lumineux, train animé, port, aéroport, récif corallien et oiseaux.';
+    stTris.textContent = st.triangles.toLocaleString('fr-FR');
+    stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+    stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+    stFile.textContent = '197 GLB';
+    dlBtn.href = 'glb/manifest.json'; dlBtn.download = 'manifest.json'; dlBtn.textContent = '⬇ manifest.json';
+    snip.textContent = `import { createCatalogue } from './catalogue.js';\nconst cat = createCatalogue(THREE);\nscene.add(cat.createById('centre_ville_brest', 42));`;
+    return;
+  }
+  if (currentMode === 'centres') {
+    const st = cat.measure(stage);
+    titleEl.textContent = '13 Centres-villes (dont Brest)';
+    descEl.textContent = 'Paris, Marseille, Lyon, Toulouse, Nice, Nantes, Montpellier, Strasbourg, Bordeaux, Lille, Bayonne, Clermont-Ferrand et Brest avec leurs monuments emblématiques.';
+    stTris.textContent = st.triangles.toLocaleString('fr-FR');
+    stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+    stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+    stFile.textContent = '13 GLB';
+    dlBtn.href = 'glb/centre_ville_brest.glb'; dlBtn.download = 'centre_ville_brest.glb'; dlBtn.textContent = '⬇ centre_ville_brest.glb';
+    snip.textContent = `cat.createById('centre_ville_paris', 42);\ncat.createById('centre_ville_bordeaux', 42);\ncat.createById('centre_ville_brest', 42);`;
+    return;
+  }
+  if (currentMode === 'compare') {
+    const q = cat.QUARTIERS.find((x) => x.id === selectedQuartier);
+    const st = cat.measure(stage);
+    titleEl.textContent = `Comparateur : ${q.id}`;
+    descEl.textContent = `${q.items.length} modèles (niveaux 1→3 et toutes les spécialités) alignés côte à côte.`;
+    stTris.textContent = st.triangles.toLocaleString('fr-FR');
+    stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+    stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+    stFile.textContent = `${q.items.length} GLB`;
+    dlBtn.href = `glb/${q.items[0].id}.glb`; dlBtn.download = `${q.items[0].id}.glb`; dlBtn.textContent = `⬇ ${q.items[0].id}.glb`;
+    snip.textContent = q.items.map((x) => `cat.createById('${x.id}');`).slice(0, 4).join('\n');
+    return;
+  }
+  if (currentMode === 'props') {
+    const st = cat.measure(stage);
+    titleEl.textContent = 'Nature, Train, Routes & Props';
+    descEl.textContent = 'Les 37 éléments autonomes : corail, algues, train, rails, routes, 5 voitures, ponton, barque, lampadaires, fumée, oiseaux et monuments.';
+    stTris.textContent = st.triangles.toLocaleString('fr-FR');
+    stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+    stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+    stFile.textContent = '37 GLB';
+    dlBtn.href = 'glb/locomotive.glb'; dlBtn.download = 'locomotive.glb'; dlBtn.textContent = '⬇ locomotive.glb';
+    snip.textContent = `loader.load('glb/locomotive.glb', g => {\n  scene.add(g.scene);\n});`;
+    return;
+  }
+  const it = cat.CATALOG.find((c) => c.id === selectedId);
+  const man = manifestMap.get(selectedId);
+  const st = liveStats || cat.measure(stage);
+  titleEl.textContent = it.label;
+  descEl.textContent = it.desc || it.id;
+  stTris.textContent = st.triangles.toLocaleString('fr-FR');
+  stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+  stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+  stFile.textContent = man ? `${(man.bytes / 1024).toFixed(1)} Ko` : '.glb';
+  dlBtn.href = `glb/${selectedId}.glb`; dlBtn.download = `${selectedId}.glb`; dlBtn.textContent = `⬇ ${selectedId}.glb`;
+  snip.textContent = `cat.createById('${selectedId}', ${currentSeed});\n// ou :\nloader.load('glb/${selectedId}.glb', g => scene.add(g.scene));`;
+}
+
+function applyLighting(mode) {
+  if (mode === 'nuit') {
+    fog.color.setHex(0x282b47); fog.density = 0.019;
+    skyMat.uniforms.uTop.value.setHex(0x161a36);
+    skyMat.uniforms.uMid.value.setHex(0x2d325a);
+    skyMat.uniforms.uBot.value.setHex(0x4b4668);
+    sun.color.setHex(0xa8bcf0); sun.intensity = 0.92;
+    hemi.color.setHex(0x6b7cb8); hemi.groundColor.setHex(0x32283d);
+    ground.material.color.setHex(0x243854);
+    renderer.toneMappingExposure = 1.16;
+  } else if (mode === 'bleu') {
+    fog.color.setHex(0xb8d4f2); fog.density = 0.015;
+    skyMat.uniforms.uTop.value.setHex(0x2084ee);
+    skyMat.uniforms.uMid.value.setHex(0x6bbcff);
+    skyMat.uniforms.uBot.value.setHex(0xe0eeff);
+    sun.color.setHex(0xffe8b8); sun.intensity = 2.55;
+    hemi.color.setHex(0xd8ecff); hemi.groundColor.setHex(0x66688a);
+    ground.material.color.setHex(0x3a7ca8);
+    renderer.toneMappingExposure = 1.1;
+  } else {
+    fog.color.setHex(0xe6cfb0); fog.density = 0.02;
+    skyMat.uniforms.uTop.value.setHex(0x8e79a8);
+    skyMat.uniforms.uMid.value.setHex(0xf0c9a0);
+    skyMat.uniforms.uBot.value.setHex(0xf6e6c5);
+    sun.color.setHex(0xffe4ad); sun.intensity = 2.35;
+    hemi.color.setHex(0xfbe8d2); hemi.groundColor.setHex(0x715e88);
+    ground.material.color.setHex(0x3b6f98);
+    renderer.toneMappingExposure = 1.12;
+  }
+}
+
+document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => { currentMode = b.dataset.mode; syncBtns(); rebuild(); }));
+document.getElementById('lightingSelect').addEventListener('change', (e) => applyLighting(e.target.value));
+document.getElementById('btnWire').addEventListener('click', () => { wireOn = !wireOn; applyWire(); syncBtns(); });
+document.getElementById('btnReset').addEventListener('click', () => rebuild());
+document.getElementById('btnSeed').addEventListener('click', () => { currentSeed = (currentSeed + 17) % 9999; rebuild(); });
+document.getElementById('btnBase').addEventListener('click', () => { showBase = !showBase; syncBtns(); rebuild(); });
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+const clock = new THREE.Clock();
+syncBtns(); rebuild(); updateOrbit();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  stage.traverse((n) => {
+    if (n.name === 'rotor') n.rotation.z -= dt * 1.65;
+    if (n.name === 'roue') n.rotation.z += dt * 0.42;
+    if (n.name === 'radar') n.rotation.y += dt * 1.15;
+    if (n.name === 'bras_pivot') n.rotation.y += dt * 0.28;
+    if (n.userData.bob !== undefined) {
+      n.position.y = -0.34 + Math.sin(t * 1.5 + n.userData.bob) * 0.02;
+      n.rotation.z = Math.sin(t * 1.1 + n.userData.bob) * 0.05;
+    }
+  });
+  if (trainGroup) {
+    trainGroup.position.x = -3.8 + ((t * 0.95) % 8.2);
+  }
+  if (birdsGroup) {
+    birdsGroup.position.x = -2.2 + Math.cos(t * 0.42) * 3.4;
+    birdsGroup.position.z = 0.6 + Math.sin(t * 0.42) * 2.2;
+    birdsGroup.rotation.y = -t * 0.42 + Math.PI;
+  }
+  updateOrbit();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

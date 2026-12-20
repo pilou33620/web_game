@@ -53,7 +53,7 @@ export const ETAPES = [
     texte: 'L’onglet « Besoins » liste ce qui manque à la ville, du plus urgent au moins urgent, avec l’action à faire. C’est votre pense-bête.',
     fait: (J) => J.onglet === 'besoins' },
   { titre: 'Les objectifs', cible: '#onglets [data-onglet="objectifs"]',
-    texte: 'Enfin, « Objectifs » : atteignez-les tous pour gagner la partie. Les onze autres îles sont à la fois vos clientes et vos rivales (onglet « Commerce »).',
+    texte: 'Enfin, « Objectifs » : atteignez-les tous pour gagner la partie. Les douze autres îles sont à la fois vos clientes et vos rivales (onglet « Commerce »).',
     fait: (J) => J.onglet === 'objectifs' },
   { titre: 'À vous de jouer !', suivant: 'Terminer',
     texte: 'Voilà l’essentiel : vous êtes prêt·e ! Je vous laisse la ville. Si vous hésitez, le conseiller 🧭 en bas à gauche propose les trois meilleures actions du moment, et le menu ☰ garde l’aide et les raccourcis. Bonne chance, Maire !' },

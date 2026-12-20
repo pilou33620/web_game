@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette de l'archipel — modèles et rendu du jeu</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fb7d8; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #f8f2e8; }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; touch-action: none; }
+  .panneau { position: fixed; top: 12px; left: 12px; width: 250px; max-height: calc(100% - 24px); overflow: auto; padding: 12px 14px; border-radius: 12px;
+    background: rgba(28, 24, 42, 0.72); border: 1px solid rgba(255, 224, 178, 0.22); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(10, 8, 18, 0.4); }
+  h1 { margin: 0 0 4px; font-size: 16px; color: #f0b95b; }
+  .muet { color: #cbbfb5; font-size: 12px; margin: 0 0 8px; }
+  h2 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #e8d9c4; }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; }
+  select, input[type=range] { flex: 1; max-width: 140px; }
+  select { background: #2c2640; color: inherit; border: 1px solid rgba(255, 224, 178, 0.25); border-radius: 6px; padding: 3px; }
+  #iles { display: flex; flex-wrap: wrap; gap: 4px; }
+  button { background: rgba(255, 248, 238, 0.1); color: inherit; border: 1px solid rgba(255, 224, 178, 0.22); border-radius: 6px; padding: 3px 7px; cursor: pointer; font: inherit; }
+  button:hover { background: rgba(240, 185, 91, 0.28); }
+  .stats { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: #cbbfb5; }
+  .stats b { color: #f8f2e8; }
+  #chargement { position: fixed; inset: 0; display: grid; place-items: center; background: #231e33; font-size: 16px; z-index: 5; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="chargement">Construction de la maquette…</div>
+<aside class="panneau">
+  <h1>Maquette de l'archipel</h1>
+  <p class="muet">Le jeu de base (terrain, mer, fleuves, rues et villes) avec les modèles de <code>modeles/</code> : tout le détail de près, la végétation du jeu au loin. Glisser : déplacer · clic droit ou deux doigts : tourner · molette : zoom.</p>
+  <h2>Îles</h2>
+  <div id="iles"></div>
+  <p><button id="vue">Vue d'ensemble</button></p>
+  <h2>Ambiance</h2>
+  <label>Heure <span id="h">10:00</span></label>
+  <label><input id="heure" type="range" min="0" max="23.9" step="0.1" value="10" aria-label="Heure"></label>
+  <label>Faire défiler les heures <input id="defile" type="checkbox"></label>
+  <label>Saison <select id="saison"></select></label>
+  <label>Météo <select id="meteo"></select></label>
+  <h2>Graphismes</h2>
+  <label>Préréglage <select id="qualite"></select></label>
+  <div class="stats"><span>Images/s <b id="fps">–</b></span><span>Modèles posés <b id="poses">–</b></span><span>Types <b id="modeles">–</b></span></div>
+</aside>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

@@ -1,0 +1,3689 @@
+{
+  "generatedAt": "2026-12-20T08:45:04.543Z",
+  "threeVersion": "187",
+  "hexRadius": 0.998,
+  "models": [
+    {
+      "id": "corail",
+      "label": "Récif corallien",
+      "category": "nature",
+      "group": "Sous-marin",
+      "desc": "Grappe de coraux ramifiés rouge, orange, magenta et turquoise.",
+      "file": "glb/corail.glb",
+      "bytes": 145796,
+      "meshes": 4,
+      "vertices": 3948,
+      "triangles": 1316,
+      "size": {
+        "x": 0.585,
+        "y": 0.316,
+        "z": 0.57
+      }
+    },
+    {
+      "id": "algues",
+      "label": "Herbier d’algues",
+      "category": "nature",
+      "group": "Sous-marin",
+      "desc": "Touffes d’algues marines ondulantes émeraude et sarcelle.",
+      "file": "glb/algues.glb",
+      "bytes": 272820,
+      "meshes": 3,
+      "vertices": 7500,
+      "triangles": 2500,
+      "size": {
+        "x": 0.546,
+        "y": 0.576,
+        "z": 0.532
+      }
+    },
+    {
+      "id": "sapin_calcine",
+      "label": "Sapin calciné",
+      "category": "nature",
+      "group": "Volcanique",
+      "desc": "Conifère mort noirci par la lave avec quelques braises rougeoyantes.",
+      "file": "glb/sapin_calcine.glb",
+      "bytes": 108288,
+      "meshes": 3,
+      "vertices": 2928,
+      "triangles": 976,
+      "size": {
+        "x": 0.468,
+        "y": 0.655,
+        "z": 0.456
+      }
+    },
+    {
+      "id": "arbre_fleuri_rose",
+      "label": "Cerisier fleuri",
+      "category": "nature",
+      "group": "Avenue",
+      "desc": "Arbre d’avenue à couronne rose multi-lobes et pétales tombés.",
+      "file": "glb/arbre_fleuri_rose.glb",
+      "bytes": 116076,
+      "meshes": 3,
+      "vertices": 3144,
+      "triangles": 1048,
+      "size": {
+        "x": 0.536,
+        "y": 0.46,
+        "z": 0.561
+      }
+    },
+    {
+      "id": "arbre_fleuri_blanc",
+      "label": "Arbre fleuri blanc",
+      "category": "nature",
+      "group": "Avenue",
+      "desc": "Arbre de parc à floraison crème et bourgeons dorés.",
+      "file": "glb/arbre_fleuri_blanc.glb",
+      "bytes": 116084,
+      "meshes": 3,
+      "vertices": 3144,
+      "triangles": 1048,
+      "size": {
+        "x": 0.536,
+        "y": 0.46,
+        "z": 0.561
+      }
+    },
+    {
+      "id": "locomotive",
+      "label": "Locomotive diesel",
+      "category": "transports_props",
+      "group": "Train",
+      "desc": "Locomotive de fret rouge/anthracite, vitres teintées, phare LED et échappement.",
+      "file": "glb/locomotive.glb",
+      "bytes": 139036,
+      "meshes": 5,
+      "vertices": 3732,
+      "triangles": 1244,
+      "size": {
+        "x": 0.3,
+        "y": 0.402,
+        "z": 0.93
+      }
+    },
+    {
+      "id": "wagon_vert",
+      "label": "Wagon conteneur vert",
+      "category": "transports_props",
+      "group": "Train",
+      "desc": "Wagon plat à bogies portant un conteneur ondulé vert.",
+      "file": "glb/wagon_vert.glb",
+      "bytes": 111284,
+      "meshes": 2,
+      "vertices": 3036,
+      "triangles": 1012,
+      "size": {
+        "x": 0.3,
+        "y": 0.407,
+        "z": 0.97
+      }
+    },
+    {
+      "id": "wagon_rouge",
+      "label": "Wagon conteneur rouge",
+      "category": "transports_props",
+      "group": "Train",
+      "desc": "Wagon plat à bogies portant un conteneur ondulé rouge.",
+      "file": "glb/wagon_rouge.glb",
+      "bytes": 111292,
+      "meshes": 2,
+      "vertices": 3036,
+      "triangles": 1012,
+      "size": {
+        "x": 0.3,
+        "y": 0.407,
+        "z": 0.97
+      }
+    },
+    {
+      "id": "rail_droit",
+      "label": "Rail droit",
+      "category": "transports_props",
+      "group": "Rails",
+      "desc": "Segment ferroviaire droit (1.0) avec ballast, traverses bois et rails acier.",
+      "file": "glb/rail_droit.glb",
+      "bytes": 16996,
+      "meshes": 3,
+      "vertices": 396,
+      "triangles": 132,
+      "size": {
+        "x": 0.56,
+        "y": 0.074,
+        "z": 1
+      }
+    },
+    {
+      "id": "rail_courbe",
+      "label": "Rail courbe",
+      "category": "transports_props",
+      "group": "Rails",
+      "desc": "Virage ferroviaire 90° fluide raccordant deux segments droits.",
+      "file": "glb/rail_courbe.glb",
+      "bytes": 56716,
+      "meshes": 3,
+      "vertices": 1500,
+      "triangles": 500,
+      "size": {
+        "x": 0.75,
+        "y": 0.074,
+        "z": 0.75
+      }
+    },
+    {
+      "id": "rail_aiguillage",
+      "label": "Aiguillage rail",
+      "category": "transports_props",
+      "group": "Rails",
+      "desc": "Jonction en Y avec déviation courbe et levier de manœuvre.",
+      "file": "glb/rail_aiguillage.glb",
+      "bytes": 77560,
+      "meshes": 4,
+      "vertices": 2052,
+      "triangles": 684,
+      "size": {
+        "x": 0.9,
+        "y": 0.215,
+        "z": 1
+      }
+    },
+    {
+      "id": "route_droite",
+      "label": "Route droite",
+      "category": "transports_props",
+      "group": "Routes",
+      "desc": "Tuile de route asphaltée (1.0), bordures crème, ligne pointillée et passage piéton.",
+      "file": "glb/route_droite.glb",
+      "bytes": 20000,
+      "meshes": 2,
+      "vertices": 504,
+      "triangles": 168,
+      "size": {
+        "x": 1,
+        "y": 0.052,
+        "z": 1
+      }
+    },
+    {
+      "id": "route_virage",
+      "label": "Route virage",
+      "category": "transports_props",
+      "group": "Routes",
+      "desc": "Virage asphalté 90° avec trottoirs crème et marquages courbes.",
+      "file": "glb/route_virage.glb",
+      "bytes": 68840,
+      "meshes": 2,
+      "vertices": 1860,
+      "triangles": 620,
+      "size": {
+        "x": 1,
+        "y": 0.054,
+        "z": 1
+      }
+    },
+    {
+      "id": "route_t",
+      "label": "Route en T",
+      "category": "transports_props",
+      "group": "Routes",
+      "desc": "Intersection en T avec passages piétons et ligne STOP.",
+      "file": "glb/route_t.glb",
+      "bytes": 42008,
+      "meshes": 2,
+      "vertices": 1116,
+      "triangles": 372,
+      "size": {
+        "x": 1,
+        "y": 0.052,
+        "z": 1
+      }
+    },
+    {
+      "id": "route_croix",
+      "label": "Carrefour croix",
+      "category": "transports_props",
+      "group": "Routes",
+      "desc": "Intersection 4 voies avec passages zébrés et bandes STOP.",
+      "file": "glb/route_croix.glb",
+      "bytes": 56288,
+      "meshes": 2,
+      "vertices": 1512,
+      "triangles": 504,
+      "size": {
+        "x": 1,
+        "y": 0.052,
+        "z": 1
+      }
+    },
+    {
+      "id": "route_stop",
+      "label": "Route + STOP",
+      "category": "transports_props",
+      "group": "Routes",
+      "desc": "Segment routier avec bande STOP blanche et panneau octogonal rouge.",
+      "file": "glb/route_stop.glb",
+      "bytes": 23844,
+      "meshes": 3,
+      "vertices": 588,
+      "triangles": 196,
+      "size": {
+        "x": 1,
+        "y": 0.422,
+        "z": 1
+      }
+    },
+    {
+      "id": "voiture_rouge",
+      "label": "Voiture rouge",
+      "category": "transports_props",
+      "group": "Véhicules",
+      "desc": "Coupé sportif rouge avec bande blanche et aileron.",
+      "file": "glb/voiture_rouge.glb",
+      "bytes": 50924,
+      "meshes": 5,
+      "vertices": 1284,
+      "triangles": 428,
+      "size": {
+        "x": 0.238,
+        "y": 0.168,
+        "z": 0.436
+      }
+    },
+    {
+      "id": "voiture_bleue",
+      "label": "Voiture bleue",
+      "category": "transports_props",
+      "group": "Véhicules",
+      "desc": "Berline bleue moderne avec vitres teintées et phares.",
+      "file": "glb/voiture_bleue.glb",
+      "bytes": 45736,
+      "meshes": 5,
+      "vertices": 1140,
+      "triangles": 380,
+      "size": {
+        "x": 0.228,
+        "y": 0.19,
+        "z": 0.396
+      }
+    },
+    {
+      "id": "voiture_blanche",
+      "label": "Voiture blanche",
+      "category": "transports_props",
+      "group": "Véhicules",
+      "desc": "SUV blanc épuré avec barres de toit.",
+      "file": "glb/voiture_blanche.glb",
+      "bytes": 48356,
+      "meshes": 5,
+      "vertices": 1212,
+      "triangles": 404,
+      "size": {
+        "x": 0.228,
+        "y": 0.23,
+        "z": 0.416
+      }
+    },
+    {
+      "id": "voiture_jaune",
+      "label": "Voiture jaune",
+      "category": "transports_props",
+      "group": "Véhicules",
+      "desc": "Citadine compacte jaune façon taxi urbain.",
+      "file": "glb/voiture_jaune.glb",
+      "bytes": 45744,
+      "meshes": 5,
+      "vertices": 1140,
+      "triangles": 380,
+      "size": {
+        "x": 0.228,
+        "y": 0.19,
+        "z": 0.356
+      }
+    },
+    {
+      "id": "voiture_verte",
+      "label": "Voiture verte",
+      "category": "transports_props",
+      "group": "Véhicules",
+      "desc": "Berline éco verte aux finitions claires.",
+      "file": "glb/voiture_verte.glb",
+      "bytes": 45736,
+      "meshes": 5,
+      "vertices": 1140,
+      "triangles": 380,
+      "size": {
+        "x": 0.228,
+        "y": 0.19,
+        "z": 0.396
+      }
+    },
+    {
+      "id": "ponton",
+      "label": "Ponton en bois",
+      "category": "infra_props",
+      "group": "Port",
+      "desc": "Appontement côtier sur pilotis avec planches, bollards et cordages.",
+      "file": "glb/ponton.glb",
+      "bytes": 131568,
+      "meshes": 2,
+      "vertices": 3600,
+      "triangles": 1200,
+      "size": {
+        "x": 0.442,
+        "y": 0.374,
+        "z": 0.923
+      }
+    },
+    {
+      "id": "barque",
+      "label": "Barque de pêche",
+      "category": "infra_props",
+      "group": "Port",
+      "desc": "Petite barque en bois avec bancs, rames et lanterne chaude.",
+      "file": "glb/barque.glb",
+      "bytes": 26604,
+      "meshes": 3,
+      "vertices": 660,
+      "triangles": 220,
+      "size": {
+        "x": 0.502,
+        "y": 0.242,
+        "z": 0.561
+      }
+    },
+    {
+      "id": "lampadaire_jour",
+      "label": "Lampadaire (jour)",
+      "category": "infra_props",
+      "group": "Rue",
+      "desc": "Réverbère moderne courbé, finition métal clair.",
+      "file": "glb/lampadaire_jour.glb",
+      "bytes": 16708,
+      "meshes": 2,
+      "vertices": 408,
+      "triangles": 136,
+      "size": {
+        "x": 0.136,
+        "y": 0.582,
+        "z": 0.303
+      }
+    },
+    {
+      "id": "lampadaire_nuit",
+      "label": "Lampadaire (nuit)",
+      "category": "infra_props",
+      "group": "Rue",
+      "desc": "Réverbère allumé diffusant un halo or chaleureux.",
+      "file": "glb/lampadaire_nuit.glb",
+      "bytes": 25404,
+      "meshes": 2,
+      "vertices": 648,
+      "triangles": 216,
+      "size": {
+        "x": 0.136,
+        "y": 0.582,
+        "z": 0.306
+      }
+    },
+    {
+      "id": "bouee",
+      "label": "Bouée marine",
+      "category": "infra_props",
+      "group": "Port",
+      "desc": "Bouée de chenal rayée rouge et blanc à balise lumineuse.",
+      "file": "glb/bouee.glb",
+      "bytes": 46908,
+      "meshes": 3,
+      "vertices": 1224,
+      "triangles": 408,
+      "size": {
+        "x": 0.282,
+        "y": 0.46,
+        "z": 0.282
+      }
+    },
+    {
+      "id": "fumee_volcan",
+      "label": "Fumée volcanique",
+      "category": "infra_props",
+      "group": "Ambiance",
+      "desc": "Panache de fumée gris-lavande sculpté en strates translucides.",
+      "file": "glb/fumee_volcan.glb",
+      "bytes": 130768,
+      "meshes": 1,
+      "vertices": 3600,
+      "triangles": 1200,
+      "size": {
+        "x": 0.684,
+        "y": 0.92,
+        "z": 0.6
+      }
+    },
+    {
+      "id": "braises",
+      "label": "Amas de braises",
+      "category": "infra_props",
+      "group": "Ambiance",
+      "desc": "Roches volcaniques incandescentes parsemées d’étincelles.",
+      "file": "glb/braises.glb",
+      "bytes": 83704,
+      "meshes": 5,
+      "vertices": 2196,
+      "triangles": 732,
+      "size": {
+        "x": 0.565,
+        "y": 0.437,
+        "z": 0.551
+      }
+    },
+    {
+      "id": "oiseaux",
+      "label": "Volée d’oiseaux",
+      "category": "infra_props",
+      "group": "Ambiance",
+      "desc": "Nuée de 7 oiseaux stylisés en formation en V.",
+      "file": "glb/oiseaux.glb",
+      "bytes": 47328,
+      "meshes": 2,
+      "vertices": 1260,
+      "triangles": 420,
+      "size": {
+        "x": 0.764,
+        "y": 0.185,
+        "z": 0.53
+      }
+    },
+    {
+      "id": "cabane_plage",
+      "label": "Cabane de plage",
+      "category": "batiments_props",
+      "group": "Côte",
+      "desc": "Cabane bois côtière avec auvent rayé, terrasse et caisse/surf.",
+      "file": "glb/cabane_plage.glb",
+      "bytes": 43264,
+      "meshes": 3,
+      "vertices": 1122,
+      "triangles": 374,
+      "size": {
+        "x": 0.92,
+        "y": 0.514,
+        "z": 0.92
+      }
+    },
+    {
+      "id": "parc_fontaine",
+      "label": "Parc à fontaine",
+      "category": "batiments_props",
+      "group": "Parc",
+      "desc": "Hexagone de parc avec allées croisées, bancs, fontaine lumineuse et arbres fleuris.",
+      "file": "glb/parc_fontaine.glb",
+      "bytes": 162832,
+      "meshes": 6,
+      "vertices": 4368,
+      "triangles": 1456,
+      "size": {
+        "x": 1.729,
+        "y": 0.662,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "sculpture_fleche",
+      "label": "Sculpture flèche",
+      "category": "batiments_props",
+      "group": "Monument",
+      "desc": "Obélisque minimaliste blanc élancé sur place circulaire à degrés (capture 7).",
+      "file": "glb/sculpture_fleche.glb",
+      "bytes": 61316,
+      "meshes": 3,
+      "vertices": 1620,
+      "triangles": 540,
+      "size": {
+        "x": 1.2,
+        "y": 1.44,
+        "z": 1.2
+      }
+    },
+    {
+      "id": "place_lumineuse",
+      "label": "Place lumineuse",
+      "category": "batiments_props",
+      "group": "Tech",
+      "desc": "Place hexagonale high-tech avec orbe central blanc et anneaux orange/cyan (capture 1).",
+      "file": "glb/place_lumineuse.glb",
+      "bytes": 227328,
+      "meshes": 6,
+      "vertices": 6156,
+      "triangles": 2052,
+      "size": {
+        "x": 1.729,
+        "y": 0.776,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "pylone_ht",
+      "label": "Pylône HT",
+      "category": "infra_props",
+      "group": "Énergie",
+      "desc": "Pylône treillis haute tension avec bras, isolateurs et câbles caténaires (capture 3).",
+      "file": "glb/pylone_ht.glb",
+      "bytes": 310436,
+      "meshes": 2,
+      "vertices": 8568,
+      "triangles": 2856,
+      "size": {
+        "x": 0.916,
+        "y": 1.385,
+        "z": 0.923
+      }
+    },
+    {
+      "id": "ferme_solaire",
+      "label": "Ferme solaire",
+      "category": "infra_props",
+      "group": "Énergie",
+      "desc": "Rangées de panneaux solaires bleus inclinés avec onduleur technique.",
+      "file": "glb/ferme_solaire.glb",
+      "bytes": 64660,
+      "meshes": 4,
+      "vertices": 1692,
+      "triangles": 564,
+      "size": {
+        "x": 0.92,
+        "y": 0.218,
+        "z": 0.88
+      }
+    },
+    {
+      "id": "station_radar",
+      "label": "Station radar",
+      "category": "batiments_props",
+      "group": "Tech",
+      "desc": "Base circulaire segmentée avec radôme/parabole blanche et mât antenne (capture 7).",
+      "file": "glb/station_radar.glb",
+      "bytes": 95348,
+      "meshes": 4,
+      "vertices": 2544,
+      "triangles": 848,
+      "size": {
+        "x": 1,
+        "y": 0.76,
+        "z": 1
+      }
+    },
+    {
+      "id": "chateau_eau_treillis",
+      "label": "Château d’eau treillis",
+      "category": "batiments_props",
+      "group": "Industrie",
+      "desc": "Tour treillis métallique à contreventements et réservoir rayé orange/blanc (captures 1 & 5).",
+      "file": "glb/chateau_eau_treillis.glb",
+      "bytes": 183128,
+      "meshes": 3,
+      "vertices": 5004,
+      "triangles": 1668,
+      "size": {
+        "x": 0.72,
+        "y": 1.437,
+        "z": 0.72
+      }
+    },
+    {
+      "id": "centre_n1",
+      "quartierId": "centre",
+      "niveau": 1,
+      "variante": null,
+      "label": "Centre-ville N1",
+      "desc": "Mairie, place verte à fontaine, bordure dorée et couronne civique.",
+      "category": "zones",
+      "file": "glb/centre_n1.glb",
+      "bytes": 485752,
+      "meshes": 10,
+      "vertices": 13242,
+      "triangles": 4414,
+      "size": {
+        "x": 1.729,
+        "y": 0.71,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_n2",
+      "quartierId": "centre",
+      "niveau": 2,
+      "variante": null,
+      "label": "Centre-ville N2",
+      "desc": "Anneau dense de bureaux et commerces, hôtel de ville étagé et bordure dorée.",
+      "category": "zones",
+      "file": "glb/centre_n2.glb",
+      "bytes": 812516,
+      "meshes": 9,
+      "vertices": 22344,
+      "triangles": 7448,
+      "size": {
+        "x": 1.729,
+        "y": 0.872,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_n3",
+      "quartierId": "centre",
+      "niveau": 3,
+      "variante": null,
+      "label": "Centre-ville N3",
+      "desc": "Métropole blanche & verre : double anneau dense et 3 gratte-ciels emblématiques.",
+      "category": "zones",
+      "file": "glb/centre_n3.glb",
+      "bytes": 1554728,
+      "meshes": 9,
+      "vertices": 42960,
+      "triangles": 14320,
+      "size": {
+        "x": 1.729,
+        "y": 1.512,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_n1",
+      "quartierId": "residentiel",
+      "niveau": 1,
+      "variante": null,
+      "label": "Résidentiel N1",
+      "desc": "Villas modernes à toit plat, baies vitrées, solaires, piscines et cour verte.",
+      "category": "zones",
+      "file": "glb/residentiel_n1.glb",
+      "bytes": 379652,
+      "meshes": 7,
+      "vertices": 10368,
+      "triangles": 3456,
+      "size": {
+        "x": 1.729,
+        "y": 0.466,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_n2",
+      "quartierId": "residentiel",
+      "niveau": 2,
+      "variante": null,
+      "label": "Résidentiel N2",
+      "desc": "Anneau très dense d’immeubles modernes R+2 à R+5, toits verts, solaires et parc central.",
+      "category": "zones",
+      "file": "glb/residentiel_n2.glb",
+      "bytes": 1126648,
+      "meshes": 8,
+      "vertices": 31092,
+      "triangles": 10364,
+      "size": {
+        "x": 1.729,
+        "y": 0.677,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_n3",
+      "quartierId": "residentiel",
+      "niveau": 3,
+      "variante": null,
+      "label": "Résidentiel N3",
+      "desc": "Double couronne de tours résidentielles modernes à terrasses végétalisées et solaires.",
+      "category": "zones",
+      "file": "glb/residentiel_n3.glb",
+      "bytes": 1709484,
+      "meshes": 9,
+      "vertices": 47256,
+      "triangles": 15752,
+      "size": {
+        "x": 1.729,
+        "y": 0.837,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_ecoquartier",
+      "quartierId": "residentiel",
+      "niveau": null,
+      "variante": "ecoquartier",
+      "label": "Écoquartier",
+      "desc": "Base résidentielle N2 complétée de serre, bassin écologique, bois et solaires.",
+      "category": "zones",
+      "file": "glb/residentiel_ecoquartier.glb",
+      "bytes": 922652,
+      "meshes": 8,
+      "vertices": 25422,
+      "triangles": 8474,
+      "size": {
+        "x": 1.729,
+        "y": 0.677,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_social",
+      "quartierId": "residentiel",
+      "niveau": null,
+      "variante": "social",
+      "label": "Logement social",
+      "desc": "Base résidentielle N2 complétée de barre à balcons bleus/jaunes et terrain multisports.",
+      "category": "zones",
+      "file": "glb/residentiel_social.glb",
+      "bytes": 962108,
+      "meshes": 8,
+      "vertices": 26520,
+      "triangles": 8840,
+      "size": {
+        "x": 1.729,
+        "y": 0.677,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_pavillons",
+      "quartierId": "residentiel",
+      "niveau": null,
+      "variante": "pavillons",
+      "label": "Pavillons",
+      "desc": "Base résidentielle N1 complétée de grands pavillons modernes avec piscines et haies.",
+      "category": "zones",
+      "file": "glb/residentiel_pavillons.glb",
+      "bytes": 371128,
+      "meshes": 8,
+      "vertices": 10104,
+      "triangles": 3368,
+      "size": {
+        "x": 1.729,
+        "y": 0.476,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_luxe",
+      "quartierId": "residentiel",
+      "niveau": null,
+      "variante": "luxe",
+      "label": "Résidentiel luxe",
+      "desc": "Base résidentielle N3 complétée de villas design blanches, piscine à débordement et palmiers.",
+      "category": "zones",
+      "file": "glb/residentiel_luxe.glb",
+      "bytes": 1282808,
+      "meshes": 11,
+      "vertices": 35352,
+      "triangles": 11784,
+      "size": {
+        "x": 1.729,
+        "y": 0.837,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_ecole",
+      "quartierId": "residentiel",
+      "niveau": null,
+      "variante": "ecole",
+      "label": "École",
+      "desc": "Base résidentielle N2 complétée de campus scolaire moderne en U et cour de récréation.",
+      "category": "zones",
+      "file": "glb/residentiel_ecole.glb",
+      "bytes": 948720,
+      "meshes": 9,
+      "vertices": 26124,
+      "triangles": 8708,
+      "size": {
+        "x": 1.729,
+        "y": 0.677,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "residentiel_digue",
+      "quartierId": "residentiel",
+      "niveau": null,
+      "variante": "digue",
+      "label": "Résidentiel digue",
+      "desc": "Base résidentielle N2 protégée par une digue blanche alignée et front de mer palmé.",
+      "category": "zones",
+      "file": "glb/residentiel_digue.glb",
+      "bytes": 876224,
+      "meshes": 10,
+      "vertices": 24084,
+      "triangles": 8028,
+      "size": {
+        "x": 1.729,
+        "y": 0.677,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_n1",
+      "quartierId": "commerce",
+      "niveau": 1,
+      "variante": null,
+      "label": "Commerce N1",
+      "desc": "Couronne de boutiques colorées à auvents rayés, parasols et bordure ocre dorée.",
+      "category": "zones",
+      "file": "glb/commerce_n1.glb",
+      "bytes": 711224,
+      "meshes": 7,
+      "vertices": 19578,
+      "triangles": 6526,
+      "size": {
+        "x": 1.729,
+        "y": 0.494,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_n2",
+      "quartierId": "commerce",
+      "niveau": 2,
+      "variante": null,
+      "label": "Commerce N2",
+      "desc": "Anneau dense de boutiques, tour repère, parkings animés et parc central à fontaine.",
+      "category": "zones",
+      "file": "glb/commerce_n2.glb",
+      "bytes": 1162896,
+      "meshes": 9,
+      "vertices": 32076,
+      "triangles": 10692,
+      "size": {
+        "x": 1.729,
+        "y": 1.072,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_n3",
+      "quartierId": "commerce",
+      "niveau": 3,
+      "variante": null,
+      "label": "Commerce N3",
+      "desc": "Double anneau de boutiques et tours d’affaires en verre autour de la place centrale.",
+      "category": "zones",
+      "file": "glb/commerce_n3.glb",
+      "bytes": 1453700,
+      "meshes": 8,
+      "vertices": 40176,
+      "triangles": 13392,
+      "size": {
+        "x": 1.729,
+        "y": 0.858,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_centre_commercial",
+      "quartierId": "commerce",
+      "niveau": null,
+      "variante": "centre_commercial",
+      "label": "Centre commercial",
+      "desc": "Base commerce N2 intégrant une galerie à coupole vitrée, enseignes et parking.",
+      "category": "zones",
+      "file": "glb/commerce_centre_commercial.glb",
+      "bytes": 952184,
+      "meshes": 12,
+      "vertices": 26136,
+      "triangles": 8712,
+      "size": {
+        "x": 1.729,
+        "y": 1.072,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_marche",
+      "quartierId": "commerce",
+      "niveau": null,
+      "variante": "marche",
+      "label": "Marché",
+      "desc": "Base commerce N2 intégrant une halle couverte et des étals colorés.",
+      "category": "zones",
+      "file": "glb/commerce_marche.glb",
+      "bytes": 976980,
+      "meshes": 9,
+      "vertices": 26910,
+      "triangles": 8970,
+      "size": {
+        "x": 1.729,
+        "y": 1.072,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_affaires",
+      "quartierId": "commerce",
+      "niveau": null,
+      "variante": "affaires",
+      "label": "Quartier d’affaires",
+      "desc": "Base commerce N3 complétée de gratte-ciels verre/blanc style métropole.",
+      "category": "zones",
+      "file": "glb/commerce_affaires.glb",
+      "bytes": 1372684,
+      "meshes": 11,
+      "vertices": 37848,
+      "triangles": 12616,
+      "size": {
+        "x": 1.729,
+        "y": 1.533,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_luxe",
+      "quartierId": "commerce",
+      "niveau": null,
+      "variante": "luxe",
+      "label": "Commerce luxe",
+      "desc": "Base commerce N3 complétée d’une arcade blanche à coupole dorée et palmiers.",
+      "category": "zones",
+      "file": "glb/commerce_luxe.glb",
+      "bytes": 1144940,
+      "meshes": 11,
+      "vertices": 31524,
+      "triangles": 10508,
+      "size": {
+        "x": 1.729,
+        "y": 0.763,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "commerce_digue",
+      "quartierId": "commerce",
+      "niveau": null,
+      "variante": "digue",
+      "label": "Commerce digue",
+      "desc": "Base commerce N2 bordée d’une digue blanche, parasols et palmiers.",
+      "category": "zones",
+      "file": "glb/commerce_digue.glb",
+      "bytes": 933120,
+      "meshes": 9,
+      "vertices": 25692,
+      "triangles": 8564,
+      "size": {
+        "x": 1.729,
+        "y": 1.072,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "industrie_n1",
+      "quartierId": "industrie",
+      "niveau": 1,
+      "variante": null,
+      "label": "Industrie N1",
+      "desc": "Ateliers sawtooth, silos, cheminée, parking et bordure orange.",
+      "category": "zones",
+      "file": "glb/industrie_n1.glb",
+      "bytes": 182632,
+      "meshes": 7,
+      "vertices": 4896,
+      "triangles": 1632,
+      "size": {
+        "x": 1.729,
+        "y": 0.722,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "industrie_n2",
+      "quartierId": "industrie",
+      "niveau": 2,
+      "variante": null,
+      "label": "Industrie N2",
+      "desc": "Anneau dense d’usines sawtooth, cheminées, cuves bleues, camions et cour verte.",
+      "category": "zones",
+      "file": "glb/industrie_n2.glb",
+      "bytes": 418956,
+      "meshes": 8,
+      "vertices": 11436,
+      "triangles": 3812,
+      "size": {
+        "x": 1.729,
+        "y": 0.842,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "industrie_n3",
+      "quartierId": "industrie",
+      "niveau": 3,
+      "variante": null,
+      "label": "Industrie N3",
+      "desc": "Complexe haute-technologie blanc à néons verts/cyan, silos propres et éolienne.",
+      "category": "zones",
+      "file": "glb/industrie_n3.glb",
+      "bytes": 454508,
+      "meshes": 9,
+      "vertices": 12396,
+      "triangles": 4132,
+      "size": {
+        "x": 1.729,
+        "y": 0.79,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "industrie_electronique",
+      "quartierId": "industrie",
+      "niveau": null,
+      "variante": "electronique",
+      "label": "Électronique",
+      "desc": "Base industrie N2 intégrant salles blanches cyan, HVAC et antennes.",
+      "category": "zones",
+      "file": "glb/industrie_electronique.glb",
+      "bytes": 443388,
+      "meshes": 9,
+      "vertices": 12084,
+      "triangles": 4028,
+      "size": {
+        "x": 1.729,
+        "y": 0.842,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "industrie_robotique",
+      "quartierId": "industrie",
+      "niveau": null,
+      "variante": "robotique",
+      "label": "Robotique",
+      "desc": "Base industrie N2 intégrant hangar R&D à dôme et bras robotique.",
+      "category": "zones",
+      "file": "glb/industrie_robotique.glb",
+      "bytes": 415404,
+      "meshes": 11,
+      "vertices": 11256,
+      "triangles": 3752,
+      "size": {
+        "x": 1.729,
+        "y": 0.842,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "industrie_chimie",
+      "quartierId": "industrie",
+      "niveau": null,
+      "variante": "chimie",
+      "label": "Chimie",
+      "desc": "Base industrie N2 intégrant cuves sphériques blanches/rouges et colonnes de craquage.",
+      "category": "zones",
+      "file": "glb/industrie_chimie.glb",
+      "bytes": 514716,
+      "meshes": 8,
+      "vertices": 14094,
+      "triangles": 4698,
+      "size": {
+        "x": 1.729,
+        "y": 0.87,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "industrie_digue",
+      "quartierId": "industrie",
+      "niveau": null,
+      "variante": "digue",
+      "label": "Industrie digue",
+      "desc": "Base industrie N2 protégée par une digue blanche et un quai sécurisé.",
+      "category": "zones",
+      "file": "glb/industrie_digue.glb",
+      "bytes": 378896,
+      "meshes": 9,
+      "vertices": 10296,
+      "triangles": 3432,
+      "size": {
+        "x": 1.729,
+        "y": 0.842,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_n1",
+      "quartierId": "agricole",
+      "niveau": 1,
+      "variante": null,
+      "label": "Agricole N1",
+      "desc": "Champs en sillons, grange rouge/blanche, silo, tracteur et bottes de foin.",
+      "category": "zones",
+      "file": "glb/agricole_n1.glb",
+      "bytes": 184528,
+      "meshes": 5,
+      "vertices": 4998,
+      "triangles": 1666,
+      "size": {
+        "x": 1.729,
+        "y": 0.527,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_n2",
+      "quartierId": "agricole",
+      "niveau": 2,
+      "variante": null,
+      "label": "Agricole N2",
+      "desc": "Cour centrale à fontaine, 2 pivots (doré & lavande), champs labourés et corps de ferme.",
+      "category": "zones",
+      "file": "glb/agricole_n2.glb",
+      "bytes": 418484,
+      "meshes": 6,
+      "vertices": 11472,
+      "triangles": 3824,
+      "size": {
+        "x": 1.729,
+        "y": 0.488,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_n3",
+      "quartierId": "agricole",
+      "niveau": 3,
+      "variante": null,
+      "label": "Agricole N3",
+      "desc": "Tours agricoles verticales vitrées, serres géodésiques et panneaux solaires.",
+      "category": "zones",
+      "file": "glb/agricole_n3.glb",
+      "bytes": 384928,
+      "meshes": 9,
+      "vertices": 10464,
+      "triangles": 3488,
+      "size": {
+        "x": 1.729,
+        "y": 0.836,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_vignoble",
+      "quartierId": "agricole",
+      "niveau": null,
+      "variante": "vignoble",
+      "label": "Vignoble",
+      "desc": "Base agricole N2 intégrant domaine viticole en pierre, fûts et rangs de vignes.",
+      "category": "zones",
+      "file": "glb/agricole_vignoble.glb",
+      "bytes": 268856,
+      "meshes": 6,
+      "vertices": 7314,
+      "triangles": 2438,
+      "size": {
+        "x": 1.729,
+        "y": 0.463,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_bio",
+      "quartierId": "agricole",
+      "niveau": null,
+      "variante": "bio",
+      "label": "Agriculture bio",
+      "desc": "Base agricole N2 intégrant vergers de pommiers, serre blanche et solaires.",
+      "category": "zones",
+      "file": "glb/agricole_bio.glb",
+      "bytes": 336640,
+      "meshes": 7,
+      "vertices": 9174,
+      "triangles": 3058,
+      "size": {
+        "x": 1.729,
+        "y": 0.424,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_irrigation",
+      "quartierId": "agricole",
+      "niveau": null,
+      "variante": "irrigation",
+      "label": "Irrigation",
+      "desc": "Base agricole N2 intégrant bassin d’irrigation bleu, serre et conduite d’eau.",
+      "category": "zones",
+      "file": "glb/agricole_irrigation.glb",
+      "bytes": 244284,
+      "meshes": 7,
+      "vertices": 6606,
+      "triangles": 2202,
+      "size": {
+        "x": 1.729,
+        "y": 0.424,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_elevage",
+      "quartierId": "agricole",
+      "niveau": null,
+      "variante": "elevage",
+      "label": "Élevage",
+      "desc": "Base agricole N2 intégrant étable rouge/blanche, enclos, vaches et foin.",
+      "category": "zones",
+      "file": "glb/agricole_elevage.glb",
+      "bytes": 307728,
+      "meshes": 6,
+      "vertices": 8394,
+      "triangles": 2798,
+      "size": {
+        "x": 1.729,
+        "y": 0.524,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "agricole_silos",
+      "quartierId": "agricole",
+      "niveau": null,
+      "variante": "silos",
+      "label": "Silos",
+      "desc": "Base agricole N2 intégrant batterie de 4 grands silos métalliques et convoyeur.",
+      "category": "zones",
+      "file": "glb/agricole_silos.glb",
+      "bytes": 395620,
+      "meshes": 6,
+      "vertices": 10836,
+      "triangles": 3612,
+      "size": {
+        "x": 1.729,
+        "y": 0.72,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_n1",
+      "quartierId": "energie",
+      "niveau": 1,
+      "variante": null,
+      "label": "Centrale thermique I",
+      "category": "technique",
+      "desc": "Station énergétique dense à cour verte centrale, cuves blanches, cheminée et transformateurs.",
+      "file": "glb/energie_n1.glb",
+      "bytes": 444824,
+      "meshes": 9,
+      "vertices": 12132,
+      "triangles": 4044,
+      "size": {
+        "x": 1.729,
+        "y": 0.926,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_n2",
+      "quartierId": "energie",
+      "niveau": 2,
+      "variante": null,
+      "label": "Centrale thermique II",
+      "category": "technique",
+      "desc": "Station complète à bordure chaude, cour à fontaine, cuves, portique HT, chillers et véhicules.",
+      "file": "glb/energie_n2.glb",
+      "bytes": 619788,
+      "meshes": 8,
+      "vertices": 17016,
+      "triangles": 5672,
+      "size": {
+        "x": 1.729,
+        "y": 0.694,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_n3",
+      "quartierId": "energie",
+      "niveau": 3,
+      "variante": null,
+      "label": "Centrale moderne III",
+      "category": "technique",
+      "desc": "Campus énergétique dense : halls solaires, double poste HT, BESS, cuves et cour centrale.",
+      "file": "glb/energie_n3.glb",
+      "bytes": 696256,
+      "meshes": 8,
+      "vertices": 19140,
+      "triangles": 6380,
+      "size": {
+        "x": 1.729,
+        "y": 0.694,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_thermique",
+      "quartierId": "energie",
+      "niveau": 2,
+      "variante": "thermique",
+      "label": "Centrale thermique",
+      "category": "technique",
+      "desc": "Base énergie complète augmentée de halls thermiques, tas de combustible et cheminées rayées.",
+      "file": "glb/energie_thermique.glb",
+      "bytes": 735480,
+      "meshes": 9,
+      "vertices": 20202,
+      "triangles": 6734,
+      "size": {
+        "x": 1.729,
+        "y": 1.23,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_eolien",
+      "quartierId": "energie",
+      "niveau": 2,
+      "variante": "eolien",
+      "label": "Parc éolien",
+      "category": "technique",
+      "desc": "Base énergie complète avec 3 grandes éoliennes blanches à rotors séparés animables.",
+      "file": "glb/energie_eolien.glb",
+      "bytes": 543124,
+      "meshes": 16,
+      "vertices": 14700,
+      "triangles": 4900,
+      "size": {
+        "x": 1.868,
+        "y": 1.348,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_solaire",
+      "quartierId": "energie",
+      "niveau": 2,
+      "variante": "solaire",
+      "label": "Centrale solaire",
+      "category": "technique",
+      "desc": "Base énergie complète enrichie de deux champs solaires denses et d’une tour concentratrice.",
+      "file": "glb/energie_solaire.glb",
+      "bytes": 581428,
+      "meshes": 8,
+      "vertices": 15948,
+      "triangles": 5316,
+      "size": {
+        "x": 1.729,
+        "y": 0.839,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_nucleaire",
+      "quartierId": "energie",
+      "niveau": 3,
+      "variante": "nucleaire",
+      "label": "Centrale nucléaire",
+      "category": "technique",
+      "desc": "Base énergie N3 avec dôme réacteur, hall turbine bleu et twin tours hyperboliques à vapeur.",
+      "file": "glb/energie_nucleaire.glb",
+      "bytes": 869196,
+      "meshes": 9,
+      "vertices": 23916,
+      "triangles": 7972,
+      "size": {
+        "x": 1.729,
+        "y": 1.246,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "energie_fusion",
+      "quartierId": "energie",
+      "niveau": 3,
+      "variante": "fusion",
+      "label": "Tokamak à fusion",
+      "category": "technique",
+      "desc": "Base énergie N3 intégrant un hall tokamak cylindrique type ITER à verrière et cryo.",
+      "file": "glb/energie_fusion.glb",
+      "bytes": 823756,
+      "meshes": 8,
+      "vertices": 22680,
+      "triangles": 7560,
+      "size": {
+        "x": 1.729,
+        "y": 0.694,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aqueduc_n1",
+      "quartierId": "aqueduc",
+      "niveau": 1,
+      "variante": null,
+      "label": "Château d’eau I",
+      "category": "technique",
+      "desc": "Château d’eau blanc sur îlot vert, bassins turquoise, réservoir et pompage.",
+      "file": "glb/aqueduc_n1.glb",
+      "bytes": 263780,
+      "meshes": 7,
+      "vertices": 7152,
+      "triangles": 2384,
+      "size": {
+        "x": 1.729,
+        "y": 0.87,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aqueduc_n2",
+      "quartierId": "aqueduc",
+      "niveau": 2,
+      "variante": null,
+      "label": "Château d’eau II",
+      "category": "technique",
+      "desc": "Réservoir calice central, couronne de bassins turquoise, conduites et pavillons de pompage.",
+      "file": "glb/aqueduc_n2.glb",
+      "bytes": 575284,
+      "meshes": 8,
+      "vertices": 15780,
+      "triangles": 5260,
+      "size": {
+        "x": 1.729,
+        "y": 0.924,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aqueduc_n3",
+      "quartierId": "aqueduc",
+      "niveau": 3,
+      "variante": null,
+      "label": "Complexe hydraulique III",
+      "category": "technique",
+      "desc": "Aqueduc architectural à arches, château d’eau monumental et nombreux bassins de filtration.",
+      "file": "glb/aqueduc_n3.glb",
+      "bytes": 669900,
+      "meshes": 8,
+      "vertices": 18408,
+      "triangles": 6136,
+      "size": {
+        "x": 1.729,
+        "y": 0.953,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dessalement_n1",
+      "quartierId": "dessalement",
+      "niveau": 1,
+      "variante": null,
+      "label": "Dessalement I",
+      "category": "technique",
+      "desc": "Hall bleu côtier, banc de membranes RO, bassin turquoise, réservoir et palmiers.",
+      "file": "glb/dessalement_n1.glb",
+      "bytes": 299716,
+      "meshes": 7,
+      "vertices": 8148,
+      "triangles": 2716,
+      "size": {
+        "x": 1.729,
+        "y": 0.488,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dessalement_n2",
+      "quartierId": "dessalement",
+      "niveau": 2,
+      "variante": null,
+      "label": "Osmose inverse II",
+      "category": "technique",
+      "desc": "Usine côtière dense : hall bleu, canal de prise, membranes RO, bassins et palmiers.",
+      "file": "glb/dessalement_n2.glb",
+      "bytes": 525240,
+      "meshes": 8,
+      "vertices": 14388,
+      "triangles": 4796,
+      "size": {
+        "x": 1.729,
+        "y": 0.483,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dessalement_n3",
+      "quartierId": "dessalement",
+      "niveau": 3,
+      "variante": null,
+      "label": "Station marine III",
+      "category": "technique",
+      "desc": "Double hall vitré, double batterie RO, canal de prise, bassins, cuves et palmiers.",
+      "file": "glb/dessalement_n3.glb",
+      "bytes": 638852,
+      "meshes": 8,
+      "vertices": 17544,
+      "triangles": 5848,
+      "size": {
+        "x": 1.729,
+        "y": 0.503,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "epuration_n1",
+      "quartierId": "epuration",
+      "niveau": 1,
+      "variante": null,
+      "label": "Épuration I",
+      "category": "technique",
+      "desc": "Clarificateurs à ponts racleurs, lit de roseaux filtrant et laboratoire végétalisé.",
+      "file": "glb/epuration_n1.glb",
+      "bytes": 256896,
+      "meshes": 7,
+      "vertices": 6960,
+      "triangles": 2320,
+      "size": {
+        "x": 1.729,
+        "y": 0.424,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "epuration_n2",
+      "quartierId": "epuration",
+      "niveau": 2,
+      "variante": null,
+      "label": "Épuration II",
+      "category": "technique",
+      "desc": "Clarificateurs centraux, digesteur, roseaux, bassins satellites et tertre de lagunage.",
+      "file": "glb/epuration_n2.glb",
+      "bytes": 640516,
+      "meshes": 7,
+      "vertices": 17616,
+      "triangles": 5872,
+      "size": {
+        "x": 1.729,
+        "y": 0.513,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "epuration_n3",
+      "quartierId": "epuration",
+      "niveau": 3,
+      "variante": null,
+      "label": "Bio-station III",
+      "category": "technique",
+      "desc": "Bio-station complète : 3 grands clarificateurs, roseaux, serre vitrée et twin digesteurs.",
+      "file": "glb/epuration_n3.glb",
+      "bytes": 552604,
+      "meshes": 7,
+      "vertices": 15174,
+      "triangles": 5058,
+      "size": {
+        "x": 1.729,
+        "y": 0.486,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dechets_n1",
+      "quartierId": "dechets",
+      "niveau": 1,
+      "variante": null,
+      "label": "Aire de tri I",
+      "category": "technique",
+      "desc": "Cour centrale verte, baie de transfert, pont-bascule et bennes de tri sélectif.",
+      "file": "glb/dechets_n1.glb",
+      "bytes": 202032,
+      "meshes": 8,
+      "vertices": 5412,
+      "triangles": 1804,
+      "size": {
+        "x": 1.729,
+        "y": 0.434,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dechets_n2",
+      "quartierId": "dechets",
+      "niveau": 2,
+      "variante": null,
+      "label": "Centre de recyclage II",
+      "category": "technique",
+      "desc": "Pôle déchets dense : halls bleu/sarcelle, convoyeur, conteneurs, pont-bascule et compost.",
+      "file": "glb/dechets_n2.glb",
+      "bytes": 363612,
+      "meshes": 8,
+      "vertices": 9900,
+      "triangles": 3300,
+      "size": {
+        "x": 1.729,
+        "y": 0.481,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dechets_n3",
+      "quartierId": "dechets",
+      "niveau": 3,
+      "variante": null,
+      "label": "Éco-valorisation III",
+      "category": "technique",
+      "desc": "Campus éco-moderne : toits sedum et solaires, cheminée filtrée, tri, compost et camions.",
+      "file": "glb/dechets_n3.glb",
+      "bytes": 419784,
+      "meshes": 9,
+      "vertices": 11436,
+      "triangles": 3812,
+      "size": {
+        "x": 1.729,
+        "y": 0.974,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dechets_incinerateur",
+      "quartierId": "dechets",
+      "niveau": 2,
+      "variante": "incinerateur",
+      "label": "Incinérateur",
+      "category": "technique",
+      "desc": "Base déchets complète augmentée d’une unité d’incinération, silo et cheminée filtrée.",
+      "file": "glb/dechets_incinerateur.glb",
+      "bytes": 485620,
+      "meshes": 9,
+      "vertices": 13260,
+      "triangles": 4420,
+      "size": {
+        "x": 1.729,
+        "y": 1.233,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dechets_recyclage",
+      "quartierId": "dechets",
+      "niveau": 2,
+      "variante": "recyclage",
+      "label": "Tri & recyclage",
+      "category": "technique",
+      "desc": "Base déchets complète enrichie de grands halls bleus de tri optique et toits solaires.",
+      "file": "glb/dechets_recyclage.glb",
+      "bytes": 363288,
+      "meshes": 8,
+      "vertices": 9888,
+      "triangles": 3296,
+      "size": {
+        "x": 1.729,
+        "y": 0.474,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dechets_methanisation",
+      "quartierId": "dechets",
+      "niveau": 2,
+      "variante": "methanisation",
+      "label": "Méthanisation",
+      "category": "technique",
+      "desc": "Base déchets complète avec digesteurs à dômes verts, torchère et compostage étendu.",
+      "file": "glb/dechets_methanisation.glb",
+      "bytes": 423904,
+      "meshes": 9,
+      "vertices": 11544,
+      "triangles": 3848,
+      "size": {
+        "x": 1.729,
+        "y": 0.688,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "dechets_decharge",
+      "quartierId": "dechets",
+      "niveau": 1,
+      "variante": "decharge",
+      "label": "Décharge aménagée",
+      "category": "technique",
+      "desc": "Base déchets complète avec cellule réhabilitée végétalisée, terre terrassée et pelleteuse.",
+      "file": "glb/dechets_decharge.glb",
+      "bytes": 295008,
+      "meshes": 8,
+      "vertices": 7992,
+      "triangles": 2664,
+      "size": {
+        "x": 1.729,
+        "y": 0.434,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_n1",
+      "quartierId": "port",
+      "niveau": 1,
+      "variante": null,
+      "label": "Port (N1)",
+      "category": "transports",
+      "desc": "Quai en bois avec bordure côtière, hangar rouge/blanc, petite grue, camion, barques, bouées et kiosque.",
+      "file": "glb/port_n1.glb",
+      "bytes": 220296,
+      "meshes": 10,
+      "vertices": 5871,
+      "triangles": 1957,
+      "size": {
+        "x": 1.729,
+        "y": 0.718,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_n2",
+      "quartierId": "port",
+      "niveau": 2,
+      "variante": null,
+      "label": "Port (N2)",
+      "category": "transports",
+      "desc": "Quai béton, grue portique orange, conteneurs, entrepôt, réservoir carburant, barge et camions.",
+      "file": "glb/port_n2.glb",
+      "bytes": 280968,
+      "meshes": 10,
+      "vertices": 7557,
+      "triangles": 2519,
+      "size": {
+        "x": 1.729,
+        "y": 1.026,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_n3",
+      "quartierId": "port",
+      "niveau": 3,
+      "variante": null,
+      "label": "Port (N3)",
+      "category": "transports",
+      "desc": "Méga-terminal blanc à toit courbé, 2 grues géantes, conteneurs, réservoirs, phare néon cyan et cargo.",
+      "file": "glb/port_n3.glb",
+      "bytes": 346164,
+      "meshes": 9,
+      "vertices": 9393,
+      "triangles": 3131,
+      "size": {
+        "x": 1.729,
+        "y": 1.118,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_conteneurs",
+      "quartierId": "port",
+      "niveau": 2,
+      "variante": "conteneurs",
+      "label": "Port à conteneurs",
+      "category": "transports",
+      "desc": "Base portuaire avec doubles grues portiques orange, parc dense de conteneurs, barge et file de camions.",
+      "file": "glb/port_conteneurs.glb",
+      "bytes": 415344,
+      "meshes": 8,
+      "vertices": 11337,
+      "triangles": 3779,
+      "size": {
+        "x": 1.729,
+        "y": 1.06,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_croisieres",
+      "quartierId": "port",
+      "niveau": 2,
+      "variante": "croisieres",
+      "label": "Terminal croisières",
+      "category": "transports",
+      "desc": "Base portuaire avec terminal en vague vitrée, passerelle ancrée, paquebot de croisière et promenade.",
+      "file": "glb/port_croisieres.glb",
+      "bytes": 204168,
+      "meshes": 9,
+      "vertices": 5445,
+      "triangles": 1815,
+      "size": {
+        "x": 1.729,
+        "y": 0.679,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_peche",
+      "quartierId": "port",
+      "niveau": 1,
+      "variante": "peche",
+      "label": "Port de pêche",
+      "category": "transports",
+      "desc": "Base portuaire avec trois pontons sur pilotis, halle aux poissons, cabanes colorées et chalutiers.",
+      "file": "glb/port_peche.glb",
+      "bytes": 248440,
+      "meshes": 10,
+      "vertices": 6651,
+      "triangles": 2217,
+      "size": {
+        "x": 1.729,
+        "y": 0.681,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_chantier",
+      "quartierId": "port",
+      "niveau": 2,
+      "variante": "chantier",
+      "label": "Chantier naval",
+      "category": "transports",
+      "desc": "Base portuaire avec cale sèche bétonnée, coque en construction sur bers et grande grue orange.",
+      "file": "glb/port_chantier.glb",
+      "bytes": 145544,
+      "meshes": 8,
+      "vertices": 3843,
+      "triangles": 1281,
+      "size": {
+        "x": 1.729,
+        "y": 0.895,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "port_digue",
+      "quartierId": "port",
+      "niveau": 2,
+      "variante": "digue",
+      "label": "Port à digue",
+      "category": "transports",
+      "desc": "Base portuaire protégée par une digue côtière blanche courbée et sa balise néon cyan.",
+      "file": "glb/port_digue.glb",
+      "bytes": 190072,
+      "meshes": 9,
+      "vertices": 5055,
+      "triangles": 1685,
+      "size": {
+        "x": 1.729,
+        "y": 0.778,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aerodrome_n1",
+      "quartierId": "aerodrome",
+      "niveau": 1,
+      "variante": null,
+      "label": "Aérodrome (N1)",
+      "category": "transports",
+      "desc": "Piste marquée, hangar blanc/rouge, réservoir, bagages, parking, manche à air et petits avions ancrés.",
+      "file": "glb/aerodrome_n1.glb",
+      "bytes": 228896,
+      "meshes": 8,
+      "vertices": 6162,
+      "triangles": 2054,
+      "size": {
+        "x": 1.729,
+        "y": 0.549,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aerodrome_n2",
+      "quartierId": "aerodrome",
+      "niveau": 2,
+      "variante": null,
+      "label": "Aéroport (N2)",
+      "category": "transports",
+      "desc": "Piste éclairée, aérogare vitrée, tour de contrôle, parking, réservoir, bagages et avions ancrés.",
+      "file": "glb/aerodrome_n2.glb",
+      "bytes": 392028,
+      "meshes": 9,
+      "vertices": 10668,
+      "triangles": 3556,
+      "size": {
+        "x": 1.729,
+        "y": 0.744,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aerodrome_n3",
+      "quartierId": "aerodrome",
+      "niveau": 3,
+      "variante": null,
+      "label": "Aéroport (N3)",
+      "category": "transports",
+      "desc": "Hub international blanc en aile, tour cyan, 2 passerelles, navette, bagages, parking et jet.",
+      "file": "glb/aerodrome_n3.glb",
+      "bytes": 457268,
+      "meshes": 9,
+      "vertices": 12480,
+      "triangles": 4160,
+      "size": {
+        "x": 1.729,
+        "y": 0.951,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aerodrome_fret",
+      "quartierId": "aerodrome",
+      "niveau": 2,
+      "variante": "fret",
+      "label": "Terminal de fret",
+      "category": "transports",
+      "desc": "Base aérodrome avec entrepôts cargo orange, conteneurs, camions et avion cargo large.",
+      "file": "glb/aerodrome_fret.glb",
+      "bytes": 355336,
+      "meshes": 8,
+      "vertices": 9672,
+      "triangles": 3224,
+      "size": {
+        "x": 1.729,
+        "y": 0.693,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aerodrome_lowcost",
+      "quartierId": "aerodrome",
+      "niveau": 2,
+      "variante": "lowcost",
+      "label": "Terminal low-cost",
+      "category": "transports",
+      "desc": "Base aérodrome avec aile terminal orange/bleue, deux avions régionaux, navette et parking.",
+      "file": "glb/aerodrome_lowcost.glb",
+      "bytes": 389096,
+      "meshes": 9,
+      "vertices": 10584,
+      "triangles": 3528,
+      "size": {
+        "x": 1.729,
+        "y": 0.703,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aerodrome_hub",
+      "quartierId": "aerodrome",
+      "niveau": 3,
+      "variante": "hub",
+      "label": "Hub international",
+      "category": "transports",
+      "desc": "Base aérodrome avec double concourse courbe vitré, tour lumineuse dorée et piste éclairée (R <= 0.85).",
+      "file": "glb/aerodrome_hub.glb",
+      "bytes": 410976,
+      "meshes": 7,
+      "vertices": 11244,
+      "triangles": 3748,
+      "size": {
+        "x": 1.729,
+        "y": 0.938,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "aerodrome_aeroclub",
+      "quartierId": "aerodrome",
+      "niveau": 1,
+      "variante": "aeroclub",
+      "label": "Aéroclub & héliport",
+      "category": "transports",
+      "desc": "Base aérodrome avec hangar en bois, biplan rétro, héliport marqué H et hélicoptère.",
+      "file": "glb/aerodrome_aeroclub.glb",
+      "bytes": 302500,
+      "meshes": 9,
+      "vertices": 8178,
+      "triangles": 2726,
+      "size": {
+        "x": 1.729,
+        "y": 0.631,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "gare_n1",
+      "quartierId": "gare",
+      "niveau": 1,
+      "variante": null,
+      "label": "Gare (N1)",
+      "category": "transports",
+      "desc": "Quai pierre, abri toit rouge, horloge, rails traversants, kiosque, parking, vélos et bagages.",
+      "file": "glb/gare_n1.glb",
+      "bytes": 226252,
+      "meshes": 9,
+      "vertices": 6066,
+      "triangles": 2022,
+      "size": {
+        "x": 1.729,
+        "y": 0.655,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "gare_n2",
+      "quartierId": "gare",
+      "niveau": 2,
+      "variante": null,
+      "label": "Gare (N2)",
+      "category": "transports",
+      "desc": "Verrière courbe métallique, bâtiment voyageurs, loco rouge, wagon vert, bus, parking et kiosque.",
+      "file": "glb/gare_n2.glb",
+      "bytes": 417416,
+      "meshes": 9,
+      "vertices": 11376,
+      "triangles": 3792,
+      "size": {
+        "x": 1.729,
+        "y": 0.677,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "gare_n3",
+      "quartierId": "gare",
+      "niveau": 3,
+      "variante": null,
+      "label": "Gare TGV (N3)",
+      "category": "transports",
+      "desc": "Gare TGV blanche à arches vitrées cyan, rame TGV, navette, vélos, kiosque et parvis fleuri.",
+      "file": "glb/gare_n3.glb",
+      "bytes": 359932,
+      "meshes": 8,
+      "vertices": 9804,
+      "triangles": 3268,
+      "size": {
+        "x": 1.729,
+        "y": 0.687,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "transports_n1",
+      "quartierId": "transports",
+      "niveau": 1,
+      "variante": null,
+      "label": "Pôle transports (N1)",
+      "category": "transports",
+      "desc": "Gare routière orange, abri vitré, bus, parking, kiosque billetterie, vélos et banc.",
+      "file": "glb/transports_n1.glb",
+      "bytes": 188132,
+      "meshes": 9,
+      "vertices": 5004,
+      "triangles": 1668,
+      "size": {
+        "x": 1.729,
+        "y": 0.48,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "transports_n2",
+      "quartierId": "transports",
+      "niveau": 2,
+      "variante": null,
+      "label": "Pôle transports (N2)",
+      "category": "transports",
+      "desc": "Hub multimodal blanc à auvent courbé, tramway, parking, kiosque, vélos et parterre fleuri.",
+      "file": "glb/transports_n2.glb",
+      "bytes": 191172,
+      "meshes": 10,
+      "vertices": 5064,
+      "triangles": 1688,
+      "size": {
+        "x": 1.729,
+        "y": 0.519,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "transports_n3",
+      "quartierId": "transports",
+      "niveau": 3,
+      "variante": null,
+      "label": "Pôle transports (N3)",
+      "category": "transports",
+      "desc": "Pôle futuriste multi-niveaux à anneaux cyan, passerelles vitrées, navettes, vélos et kiosque.",
+      "file": "glb/transports_n3.glb",
+      "bytes": 286144,
+      "meshes": 8,
+      "vertices": 7752,
+      "triangles": 2584,
+      "size": {
+        "x": 1.729,
+        "y": 0.904,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "transports_bus",
+      "quartierId": "transports",
+      "niveau": 2,
+      "variante": "bus",
+      "label": "Dépôt de bus",
+      "category": "transports",
+      "desc": "Base pôle transports avec dépôt bleu/blanc, bus articulés, abris voyageurs et vélos.",
+      "file": "glb/transports_bus.glb",
+      "bytes": 215372,
+      "meshes": 9,
+      "vertices": 5760,
+      "triangles": 1920,
+      "size": {
+        "x": 1.729,
+        "y": 0.519,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "transports_tram",
+      "quartierId": "transports",
+      "niveau": 2,
+      "variante": "tram",
+      "label": "Station de tram",
+      "category": "transports",
+      "desc": "Base pôle transports avec double voie tramway, caténaires, abri vitré et deux tramways.",
+      "file": "glb/transports_tram.glb",
+      "bytes": 292720,
+      "meshes": 9,
+      "vertices": 7908,
+      "triangles": 2636,
+      "size": {
+        "x": 1.729,
+        "y": 0.56,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "transports_metro",
+      "quartierId": "transports",
+      "niveau": 2,
+      "variante": "metro",
+      "label": "Station de métro",
+      "category": "transports",
+      "desc": "Base pôle transports avec bouche de métro vitrée, escalier descendant et totem lumineux M.",
+      "file": "glb/transports_metro.glb",
+      "bytes": 329880,
+      "meshes": 9,
+      "vertices": 8940,
+      "triangles": 2980,
+      "size": {
+        "x": 1.729,
+        "y": 0.718,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "transports_velo",
+      "quartierId": "transports",
+      "niveau": 1,
+      "variante": "velo",
+      "label": "Station vélo",
+      "category": "transports",
+      "desc": "Base pôle transports avec piste bleue en boucle, station solaire à dômes et râteliers alignés.",
+      "file": "glb/transports_velo.glb",
+      "bytes": 354484,
+      "meshes": 9,
+      "vertices": 9624,
+      "triangles": 3208,
+      "size": {
+        "x": 1.729,
+        "y": 0.531,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "hopital_n1",
+      "quartierId": "hopital",
+      "niveau": 1,
+      "variante": null,
+      "label": "Clinique locale",
+      "category": "services",
+      "desc": "Petite clinique blanche à croix rouge, annexe pharmacie, parking et jardin d'accueil.",
+      "file": "glb/hopital_n1.glb",
+      "bytes": 204052,
+      "meshes": 10,
+      "vertices": 5424,
+      "triangles": 1808,
+      "size": {
+        "x": 1.729,
+        "y": 0.604,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "hopital_n2",
+      "quartierId": "hopital",
+      "niveau": 2,
+      "variante": null,
+      "label": "Hôpital régional",
+      "category": "services",
+      "desc": "Bâtiment moderne en ailes blanches, entrée vitrée, ambulances et parking arboré.",
+      "file": "glb/hopital_n2.glb",
+      "bytes": 328900,
+      "meshes": 10,
+      "vertices": 8892,
+      "triangles": 2964,
+      "size": {
+        "x": 1.729,
+        "y": 0.772,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "hopital_n3",
+      "quartierId": "hopital",
+      "niveau": 3,
+      "variante": null,
+      "label": "Centre hospitalier universitaire",
+      "category": "services",
+      "desc": "Grand complexe en H à ailes courbées, croix rouge, pavillon annexe et héliport en terrasse.",
+      "file": "glb/hopital_n3.glb",
+      "bytes": 633552,
+      "meshes": 13,
+      "vertices": 17280,
+      "triangles": 5760,
+      "size": {
+        "x": 1.729,
+        "y": 1.04,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "hopital_urgences",
+      "quartierId": "hopital",
+      "niveau": 2,
+      "variante": "urgences",
+      "label": "Pôle urgences",
+      "category": "services",
+      "desc": "Hôpital régional complété d'un auvent rouge d'urgences, trois ambulances et héliport.",
+      "file": "glb/hopital_urgences.glb",
+      "bytes": 522300,
+      "meshes": 17,
+      "vertices": 14112,
+      "triangles": 4704,
+      "size": {
+        "x": 1.729,
+        "y": 0.617,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "hopital_recherche",
+      "quartierId": "hopital",
+      "niveau": 3,
+      "variante": "recherche",
+      "label": "Institut de recherche médicale",
+      "category": "services",
+      "desc": "CHU complété de dômes blancs de laboratoire et d'une aile technique vitrée.",
+      "file": "glb/hopital_recherche.glb",
+      "bytes": 821312,
+      "meshes": 19,
+      "vertices": 22368,
+      "triangles": 7456,
+      "size": {
+        "x": 1.729,
+        "y": 0.698,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "hopital_maternite",
+      "quartierId": "hopital",
+      "niveau": 2,
+      "variante": "maternite",
+      "label": "Maternité",
+      "category": "services",
+      "desc": "Hôpital régional enrichi d'un pavillon courbé apaisant, verrière rose et cerisiers.",
+      "file": "glb/hopital_maternite.glb",
+      "bytes": 571500,
+      "meshes": 16,
+      "vertices": 15504,
+      "triangles": 5168,
+      "size": {
+        "x": 1.729,
+        "y": 0.578,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "hopital_reeducation",
+      "quartierId": "hopital",
+      "niveau": 2,
+      "variante": "reeducation",
+      "label": "Centre de rééducation",
+      "category": "services",
+      "desc": "Hôpital régional ouvert sur bassin de balnéothérapie, pergola bois et allées arborées.",
+      "file": "glb/hopital_reeducation.glb",
+      "bytes": 420764,
+      "meshes": 17,
+      "vertices": 11292,
+      "triangles": 3764,
+      "size": {
+        "x": 1.729,
+        "y": 0.578,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "campus_n1",
+      "quartierId": "campus",
+      "niveau": 1,
+      "variante": null,
+      "label": "École / Collège",
+      "category": "services",
+      "desc": "Bâtiment pierre et blanc en U autour d'une cour arborée avec gymnase et parvis.",
+      "file": "glb/campus_n1.glb",
+      "bytes": 209800,
+      "meshes": 10,
+      "vertices": 5586,
+      "triangles": 1862,
+      "size": {
+        "x": 1.729,
+        "y": 0.692,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "campus_n2",
+      "quartierId": "campus",
+      "niveau": 2,
+      "variante": null,
+      "label": "Centre universitaire",
+      "category": "services",
+      "desc": "Complexe à 3 dômes blancs, aile technique terre cuite/ardoise et amphithéâtre.",
+      "file": "glb/campus_n2.glb",
+      "bytes": 315016,
+      "meshes": 11,
+      "vertices": 8484,
+      "triangles": 2828,
+      "size": {
+        "x": 1.729,
+        "y": 0.537,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "campus_n3",
+      "quartierId": "campus",
+      "niveau": 3,
+      "variante": null,
+      "label": "Cité des sciences",
+      "category": "services",
+      "desc": "Campus universitaire moderne ensoleillé : bibliothèque courbée, atrium vitré, clocher-horloge, dôme blanc et cour arborée à fontaine.",
+      "file": "glb/campus_n3.glb",
+      "bytes": 519772,
+      "meshes": 11,
+      "vertices": 14172,
+      "triangles": 4724,
+      "size": {
+        "x": 1.729,
+        "y": 1.182,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "campus_medicale",
+      "quartierId": "campus",
+      "niveau": 2,
+      "variante": "medicale",
+      "label": "Faculté de médecine",
+      "category": "services",
+      "desc": "Centre universitaire complété d'un amphithéâtre en dôme blanc et d'une aile clinique.",
+      "file": "glb/campus_medicale.glb",
+      "bytes": 451524,
+      "meshes": 17,
+      "vertices": 12144,
+      "triangles": 4048,
+      "size": {
+        "x": 1.729,
+        "y": 0.569,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "campus_observatoire",
+      "quartierId": "campus",
+      "niveau": 2,
+      "variante": "observatoire",
+      "label": "Observatoire astronomique",
+      "category": "services",
+      "desc": "Centre universitaire enrichi d'une coupole blanche à fente ouverte et grand télescope.",
+      "file": "glb/campus_observatoire.glb",
+      "bytes": 443908,
+      "meshes": 15,
+      "vertices": 11976,
+      "triangles": 3992,
+      "size": {
+        "x": 1.729,
+        "y": 0.845,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "campus_numerique",
+      "quartierId": "campus",
+      "niveau": 3,
+      "variante": "numerique",
+      "label": "Pôle numérique",
+      "category": "services",
+      "desc": "Cité des sciences complétée de tours de calcul vitrées reliées par passerelles.",
+      "file": "glb/campus_numerique.glb",
+      "bytes": 696472,
+      "meshes": 17,
+      "vertices": 18948,
+      "triangles": 6316,
+      "size": {
+        "x": 1.729,
+        "y": 1.062,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "campus_robotique",
+      "quartierId": "campus",
+      "niveau": 3,
+      "variante": "robotique",
+      "label": "Institut de robotique",
+      "category": "services",
+      "desc": "Cité des sciences complétée d'un dôme géodésique turquoise, atelier et bras robotique.",
+      "file": "glb/campus_robotique.glb",
+      "bytes": 717580,
+      "meshes": 16,
+      "vertices": 19560,
+      "triangles": 6520,
+      "size": {
+        "x": 1.729,
+        "y": 0.777,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "securite_n1",
+      "quartierId": "securite",
+      "niveau": 1,
+      "variante": null,
+      "label": "Poste de secours",
+      "category": "services",
+      "desc": "Petite caserne rouge et blanche avec guérite et véhicules d'intervention.",
+      "file": "glb/securite_n1.glb",
+      "bytes": 153572,
+      "meshes": 12,
+      "vertices": 3972,
+      "triangles": 1324,
+      "size": {
+        "x": 1.729,
+        "y": 0.567,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "securite_n2",
+      "quartierId": "securite",
+      "niveau": 2,
+      "variante": null,
+      "label": "Caserne & Commissariat",
+      "category": "services",
+      "desc": "Caserne pompiers à tour de séchage accolée à un poste de police bleu et blanc.",
+      "file": "glb/securite_n2.glb",
+      "bytes": 202392,
+      "meshes": 12,
+      "vertices": 5328,
+      "triangles": 1776,
+      "size": {
+        "x": 1.729,
+        "y": 0.852,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "securite_n3",
+      "quartierId": "securite",
+      "niveau": 3,
+      "variante": null,
+      "label": "Quartier général sécurité",
+      "category": "services",
+      "desc": "Caserne complète, commissariat moderne, héliport, parking et tour de guet.",
+      "file": "glb/securite_n3.glb",
+      "bytes": 294056,
+      "meshes": 13,
+      "vertices": 7848,
+      "triangles": 2616,
+      "size": {
+        "x": 1.729,
+        "y": 1.056,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "securite_pompiers",
+      "quartierId": "securite",
+      "niveau": 2,
+      "variante": "pompiers",
+      "label": "Caserne de pompiers",
+      "category": "services",
+      "desc": "Complexe sécurité complété d'une grande caserne à trois baies rouges et tour d'entraînement.",
+      "file": "glb/securite_pompiers.glb",
+      "bytes": 263260,
+      "meshes": 17,
+      "vertices": 6912,
+      "triangles": 2304,
+      "size": {
+        "x": 1.729,
+        "y": 0.874,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "securite_commissariat",
+      "quartierId": "securite",
+      "niveau": 2,
+      "variante": "commissariat",
+      "label": "Commissariat central",
+      "category": "services",
+      "desc": "Complexe sécurité enrichi d'un hôtel de police à colonnade et parvis sécurisé.",
+      "file": "glb/securite_commissariat.glb",
+      "bytes": 323680,
+      "meshes": 18,
+      "vertices": 8568,
+      "triangles": 2856,
+      "size": {
+        "x": 1.729,
+        "y": 0.616,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "securite_video",
+      "quartierId": "securite",
+      "niveau": 2,
+      "variante": "video",
+      "label": "Centre de surveillance",
+      "category": "services",
+      "desc": "Complexe sécurité complété d'une salle de contrôle, écrans, parabole et tour d'antennes.",
+      "file": "glb/securite_video.glb",
+      "bytes": 325252,
+      "meshes": 18,
+      "vertices": 8616,
+      "triangles": 2872,
+      "size": {
+        "x": 1.729,
+        "y": 1.052,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "securite_gardecotes",
+      "quartierId": "securite",
+      "niveau": 2,
+      "variante": "gardecotes",
+      "label": "Station garde-côtes",
+      "category": "services",
+      "desc": "Complexe sécurité doté d'un quai côtier, phare rouge/blanc et vedette de sauvetage.",
+      "file": "glb/securite_gardecotes.glb",
+      "bytes": 242052,
+      "meshes": 16,
+      "vertices": 6324,
+      "triangles": 2108,
+      "size": {
+        "x": 1.729,
+        "y": 0.919,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "parc_n1",
+      "quartierId": "parc",
+      "niveau": 1,
+      "variante": null,
+      "label": "Piscine plein air",
+      "category": "loisirs",
+      "desc": "Bassin turquoise bordé de palmiers, cabines, parasols et petit toboggan.",
+      "file": "glb/parc_n1.glb",
+      "bytes": 169380,
+      "meshes": 11,
+      "vertices": 4440,
+      "triangles": 1480,
+      "size": {
+        "x": 1.729,
+        "y": 0.563,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "parc_n2",
+      "quartierId": "parc",
+      "niveau": 2,
+      "variante": null,
+      "label": "Parc lagon",
+      "category": "loisirs",
+      "desc": "Grand lagon azur, double toboggan coloré, cabane snack, parasols et transats.",
+      "file": "glb/parc_n2.glb",
+      "bytes": 242828,
+      "meshes": 11,
+      "vertices": 6480,
+      "triangles": 2160,
+      "size": {
+        "x": 1.729,
+        "y": 0.747,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "parc_n3",
+      "quartierId": "parc",
+      "niveau": 3,
+      "variante": null,
+      "label": "Grand complexe aquatique",
+      "category": "loisirs",
+      "desc": "Dôme de verre monumental abritant bassins, toboggans géants et pavillons d'accueil.",
+      "file": "glb/parc_n3.glb",
+      "bytes": 390988,
+      "meshes": 10,
+      "vertices": 10620,
+      "triangles": 3540,
+      "size": {
+        "x": 1.729,
+        "y": 0.947,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "parc_toboggans",
+      "quartierId": "parc",
+      "niveau": 2,
+      "variante": "toboggans",
+      "label": "Aire de toboggans",
+      "category": "loisirs",
+      "desc": "Parc lagon complété d'une tour élevée à triples toboggans en spirale.",
+      "file": "glb/parc_toboggans.glb",
+      "bytes": 428944,
+      "meshes": 16,
+      "vertices": 11544,
+      "triangles": 3848,
+      "size": {
+        "x": 1.729,
+        "y": 0.794,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "parc_botanique",
+      "quartierId": "parc",
+      "niveau": 2,
+      "variante": "botanique",
+      "label": "Jardin botanique",
+      "category": "loisirs",
+      "desc": "Parc lagon enrichi d'un biodôme géodésique turquoise et jardins fleuris.",
+      "file": "glb/parc_botanique.glb",
+      "bytes": 522116,
+      "meshes": 17,
+      "vertices": 14112,
+      "triangles": 4704,
+      "size": {
+        "x": 1.729,
+        "y": 0.566,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "parc_zoo",
+      "quartierId": "parc",
+      "niveau": 2,
+      "variante": "zoo",
+      "label": "Parc zoologique",
+      "category": "loisirs",
+      "desc": "Parc lagon complété d'un enclos rocheux naturel, bassin et passerelle en bois.",
+      "file": "glb/parc_zoo.glb",
+      "bytes": 307000,
+      "meshes": 16,
+      "vertices": 8160,
+      "triangles": 2720,
+      "size": {
+        "x": 1.729,
+        "y": 0.543,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "parc_golf",
+      "quartierId": "parc",
+      "niveau": 2,
+      "variante": "golf",
+      "label": "Parcours de golf",
+      "category": "loisirs",
+      "desc": "Parc lagon complété d'un green vallonné, bunkers de sable, drapeau et club-house.",
+      "file": "glb/parc_golf.glb",
+      "bytes": 299032,
+      "meshes": 16,
+      "vertices": 7938,
+      "triangles": 2646,
+      "size": {
+        "x": 1.729,
+        "y": 0.61,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "reserve_n1",
+      "quartierId": "reserve",
+      "niveau": 1,
+      "variante": null,
+      "label": "Bosquet préservé",
+      "category": "loisirs",
+      "desc": "Bois dense traversé par un sentier en pierre, bancs et abri forestier.",
+      "file": "glb/reserve_n1.glb",
+      "bytes": 148412,
+      "meshes": 7,
+      "vertices": 3954,
+      "triangles": 1318,
+      "size": {
+        "x": 1.729,
+        "y": 0.676,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "reserve_n2",
+      "quartierId": "reserve",
+      "niveau": 2,
+      "variante": null,
+      "label": "Zone humide protégée",
+      "category": "loisirs",
+      "desc": "Observatoire en bois sur pilotis, passerelle, marais fleuri et essences variées.",
+      "file": "glb/reserve_n2.glb",
+      "bytes": 138708,
+      "meshes": 8,
+      "vertices": 3660,
+      "triangles": 1220,
+      "size": {
+        "x": 1.729,
+        "y": 0.732,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "reserve_n3",
+      "quartierId": "reserve",
+      "niveau": 3,
+      "variante": null,
+      "label": "Éco-réserve vitrée",
+      "category": "loisirs",
+      "desc": "Centre d'interprétation écologique vitré, passerelle surélevée, chalet et forêt dense.",
+      "file": "glb/reserve_n3.glb",
+      "bytes": 133344,
+      "meshes": 10,
+      "vertices": 3462,
+      "triangles": 1154,
+      "size": {
+        "x": 1.729,
+        "y": 0.713,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "culte_n1",
+      "quartierId": "culte",
+      "niveau": 1,
+      "variante": null,
+      "label": "Chapelle",
+      "category": "loisirs",
+      "desc": "Chapelle blanche épurée au clocher élancé, annexe et jardin arboré.",
+      "file": "glb/culte_n1.glb",
+      "bytes": 155992,
+      "meshes": 9,
+      "vertices": 4116,
+      "triangles": 1372,
+      "size": {
+        "x": 1.729,
+        "y": 1.022,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "culte_n2",
+      "quartierId": "culte",
+      "niveau": 2,
+      "variante": null,
+      "label": "Basilique",
+      "category": "loisirs",
+      "desc": "Grande église blanche à coupole centrale, colonnade, fontaine et parvis.",
+      "file": "glb/culte_n2.glb",
+      "bytes": 208488,
+      "meshes": 9,
+      "vertices": 5574,
+      "triangles": 1858,
+      "size": {
+        "x": 1.729,
+        "y": 1.002,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "culte_n3",
+      "quartierId": "culte",
+      "niveau": 3,
+      "variante": null,
+      "label": "Cathédrale contemporaine",
+      "category": "loisirs",
+      "desc": "Cathédrale blanche élancée à grande flèche, vitraux ambrés, cloître et jardins.",
+      "file": "glb/culte_n3.glb",
+      "bytes": 157704,
+      "meshes": 9,
+      "vertices": 4164,
+      "triangles": 1388,
+      "size": {
+        "x": 1.729,
+        "y": 1.57,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "theatre_n1",
+      "quartierId": "theatre",
+      "niveau": 1,
+      "variante": null,
+      "label": "Théâtre municipal",
+      "category": "loisirs",
+      "desc": "Petit théâtre à fronton et colonnes sur parvis minéral avec kiosque.",
+      "file": "glb/theatre_n1.glb",
+      "bytes": 132488,
+      "meshes": 10,
+      "vertices": 3438,
+      "triangles": 1146,
+      "size": {
+        "x": 1.729,
+        "y": 0.602,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "theatre_n2",
+      "quartierId": "theatre",
+      "niveau": 2,
+      "variante": null,
+      "label": "Opéra national",
+      "category": "loisirs",
+      "desc": "Opéra blanc majestueux coiffé d'une coupole dorée, ailes latérales et fontaine.",
+      "file": "glb/theatre_n2.glb",
+      "bytes": 235980,
+      "meshes": 10,
+      "vertices": 6312,
+      "triangles": 2104,
+      "size": {
+        "x": 1.729,
+        "y": 0.992,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "theatre_n3",
+      "quartierId": "theatre",
+      "niveau": 3,
+      "variante": null,
+      "label": "Grand auditorium",
+      "category": "loisirs",
+      "desc": "Opéra contemporain en coques blanches sculptées, foyer vitré, escaliers de pierre, touches laiton et cyprès/cerisiers.",
+      "file": "glb/theatre_n3.glb",
+      "bytes": 373772,
+      "meshes": 10,
+      "vertices": 10140,
+      "triangles": 3380,
+      "size": {
+        "x": 1.729,
+        "y": 0.791,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "divertissement_n1",
+      "quartierId": "divertissement",
+      "niveau": 1,
+      "variante": null,
+      "label": "Salle des fêtes",
+      "category": "loisirs",
+      "desc": "Salle communale chaleureuse en pierre claire, toit bordeaux, terrasse et parasols.",
+      "file": "glb/divertissement_n1.glb",
+      "bytes": 74500,
+      "meshes": 10,
+      "vertices": 1824,
+      "triangles": 608,
+      "size": {
+        "x": 1.729,
+        "y": 0.538,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "divertissement_n2",
+      "quartierId": "divertissement",
+      "niveau": 2,
+      "variante": null,
+      "label": "Complexe spectacles",
+      "category": "loisirs",
+      "desc": "Grande salle de spectacles courbée à corniche dorée, rotonde d'accueil et esplanade à fontaine.",
+      "file": "glb/divertissement_n2.glb",
+      "bytes": 302672,
+      "meshes": 11,
+      "vertices": 8136,
+      "triangles": 2712,
+      "size": {
+        "x": 1.729,
+        "y": 0.629,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "divertissement_n3",
+      "quartierId": "divertissement",
+      "niveau": 3,
+      "variante": null,
+      "label": "Grand palais des fêtes",
+      "category": "loisirs",
+      "desc": "Boulevard festif contemporain en pierre blanche, terre cuite et bois, auvent vitré à guirlande dorée, fontaine et palmiers.",
+      "file": "glb/divertissement_n3.glb",
+      "bytes": 226708,
+      "meshes": 12,
+      "vertices": 6000,
+      "triangles": 2000,
+      "size": {
+        "x": 1.729,
+        "y": 0.814,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "divertissement_casino",
+      "quartierId": "divertissement",
+      "niveau": 3,
+      "variante": "casino",
+      "label": "Grand casino",
+      "category": "loisirs",
+      "desc": "Grand palais des fêtes complété d'un casino bordeaux et or à coupole dorée.",
+      "file": "glb/divertissement_casino.glb",
+      "bytes": 368692,
+      "meshes": 18,
+      "vertices": 9816,
+      "triangles": 3272,
+      "size": {
+        "x": 1.729,
+        "y": 0.838,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "divertissement_arena",
+      "quartierId": "divertissement",
+      "niveau": 3,
+      "variante": "arena",
+      "label": "Aréna / Stade",
+      "category": "loisirs",
+      "desc": "Grand palais des fêtes complété d'un stade ovale blanc à pelouse visible et projecteurs.",
+      "file": "glb/divertissement_arena.glb",
+      "bytes": 346512,
+      "meshes": 16,
+      "vertices": 9240,
+      "triangles": 3080,
+      "size": {
+        "x": 1.729,
+        "y": 0.609,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "divertissement_attractions",
+      "quartierId": "divertissement",
+      "niveau": 3,
+      "variante": "attractions",
+      "label": "Parc d'attractions",
+      "category": "loisirs",
+      "desc": "Grand palais des fêtes complété d'une grande roue animable (roue), manège et stands.",
+      "file": "glb/divertissement_attractions.glb",
+      "bytes": 502096,
+      "meshes": 18,
+      "vertices": 13518,
+      "triangles": 4506,
+      "size": {
+        "x": 1.729,
+        "y": 0.855,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_n1",
+      "quartierId": "tourisme",
+      "niveau": 1,
+      "variante": null,
+      "label": "Plage aménagée",
+      "category": "loisirs",
+      "desc": "Sable doré, parasols colorés, cabanes en bois, poste de secours et eau turquoise.",
+      "file": "glb/tourisme_n1.glb",
+      "bytes": 79780,
+      "meshes": 10,
+      "vertices": 1974,
+      "triangles": 658,
+      "size": {
+        "x": 1.729,
+        "y": 0.552,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_n2",
+      "quartierId": "tourisme",
+      "niveau": 2,
+      "variante": null,
+      "label": "Hôtel balnéaire",
+      "category": "loisirs",
+      "desc": "Hôtel blanc/corail à terrasses donnant sur une piscine turquoise, bar de plage et palmiers.",
+      "file": "glb/tourisme_n2.glb",
+      "bytes": 209400,
+      "meshes": 11,
+      "vertices": 5550,
+      "triangles": 1850,
+      "size": {
+        "x": 1.729,
+        "y": 0.742,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_n3",
+      "quartierId": "tourisme",
+      "niveau": 3,
+      "variante": null,
+      "label": "Grand resort côtier",
+      "category": "loisirs",
+      "desc": "Complexe d'hôtels de luxe courbés blanc et corail, villa, marina et palmiers.",
+      "file": "glb/tourisme_n3.glb",
+      "bytes": 288268,
+      "meshes": 10,
+      "vertices": 7764,
+      "triangles": 2588,
+      "size": {
+        "x": 1.729,
+        "y": 0.804,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_luxe",
+      "quartierId": "tourisme",
+      "niveau": 3,
+      "variante": "luxe",
+      "label": "Palace de luxe",
+      "category": "loisirs",
+      "desc": "Grand resort côtier complété d'une tour palace blanche et or à piscine à débordement.",
+      "file": "glb/tourisme_luxe.glb",
+      "bytes": 415648,
+      "meshes": 16,
+      "vertices": 11172,
+      "triangles": 3724,
+      "size": {
+        "x": 1.729,
+        "y": 1.081,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_camping",
+      "quartierId": "tourisme",
+      "niveau": 1,
+      "variante": "camping",
+      "label": "Camping nature",
+      "category": "loisirs",
+      "desc": "Plage aménagée enrichie de tentes colorées sous les pins autour d'un feu de camp.",
+      "file": "glb/tourisme_camping.glb",
+      "bytes": 120996,
+      "meshes": 12,
+      "vertices": 3066,
+      "triangles": 1022,
+      "size": {
+        "x": 1.729,
+        "y": 0.617,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_thalasso",
+      "quartierId": "tourisme",
+      "niveau": 2,
+      "variante": "thalasso",
+      "label": "Centre thalasso",
+      "category": "loisirs",
+      "desc": "Hôtel balnéaire complété de dômes spa blancs et bleus entourés de bassins thermaux.",
+      "file": "glb/tourisme_thalasso.glb",
+      "bytes": 357388,
+      "meshes": 17,
+      "vertices": 9534,
+      "triangles": 3178,
+      "size": {
+        "x": 1.729,
+        "y": 0.54,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_marina",
+      "quartierId": "tourisme",
+      "niveau": 2,
+      "variante": "marina",
+      "label": "Marina",
+      "category": "loisirs",
+      "desc": "Hôtel balnéaire bordé de pontons en bois sur eau turquoise, voiliers et capitainerie.",
+      "file": "glb/tourisme_marina.glb",
+      "bytes": 244444,
+      "meshes": 15,
+      "vertices": 6438,
+      "triangles": 2146,
+      "size": {
+        "x": 1.729,
+        "y": 0.58,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "tourisme_digue",
+      "quartierId": "tourisme",
+      "niveau": 2,
+      "variante": "digue",
+      "label": "Front de mer protégé",
+      "category": "loisirs",
+      "desc": "Hôtel balnéaire et promenade protégés des vagues par une digue blanche.",
+      "file": "glb/tourisme_digue.glb",
+      "bytes": 270796,
+      "meshes": 15,
+      "vertices": 7170,
+      "triangles": 2390,
+      "size": {
+        "x": 1.729,
+        "y": 0.56,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "gouvernement_n1",
+      "quartierId": "gouvernement",
+      "niveau": 1,
+      "variante": null,
+      "label": "Mairie",
+      "category": "special",
+      "desc": "Bâtiment civique à colonnes, fronton, ailes annexes, parking et parvis arboré.",
+      "file": "glb/gouvernement_n1.glb",
+      "bytes": 193076,
+      "meshes": 10,
+      "vertices": 5118,
+      "triangles": 1706,
+      "size": {
+        "x": 1.729,
+        "y": 0.63,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "gouvernement_n2",
+      "quartierId": "gouvernement",
+      "niveau": 2,
+      "variante": null,
+      "label": "Capitole",
+      "category": "special",
+      "desc": "Grand édifice blanc symétrique coiffé d'une coupole dorée et esplanade à fontaine.",
+      "file": "glb/gouvernement_n2.glb",
+      "bytes": 264392,
+      "meshes": 11,
+      "vertices": 7074,
+      "triangles": 2358,
+      "size": {
+        "x": 1.729,
+        "y": 1.082,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "gouvernement_n3",
+      "quartierId": "gouvernement",
+      "niveau": 3,
+      "variante": null,
+      "label": "Palais monumental",
+      "category": "special",
+      "desc": "Palais civique contemporain en pierre blanche à colonnade, coupole dorée, bassin miroir, drapeaux et cyprès symétriques.",
+      "file": "glb/gouvernement_n3.glb",
+      "bytes": 404776,
+      "meshes": 11,
+      "vertices": 10974,
+      "triangles": 3658,
+      "size": {
+        "x": 1.729,
+        "y": 1.152,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "diplomatique_n1",
+      "quartierId": "diplomatique",
+      "niveau": 1,
+      "variante": null,
+      "label": "Consulat",
+      "category": "special",
+      "desc": "Pavillon blanc élégant, guérite, drapeaux colorés et petit jardin clos.",
+      "file": "glb/diplomatique_n1.glb",
+      "bytes": 137988,
+      "meshes": 10,
+      "vertices": 3588,
+      "triangles": 1196,
+      "size": {
+        "x": 1.729,
+        "y": 0.56,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "diplomatique_n2",
+      "quartierId": "diplomatique",
+      "niveau": 2,
+      "variante": null,
+      "label": "Ambassade",
+      "category": "special",
+      "desc": "Double pavillon autour d'une fontaine centrale, jardins et rangée de drapeaux.",
+      "file": "glb/diplomatique_n2.glb",
+      "bytes": 235220,
+      "meshes": 11,
+      "vertices": 6264,
+      "triangles": 2088,
+      "size": {
+        "x": 1.729,
+        "y": 0.629,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "diplomatique_n3",
+      "quartierId": "diplomatique",
+      "niveau": 3,
+      "variante": null,
+      "label": "Cité diplomatique",
+      "category": "special",
+      "desc": "Palais d'honneur en arc, chancelleries latérales, jardins à la française et drapeaux.",
+      "file": "glb/diplomatique_n3.glb",
+      "bytes": 386872,
+      "meshes": 11,
+      "vertices": 10476,
+      "triangles": 3492,
+      "size": {
+        "x": 1.729,
+        "y": 0.629,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "militaire_n1",
+      "quartierId": "militaire",
+      "niveau": 1,
+      "variante": null,
+      "label": "Avant-poste militaire",
+      "category": "militaire",
+      "desc": "Caserne sobre, mirador d'angle à radar (radar), véhicule et clôture périmétrique.",
+      "file": "glb/militaire_n1.glb",
+      "bytes": 121524,
+      "meshes": 11,
+      "vertices": 3108,
+      "triangles": 1036,
+      "size": {
+        "x": 1.729,
+        "y": 0.84,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "militaire_n2",
+      "quartierId": "militaire",
+      "niveau": 2,
+      "variante": null,
+      "label": "Base aérienne tactique",
+      "category": "militaire",
+      "desc": "Hangars blindés voûtés, antenne radar rotative (radar), dépôt carburant et héliport.",
+      "file": "glb/militaire_n2.glb",
+      "bytes": 156544,
+      "meshes": 11,
+      "vertices": 4080,
+      "triangles": 1360,
+      "size": {
+        "x": 1.729,
+        "y": 0.609,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "militaire_n3",
+      "quartierId": "militaire",
+      "niveau": 3,
+      "variante": null,
+      "label": "Complexe stratégique",
+      "category": "militaire",
+      "desc": "Radôme géant, radar rotatif (radar), hangar, piste de décollage et balisage discret.",
+      "file": "glb/militaire_n3.glb",
+      "bytes": 158232,
+      "meshes": 10,
+      "vertices": 4152,
+      "triangles": 1384,
+      "size": {
+        "x": 1.729,
+        "y": 0.888,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "spatioport_n1",
+      "quartierId": "spatioport",
+      "niveau": 1,
+      "variante": null,
+      "label": "Rampe de lancement",
+      "category": "special",
+      "desc": "Pas de tir bétonné, petite fusée blanche, réservoirs et poste de contrôle.",
+      "file": "glb/spatioport_n1.glb",
+      "bytes": 174724,
+      "meshes": 10,
+      "vertices": 4608,
+      "triangles": 1536,
+      "size": {
+        "x": 1.729,
+        "y": 1.106,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "spatioport_n2",
+      "quartierId": "spatioport",
+      "niveau": 2,
+      "variante": null,
+      "label": "Base spatiale",
+      "category": "special",
+      "desc": "Fusée à 2 boosters, tour treillis, réservoirs cryogéniques et hall d'assemblage.",
+      "file": "glb/spatioport_n2.glb",
+      "bytes": 300368,
+      "meshes": 9,
+      "vertices": 8124,
+      "triangles": 2708,
+      "size": {
+        "x": 1.729,
+        "y": 1.267,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "spatioport_n3",
+      "quartierId": "spatioport",
+      "niveau": 3,
+      "variante": null,
+      "label": "Spatioport moderne",
+      "category": "special",
+      "desc": "Pas de tir bétonné réaliste, portique treillis blanc, fusée rouge/blanche, bâtiment de contrôle à coupole vitrée et parabole radar.",
+      "file": "glb/spatioport_n3.glb",
+      "bytes": 492260,
+      "meshes": 10,
+      "vertices": 13428,
+      "triangles": 4476,
+      "size": {
+        "x": 1.729,
+        "y": 1.431,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_paris",
+      "variante": "ville_paris",
+      "ville": "Paris",
+      "label": "Paris",
+      "desc": "Tour Eiffel en treillis, Arc de Triomphe & place de l’Étoile, square central et tours modernes.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_paris.glb",
+      "bytes": 612752,
+      "meshes": 9,
+      "vertices": 16788,
+      "triangles": 5596,
+      "size": {
+        "x": 1.729,
+        "y": 1.368,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_marseille",
+      "variante": "ville_marseille",
+      "ville": "Marseille",
+      "label": "Marseille",
+      "desc": "Notre-Dame-de-la-Garde sur son rocher et Vieux-Port avec Ombrière, voiliers et forts.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_marseille.glb",
+      "bytes": 517508,
+      "meshes": 9,
+      "vertices": 14142,
+      "triangles": 4714,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_lyon",
+      "variante": "ville_lyon",
+      "ville": "Lyon",
+      "label": "Lyon",
+      "desc": "Basilique de Fourvière sur sa colline verte et tour Part-Dieu « le Crayon » avec centre commercial.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_lyon.glb",
+      "bytes": 649624,
+      "meshes": 9,
+      "vertices": 17814,
+      "triangles": 5938,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_toulouse",
+      "variante": "ville_toulouse",
+      "ville": "Toulouse",
+      "label": "Toulouse",
+      "desc": "Capitole en brique rose et croix occitane, fusée Ariane de la Cité de l’espace et planétarium.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_toulouse.glb",
+      "bytes": 658772,
+      "meshes": 9,
+      "vertices": 18066,
+      "triangles": 6022,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_nice",
+      "variante": "ville_nice",
+      "ville": "Nice",
+      "label": "Nice",
+      "desc": "Promenade des Anglais (palmiers, chaises bleues, plage) et Hôtel Negresco à dôme rose.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_nice.glb",
+      "bytes": 720248,
+      "meshes": 9,
+      "vertices": 19776,
+      "triangles": 6592,
+      "size": {
+        "x": 1.729,
+        "y": 1.294,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_nantes",
+      "variante": "ville_nantes",
+      "ville": "Nantes",
+      "label": "Nantes",
+      "desc": "Château des ducs de Bretagne à douves et Grand Éléphant mécanique bois & bronze.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_nantes.glb",
+      "bytes": 646600,
+      "meshes": 8,
+      "vertices": 17754,
+      "triangles": 5918,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_montpellier",
+      "variante": "ville_montpellier",
+      "ville": "Montpellier",
+      "label": "Montpellier",
+      "desc": "Opéra Comédie & fontaine des Trois Grâces, château d’eau du Peyrou & aqueduc Saint-Clément.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_montpellier.glb",
+      "bytes": 619892,
+      "meshes": 8,
+      "vertices": 17010,
+      "triangles": 5670,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_strasbourg",
+      "variante": "ville_strasbourg",
+      "ville": "Strasbourg",
+      "label": "Strasbourg",
+      "desc": "Cathédrale en grès rose à flèche unique et Petite France sur l’Ill à colombages.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_strasbourg.glb",
+      "bytes": 684672,
+      "meshes": 8,
+      "vertices": 18810,
+      "triangles": 6270,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_bordeaux",
+      "variante": "ville_bordeaux",
+      "ville": "Bordeaux",
+      "label": "Bordeaux",
+      "desc": "Place de la Bourse & Miroir d’eau ardoise, Grand Théâtre à péristyle de 12 colonnes.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_bordeaux.glb",
+      "bytes": 702356,
+      "meshes": 8,
+      "vertices": 19302,
+      "triangles": 6434,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_lille",
+      "variante": "ville_lille",
+      "ville": "Lille",
+      "label": "Lille",
+      "desc": "Beffroi & Hôtel de Ville en brique flamande, Vieille Bourse à pignons à gradins.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_lille.glb",
+      "bytes": 766676,
+      "meshes": 8,
+      "vertices": 21090,
+      "triangles": 7030,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_bayonne",
+      "variante": "ville_bayonne",
+      "ville": "Bayonne",
+      "label": "Bayonne",
+      "desc": "Cathédrale Sainte-Marie à deux flèches et quais de la Nive à maisons basques colorées.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_bayonne.glb",
+      "bytes": 658276,
+      "meshes": 8,
+      "vertices": 18078,
+      "triangles": 6026,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_clermontferrand",
+      "variante": "ville_clermontferrand",
+      "ville": "Clermont-Ferrand",
+      "label": "Clermont-Ferrand",
+      "desc": "Cathédrale noire en pierre de Volvic, place de Jaude (Vercingétorix) et puy de Dôme.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_clermontferrand.glb",
+      "bytes": 538740,
+      "meshes": 8,
+      "vertices": 14754,
+      "triangles": 4918,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    },
+    {
+      "id": "centre_ville_brest",
+      "variante": "ville_brest",
+      "ville": "Brest",
+      "label": "Brest",
+      "desc": "Pont levant de Recouvrance sur la Penfeld, Château de Brest en granit et Tour Tanguy.",
+      "quartierId": "centre_ville",
+      "niveau": 3,
+      "category": "centres_villes",
+      "file": "glb/centre_ville_brest.glb",
+      "bytes": 564524,
+      "meshes": 9,
+      "vertices": 15450,
+      "triangles": 5150,
+      "size": {
+        "x": 1.729,
+        "y": 1.331,
+        "z": 1.996
+      }
+    }
+  ]
+}

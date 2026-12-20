@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio 3D — Arbres & Forêts Hexagonales (Three.js)</title>
+<style>
+  :root {
+    --bg: rgba(24, 19, 30, 0.78);
+    --bg-solid: #1b1623;
+    --card: rgba(255, 245, 232, 0.08);
+    --border: rgba(255, 224, 178, 0.18);
+    --txt: #f8f1e6;
+    --muted: #cab9b0;
+    --gold: #f0b95b;
+    --gold-dark: #2a1d10;
+    --accent: #a682b0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    font: 13px/1.38 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--txt);
+    background: #d8c2a5;
+  }
+  #canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; }
+  #canvas:active { cursor: grabbing; }
+
+  .panel {
+    position: fixed;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 12px 36px rgba(24, 14, 28, 0.35);
+    z-index: 10;
+  }
+
+  /* Barre supérieure */
+  #topbar {
+    top: 12px; left: 12px; right: 12px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+  }
+  #topbar h1 {
+    font-size: 14px; font-weight: 700; margin: 0 6px 0 2px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .spacer { flex: 1; }
+  .seg { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.25); padding: 3px; border-radius: 10px; }
+  button, select {
+    font: inherit; color: var(--txt);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: background 0.14s, transform 0.1s;
+  }
+  button:hover { background: rgba(240, 185, 91, 0.24); }
+  button.active {
+    background: var(--gold); color: var(--gold-dark);
+    border-color: var(--gold); font-weight: 600;
+  }
+  .seg button { border: none; background: transparent; padding: 5px 10px; }
+  .seg button.active { background: var(--gold); color: var(--gold-dark); }
+  select { background: #261f30; }
+
+  /* Panneau gauche : catalogue */
+  #sidebar {
+    top: 64px; left: 10px; bottom: 10px; width: 218px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #sidebar-scroll {
+    flex: 1; overflow-y: auto; padding: 10px;
+  }
+  .cat-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--gold); margin: 10px 4px 5px; font-weight: 700;
+  }
+  .cat-title:first-child { margin-top: 2px; }
+  .item-btn {
+    width: 100%; text-align: left;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 6px 9px; margin: 2px 0;
+    border-radius: 9px; border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .item-btn:hover { background: rgba(240, 185, 91, 0.16); border-color: rgba(240, 185, 91, 0.35); }
+  .item-btn.active { background: var(--gold); color: var(--gold-dark); font-weight: 600; }
+  .item-btn small { font-size: 11px; opacity: 0.72; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* Panneau droit : fiche technique & téléchargement */
+  #inspector {
+    top: 64px; right: 10px; width: 240px;
+    padding: 11px;
+  }
+  #inspector h2 { font-size: 15px; margin: 0 0 4px; color: var(--gold); }
+  #inspector p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+  .stats {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    margin-bottom: 10px;
+  }
+  .stat {
+    background: rgba(0, 0, 0, 0.24);
+    border: 1px solid rgba(255, 224, 178, 0.12);
+    border-radius: 8px; padding: 6px 8px;
+  }
+  .stat b { display: block; font-size: 13px; color: var(--txt); font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .actions { display: flex; flex-direction: column; gap: 6px; }
+  .btn-primary {
+    display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+    background: var(--gold); color: var(--gold-dark); font-weight: 700;
+    border: none; border-radius: 9px; padding: 8px 12px;
+    text-decoration: none; cursor: pointer;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .row { display: flex; gap: 6px; }
+  .row > * { flex: 1; }
+  pre.snippet {
+    margin: 10px 0 0; padding: 8px; border-radius: 8px;
+    background: rgba(12, 9, 16, 0.65); border: 1px solid rgba(255, 224, 178, 0.14);
+    color: #f4d8a8; font: 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-x: auto; white-space: pre;
+  }
+  .hint {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    padding: 5px 12px; border-radius: 999px; font-size: 11.5px; color: var(--muted);
+    background: rgba(24, 19, 30, 0.58); backdrop-filter: blur(8px);
+    pointer-events: none; white-space: nowrap;
+  }
+  @media (max-width: 1100px) {
+    #sidebar { width: 176px; font-size: 12px; }
+    #inspector { width: 196px; padding: 9px; font-size: 12px; }
+    #topbar { gap: 6px; padding: 6px 8px; }
+    #topbar h1 { font-size: 13px; }
+    button, select { padding: 4px 7px; font-size: 12px; }
+  }
+  @media (max-width: 820px) {
+    #sidebar, #inspector { display: none; }
+    .hint { font-size: 10.5px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<header id="topbar" class="panel">
+  <h1>🌳 Arbres & Forêts 3D</h1>
+  <div class="seg" id="modeSeg">
+    <button data-mode="diorama" class="active">Diorama</button>
+    <button data-mode="riviere">💧 Rivière</button>
+    <button data-mode="lineup">Planche complète</button>
+    <button data-mode="single">Inspecteur</button>
+  </div>
+  <div class="spacer"></div>
+  <select id="seasonSelect" title="Ambiance / Saison">
+    <option value="doree">☀️ Heure dorée (capture 1)</option>
+    <option value="marais_dore">🌿 Marais doré (photo 2)</option>
+    <option value="ciel_bleu">🌤️ Ciel bleu & nuages (photo 3)</option>
+    <option value="printemps">🌱 Printemps</option>
+    <option value="automne">🍂 Automne</option>
+    <option value="froid">❄️ Lumière froide</option>
+  </select>
+  <button id="btnWind" class="active">🍃 Vent</button>
+  <button id="btnWire">⬡ Fil de fer</button>
+  <button id="btnReset">↺ Caméra</button>
+  <a href="../quartiers/" style="color:#f8f2e8;background:rgba(255,245,232,0.08);border:1px solid rgba(255,224,178,0.18);border-radius:8px;padding:4px 9px;text-decoration:none;font:inherit;">🏙️ Quartiers</a>
+  <a href="../archipel/" style="color:#f8f2e8;background:rgba(255,245,232,0.08);border:1px solid rgba(255,224,178,0.18);border-radius:8px;padding:4px 9px;text-decoration:none;font:inherit;">🗺️ Archipel</a>
+  <a href="../" style="color:#f8f2e8;background:rgba(255,245,232,0.08);border:1px solid rgba(255,224,178,0.18);border-radius:8px;padding:4px 9px;text-decoration:none;font:inherit;">⌂ Hub</a>
+</header>
+
+<aside id="sidebar" class="panel">
+  <div id="sidebar-scroll"></div>
+</aside>
+
+<section id="inspector" class="panel">
+  <h2 id="insTitle">Diorama hexagonal</h2>
+  <p id="insDesc">Scène d’ensemble inspirée de la capture : palmiers sur falaises blanches, feuillus ronds olive/dorés/prunes, sapins élancés à droite, cyprès et herbes dorées.</p>
+  <div class="stats">
+    <div class="stat"><b id="stTris">—</b><span>Triangles</span></div>
+    <div class="stat"><b id="stVerts">—</b><span>Sommets</span></div>
+    <div class="stat"><b id="stSize">—</b><span>Taille (L×H×P)</span></div>
+    <div class="stat"><b id="stFile">—</b><span>Fichier GLB</span></div>
+  </div>
+  <div id="riverControls" style="display:none; margin-bottom:10px; padding:8px; border-radius:9px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,224,178,0.14);">
+    <label style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:3px;">
+      <span>Teinte de l’eau</span>
+    </label>
+    <select id="selWaterPalette" style="width:100%; margin-bottom:7px; font-size:11.5px;">
+      <option value="multi">🌊 Émeraude, turquoise & ambre</option>
+      <option value="marais">🍂 Marais doré & violet</option>
+      <option value="lagon">🏝️ Lagon tropical</option>
+      <option value="coucher">🌅 Crépuscule irisé</option>
+    </select>
+    <label style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:3px;">
+      <span>Vitesse du courant</span><b id="lblFlow" style="color:var(--gold);">1.0×</b>
+    </label>
+    <input id="rngFlow" type="range" min="0" max="2.5" step="0.1" value="1.0" style="width:100%; accent-color:var(--gold); margin-bottom:6px;">
+    <label style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:3px;">
+      <span>Hauteur d’eau</span><b id="lblLevel" style="color:var(--gold);">0.08</b>
+    </label>
+    <input id="rngLevel" type="range" min="-0.06" max="0.18" step="0.01" value="0.08" style="width:100%; accent-color:var(--gold);">
+  </div>
+  <div class="actions">
+    <a id="btnDownload" class="btn-primary" href="glb/foret_palmeraie.glb" download>⬇ Télécharger .GLB</a>
+    <div class="row">
+      <button id="btnSeed">🎲 Autre variante</button>
+      <button id="btnToggleBase" title="Afficher/masquer le socle hexagonal">⬡ Socle</button>
+    </div>
+  </div>
+  <pre class="snippet" id="insSnippet"></pre>
+</section>
+
+<div class="hint">Glisser : orbiter • Molette : zoomer • Clic droit / Shift+glisser : déplacer</div>
+
+<script type="module">
+import * as THREE from '../../graphismes/three/three.module.js';
+import { createTreeLibrary } from './arbres_forets.js';
+
+// ── Setup Renderer / Scene / Camera ──────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const fog = new THREE.FogExp2(0xe6cfb0, 0.036);
+scene.fog = fog;
+
+// Dôme dégradé ciel heure dorée (fidèle aux tons pêche/lavande de la capture)
+function createSkyDome() {
+  const geo = new THREE.SphereGeometry(90, 32, 20);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTop: { value: new THREE.Color(0x9b86b0) },
+      uMid: { value: new THREE.Color(0xf0caa2) },
+      uBot: { value: new THREE.Color(0xf7e8c6) },
+      uSunDir: { value: new THREE.Vector3(-0.6, 0.42, -0.68).normalize() },
+      uSunCol: { value: new THREE.Color(0xfff0c8) },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop, uMid, uBot, uSunDir, uSunCol;
+      varying vec3 vDir;
+      void main() {
+        float h = clamp(vDir.y, -0.2, 1.0);
+        vec3 col = h < 0.15
+          ? mix(uBot, uMid, smoothstep(-0.15, 0.15, h))
+          : mix(uMid, uTop, smoothstep(0.15, 0.85, h));
+        float sunGlow = pow(max(dot(normalize(vDir), uSunDir), 0.0), 10.0);
+        col += uSunCol * sunGlow * 0.35;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'skyDome';
+  scene.add(mesh);
+  return mat;
+}
+const skyMat = createSkyDome();
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 200);
+
+// ── Éclairage chaleureux inspiré de la capture ───────────────────────────────
+const hemi = new THREE.HemisphereLight(0xfbe8d2, 0x7d688e, 1.12);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xffe4ad, 2.45);
+sun.position.set(-6.8, 9.6, 5.8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 38;
+sun.shadow.camera.left = -11;
+sun.shadow.camera.right = 11;
+sun.shadow.camera.top = 11;
+sun.shadow.camera.bottom = -11;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.025;
+scene.add(sun);
+
+const rim = new THREE.DirectionalLight(0xdfbfea, 0.72);
+rim.position.set(8.5, 4.5, -5.5);
+scene.add(rim);
+
+// Sol brumeux doux sous les falaises blanches
+const mistGround = new THREE.Mesh(
+  new THREE.CircleGeometry(65, 48).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0xe6d7bd, roughness: 0.96, metalness: 0.0 })
+);
+mistGround.position.y = -0.42;
+mistGround.receiveShadow = true;
+scene.add(mistGround);
+
+// Eau stylisée animée (reflets dorés, écume légère et teinte marais/océan des photos 2 & 3)
+const waterUniforms = {
+  uTime: { value: 0 },
+  uColorDeep: { value: new THREE.Color(0x6c6392) },
+  uColorShallow: { value: new THREE.Color(0x9a6d49) },
+  uFoamColor: { value: new THREE.Color(0xf6ecd8) },
+  uSunDir: { value: new THREE.Vector3(-0.6, 0.55, 0.45).normalize() },
+  uOpacity: { value: 0.0 },
+};
+const waterMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  uniforms: waterUniforms,
+  vertexShader: `
+    uniform float uTime;
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      wp.y += sin(wp.x * 1.3 + uTime * 1.2) * cos(wp.z * 1.1 + uTime * 0.9) * 0.018;
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime, uOpacity;
+    uniform vec3 uColorDeep, uColorShallow, uFoamColor, uSunDir;
+    varying vec3 vWorldPos;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+        u.y
+      );
+    }
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = rot * p * 2.05;
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec2 uv = vWorldPos.xz;
+      float d = clamp(length(uv - vec2(-0.5, 2.2)) / 13.0, 0.0, 1.0);
+      vec2 drift1 = vec2(uTime * 0.09, -uTime * 0.06);
+      vec2 drift2 = vec2(-uTime * 0.07, uTime * 0.08);
+      float n1 = fbm(uv * 0.42 + drift1);
+      float n2 = fbm(uv * 0.95 + drift2 + n1 * 0.8);
+      vec3 base = mix(uColorShallow, uColorDeep, smoothstep(0.08, 0.9, d + (n1 - 0.5) * 0.25));
+
+      // Légère écume organique / reflets fins sur l'eau
+      float foam = smoothstep(0.69, 0.84, n2) * smoothstep(0.25, 0.65, n1);
+      float foamFade = smoothstep(1.0, 0.15, d);
+      vec3 col = mix(base, uFoamColor, foam * 0.36 * foamFade);
+
+      // Scintillement solaire doux
+      float rip = (n2 - 0.5) * 0.14;
+      vec3 n = normalize(vec3(rip, 1.0, (n1 - 0.5) * 0.14));
+      vec3 v = normalize(cameraPosition - vWorldPos);
+      float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+      col = mix(col, mix(uFoamColor, vec3(0.95, 0.88, 0.78), 0.4), fresnel * 0.22);
+      float spec = pow(max(dot(reflect(-uSunDir, n), v), 0.0), 36.0);
+      col += vec3(1.0, 0.92, 0.74) * spec * 0.5;
+      gl_FragColor = vec4(col, uOpacity);
+    }
+  `,
+});
+const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(64, 56).rotateX(-Math.PI / 2), waterMat);
+waterMesh.position.y = -0.05;
+waterMesh.visible = false;
+scene.add(waterMesh);
+
+// Nuages cumulus dorés façon photo 3 (horizon bleu & nuages crème/pêche)
+const cloudGroup = new THREE.Group();
+cloudGroup.name = 'cumulusClouds';
+const cloudMat = new THREE.MeshStandardMaterial({
+  color: 0xfff5e4, roughness: 0.95, metalness: 0.0, emissive: 0xffd2a0, emissiveIntensity: 0.32,
+});
+const cloudSpecs = [
+  [-24, 6.2, -44, 2.6], [-13, 4.9, -46, 2.0], [-2, 5.8, -48, 2.3],
+  [12, 5.4, -47, 1.9], [25, 6.0, -42, 2.5], [-34, 5.2, -26, 2.2], [34, 5.4, -24, 2.2],
+];
+cloudSpecs.forEach(([cx, cy, cz, sc], idx) => {
+  const cg = new THREE.Group();
+  const puffs = [
+    [0, 0, 0, 1.5], [1.2, -0.25, 0.2, 1.05], [-1.3, -0.2, -0.1, 1.15],
+    [0.5, 0.55, -0.15, 0.95], [-0.55, 0.48, 0.2, 0.9], [2.1, -0.45, 0.1, 0.75],
+  ];
+  puffs.forEach(([px, py, pz, r]) => {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), cloudMat);
+    m.position.set(px, py, pz);
+    m.scale.set(1.22, 0.82, 0.92);
+    cg.add(m);
+  });
+  cg.position.set(cx, cy, cz);
+  cg.scale.setScalar(sc);
+  cg.rotation.y = idx * 0.45;
+  cloudGroup.add(cg);
+});
+cloudGroup.visible = false;
+scene.add(cloudGroup);
+
+// ── Contrôleur d'orbite amorti autonome ──────────────────────────────────────
+const orbit = {
+  target: new THREE.Vector3(0, 0.35, 0),
+  desiredTarget: new THREE.Vector3(0, 0.35, 0),
+  radius: 11.5, desiredRadius: 11.5,
+  theta: 0.42, desiredTheta: 0.42,
+  phi: 1.02, desiredPhi: 1.02,
+  dragging: false, panning: false, lastX: 0, lastY: 0,
+};
+
+function setCameraView(target, radius, theta, phi, instant = false) {
+  orbit.desiredTarget.copy(target);
+  orbit.desiredRadius = radius;
+  orbit.desiredTheta = theta;
+  orbit.desiredPhi = phi;
+  if (instant) {
+    orbit.target.copy(target);
+    orbit.radius = radius;
+    orbit.theta = theta;
+    orbit.phi = phi;
+  }
+}
+
+function updateOrbit() {
+  const damp = 0.14;
+  orbit.target.lerp(orbit.desiredTarget, damp);
+  orbit.radius += (orbit.desiredRadius - orbit.radius) * damp;
+  orbit.theta += (orbit.desiredTheta - orbit.theta) * damp;
+  orbit.phi += (orbit.desiredPhi - orbit.phi) * damp;
+  const sinPhi = Math.sin(orbit.phi);
+  camera.position.set(
+    orbit.target.x + orbit.radius * sinPhi * Math.sin(orbit.theta),
+    orbit.target.y + orbit.radius * Math.cos(orbit.phi),
+    orbit.target.z + orbit.radius * sinPhi * Math.cos(orbit.theta),
+  );
+  camera.lookAt(orbit.target);
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  orbit.dragging = true;
+  orbit.panning = e.button === 2 || e.shiftKey;
+  orbit.lastX = e.clientX;
+  orbit.lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!orbit.dragging) return;
+  const dx = e.clientX - orbit.lastX;
+  const dy = e.clientY - orbit.lastY;
+  orbit.lastX = e.clientX;
+  orbit.lastY = e.clientY;
+  if (orbit.panning) {
+    const panScale = orbit.radius * 0.0014;
+    const right = new THREE.Vector3().crossVectors(
+      new THREE.Vector3().subVectors(orbit.target, camera.position).normalize(),
+      new THREE.Vector3(0, 1, 0),
+    ).normalize();
+    orbit.desiredTarget.addScaledVector(right, -dx * panScale);
+    orbit.desiredTarget.y += dy * panScale * 0.85;
+  } else {
+    orbit.desiredTheta -= dx * 0.0068;
+    orbit.desiredPhi = Math.max(0.18, Math.min(1.48, orbit.desiredPhi - dy * 0.0058));
+  }
+});
+canvas.addEventListener('pointerup', () => { orbit.dragging = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  orbit.desiredRadius = Math.max(1.1, Math.min(28, orbit.desiredRadius * (1 + Math.sign(e.deltaY) * 0.09)));
+}, { passive: false });
+
+// ── Bibliothèque d'arbres & forêts ───────────────────────────────────────────
+const lib = createTreeLibrary(THREE);
+lib.enableWindShader();
+
+let manifestMap = new Map();
+fetch('glb/manifest.json')
+  .then((r) => r.json())
+  .then((m) => {
+    for (const item of m.models) manifestMap.set(item.id, item);
+    updateInspector();
+  })
+  .catch(() => {});
+
+// Coordonnées axiales pointy-top (rayon = 1.0)
+function axialToWorld(q, r, radius = 1.0) {
+  const x = radius * Math.sqrt(3) * (q + r / 2);
+  const z = radius * 1.5 * r;
+  return [x, z];
+}
+
+// ── Conteneurs de scène ──────────────────────────────────────────────────────
+const stage = new THREE.Group();
+scene.add(stage);
+
+let currentAtmosphere = 'doree';
+let currentMode = 'diorama';
+let selectedId = 'foret_palmeraie';
+let currentSeed = 42;
+let showBase = true;
+let windOn = true;
+let wireOn = false;
+
+function clearStage() {
+  stage.clear();
+}
+
+function applyWireframe() {
+  Object.values(lib.materials).forEach((m) => { m.wireframe = wireOn; });
+}
+
+// 1. Scène Diorama (réunit les 3 captures : falaises/palmeraies, marais fleuri, blé doré, tulipes, plage et pinède)
+function buildDiorama() {
+  clearStage();
+  const root = new THREE.Group();
+  root.name = 'diorama';
+
+  const layout = [
+    // Gauche haute : falaises blanches de palmeraie (terre rouge + palmiers courbés)
+    { q: -3, r: 0, h: 0.92, type: 'palmeraie', cliff: 1.50, seed: 11 },
+    { q: -3, r: 1, h: 0.82, type: 'palmeraie', cliff: 1.40, seed: 23 },
+    { q: -2, r: -1, h: 0.76, type: 'palmeraie', cliff: 1.32, seed: 37 },
+    { q: -2, r: 0, h: 0.64, type: 'feuillue', cliff: 1.18, seed: 41 },
+
+    // Centre-gauche : bois feuillus, lisière & champ de blé doré (photo 3)
+    { q: -2, r: 1, h: 0.44, type: 'mixte', cliff: 0.96, seed: 52 },
+    { q: -1, r: -1, h: 0.48, type: 'feuillue', cliff: 1.02, seed: 64 },
+    { q: -1, r: 0, h: 0.28, type: 'ble', cliff: 0.78, seed: 71 },
+    { q: -1, r: 1, h: 0.24, type: 'prairie', cliff: 0.74, seed: 79 },
+
+    // Premier plan : berge sablonneuse (pampa, palmiers côtiers) + marais fleuri (nénuphars, sarracénies, massettes)
+    { q: -2, r: 2, h: 0.14, type: 'plage', cliff: 0.64, seed: 85 },
+    { q: -1, r: 2, h: 0.02, type: 'marais', cliff: 0.50, seed: 93 },
+    { q: 0, r: 2, h: 0.02, type: 'marais', cliff: 0.50, seed: 99 },
+    { q: 1, r: 2, h: 0.12, type: 'plage', cliff: 0.62, seed: 103 },
+
+    // Centre : parc aux cyprès, prairie & lisière mixte
+    { q: 0, r: 0, h: 0.22, type: 'prairie', cliff: 0.72, seed: 109 },
+    { q: 0, r: 1, h: 0.16, type: 'parc_cypres', cliff: 0.66, seed: 117 },
+    { q: 0, r: -1, h: 0.30, type: 'mixte', cliff: 0.80, seed: 125 },
+
+    // Droite : forêt dense de conifères élancés (capture 1 & photo 3)
+    { q: 1, r: -1, h: 0.26, type: 'coniferes', cliff: 0.76, seed: 131 },
+    { q: 1, r: 0, h: 0.18, type: 'coniferes', cliff: 0.68, seed: 137 },
+    { q: 2, r: -1, h: 0.24, type: 'coniferes', cliff: 0.74, seed: 149 },
+    { q: 2, r: 0, h: 0.16, type: 'coniferes', cliff: 0.66, seed: 163 },
+    { q: 1, r: 1, h: 0.14, type: 'parc_cypres', cliff: 0.62, seed: 175 },
+
+    // Arrière-plan : îles blanches lointaines
+    { q: -1, r: -2, h: 0.52, type: 'palmeraie', cliff: 1.05, seed: 191 },
+    { q: 0, r: -2, h: 0.32, type: 'ble', cliff: 0.82, seed: 205 },
+    { q: 1, r: -2, h: 0.26, type: 'coniferes', cliff: 0.76, seed: 213 },
+
+    // Nouveaux biomes issus des 4 dernières photos : volcan, verger, ferme à pivot & vignes
+    { q: 2, r: -2, h: 0.58, type: 'volcan', cliff: 1.12, seed: 229 },
+    { q: 3, r: -1, h: 0.42, type: 'volcan', cliff: 0.96, seed: 233 },
+    { q: -3, r: 2, h: 0.26, type: 'verger', cliff: 0.78, seed: 241 },
+    { q: -2, r: -2, h: 0.34, type: 'pivot', cliff: 0.86, seed: 251 },
+    { q: -3, r: -1, h: 0.30, type: 'vigne', cliff: 0.82, seed: 263 },
+    { q: 2, r: 1, h: 0.18, type: 'pivot', cliff: 0.68, seed: 271 },
+  ];
+
+  for (const tile of layout) {
+    const [x, z] = axialToWorld(tile.q, tile.r, 1.0);
+    const hex = lib.createForestHex(tile.type, tile.seed + (currentSeed - 42), {
+      includeBase: true,
+      cliffHeight: tile.cliff,
+    });
+    hex.position.set(x, tile.h, z);
+    root.add(hex);
+  }
+
+  // Monuments & décors animés sur le diorama (phare, éoliennes, biodôme, montgolfières, voiliers)
+  const lh = lib.createLighthouse();
+  const [lhX, lhZ] = axialToWorld(-3, 0, 1.0);
+  lh.position.set(lhX - 0.15, 0.92, lhZ + 0.1);
+  root.add(lh);
+
+  const turb1 = lib.createWindTurbine();
+  const [t1X, t1Z] = axialToWorld(1, -2, 1.0);
+  turb1.position.set(t1X + 0.15, 0.26, t1Z + 0.2);
+  turb1.rotation.y = 0.5;
+  root.add(turb1);
+
+  const turb2 = lib.createWindTurbine();
+  const [t2X, t2Z] = axialToWorld(2, 0, 1.0);
+  turb2.position.set(t2X + 0.2, 0.16, t2Z + 0.35);
+  turb2.rotation.y = 0.3;
+  root.add(turb2);
+
+  const bio = lib.createBiodome(99);
+  const [bX, bZ] = axialToWorld(1, 1, 1.0);
+  bio.position.set(bX + 0.1, 0.14, bZ + 0.15);
+  root.add(bio);
+
+  const bal1 = lib.createHotAirBalloon(1);
+  bal1.position.set(-2.8, 2.35, -0.6);
+  bal1.userData.floatBase = { y: 2.35, x: -2.8, z: -0.6, p: 0.4 };
+  root.add(bal1);
+
+  const bal2 = lib.createHotAirBalloon(2);
+  bal2.position.set(2.2, 2.7, -1.8);
+  bal2.scale.setScalar(0.88);
+  bal2.userData.floatBase = { y: 2.7, x: 2.2, z: -1.8, p: 2.1 };
+  root.add(bal2);
+
+  const boat1 = lib.createSailboat();
+  boat1.position.set(-1.9, -0.05, 4.3);
+  boat1.rotation.y = 0.9;
+  boat1.userData.bobBase = { y: -0.05, p: 0.2 };
+  root.add(boat1);
+
+  const boat2 = lib.createSailboat();
+  boat2.position.set(2.6, -0.05, 3.8);
+  boat2.rotation.y = -0.8;
+  boat2.scale.setScalar(0.86);
+  boat2.userData.bobBase = { y: -0.05, p: 1.8 };
+  root.add(boat2);
+
+  // Petit voile de brume translucide au pied des falaises blanches
+  const mistRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.1, 18, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xf4e4c4, transparent: true, opacity: 0.16, depthWrite: false })
+  );
+  mistRing.position.y = -0.08;
+  root.add(mistRing);
+
+  stage.add(root);
+  mistGround.position.y = -0.46;
+  waterMesh.visible = currentAtmosphere === 'marais_dore' || currentAtmosphere === 'ciel_bleu';
+  cloudGroup.visible = currentAtmosphere === 'ciel_bleu' || currentAtmosphere === 'doree';
+  setCameraView(new THREE.Vector3(-0.2, 0.55, 0.2), 15.6, 0.14, 0.98);
+  updateInspector();
+}
+
+// 2. Planche complète (tous les 42 modèles : sous-bois, flore, monuments, 9 arbres et 13 biomes hexagonaux)
+function buildLineup() {
+  clearStage();
+  const root = new THREE.Group();
+  root.name = 'lineup';
+
+  const trees = lib.CATALOG.filter((c) => c.category === 'arbres');
+  const underAll = lib.CATALOG.filter((c) => c.category === 'sous-bois');
+  const underRow1 = underAll.slice(0, 6);
+  const underRow2 = underAll.slice(6);
+  const monuments = lib.CATALOG.filter((c) => c.category === 'monuments');
+  const forests = lib.CATALOG.filter((c) => c.category === 'forets');
+
+  const floor = new THREE.Mesh(
+    new THREE.CylinderGeometry(14.5, 14.9, 0.14, 6),
+    new THREE.MeshStandardMaterial({ color: 0xebe6dc, roughness: 0.92 })
+  );
+  floor.position.y = -0.07;
+  floor.receiveShadow = true;
+  root.add(floor);
+
+  // Rangée 1 (avant) : buissons, herbes & rocher
+  underRow1.forEach((item, i) => {
+    const obj = lib.createById(item.id, currentSeed + i * 7);
+    obj.position.set((i - (underRow1.length - 1) / 2) * 1.15, 0, 4.45);
+    root.add(obj);
+  });
+
+  // Rangée 2 : flore marais, plage, tulipes & blé
+  underRow2.forEach((item, i) => {
+    const obj = lib.createById(item.id, currentSeed + i * 9 + 100);
+    obj.position.set((i - (underRow2.length - 1) / 2) * 1.18, 0, 3.1);
+    root.add(obj);
+  });
+
+  // Rangée 3 : les 7 nouveaux monuments & décors
+  monuments.forEach((item, i) => {
+    const obj = lib.createById(item.id, currentSeed + i * 5 + 200);
+    obj.position.set((i - (monuments.length - 1) / 2) * 1.48, item.id === 'montgolfiere' ? 0.5 : 0, 1.5);
+    root.add(obj);
+  });
+
+  // Rangée 4 : les 9 types d'arbres
+  trees.forEach((item, i) => {
+    const obj = lib.createById(item.id, currentSeed + i * 11);
+    obj.position.set((i - (trees.length - 1) / 2) * 1.18, 0, -0.25);
+    root.add(obj);
+  });
+
+  // Rangées 5 & 6 (arrière) : les 13 biomes hexagonaux alignés
+  const fFront = forests.slice(0, 7);
+  const fBack = forests.slice(7);
+  fFront.forEach((item, i) => {
+    const obj = lib.createById(item.id, currentSeed + i * 13 + 50, { includeBase: showBase, cliffHeight: 0.24 });
+    obj.position.set((i - (fFront.length - 1) / 2) * 2.08, showBase ? 0.24 : 0, -2.55);
+    root.add(obj);
+  });
+  fBack.forEach((item, i) => {
+    const obj = lib.createById(item.id, currentSeed + i * 13, { includeBase: showBase, cliffHeight: 0.24 });
+    obj.position.set((i - (fBack.length - 1) / 2) * 2.08, showBase ? 0.24 : 0, -4.85);
+    root.add(obj);
+  });
+
+  stage.add(root);
+  mistGround.position.y = -0.20;
+  waterMesh.visible = false;
+  cloudGroup.visible = false;
+  setCameraView(new THREE.Vector3(0, 0.45, -0.4), 21.8, 0.0, 1.04);
+  updateInspector();
+}
+
+// 3. Inspecteur individuel
+function buildSingle() {
+  clearStage();
+  const isForest = selectedId.startsWith('foret_');
+  const obj = lib.createById(selectedId, currentSeed, { includeBase: showBase, cliffHeight: 0.26 });
+
+  const pedRadius = isForest ? 1.35 : 0.72;
+  const ped = new THREE.Mesh(
+    new THREE.CylinderGeometry(pedRadius, pedRadius * 1.04, 0.14, 6),
+    new THREE.MeshStandardMaterial({ color: 0xeae5dc, roughness: 0.88 })
+  );
+  ped.position.y = isForest && showBase ? -0.35 : -0.07;
+  ped.receiveShadow = true;
+  ped.castShadow = true;
+  stage.add(ped);
+
+  if (isForest && showBase) obj.position.y = 0;
+  stage.add(obj);
+  waterMesh.visible = false;
+  cloudGroup.visible = false;
+
+  mistGround.position.y = ped.position.y - 0.08;
+  const stats = lib.measure(obj);
+  const centerY = Math.max(0.18, stats.size.y * 0.42 + (isForest && showBase ? -0.1 : 0));
+  const dist = Math.max(1.5, Math.max(stats.size.x, stats.size.y, stats.size.z) * 2.35);
+  setCameraView(new THREE.Vector3(0, centerY, 0), dist, 0.55, 1.08);
+  updateInspector(stats);
+}
+
+// ── État d'animation de l'onglet Rivière ─────────────────────────────────────
+let riverAnim = null;
+let riverFlowSpeed = 1.0;
+let riverWaterLevel = 0.08;
+let riverPaletteKey = 'multi';
+
+const WATER_PALETTES = {
+  multi: { shallow: 0xb07c46, mid: 0x3ea89b, current: 0x317bc2, deep: 0x4b478a, foam: 0xfbf4e4 },
+  marais: { shallow: 0xa46c40, mid: 0x6f735e, current: 0x5d628c, deep: 0x4e4276, foam: 0xf5ebd6 },
+  lagon: { shallow: 0x99ccb0, mid: 0x2ec7bf, current: 0x1d8fc9, deep: 0x24559e, foam: 0xffffff },
+  coucher: { shallow: 0xd18a58, mid: 0x9e6f96, current: 0x5e62a8, deep: 0x3f3770, foam: 0xffe8cf },
+};
+
+function applyRiverPalette(key) {
+  riverPaletteKey = key;
+  if (!riverAnim) return;
+  const p = WATER_PALETTES[key] || WATER_PALETTES.multi;
+  riverAnim.rUniforms.uShallow.value.setHex(p.shallow);
+  riverAnim.rUniforms.uMid.value.setHex(p.mid);
+  riverAnim.rUniforms.uCurrent.value.setHex(p.current);
+  riverAnim.rUniforms.uDeep.value.setHex(p.deep);
+  riverAnim.rUniforms.uFoam.value.setHex(p.foam);
+}
+
+/** Crée un poisson low-poly stylisé (corps profilé, nageoire dorsale, pectorales et queue articulée). */
+function createFish(bodyHex = 0xff7a3d, bellyHex = 0xffe4b8, scale = 1.0, opacity = 1.0) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: bodyHex,
+    roughness: 0.32,
+    metalness: 0.18,
+    emissive: bodyHex,
+    emissiveIntensity: 0.14,
+    transparent: opacity < 1.0,
+    opacity,
+  });
+  const finMat = new THREE.MeshStandardMaterial({
+    color: bellyHex,
+    roughness: 0.42,
+    side: THREE.DoubleSide,
+    transparent: opacity < 1.0,
+    opacity,
+  });
+
+  // Corps fuselé orienté vers +Z
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mat);
+  body.scale.set(0.58, 0.78, 1.85);
+  g.add(body);
+
+  // Ventre plus clair
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.068, 7, 5), finMat);
+  belly.scale.set(0.54, 0.48, 1.5);
+  belly.position.set(0, -0.024, 0.01);
+  g.add(belly);
+
+  // Nageoire dorsale
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.09, 3), finMat);
+  dorsal.scale.set(0.28, 1.0, 1.35);
+  dorsal.rotation.x = -0.45;
+  dorsal.position.set(0, 0.072, -0.02);
+  g.add(dorsal);
+
+  // Nageoires pectorales
+  for (const s of [-1, 1]) {
+    const pf = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.075, 3), finMat);
+    pf.scale.set(0.32, 1.0, 1.0);
+    pf.rotation.z = s * 1.15;
+    pf.rotation.x = -0.4;
+    pf.position.set(s * 0.052, -0.012, 0.035);
+    g.add(pf);
+  }
+
+  // Queue pivotante (animée en balayage)
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0, -0.135);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.064, 0.115, 3), finMat);
+  tail.scale.set(0.22, 1.12, 1.0);
+  tail.rotation.x = -Math.PI / 2;
+  tail.position.set(0, 0, -0.052);
+  tailPivot.add(tail);
+  g.add(tailPivot);
+
+  g.scale.setScalar(scale);
+  return { group: g, tailPivot };
+}
+
+// 2b. Onglet dédié RIVIÈRE ANIMÉE (rivière large multi-teintes, poissons sauteurs, nageurs, nénuphars, sarracénies, massettes, pampa et palmiers)
+function buildRiver() {
+  clearStage();
+  riverAnim = null;
+  const root = new THREE.Group();
+  root.name = 'riviere_animee';
+
+  const rng = (s) => {
+    let x = Math.sin(s * 127.1 + currentSeed * 19.3) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  // Rivière plus large et généreuse avec méandre harmonieux
+  const riverCenter = (z) => Math.sin(z * 0.36) * 1.45;
+  const riverHalfW = (z) => 2.48 + Math.cos(z * 0.32) * 0.36;
+
+  // Lit sablonneux/émeraude/boueux immergé plus profond
+  const bedGeo = new THREE.PlaneGeometry(24, 24, 56, 64);
+  bedGeo.rotateX(-Math.PI / 2);
+  const bPos = bedGeo.attributes.position;
+  const bCol = new Float32Array(bPos.count * 3);
+  const cMud = new THREE.Color(0x2d3a4b);
+  const cSand = new THREE.Color(0xa67448);
+  const cMidBed = new THREE.Color(0x3f6e68);
+  const cTmp = new THREE.Color();
+  for (let i = 0; i < bPos.count; i++) {
+    const x = bPos.getX(i), z = bPos.getZ(i);
+    const dist = Math.abs(x - riverCenter(z)) / riverHalfW(z);
+    const depth = dist < 1 ? (1 - dist * dist) * 0.52 : 0.0;
+    bPos.setY(i, -0.02 - depth);
+    if (dist > 0.55) cTmp.copy(cSand).lerp(cMidBed, Math.max(0, Math.min(1, (1 - dist) * 2.1)));
+    else cTmp.copy(cMidBed).lerp(cMud, Math.max(0, Math.min(1, 1 - dist * 1.8)));
+    bCol[i * 3] = cTmp.r; bCol[i * 3 + 1] = cTmp.g; bCol[i * 3 + 2] = cTmp.b;
+  }
+  bedGeo.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
+  bedGeo.computeVertexNormals();
+  const bedMesh = new THREE.Mesh(bedGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }));
+  bedMesh.receiveShadow = true;
+  root.add(bedMesh);
+
+  // Eau courante multi-teintes (ambre → émeraude/turquoise → bleu courant → indigo profond)
+  const pal = WATER_PALETTES[riverPaletteKey] || WATER_PALETTES.multi;
+  const rUniforms = {
+    uTime: { value: 0 },
+    uFlow: { value: riverFlowSpeed },
+    uSunDir: { value: new THREE.Vector3(-0.6, 0.55, 0.45).normalize() },
+    uShallow: { value: new THREE.Color(pal.shallow) },
+    uMid: { value: new THREE.Color(pal.mid) },
+    uCurrent: { value: new THREE.Color(pal.current) },
+    uDeep: { value: new THREE.Color(pal.deep) },
+    uFoam: { value: new THREE.Color(pal.foam) },
+  };
+  const rWaterGeo = new THREE.PlaneGeometry(24, 24, 68, 80);
+  rWaterGeo.rotateX(-Math.PI / 2);
+  const rWaterMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: rUniforms,
+    vertexShader: `
+      uniform float uTime, uFlow;
+      varying vec3 vW;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float wave = sin(wp.z * 2.0 - uTime * 2.1 * uFlow + wp.x * 0.8) * 0.015
+                   + cos(wp.x * 2.6 + wp.z * 1.4 - uTime * 1.4 * uFlow) * 0.010;
+        wp.y += wave;
+        vW = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime, uFlow;
+      uniform vec3 uSunDir, uShallow, uMid, uCurrent, uDeep, uFoam;
+      varying vec3 vW;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y
+        );
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5;
+        mat2 r = mat2(0.8, 0.6, -0.6, 0.8);
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p = r * p * 2.04; a *= 0.5; }
+        return v;
+      }
+      void main() {
+        float center = sin(vW.z * 0.36) * 1.45;
+        float halfW = 2.48 + cos(vW.z * 0.32) * 0.36;
+        float side = vW.x - center;
+        float edge = clamp(abs(side) / halfW, 0.0, 1.4);
+
+        // Coordonnées qui glissent avec le courant (+Z)
+        float flowT = uTime * 0.88 * uFlow;
+        vec2 uv1 = vec2(side * 0.95, vW.z * 0.78 - flowT);
+        vec2 uv2 = vec2(side * 1.9 + sin(vW.z * 0.9) * 0.35, vW.z * 1.35 - flowT * 1.45);
+        vec2 uv3 = vec2(side * 3.1 - flowT * 0.15, vW.z * 2.1 - flowT * 1.9);
+        float n1 = fbm(uv1);
+        float n2 = fbm(uv2 + n1 * 0.7);
+        float caust = fbm(uv3 + n2 * 0.45);
+
+        // Dégradé 4 teintes organique (profond -> courant -> émeraude/turquoise -> ambre rive)
+        float d = clamp(edge + (n1 - 0.5) * 0.28, 0.0, 1.0);
+        vec3 base = mix(uDeep, uCurrent, smoothstep(0.06, 0.42, d));
+        base = mix(base, uMid, smoothstep(0.32, 0.70, d + (n2 - 0.5) * 0.18));
+        base = mix(base, uShallow, smoothstep(0.68, 0.96, d));
+
+        // Rubans turquoise lumineux / caustiques dansants dans le courant central
+        float causticRibbon = smoothstep(0.56, 0.80, caust) * smoothstep(0.92, 0.12, edge);
+        base = mix(base, uMid * 1.25, causticRibbon * 0.28);
+
+        // Filets de courant clairs + écume riche le long des berges
+        float streak = smoothstep(0.60, 0.80, n2) * smoothstep(0.88, 0.12, edge);
+        float bankFoam = smoothstep(0.70, 0.97, edge + (n1 - 0.44) * 0.20) * smoothstep(1.18, 0.90, edge);
+        float specks = smoothstep(0.70, 0.83, fbm(uv2 * 1.85));
+        vec3 col = mix(base, uFoam, clamp(streak * 0.26 + bankFoam * 0.60 + specks * 0.22 * (1.0 - edge * 0.35), 0.0, 0.80));
+
+        // Reflet Fresnel + scintillements dorés
+        vec3 n = normalize(vec3((n2 - 0.5) * 0.22, 1.0, (n1 - 0.5) * 0.22));
+        vec3 v = normalize(cameraPosition - vW);
+        float fresnel = pow(1.0 - max(dot(n, v), 0.0), 2.8);
+        col = mix(col, vec3(0.96, 0.92, 0.84), fresnel * 0.26);
+        float spec = pow(max(dot(reflect(-uSunDir, n), v), 0.0), 40.0);
+        col += vec3(1.0, 0.93, 0.74) * spec * 0.72;
+
+        gl_FragColor = vec4(col, 0.84);
+      }
+    `,
+  });
+  const rWaterMesh = new THREE.Mesh(rWaterGeo, rWaterMat);
+  rWaterMesh.position.y = riverWaterLevel;
+  rWaterMesh.receiveShadow = true;
+  root.add(rWaterMesh);
+
+  // Berges hexagonales blanches légèrement écartées pour laisser place à la large rivière
+  const bankHexes = [];
+  for (let r = -5; r <= 5; r++) {
+    for (let q = -6; q <= 6; q++) {
+      const [x, z] = axialToWorld(q, r, 1.0);
+      if (Math.abs(z) > 9.0 || Math.abs(x) > 10.6) continue;
+      const d = Math.abs(x - riverCenter(z)) - riverHalfW(z);
+      if (d < 0.08) continue;
+      bankHexes.push({ q, r, x, z, d });
+    }
+  }
+  bankHexes.forEach((b, idx) => {
+    const rnd = rng(idx + 5);
+    const isShore = b.d < 1.35;
+    const h = isShore ? 0.14 + rnd * 0.12 : 0.32 + rnd * 0.44;
+    const cliff = h + 0.52;
+    let type;
+    if (isShore) type = rnd < 0.58 ? 'plage' : 'parc_cypres';
+    else if (b.x > 0 && rnd < 0.45) type = 'coniferes';
+    else if (rnd < 0.35) type = 'palmeraie';
+    else if (rnd < 0.65) type = 'prairie';
+    else type = 'feuillue';
+    const hex = lib.createForestHex(type, 300 + idx * 13 + (currentSeed - 42), { includeBase: true, cliffHeight: cliff });
+    hex.position.set(b.x, h, b.z);
+    root.add(hex);
+  });
+
+  // Nénuphars fleuris flottants sur les bords calmes + ondes circulaires
+  const lilies = [];
+  const ripples = [];
+  const rippleGeo = new THREE.RingGeometry(0.18, 0.215, 28).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 14; i++) {
+    const z = -7.2 + i * 1.1 + (rng(i * 3.1) - 0.5) * 0.55;
+    const side = (i % 2 === 0 ? -1 : 1) * (0.48 + rng(i * 7.3) * 0.38);
+    const x = riverCenter(z) + side * riverHalfW(z);
+    const l = lib.createWaterLily(600 + i * 11 + currentSeed);
+    const sc = 0.85 + rng(i * 5.2) * 0.42;
+    l.scale.setScalar(sc);
+    l.position.set(x, riverWaterLevel + 0.008, z);
+    l.rotation.y = rng(i * 9.7) * Math.PI * 2;
+    root.add(l);
+    lilies.push({ obj: l, baseX: x, baseZ: z, phase: i * 1.37, baseRot: l.rotation.y });
+
+    const rMat = new THREE.MeshBasicMaterial({ color: 0xf7ecd8, transparent: true, opacity: 0.28, depthWrite: false });
+    const ring = new THREE.Mesh(rippleGeo, rMat);
+    ring.position.set(x, riverWaterLevel + 0.012, z);
+    root.add(ring);
+    ripples.push({ obj: ring, mat: rMat, phase: (i * 0.41) % 1 });
+  }
+
+  // Plantes de berge immergées : sarracénies jaunes, massettes & pampa dorée
+  for (let i = 0; i < 16; i++) {
+    const z = -7.4 + i * 0.98;
+    const sgn = i % 2 === 0 ? -1 : 1;
+    const x = riverCenter(z) + sgn * (riverHalfW(z) * (0.78 + rng(i * 4.7) * 0.16));
+    const plant = i % 3 === 0
+      ? lib.createPitcherPlant(700 + i * 7 + currentSeed)
+      : i % 3 === 1
+        ? lib.createCattail(750 + i * 7 + currentSeed)
+        : lib.createPampa(800 + i * 7 + currentSeed);
+    plant.scale.setScalar(0.92 + rng(i * 2.9) * 0.36);
+    plant.position.set(x, -0.04, z);
+    plant.rotation.y = rng(i * 6.3) * 6.28;
+    root.add(plant);
+  }
+
+  // Fougères bordant l'eau
+  for (let i = 0; i < 10; i++) {
+    const z = -6.6 + i * 1.45;
+    const sgn = i % 2 === 0 ? -1 : 1;
+    const x = riverCenter(z) + sgn * (riverHalfW(z) + 0.24);
+    const fern = lib.createFern(900 + i * 5 + currentSeed);
+    fern.position.set(x, 0.14, z);
+    fern.scale.setScalar(1.05 + rng(i) * 0.3);
+    root.add(fern);
+  }
+
+  // ── Poissons sauteurs (carpes koï corail, poissons dorés et truites argentées) + éclaboussures ──
+  const fishColors = [
+    [0xff7538, 0xffe4b8],
+    [0xffb830, 0xfff3c4],
+    [0x6ec6ff, 0xe4f5ff],
+    [0xff5b72, 0xffd6de],
+    [0xf29a2e, 0xfff0c2],
+    [0x4ad6b8, 0xd8fff5],
+  ];
+  const jumpers = [];
+  const splashGeo = new THREE.RingGeometry(0.10, 0.16, 24).rotateX(-Math.PI / 2);
+  const dropGeo = new THREE.IcosahedronGeometry(0.028, 0);
+  const dropMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.9 });
+
+  for (let i = 0; i < 6; i++) {
+    const [bCol, fCol] = fishColors[i % fishColors.length];
+    const fish = createFish(bCol, fCol, 1.05 + rng(i * 4.1) * 0.38);
+    root.add(fish.group);
+
+    // Anneau d'éclaboussure principal
+    const sMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false });
+    const sRing = new THREE.Mesh(splashGeo, sMat);
+    root.add(sRing);
+
+    // 7 gouttelettes d'éclaboussure jaillissant autour de l'impact
+    const droplets = [];
+    for (let d = 0; d < 7; d++) {
+      const dm = new THREE.Mesh(dropGeo, dropMat);
+      dm.visible = false;
+      root.add(dm);
+      droplets.push({ mesh: dm, ang: (d / 7) * Math.PI * 2 + rng(i + d) * 0.5, spd: 0.45 + rng(i * 3 + d) * 0.35 });
+    }
+
+    const zStart = -4.2 + i * 1.65;
+    const xOffset = (rng(i * 8.1) - 0.5) * 1.9;
+    const jumpYaw = (rng(i * 5.7) - 0.5) * 1.4 + (i % 2 === 0 ? 0.3 : Math.PI - 0.3);
+    jumpers.push({
+      fish,
+      sRing,
+      sMat,
+      droplets,
+      zBase: zStart,
+      xOff: xOffset,
+      yaw: jumpYaw,
+      span: 1.05 + rng(i * 2.3) * 0.45,
+      height: 0.62 + rng(i * 6.9) * 0.36,
+      period: 3.1 + rng(i * 3.7) * 1.4,
+      offset: (i * 0.58) % 3.1,
+      jumpDur: 0.92,
+      centerFn: riverCenter,
+    });
+  }
+
+  // ── Poissons nageurs visibles sous la surface turquoise ──
+  const swimmers = [];
+  for (let i = 0; i < 8; i++) {
+    const [bCol, fCol] = fishColors[(i + 2) % fishColors.length];
+    const fish = createFish(bCol, fCol, 0.85 + rng(i * 3.3) * 0.35, 0.72);
+    root.add(fish.group);
+    swimmers.push({
+      fish,
+      lane: ((i % 4) - 1.5) * 0.65,
+      zOff: (i * 2.1) - 7.5,
+      speed: 0.55 + rng(i * 9.1) * 0.55,
+      phase: i * 1.25,
+      centerFn: riverCenter,
+    });
+  }
+
+  // Poussière dorée / libellules flottant au ras du courant
+  const moteCount = 65;
+  const motePos = new Float32Array(moteCount * 3);
+  const moteSeed = [];
+  for (let i = 0; i < moteCount; i++) {
+    const z = (rng(i * 11.3) - 0.5) * 15;
+    const x = riverCenter(z) + (rng(i * 13.7) - 0.5) * riverHalfW(z) * 1.9;
+    const y = 0.22 + rng(i * 17.9) * 0.95;
+    motePos[i * 3] = x; motePos[i * 3 + 1] = y; motePos[i * 3 + 2] = z;
+    moteSeed.push({ x, y, z, p: i * 1.7 });
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({ color: 0xfff0aa, size: 0.085, transparent: true, opacity: 0.78 });
+  const motes = new THREE.Points(moteGeo, moteMat);
+  root.add(motes);
+
+  stage.add(root);
+  mistGround.position.y = -0.58;
+  waterMesh.visible = false;
+  cloudGroup.visible = currentAtmosphere === 'ciel_bleu' || currentAtmosphere === 'doree';
+  riverAnim = { rUniforms, rWaterMesh, lilies, ripples, jumpers, swimmers, motes, moteSeed, time: 0 };
+
+  setCameraView(new THREE.Vector3(0.0, 0.28, -0.2), 11.2, 0.08, 1.00);
+  updateInspector();
+}
+
+function rebuild() {
+  if (currentMode === 'diorama') { riverAnim = null; buildDiorama(); }
+  else if (currentMode === 'riviere') buildRiver();
+  else if (currentMode === 'lineup') { riverAnim = null; buildLineup(); }
+  else { riverAnim = null; buildSingle(); }
+  applyWireframe();
+}
+
+// ── UI : Catalogue & Fiche ───────────────────────────────────────────────────
+const sidebarScroll = document.getElementById('sidebar-scroll');
+const sections = [
+  { key: 'arbres', label: 'Arbres individuels' },
+  { key: 'sous-bois', label: 'Sous-bois & flore' },
+  { key: 'monuments', label: 'Décors & monuments' },
+  { key: 'forets', label: 'Biomes hexagonaux' },
+];
+
+for (const sec of sections) {
+  const h = document.createElement('div');
+  h.className = 'cat-title';
+  h.textContent = sec.label;
+  sidebarScroll.appendChild(h);
+  for (const item of lib.CATALOG.filter((c) => c.category === sec.key)) {
+    const btn = document.createElement('button');
+    btn.className = 'item-btn';
+    btn.dataset.id = item.id;
+    btn.innerHTML = `<span>${item.label}</span><small>.glb</small>`;
+    btn.addEventListener('click', () => {
+      selectedId = item.id;
+      currentMode = 'single';
+      syncButtons();
+      rebuild();
+    });
+    sidebarScroll.appendChild(btn);
+  }
+}
+
+function syncButtons() {
+  document.querySelectorAll('#modeSeg button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === currentMode);
+  });
+  document.querySelectorAll('.item-btn').forEach((b) => {
+    b.classList.toggle('active', currentMode === 'single' && b.dataset.id === selectedId);
+  });
+  document.getElementById('btnWind').classList.toggle('active', windOn);
+  document.getElementById('btnWire').classList.toggle('active', wireOn);
+  document.getElementById('btnToggleBase').classList.toggle('active', showBase);
+  document.getElementById('riverControls').style.display = currentMode === 'riviere' ? 'block' : 'none';
+}
+
+function updateInspector(liveStats = null) {
+  const titleEl = document.getElementById('insTitle');
+  const descEl = document.getElementById('insDesc');
+  const stTris = document.getElementById('stTris');
+  const stVerts = document.getElementById('stVerts');
+  const stSize = document.getElementById('stSize');
+  const stFile = document.getElementById('stFile');
+  const dlBtn = document.getElementById('btnDownload');
+  const snip = document.getElementById('insSnippet');
+
+  if (currentMode === 'diorama') {
+    const st = lib.measure(stage);
+    titleEl.textContent = 'Diorama multi-biomes';
+    descEl.textContent = '29 tuiles hexagonales alignées + phare, éoliennes, biodôme, montgolfières, voiliers, volcan incandescent, verger, ferme à pivot et vignes.';
+    stTris.textContent = st.triangles.toLocaleString('fr-FR');
+    stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+    stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+    stFile.textContent = '55 GLB';
+    dlBtn.href = 'glb/foret_palmeraie.glb';
+    dlBtn.download = 'foret_palmeraie.glb';
+    dlBtn.textContent = '⬇ Ex. palmeraie.glb';
+    snip.textContent = `import { createTreeLibrary } from './arbres_forets.js';\nconst lib = createTreeLibrary(THREE);\nscene.add(lib.createForestHex('marais', 42));`;
+    return;
+  }
+
+  if (currentMode === 'riviere') {
+    const st = lib.measure(stage);
+    titleEl.textContent = 'Rivière animée & berges';
+    descEl.textContent = 'Méandre hexagonal en eau peu profonde : courant fBM directionnel, écume de rive, nénuphars fleuris oscillants, ondes, sarracénies jaunes, massettes, pampa, fougères et palmiers.';
+    stTris.textContent = st.triangles.toLocaleString('fr-FR');
+    stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+    stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+    stFile.textContent = 'Temps réel';
+    dlBtn.href = 'glb/foret_marais.glb';
+    dlBtn.download = 'foret_marais.glb';
+    dlBtn.textContent = '⬇ foret_marais.glb';
+    snip.textContent = `// Plantes de rivière :\nlib.createWaterLily(seed);\nlib.createPitcherPlant(seed);\nlib.createCattail(seed);\nlib.createPampa(seed);`;
+    return;
+  }
+
+  if (currentMode === 'lineup') {
+    const st = lib.measure(stage);
+    titleEl.textContent = `Planche complète (${lib.CATALOG.length})`;
+    descEl.textContent = 'Tous les modèles alignés à la même échelle (rayon hex = 1.0) : buissons, herbes, flore de marais, tulipes, blé, 9 arbres et 9 biomes hexagonaux.';
+    stTris.textContent = st.triangles.toLocaleString('fr-FR');
+    stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+    stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+    stFile.textContent = `${lib.CATALOG.length} modèles`;
+    dlBtn.href = 'glb/manifest.json';
+    dlBtn.download = 'manifest.json';
+    dlBtn.textContent = '⬇ manifest.json';
+    snip.textContent = `// Charger un .GLB avec GLTFLoader :\nloader.load('glb/tulipe_violette.glb', (g) => {\n  scene.add(g.scene);\n});`;
+    return;
+  }
+
+  const item = lib.CATALOG.find((c) => c.id === selectedId);
+  const man = manifestMap.get(selectedId);
+  const st = liveStats || lib.measure(stage);
+  const glbFile = (selectedId.startsWith('foret_') && !showBase)
+    ? `glb/${selectedId}_sans_socle.glb`
+    : `glb/${selectedId}.glb`;
+
+  titleEl.textContent = item.label;
+  descEl.textContent = item.desc;
+  stTris.textContent = st.triangles.toLocaleString('fr-FR');
+  stVerts.textContent = st.vertices.toLocaleString('fr-FR');
+  stSize.textContent = `${st.size.x}×${st.size.y}×${st.size.z}`;
+  stFile.textContent = man ? `${(man.bytes / 1024).toFixed(1)} Ko` : '.glb';
+  dlBtn.href = glbFile;
+  dlBtn.download = glbFile.split('/').pop();
+  dlBtn.textContent = `⬇ ${glbFile.split('/').pop()}`;
+  snip.textContent = `// Procédural :\nscene.add(lib.createById('${selectedId}', ${currentSeed}));\n// Ou GLB :\nloader.load('${glbFile}', g => scene.add(g.scene));`;
+}
+
+// ── Ambiances / Saisons ──────────────────────────────────────────────────────
+function applyAtmosphere(preset) {
+  currentAtmosphere = preset;
+  const seasonKey = (preset === 'marais_dore' || preset === 'ciel_bleu') ? 'doree' : preset;
+  lib.setSeasonPreset(seasonKey);
+  if (preset === 'doree') {
+    fog.color.setHex(0xe6cfb0); fog.density = 0.028;
+    skyMat.uniforms.uTop.value.setHex(0x9b86b0);
+    skyMat.uniforms.uMid.value.setHex(0xf0caa2);
+    skyMat.uniforms.uBot.value.setHex(0xf7e8c6);
+    sun.color.setHex(0xffe1a8); sun.intensity = 2.45;
+    hemi.color.setHex(0xfbe8d2); hemi.groundColor.setHex(0x7d688e);
+    mistGround.material.color.setHex(0xe6d7bd);
+    cloudMat.color.setHex(0xfff0d4); cloudMat.emissive.setHex(0xf2be8e);
+    waterMesh.visible = false;
+    cloudGroup.visible = currentMode === 'diorama';
+  } else if (preset === 'marais_dore') {
+    fog.color.setHex(0xcab6a8); fog.density = 0.024;
+    skyMat.uniforms.uTop.value.setHex(0x6e6c9e);
+    skyMat.uniforms.uMid.value.setHex(0xdcb49a);
+    skyMat.uniforms.uBot.value.setHex(0xf2d9b8);
+    sun.color.setHex(0xffe0a0); sun.intensity = 2.5;
+    hemi.color.setHex(0xf0dccb); hemi.groundColor.setHex(0x6f5558);
+    mistGround.material.color.setHex(0x7a5c4a);
+    waterUniforms.uColorDeep.value.setHex(0x685c8c);
+    waterUniforms.uColorShallow.value.setHex(0x9a6a44);
+    waterUniforms.uFoamColor.value.setHex(0xf5e9d4);
+    waterUniforms.uOpacity.value = 0.86;
+    waterMesh.visible = currentMode === 'diorama';
+    cloudGroup.visible = false;
+  } else if (preset === 'ciel_bleu') {
+    fog.color.setHex(0xb8cdee); fog.density = 0.014;
+    skyMat.uniforms.uTop.value.setHex(0x1e7fe8);
+    skyMat.uniforms.uMid.value.setHex(0x65b8ff);
+    skyMat.uniforms.uBot.value.setHex(0xdcebff);
+    sun.color.setHex(0xffe4ad); sun.intensity = 2.6;
+    hemi.color.setHex(0xd6ecff); hemi.groundColor.setHex(0x686588);
+    mistGround.material.color.setHex(0x6e68a8);
+    waterUniforms.uColorDeep.value.setHex(0x696cb5);
+    waterUniforms.uColorShallow.value.setHex(0x888fd6);
+    waterUniforms.uFoamColor.value.setHex(0xfff4e2);
+    waterUniforms.uOpacity.value = 0.9;
+    cloudMat.color.setHex(0xfff7e6); cloudMat.emissive.setHex(0xffd29e);
+    waterMesh.visible = currentMode === 'diorama';
+    cloudGroup.visible = currentMode === 'diorama';
+  } else if (preset === 'printemps') {
+    fog.color.setHex(0xd6e6df); fog.density = 0.025;
+    skyMat.uniforms.uTop.value.setHex(0x7aa4d6);
+    skyMat.uniforms.uMid.value.setHex(0xcbe2ea);
+    skyMat.uniforms.uBot.value.setHex(0xeef5e8);
+    sun.color.setHex(0xfff5d6); sun.intensity = 2.15;
+    hemi.color.setHex(0xe8f5ff); hemi.groundColor.setHex(0x6a785c);
+    mistGround.material.color.setHex(0xd8e0cf);
+    waterMesh.visible = false; cloudGroup.visible = false;
+  } else if (preset === 'automne') {
+    fog.color.setHex(0xe3bfa0); fog.density = 0.032;
+    skyMat.uniforms.uTop.value.setHex(0x886b8f);
+    skyMat.uniforms.uMid.value.setHex(0xe8a77b);
+    skyMat.uniforms.uBot.value.setHex(0xf2d2b0);
+    sun.color.setHex(0xffcb82); sun.intensity = 2.4;
+    hemi.color.setHex(0xffd7b0); hemi.groundColor.setHex(0x634857);
+    mistGround.material.color.setHex(0xdbc0a0);
+    waterMesh.visible = false; cloudGroup.visible = false;
+  } else {
+    fog.color.setHex(0xcbd6e4); fog.density = 0.028;
+    skyMat.uniforms.uTop.value.setHex(0x6f84a6);
+    skyMat.uniforms.uMid.value.setHex(0xb8c8db);
+    skyMat.uniforms.uBot.value.setHex(0xe4eaf2);
+    sun.color.setHex(0xf0f4ff); sun.intensity = 1.95;
+    hemi.color.setHex(0xdbe8f8); hemi.groundColor.setHex(0x5d677a);
+    mistGround.material.color.setHex(0xcad3de);
+    waterMesh.visible = false; cloudGroup.visible = false;
+  }
+  if (preset === 'ciel_bleu') {
+    waterUniforms.uColorDeep.value.setHex(0x696cb5);
+    waterUniforms.uColorShallow.value.setHex(0x888fd6);
+    applyRiverPalette(riverPaletteKey);
+  } else if (riverAnim) {
+    applyRiverPalette(riverPaletteKey);
+  }
+  if (currentMode === 'riviere') {
+    waterMesh.visible = false;
+  }
+}
+
+// ── Événements UI ────────────────────────────────────────────────────────────
+  document.querySelectorAll('#modeSeg button').forEach((b) => {
+  b.addEventListener('click', () => {
+    currentMode = b.dataset.mode;
+    if (currentMode === 'riviere' && currentAtmosphere === 'doree') {
+      document.getElementById('seasonSelect').value = 'marais_dore';
+      applyAtmosphere('marais_dore');
+    }
+    syncButtons();
+    rebuild();
+  });
+});
+document.getElementById('selWaterPalette').addEventListener('change', (e) => applyRiverPalette(e.target.value));
+document.getElementById('rngFlow').addEventListener('input', (e) => {
+  riverFlowSpeed = parseFloat(e.target.value);
+  document.getElementById('lblFlow').textContent = `${riverFlowSpeed.toFixed(1)}×`;
+  if (riverAnim) riverAnim.rUniforms.uFlow.value = riverFlowSpeed;
+});
+document.getElementById('rngLevel').addEventListener('input', (e) => {
+  riverWaterLevel = parseFloat(e.target.value);
+  document.getElementById('lblLevel').textContent = riverWaterLevel.toFixed(2);
+  if (riverAnim) riverAnim.rWaterMesh.position.y = riverWaterLevel;
+});
+document.getElementById('seasonSelect').addEventListener('change', (e) => applyAtmosphere(e.target.value));
+document.getElementById('btnWind').addEventListener('click', () => {
+  windOn = !windOn;
+  lib.windUniforms.uStrength.value = windOn ? 1.0 : 0.0;
+  syncButtons();
+});
+document.getElementById('btnWire').addEventListener('click', () => {
+  wireOn = !wireOn;
+  applyWireframe();
+  syncButtons();
+});
+document.getElementById('btnReset').addEventListener('click', () => rebuild());
+document.getElementById('btnSeed').addEventListener('click', () => {
+  currentSeed = (currentSeed + 17) % 9999;
+  rebuild();
+});
+document.getElementById('btnToggleBase').addEventListener('click', () => {
+  showBase = !showBase;
+  syncButtons();
+  rebuild();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Expose a tiny debug handle for automated screenshot verification
+window.__STUDIO__ = {
+  setMode: (mode, id) => {
+    currentMode = mode;
+    if (id) selectedId = id;
+    syncButtons();
+    rebuild();
+    updateOrbit();
+  },
+  setCamera: (tx, ty, tz, r, theta, phi) => {
+    setCameraView(new THREE.Vector3(tx, ty, tz), r, theta, phi, true);
+    updateOrbit();
+  },
+  setAtmosphere: (p) => { document.getElementById('seasonSelect').value = p; applyAtmosphere(p); },
+  catalog: lib.CATALOG,
+};
+
+// ── Boucle d'animation ───────────────────────────────────────────────────────
+const clock = new THREE.Clock();
+syncButtons();
+rebuild();
+updateOrbit();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const now = clock.elapsedTime;
+  waterUniforms.uTime.value += dt;
+  if (windOn) lib.windUniforms.uTime.value += dt;
+
+  // Animation vivante des nouveaux monuments/décors (éoliennes, pivot, montgolfières, voiliers, lave)
+  stage.traverse((n) => {
+    if (n.name === 'rotor') n.rotation.z -= dt * (windOn ? 1.6 : 0.25);
+    if (n.name === 'bras_pivot') n.rotation.y += dt * 0.28;
+    if (n.userData.floatBase) {
+      const fb = n.userData.floatBase;
+      n.position.y = fb.y + Math.sin(now * 0.9 + fb.p) * 0.16;
+      n.position.x = fb.x + Math.sin(now * 0.35 + fb.p) * 0.12;
+      n.rotation.y = Math.sin(now * 0.4 + fb.p) * 0.25;
+    }
+    if (n.userData.bobBase) {
+      const bb = n.userData.bobBase;
+      n.position.y = bb.y + Math.sin(now * 1.4 + bb.p) * 0.03;
+      n.rotation.z = Math.sin(now * 1.1 + bb.p) * 0.055;
+    }
+  });
+  if (lib.materials.lava) {
+    lib.materials.lava.emissiveIntensity = 1.35 + Math.sin(now * 2.6) * 0.35;
+  }
+
+  if (riverAnim) {
+    riverAnim.time += dt;
+    const t = riverAnim.time;
+    riverAnim.rUniforms.uTime.value = t;
+    riverAnim.rUniforms.uFlow.value = riverFlowSpeed;
+    riverAnim.rWaterMesh.position.y = riverWaterLevel;
+
+    // Nénuphars flottants qui ondulent doucement avec le courant
+    for (const l of riverAnim.lilies) {
+      l.obj.position.y = riverWaterLevel + 0.008 + Math.sin(t * 2.1 + l.phase) * 0.014;
+      l.obj.position.x = l.baseX + Math.sin(t * 0.7 + l.phase) * 0.035 * Math.min(1.5, riverFlowSpeed);
+      l.obj.position.z = l.baseZ + Math.cos(t * 0.9 + l.phase) * 0.028 * Math.min(1.5, riverFlowSpeed);
+      l.obj.rotation.y = l.baseRot + Math.sin(t * 0.6 + l.phase) * 0.14;
+      l.obj.rotation.z = Math.sin(t * 1.5 + l.phase) * 0.04;
+    }
+
+    // Ondes concentriques autour des nénuphars
+    for (const rp of riverAnim.ripples) {
+      const k = (t * (0.28 + riverFlowSpeed * 0.12) + rp.phase) % 1;
+      const sc = 0.7 + k * 2.4;
+      rp.obj.scale.setScalar(sc);
+      rp.obj.position.y = riverWaterLevel + 0.012;
+      rp.mat.opacity = (1 - k) * (1 - k) * 0.34;
+    }
+
+    // ── Poissons sauteurs (arc parabolique, tangente naturelle, queue agitée + éclaboussures) ──
+    for (const j of riverAnim.jumpers) {
+      const cyc = (t + j.offset) % j.period;
+      const inJump = cyc < j.jumpDur;
+      const dx = Math.sin(j.yaw), dz = Math.cos(j.yaw);
+      const startX = j.centerFn(j.zBase) + j.xOff;
+      const startZ = j.zBase;
+
+      if (inJump) {
+        const u = cyc / j.jumpDur; // 0 -> 1
+        const px = startX + dx * j.span * u;
+        const pz = startZ + dz * j.span * u;
+        const py = riverWaterLevel - 0.14 + 4.0 * j.height * u * (1.0 - u);
+        // Dérivée verticale -> tangage nez en haut puis plongeon nez en bas
+        const vy = 4.0 * j.height * (1.0 - 2.0 * u);
+        const pitch = -Math.atan2(vy, j.span * 0.9);
+        j.fish.group.visible = true;
+        j.fish.group.position.set(px, py, pz);
+        j.fish.group.rotation.order = 'YXZ';
+        j.fish.group.rotation.set(pitch, j.yaw, Math.sin(t * 14 + j.offset) * 0.08);
+        j.fish.tailPivot.rotation.y = Math.sin(t * 24 + j.offset) * 0.55;
+      } else {
+        j.fish.group.visible = false;
+      }
+
+      // Éclaboussure à la sortie (u≈0.06) ET à la retombée (u≈0.92)
+      const sinceExit = cyc;
+      const sinceEnter = cyc - j.jumpDur * 0.9;
+      let splashAge = 99, sx = startX, sz = startZ;
+      if (sinceEnter >= 0 && sinceEnter < 0.72) {
+        splashAge = sinceEnter;
+        sx = startX + dx * j.span * 0.94;
+        sz = startZ + dz * j.span * 0.94;
+      } else if (sinceExit >= 0 && sinceExit < 0.58) {
+        splashAge = sinceExit;
+      }
+
+      if (splashAge < 0.72) {
+        const sk = splashAge / 0.72;
+        j.sRing.visible = true;
+        j.sRing.position.set(sx, riverWaterLevel + 0.015, sz);
+        j.sRing.scale.setScalar(0.6 + sk * 3.8);
+        j.sMat.opacity = (1 - sk) * 0.72;
+        for (const d of j.droplets) {
+          d.mesh.visible = sk < 0.78;
+          const r = d.spd * splashAge * 1.15;
+          const dy = 1.45 * splashAge - 2.35 * splashAge * splashAge;
+          d.mesh.position.set(sx + Math.cos(d.ang) * r, riverWaterLevel + Math.max(0.0, dy), sz + Math.sin(d.ang) * r);
+        }
+      } else {
+        j.sRing.visible = false;
+        for (const d of j.droplets) d.mesh.visible = false;
+      }
+    }
+
+    // ── Poissons nageurs sous la surface ──
+    for (const s of riverAnim.swimmers) {
+      const z = ((s.zOff + t * s.speed * Math.max(0.25, riverFlowSpeed) + 8.5) % 17.0) - 8.5;
+      const x = s.centerFn(z) + s.lane + Math.sin(t * 1.4 + s.phase) * 0.22;
+      const dzLook = 0.25;
+      const xNext = s.centerFn(z + dzLook) + s.lane + Math.sin(t * 1.4 + s.phase + 0.1) * 0.22;
+      s.fish.group.position.set(x, riverWaterLevel - 0.11 + Math.sin(t * 2.0 + s.phase) * 0.02, z);
+      s.fish.group.rotation.order = 'YXZ';
+      s.fish.group.rotation.set(0, Math.atan2(xNext - x, dzLook), 0);
+      s.fish.tailPivot.rotation.y = Math.sin(t * 11 + s.phase) * 0.42;
+    }
+
+    // Particules dorées flottant au-dessus de l'eau
+    const mp = riverAnim.motes.geometry.attributes.position;
+    for (let i = 0; i < riverAnim.moteSeed.length; i++) {
+      const ms = riverAnim.moteSeed[i];
+      mp.setXYZ(
+        i,
+        ms.x + Math.sin(t * 0.8 + ms.p) * 0.16,
+        ms.y + Math.sin(t * 1.3 + ms.p * 1.2) * 0.09,
+        ms.z + ((t * 0.25 * riverFlowSpeed + ms.p) % 2.4) - 1.2
+      );
+    }
+    mp.needsUpdate = true;
+  }
+
+  updateOrbit();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

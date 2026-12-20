@@ -1,7 +1,7 @@
 # Cités de l'archipel
 
 City builder sur la carte « France en archipel » de [web_engine_3D](https://github.com/pilou33620/web_engine_3D).
-Vous choisissez une île de départ ; les onze autres sont tenues par des IA qui bâtissent, commercent et rivalisent avec vous.
+Vous choisissez une île de départ ; les douze autres sont tenues par des IA qui bâtissent, commercent et rivalisent avec vous.
 
 ## Jouer
 
@@ -47,6 +47,10 @@ js/reglages-graphismes.js  les graphismes de l'appareil et le menu Graphismes
 js/tuto.js             le tutoriel (ses étapes : ETAPES)
 js/roue.js             la roue des constructions (appui long, au doigt)
 js/monuments.js        les lieux typiques de chaque ville dans son centre-ville
+js/brest.js            l'île de Brest (la treizième île-ville, ajoutée à la carte du moteur) ; les sauvegardes d'avant la reçoivent, tenue par une IA
+js/rendu-modeles.js    les quartiers dessinés par les modèles de js/modeles (chantier, ruine et friche : ceux du moteur), leur nature de près
+                       (allégée à mi-distance, la végétation du moteur au loin), le décor et la vie (voiliers, montgolfières, poissons, phares, train…)
+js/modeles/            les modèles (copies de modeles/, aux effets de surface du moteur : neige, vent, nuit, saisons) et le Grand Théâtre (GLB)
 js/apercus.js          les vignettes des quartiers (img/apercus/, rendus Blender de maquette_blender/) : fiche, palette, roue, onglet Ville, montées de niveau, tutoriel
                        (l'état (m, j…) appartient à jeu.js : les autres modules le lisent par ses exports et le changent par ses fonctions)
 graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation

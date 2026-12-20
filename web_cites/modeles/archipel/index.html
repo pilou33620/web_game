@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carte 3D — Archipel de France (+ Brest) • Three.js</title>
+<style>
+  :root {
+    --bg: rgba(20, 18, 28, 0.80);
+    --card: rgba(255, 245, 232, 0.09);
+    --border: rgba(255, 224, 178, 0.22);
+    --txt: #f8f2e8;
+    --muted: #cbbfb5;
+    --gold: #f0b95b;
+    --gold-dark: #25190d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font: 12.5px/1.36 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--txt); background: #262135;
+  }
+  #canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; }
+  #canvas:active { cursor: grabbing; }
+  .panel {
+    position: fixed; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 13px;
+    backdrop-filter: blur(12px); box-shadow: 0 12px 34px rgba(10, 8, 18, 0.42);
+    z-index: 10;
+  }
+  #topbar {
+    top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px; flex-wrap: nowrap; overflow-x: auto;
+  }
+  #topbar h1 { font-size: 13px; margin: 0 4px 0 2px; white-space: nowrap; color: var(--gold); }
+  .spacer { flex: 1; }
+  button, select, a.nav-link {
+    font: inherit; color: var(--txt);
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 4px 8px; text-decoration: none; cursor: pointer; white-space: nowrap;
+  }
+  button:hover, a.nav-link:hover { background: rgba(240, 185, 91, 0.24); }
+  button.active { background: var(--gold); color: var(--gold-dark); border-color: var(--gold); font-weight: 700; }
+  select { background: #262036; }
+
+  #sidebar {
+    top: 58px; left: 10px; max-height: calc(100% - 72px); width: 204px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #sidebar h2 {
+    margin: 0; padding: 8px 10px 6px; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--gold); border-bottom: 1px solid rgba(255, 224, 178, 0.14);
+  }
+  #cityList { flex: 1; overflow-y: auto; padding: 5px; display: flex; flex-direction: column; gap: 2.5px; }
+  .city-btn {
+    width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between;
+    padding: 4.5px 8px; border-radius: 7px; background: rgba(255, 255, 255, 0.04);
+    border: 1px solid transparent; font-size: 11.5px;
+  }
+  .city-btn:hover { background: rgba(240, 185, 91, 0.22); border-color: rgba(240, 185, 91, 0.35); }
+  .city-btn.active { background: var(--gold); color: var(--gold-dark); font-weight: 700; }
+  .city-btn small { font-size: 9.5px; opacity: 0.72; }
+  .city-btn.brest { border-color: rgba(94, 198, 228, 0.48); }
+
+  #info {
+    top: 58px; right: 10px; width: 244px; padding: 11px;
+  }
+  #info h3 { margin: 0 0 4px; font-size: 14px; color: var(--gold); }
+  #info p { margin: 0 0 8px; font-size: 11.5px; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .stat {
+    background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 224, 178, 0.12);
+    border-radius: 7px; padding: 5px 7px;
+  }
+  .stat b { display: block; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+  #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+  .city-label {
+    position: absolute; left: 0; top: 0; transform: translate(-50%, -100%);
+    padding: 2px 8px; border-radius: 999px;
+    background: rgba(20, 18, 28, 0.76); border: 1px solid rgba(240, 185, 91, 0.48);
+    color: #fff6e6; font-size: 11px; font-weight: 600; white-space: nowrap;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32); pointer-events: auto; cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .city-label:hover { background: var(--gold); color: var(--gold-dark); }
+  .city-label.brest { border-color: #66d4f0; }
+  .city-label small { opacity: 0.76; margin-left: 4px; font-weight: 400; font-size: 9.5px; }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    background: radial-gradient(circle at 50% 45%, #4a3b61, #1e192d); color: var(--txt);
+    font-size: 15px; transition: opacity 0.35s ease;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  .hint {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    padding: 4px 12px; border-radius: 999px; font-size: 11px; color: var(--muted);
+    background: rgba(20, 18, 28, 0.65); backdrop-filter: blur(8px); pointer-events: none; z-index: 5;
+  }
+</style>
+</head>
+<body>
+<div id="loading">
+  <div style="font-size:30px;">🗺️</div>
+  <div>Rendu haute qualité de l'archipel de France (+ Brest)…</div>
+  <div style="font-size:12px;color:#cbbfb5;">Falaises biseautées • Eau fBM multi-teintes • Forêts denses &amp; vent unifié</div>
+</div>
+<canvas id="canvas"></canvas>
+<div id="labels"></div>
+
+<header id="topbar" class="panel">
+  <h1>🗺️ Archipel de France (+ Brest)</h1>
+  <button id="btnOverview" class="active">Vue France</button>
+  <button id="btnLabels" class="active">🏷️ Noms</button>
+  <button id="btnWind" class="active">🍃 Vent</button>
+  <div class="spacer"></div>
+  <select id="selWaterPalette" title="Teinte de l'eau">
+    <option value="lagon">🏝️ Lagon &amp; azur</option>
+    <option value="multi">🌊 Émeraude &amp; ambre</option>
+    <option value="marais">🍂 Marais doré</option>
+    <option value="coucher">🌅 Crépuscule irisé</option>
+  </select>
+  <select id="lightingSelect" title="Ambiance">
+    <option value="doree">☀️ Heure dorée</option>
+    <option value="bleu">🌤️ Ciel bleu</option>
+    <option value="nuit">🌙 Nuit douce</option>
+  </select>
+  <a class="nav-link" href="../quartiers/">🏙️ Quartiers</a>
+  <a class="nav-link" href="../arbres/">🌳 Arbres</a>
+  <a class="nav-link" href="../">⌂ Hub</a>
+</header>
+
+<aside id="sidebar" class="panel">
+  <h2>Îles &amp; Villes (14)</h2>
+  <div id="cityList"></div>
+</aside>
+
+<section id="info" class="panel">
+  <h3 id="infoTitle">France en archipel</h3>
+  <p id="infoDesc">Rendu harmonisé sur l'onglet Arbres &amp; Rivière : falaises blanches dégradées et biseautées, rivières fBM creusées avec flore aquatique et poissons sauteurs, forêts denses animées par le vent et les 13 centres-villes (dont Brest).</p>
+  <div class="stats">
+    <div class="stat"><b id="stIslands">14</b><span>Îles</span></div>
+    <div class="stat"><b id="stCentres">13</b><span>Centres-villes</span></div>
+    <div class="stat"><b id="stModels">—</b><span>Éléments posés</span></div>
+    <div class="stat"><b id="stHex">—</b><span>Hexagones</span></div>
+  </div>
+</section>
+
+<div class="hint">Glisser : orbiter • Molette : zoomer • Clic droit / Shift+glisser : déplacer • Cliquer une ville pour zoomer</div>
+
+<script type="module">
+import * as THREE from '../../graphismes/three/three.module.js';
+import { createCatalogue } from '../quartiers/catalogue.js';
+import { createTreeLibrary } from '../arbres/arbres_forets.js';
+import { buildArchipelGrid, CITY_DISTRICTS, makeRng, hexDist } from './archipel_data.js';
+
+// ── Renderer (identique au studio Arbres & Rivière) ──────────────────────────
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const fog = new THREE.FogExp2(0xe6cfb0, 0.0046);
+scene.fog = fog;
+
+// Dôme ciel heure dorée avec halo solaire (identique à arbres/index.html)
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    uTop: { value: new THREE.Color(0x9b86b0) },
+    uMid: { value: new THREE.Color(0xf0caa2) },
+    uBot: { value: new THREE.Color(0xf7e8c6) },
+    uSunDir: { value: new THREE.Vector3(-0.58, 0.42, -0.68).normalize() },
+    uSunCol: { value: new THREE.Color(0xfff0c8) },
+  },
+  vertexShader: `varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform vec3 uTop, uMid, uBot, uSunDir, uSunCol;
+    varying vec3 vDir;
+    void main(){
+      float h = clamp(vDir.y, -0.2, 1.0);
+      vec3 col = h < 0.16 ? mix(uBot, uMid, smoothstep(-0.16, 0.16, h)) : mix(uMid, uTop, smoothstep(0.16, 0.85, h));
+      float sunGlow = pow(max(dot(normalize(vDir), uSunDir), 0.0), 10.0);
+      col += uSunCol * sunGlow * 0.36;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(360, 32, 20), skyMat));
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.3, 720);
+
+// Éclairage chaleureux heure dorée + ombres dynamiques haute précision
+const hemi = new THREE.HemisphereLight(0xfbe8d2, 0x7d688e, 1.15);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xffe4ad, 2.45);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 2;
+sun.shadow.camera.far = 210;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+scene.add(sun);
+scene.add(sun.target);
+
+const rim = new THREE.DirectionalLight(0xdfbfea, 0.72);
+rim.position.set(55, 28, -50);
+scene.add(rim);
+
+// Nuages cumulus dorés à l'horizon (style arbres/index.html)
+const cloudGroup = new THREE.Group();
+const cloudMat = new THREE.MeshStandardMaterial({
+  color: 0xfff5e4, roughness: 0.95, metalness: 0.0, emissive: 0xffd2a0, emissiveIntensity: 0.28,
+});
+[
+  [-92, 22, -135, 9.5], [-42, 18, -148, 8.0], [18, 23, -150, 9.0], [82, 19, -136, 8.8],
+  [-128, 17, -65, 8.2], [126, 20, -58, 8.5], [-115, 21, 72, 7.2], [112, 19, 88, 7.8],
+].forEach(([cx, cy, cz, sc], idx) => {
+  const cg = new THREE.Group();
+  [[0,0,0,1.5],[1.2,-0.25,0.2,1.05],[-1.3,-0.2,-0.1,1.15],[0.5,0.55,-0.15,0.95],[-0.55,0.48,0.2,0.9],[2.1,-0.45,0.1,0.75]]
+    .forEach(([px, py, pz, r]) => {
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), cloudMat);
+      m.position.set(px, py, pz);
+      m.scale.set(1.24, 0.80, 0.92);
+      cg.add(m);
+    });
+  cg.position.set(cx, cy, cz);
+  cg.scale.setScalar(sc);
+  cg.rotation.y = idx * 0.48;
+  cloudGroup.add(cg);
+});
+scene.add(cloudGroup);
+
+// ── Fond marin sablonneux + Océan & Rivières animés 4-teintes fBM ───────────
+const seabed = new THREE.Mesh(
+  new THREE.CircleGeometry(320, 64).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x3a647a, roughness: 0.96, metalness: 0.0 })
+);
+seabed.position.y = -0.58;
+seabed.receiveShadow = true;
+scene.add(seabed);
+
+const WATER_PALETTES = {
+  lagon:   { shallow: 0x8ccab4, mid: 0x2ec7bf, current: 0x1d8fc9, deep: 0x24559e, foam: 0xfbf8f0 },
+  multi:   { shallow: 0xb07c46, mid: 0x3ea89b, current: 0x317bc2, deep: 0x4b478a, foam: 0xfbf4e4 },
+  marais:  { shallow: 0xa46c40, mid: 0x6f735e, current: 0x5d628c, deep: 0x4e4276, foam: 0xf5ebd6 },
+  coucher: { shallow: 0xd18a58, mid: 0x9e6f96, current: 0x5e62a8, deep: 0x3f3770, foam: 0xffe8cf },
+};
+
+const waterUniforms = {
+  uTime: { value: 0 },
+  uShallow: { value: new THREE.Color(WATER_PALETTES.lagon.shallow) },
+  uMid: { value: new THREE.Color(WATER_PALETTES.lagon.mid) },
+  uCurrent: { value: new THREE.Color(WATER_PALETTES.lagon.current) },
+  uDeep: { value: new THREE.Color(WATER_PALETTES.lagon.deep) },
+  uFoam: { value: new THREE.Color(WATER_PALETTES.lagon.foam) },
+  uFogColor: { value: new THREE.Color(0xe6cfb0) },
+  uSunDir: { value: new THREE.Vector3(-0.52, 0.62, 0.45).normalize() },
+};
+
+const waterMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  uniforms: waterUniforms,
+  vertexShader: `
+    uniform float uTime;
+    varying vec3 vW;
+    void main(){
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      wp.y += sin(wp.x * 0.48 + uTime * 1.15) * cos(wp.z * 0.42 + uTime * 0.85) * 0.014;
+      vW = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform vec3 uShallow, uMid, uCurrent, uDeep, uFoam, uFogColor, uSunDir;
+    varying vec3 vW;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    float noise(vec2 p){
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1,0)), u.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), u.x), u.y);
+    }
+    float fbm(vec2 p){
+      float v = 0.0, a = 0.5;
+      mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+      for(int i = 0; i < 4; i++){ v += a * noise(p); p = rot * p * 2.04; a *= 0.5; }
+      return v;
+    }
+    void main(){
+      vec2 uv = vW.xz * 0.14;
+      float n1 = fbm(uv + vec2(uTime * 0.04, -uTime * 0.03));
+      float n2 = fbm(uv * 2.1 - vec2(uTime * 0.032, -uTime * 0.025) + n1 * 0.72);
+      float t = clamp(n1 * 0.62 + n2 * 0.38, 0.0, 1.0);
+
+      vec3 col = mix(uDeep, uCurrent, smoothstep(0.18, 0.46, t));
+      col = mix(col, uMid, smoothstep(0.46, 0.70, t));
+      col = mix(col, uShallow, smoothstep(0.76, 0.96, t) * 0.52);
+
+      // Fines crêtes d'écume organiques
+      float foam = smoothstep(0.72, 0.88, n2) * smoothstep(0.32, 0.72, n1);
+      col = mix(col, uFoam, foam * 0.28);
+
+      // Fresnel & scintillement solaire
+      vec3 n = normalize(vec3((n2 - 0.5) * 0.15, 1.0, (n1 - 0.5) * 0.15));
+      vec3 v = normalize(cameraPosition - vW);
+      float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.2);
+      col = mix(col, mix(uFoam, vec3(0.95, 0.88, 0.78), 0.4), fresnel * 0.22);
+      float spec = pow(max(dot(reflect(-uSunDir, n), v), 0.0), 40.0);
+      col += vec3(1.0, 0.92, 0.74) * spec * 0.48;
+
+      // Horizon fondu sans couture dans la brume dorée
+      float d = length(vW.xz);
+      col = mix(col, mix(uDeep, uCurrent, 0.22), smoothstep(70.0, 165.0, d));
+      float fogMix = smoothstep(95.0, 260.0, d);
+      col = mix(col, uFogColor, fogMix);
+      gl_FragColor = vec4(col, mix(0.84, 1.0, fogMix));
+    }
+  `,
+});
+const waterPlane = new THREE.Mesh(new THREE.CircleGeometry(310, 72).rotateX(-Math.PI / 2), waterMat);
+waterPlane.position.y = 0.06;
+scene.add(waterPlane);
+
+// ── Initialisation des 2 bibliothèques 3D ────────────────────────────────────
+const cat = createCatalogue(THREE);
+const lib = createTreeLibrary(THREE);
+lib.enableWindShader();
+
+const worldData = buildArchipelGrid();
+const { islands, landCells, riverCells, shallowCells, riverSegments, volcanoCell, get, DIRS } = worldData;
+
+const rng = makeRng('archipel-v3-rich');
+let placedModelsCount = 0;
+
+// ── Helper vertex-color merge pour des falaises biseautées ultra propres ────
+function colorizeHex(raw, fn) {
+  const g = raw.index ? raw.toNonIndexed() : raw.clone();
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const pos = g.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    fn(pos.getX(i), pos.getY(i), pos.getZ(i), c);
+    cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  return g;
+}
+function mergeGeos(list) {
+  let total = 0;
+  for (const g of list) total += g.attributes.position.count;
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+  let off = 0;
+  for (const g of list) {
+    const n = g.attributes.position.count;
+    pos.set(g.attributes.position.array, off * 3);
+    nor.set(g.attributes.normal.array, off * 3);
+    col.set(g.attributes.color.array, off * 3);
+    off += n;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return out;
+}
+
+// 1. Falaises hexagonales pointy-top blanches à dégradé lavande & biseau lumineux
+//    (exactement le style de arbres_forets.js / commun.js — NO rotateY(PI/6)!)
+const cliffBot = new THREE.Color(0x9e95b8);
+const cliffTop = new THREE.Color(0xf8f4fb);
+const wallGeo = colorizeHex(
+  new THREE.CylinderGeometry(0.998, 0.998, 1.0, 6).translate(0, -0.5, 0),
+  (_x, y, _z, out) => {
+    out.copy(cliffBot).lerp(cliffTop, Math.max(0, Math.min(1, y + 1.0)) * 0.88 + 0.12);
+  }
+);
+const cliffMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.0, flatShading: true });
+const bevelGeo = colorizeHex(
+  new THREE.CylinderGeometry(0.985, 0.998, 0.048, 6).translate(0, 0.008, 0),
+  (_x, y, _z, out) => {
+    out.setHex(0xd6d2e4).lerp(new THREE.Color(0xfbf8ff), Math.max(0, Math.min(1, (y + 0.016) / 0.048)));
+  }
+);
+const bevelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.0, flatShading: true });
+
+// Sol intérieur subtilement dégradé radialement (comme hexBase dans arbres_forets.js)
+const soilGeo = colorizeHex(
+  new THREE.CylinderGeometry(0.928, 0.928, 0.032, 6).translate(0, 0.018, 0),
+  (x, _y, z, out) => {
+    const r = Math.min(1, Math.hypot(x, z) / 0.93);
+    out.setHex(0xffffff).multiplyScalar(0.84 + 0.16 * (1 - r));
+  }
+);
+const soilMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0, flatShading: true });
+
+const BIOME_SOIL = {
+  beach: 0xe6be8a,
+  grass: 0x82ab42,
+  meadow: 0x9ec04e,
+  forest: 0x5c8032,
+  rock: 0x8c8791,
+  snow: 0xf4f6fb,
+  volcanic: 0x3b3544,
+};
+
+const cliffInst = new THREE.InstancedMesh(wallGeo, cliffMat, landCells.length);
+const bevelInst = new THREE.InstancedMesh(bevelGeo, bevelMat, landCells.length);
+const soilInst = new THREE.InstancedMesh(soilGeo, soilMat, landCells.length);
+cliffInst.castShadow = true; cliffInst.receiveShadow = true;
+bevelInst.receiveShadow = true;
+soilInst.receiveShadow = true;
+
+const dummy = new THREE.Object3D();
+const tmpCol = new THREE.Color();
+landCells.forEach((c, i) => {
+  const cliffH = c.h + 0.65;
+  dummy.position.set(c.x, c.h, c.z);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1, cliffH, 1);
+  dummy.updateMatrix();
+  cliffInst.setMatrixAt(i, dummy.matrix);
+  tmpCol.setHex(c.biome === 'volcanic' ? 0x625a70 : c.biome === 'snow' ? 0xf2f4fc : 0xffffff);
+  cliffInst.setColorAt(i, tmpCol);
+
+  dummy.scale.set(1, 1, 1);
+  dummy.position.set(c.x, c.h, c.z);
+  dummy.updateMatrix();
+  bevelInst.setMatrixAt(i, dummy.matrix);
+  bevelInst.setColorAt(i, tmpCol);
+
+  soilInst.setMatrixAt(i, dummy.matrix);
+  tmpCol.setHex(BIOME_SOIL[c.biome] ?? 0x82ab42);
+  if (c.biome === 'grass' || c.biome === 'meadow' || c.biome === 'forest') {
+    tmpCol.offsetHSL((rng() - 0.5) * 0.03, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.05);
+  }
+  soilInst.setColorAt(i, tmpCol);
+});
+cliffInst.instanceMatrix.needsUpdate = true;
+bevelInst.instanceMatrix.needsUpdate = true;
+soilInst.instanceMatrix.needsUpdate = true;
+cliffInst.instanceColor.needsUpdate = true;
+bevelInst.instanceColor.needsUpdate = true;
+soilInst.instanceColor.needsUpdate = true;
+scene.add(cliffInst, bevelInst, soilInst);
+
+// 2. Lits de rivières ambrés & hauts-fonds côtiers turquoise (sous la nappe d'eau fBM !)
+const bedGeo = new THREE.CylinderGeometry(1.04, 1.08, 0.06, 6);
+const bedMat = new THREE.MeshStandardMaterial({ color: 0xb68c5c, roughness: 0.96 });
+const riverBedInst = new THREE.InstancedMesh(bedGeo, bedMat, riverCells.length);
+riverCells.forEach((c, i) => {
+  dummy.position.set(c.x, -0.14, c.z);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1, 1, 1);
+  dummy.updateMatrix();
+  riverBedInst.setMatrixAt(i, dummy.matrix);
+});
+riverBedInst.instanceMatrix.needsUpdate = true;
+scene.add(riverBedInst);
+
+// Plateau côtier sablonneux immergé (donne le magnifique halo lagon/turquoise naturel !)
+const shelfGeo = new THREE.CylinderGeometry(1.08, 1.18, 0.05, 6);
+const shelfMat = new THREE.MeshStandardMaterial({ color: 0xdcc08c, roughness: 0.95, transparent: true, opacity: 0.55 });
+const shelfInst = new THREE.InstancedMesh(shelfGeo, shelfMat, shallowCells.length);
+shallowCells.forEach((c, i) => {
+  dummy.position.set(c.x, -0.16, c.z);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1, 1, 1);
+  dummy.updateMatrix();
+  shelfInst.setMatrixAt(i, dummy.matrix);
+});
+shelfInst.instanceMatrix.needsUpdate = true;
+scene.add(shelfInst);
+
+// ── Groupes d'animations & helpers ───────────────────────────────────────────
+const boats = [];
+const balloons = [];
+const birdsOrbits = [];
+const jumpingFish = [];
+const bobProps = [];
+const movingCars = [];
+const trainLoops = [];
+const worldProps = new THREE.Group();
+scene.add(worldProps);
+
+// Cache de 4 variantes par biome de arbres_forets.js → rendu ultra riche & chargement instantané !
+const forestCache = new Map();
+function getForestHex(type, variantIdx) {
+  const key = `${type}_${variantIdx % 4}`;
+  if (!forestCache.has(key)) {
+    const g = lib.createForestHex(type, 101 + (variantIdx % 4) * 37, { includeBase: false });
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    forestCache.set(key, g);
+  }
+  return forestCache.get(key).clone(true);
+}
+
+// Poisson stylisé multi-segments (repris de arbres/index.html)
+function createFish(bodyHex = 0xff7a3d, bellyHex = 0xffe4b8, scale = 1.0) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.3, metalness: 0.2, emissive: bodyHex, emissiveIntensity: 0.16 });
+  const finMat = new THREE.MeshStandardMaterial({ color: bellyHex, roughness: 0.4, side: THREE.DoubleSide });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mat);
+  body.scale.set(0.58, 0.78, 1.85);
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 4), finMat);
+  dorsal.position.set(0, 0.075, -0.02); dorsal.rotation.x = -0.35;
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.15, 4), finMat);
+  tail.position.set(0, 0, -0.19); tail.rotation.x = -Math.PI / 2; tail.scale.set(0.28, 1, 1);
+  g.add(body, dorsal, tail);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+const splashGeo = new THREE.RingGeometry(0.08, 0.14, 16).rotateX(-Math.PI / 2);
+
+function placeDistrict(id, cell, rotY = 0) {
+  const g = cat.createById(id, Math.floor(rng() * 9999), { includeBase: false });
+  g.position.set(cell.x, cell.h + 0.032, cell.z);
+  g.rotation.y = rotY;
+  worldProps.add(g);
+  cell.used = true;
+  placedModelsCount++;
+  return g;
+}
+
+// 3. Les 13 centres-villes personnalisés (dont BREST) + tous les quartiers !
+for (const v of islands) {
+  if (v.decor || !v.cell) continue;
+  placeDistrict(v.id, v.cell, 0);
+
+  const list = CITY_DISTRICTS[v.nom] || [];
+  const avail = v.cells
+    .filter((c) => !c.used && !c.mont && !c.river)
+    .sort((a, b) => hexDist(a.q, a.r, v.cell.q, v.cell.r) - hexDist(b.q, b.r, v.cell.q, v.cell.r));
+
+  for (const distId of list) {
+    const isCoastal = distId.startsWith('port_') || distId.includes('digue') || distId.includes('marina') || distId.includes('gardecotes');
+    const idx = isCoastal ? avail.findIndex((c) => !c.used && c.coast) : avail.findIndex((c) => !c.used);
+    const chosen = idx >= 0 ? avail[idx] : avail.find((c) => !c.used);
+    if (!chosen) continue;
+    let ry = Math.floor(rng() * 6) * (Math.PI / 3);
+    if (isCoastal && chosen.coast) {
+      for (let d = 0; d < 6; d++) {
+        const [dq, dr] = DIRS[d];
+        const n = get(chosen.q + dq, chosen.r + dr);
+        if (!n || n.h < 0) { ry = d * (Math.PI / 3); break; }
+      }
+    }
+    placeDistrict(distId, chosen, ry);
+  }
+
+  // Routes modulaires & voitures le long des abords de la ville
+  const roadSlots = avail.filter((c) => !c.used && !c.coast && hexDist(c.q, c.r, v.cell.q, v.cell.r) <= 3).slice(0, 2);
+  for (const rc of roadSlots) {
+    const rId = rng() < 0.35 ? 'route_t' : rng() < 0.55 ? 'route_stop' : 'route_droite';
+    const rg = placeDistrict(rId, rc, Math.floor(rng() * 6) * (Math.PI / 3));
+    // Petits arbres & buissons en bordure de route pour fondre le tronçon dans le paysage
+    for (const [ox, oz] of [[-0.58, -0.45], [0.58, 0.45]]) {
+      const tr = lib.createById(rng() < 0.6 ? 'feuillu_olive' : 'buisson_fleur', Math.floor(rng() * 999));
+      tr.position.set(ox, 0.0, oz);
+      tr.scale.setScalar(0.65 + rng() * 0.22);
+      rg.add(tr);
+    }
+    if (rId === 'route_droite') {
+      const car = cat.createById(rng.pick(['voiture_rouge', 'voiture_bleue', 'voiture_blanche', 'voiture_jaune', 'voiture_verte']), 1, { includeBase: false });
+      car.position.set(rc.x, rc.h + 0.045, rc.z);
+      worldProps.add(car);
+      movingCars.push({ obj: car, x: rc.x, z: rc.z, phase: rng() * Math.PI * 2, speed: 0.7 + rng() * 0.5 });
+      placedModelsCount++;
+    }
+  }
+}
+
+// 4. Puy de Dôme (Clermont-Ferrand) : lave, fumée, braises, roches volcaniques & sapins calcinés
+if (volcanoCell) {
+  const lava = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.78, 0.08, 7),
+    new THREE.MeshStandardMaterial({ color: 0xff6218, emissive: 0xff4500, emissiveIntensity: 1.55, roughness: 0.38 })
+  );
+  lava.position.set(volcanoCell.x, volcanoCell.h + 0.04, volcanoCell.z);
+  worldProps.add(lava);
+
+  const smoke = cat.createById('fumee_volcan', 1, { includeBase: false });
+  smoke.position.set(volcanoCell.x, volcanoCell.h + 0.14, volcanoCell.z);
+  smoke.scale.setScalar(1.45);
+  worldProps.add(smoke);
+
+  const embers = cat.createById('braises', 2, { includeBase: false });
+  embers.position.set(volcanoCell.x, volcanoCell.h + 0.12, volcanoCell.z);
+  embers.scale.setScalar(1.3);
+  worldProps.add(embers);
+  placedModelsCount += 2;
+
+  for (const [dq, dr] of DIRS) {
+    const n = get(volcanoCell.q + dq, volcanoCell.r + dr);
+    if (!n || n.h < 0 || n.used) continue;
+    const vf = getForestHex('volcan', Math.floor(rng() * 4));
+    vf.position.set(n.x, n.h + 0.032, n.z);
+    vf.rotation.y = Math.floor(rng() * 6) * (Math.PI / 3);
+    worldProps.add(vf);
+    const dead = cat.createById('sapin_calcine', Math.floor(rng() * 999), { includeBase: false });
+    dead.position.set(n.x + 0.28, n.h + 0.032, n.z - 0.18);
+    dead.scale.setScalar(0.88);
+    worldProps.add(dead);
+    n.used = true;
+    placedModelsCount += 2;
+  }
+}
+
+// 5. Flore aquatique riche dans LES RIVIÈRES creusées (nénuphars, massettes, sarracénies, pampa)
+riverCells.forEach((rc, i) => {
+  if (i % 2 === 0) {
+    const np = lib.createById('nenuphar', i * 17 + 3);
+    np.position.set(rc.x + (rng() - 0.5) * 0.65, 0.068, rc.z + (rng() - 0.5) * 0.65);
+    np.scale.setScalar(0.85 + rng() * 0.35);
+    worldProps.add(np);
+    placedModelsCount++;
+  }
+  if (i % 3 === 1) {
+    const ms = lib.createById(rng() < 0.55 ? 'massette' : 'sarracenie', i * 29 + 5);
+    ms.position.set(rc.x + (rng() - 0.5) * 0.58, 0.02, rc.z + (rng() - 0.5) * 0.58);
+    ms.scale.setScalar(0.88 + rng() * 0.28);
+    worldProps.add(ms);
+    placedModelsCount++;
+  }
+});
+
+// Poissons sauteurs stylisés avec ondes d'écume dans les rivières & estuaires !
+riverSegments.forEach((seg, i) => {
+  const p = seg.pts[Math.floor(seg.pts.length * 0.5)];
+  if (!p) return;
+  const colPair = i % 3 === 0 ? [0xff7a3d, 0xffe4b8] : i % 3 === 1 ? [0xf5b841, 0xfff2cf] : [0xe85a6a, 0xffd6d6];
+  const fish = createFish(colPair[0], colPair[1], 1.15);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xfbf8f0, transparent: true, opacity: 0, depthWrite: false });
+  const ring = new THREE.Mesh(splashGeo, ringMat);
+  ring.position.set(p[0], 0.072, p[1]);
+  worldProps.add(fish, ring);
+  jumpingFish.push({ obj: fish, ring, ringMat, x: p[0], z: p[1], phase: i * 1.41, angle: rng() * Math.PI * 2 });
+});
+
+// 6. Végétation ULTRA DENSE — zéro hexagone vide !
+const FREE_PROPS = [
+  'arbre_fleuri_rose', 'arbre_fleuri_blanc', 'parc_fontaine',
+  'sculpture_fleche', 'place_lumineuse', 'pylone_ht', 'ferme_solaire',
+  'station_radar', 'chateau_eau_treillis', 'lampadaire_jour', 'lampadaire_nuit',
+];
+let propIdx = 0;
+
+for (const c of landCells) {
+  if (c.used || c.biome === 'volcanic') continue;
+  const south = c.z > 5;
+  const west = c.x < -8;
+
+  // Petits îlots côtiers -> phares emblématiques
+  if (c.islet) {
+    const ph = lib.createById('phare', Math.floor(rng() * 999));
+    ph.position.set(c.x, c.h + 0.032, c.z);
+    ph.scale.setScalar(0.95);
+    worldProps.add(ph);
+    c.used = true;
+    placedModelsCount++;
+    continue;
+  }
+
+  // Plages -> foret_plage / cabane_plage / palmiers
+  if (c.biome === 'beach') {
+    if (rng() < 0.22) {
+      const cab = cat.createById('cabane_plage', Math.floor(rng() * 999), { includeBase: false });
+      cab.position.set(c.x, c.h + 0.032, c.z);
+      cab.rotation.y = rng() * Math.PI * 2;
+      worldProps.add(cab);
+      const p = lib.createById('palmier', Math.floor(rng() * 999));
+      p.position.set(c.x + 0.36, c.h + 0.032, c.z - 0.24);
+      p.scale.setScalar(0.85);
+      worldProps.add(p);
+      placedModelsCount += 2;
+    } else {
+      const fp = getForestHex(rng() < 0.72 ? 'plage' : 'palmeraie', Math.floor(rng() * 4));
+      fp.position.set(c.x, c.h + 0.032, c.z);
+      fp.rotation.y = Math.floor(rng() * 6) * (Math.PI / 3);
+      worldProps.add(fp);
+      placedModelsCount++;
+    }
+    c.used = true;
+    continue;
+  }
+
+  // Sommets enneigés : rochers + rares sapins jeunes en contrebas
+  if (c.biome === 'snow') {
+    if (rng() < 0.45) {
+      const rk = lib.createById('rocher', Math.floor(rng() * 999));
+      rk.position.set(c.x + (rng() - 0.5) * 0.35, c.h + 0.03, c.z + (rng() - 0.5) * 0.35);
+      rk.scale.setScalar(0.8 + rng() * 0.35);
+      worldProps.add(rk);
+      placedModelsCount++;
+    }
+    c.used = true;
+    continue;
+  }
+
+  // Roche montagneuse : rochers + conifères épars
+  if (c.biome === 'rock') {
+    const rk = lib.createById('rocher', Math.floor(rng() * 999));
+    rk.position.set(c.x + (rng() - 0.5) * 0.35, c.h + 0.03, c.z + (rng() - 0.5) * 0.35);
+    rk.scale.setScalar(0.85 + rng() * 0.4);
+    worldProps.add(rk);
+    const sp = lib.createById('sapin_jeune', Math.floor(rng() * 999));
+    sp.position.set(c.x - 0.25, c.h + 0.03, c.z + 0.25);
+    worldProps.add(sp);
+    c.used = true;
+    placedModelsCount += 2;
+    continue;
+  }
+
+  // Placer les 11 props techniques & monuments restants
+  if (!c.mont && propIdx < FREE_PROPS.length && rng() < 0.065) {
+    const pid = FREE_PROPS[propIdx++];
+    const p = cat.createById(pid, Math.floor(rng() * 999), { includeBase: false });
+    p.position.set(c.x, c.h + 0.032, c.z);
+    p.rotation.y = Math.floor(rng() * 6) * (Math.PI / 3);
+    worldProps.add(p);
+    c.used = true;
+    placedModelsCount++;
+    continue;
+  }
+
+  // Quelques éoliennes côtières + oiseaux qui tournent autour
+  if (!c.mont && c.coast && rng() < 0.055) {
+    const eol = lib.createById('eolienne', Math.floor(rng() * 999));
+    eol.position.set(c.x, c.h + 0.032, c.z);
+    eol.scale.setScalar(0.95);
+    worldProps.add(eol);
+    c.used = true;
+    placedModelsCount++;
+    if (birdsOrbits.length < 7) {
+      const bo = cat.createById('oiseaux', Math.floor(rng() * 999), { includeBase: false });
+      worldProps.add(bo);
+      birdsOrbits.push({ obj: bo, cx: c.x, cz: c.z, cy: c.h + 1.45 + rng() * 0.45, r: 1.7 + rng() * 1.1, speed: 0.44 + rng() * 0.24, phase: rng() * Math.PI * 2 });
+    }
+    continue;
+  }
+
+  // TOUT le reste des hexagones reçoit un vrai biome forestier/agricole complet !
+  let type = 'feuillue';
+  if (c.biome === 'forest') {
+    type = (c.owner?.corse || south)
+      ? rng.pick(['palmeraie', 'parc_cypres', 'mixte', 'coniferes'])
+      : west
+        ? rng.pick(['feuillue', 'mixte', 'coniferes'])
+        : rng.pick(['feuillue', 'coniferes', 'mixte']);
+  } else if (c.biome === 'meadow') {
+    type = (c.owner?.nom === 'Bordeaux' || c.owner?.nom === 'Montpellier' || c.owner?.nom === 'Toulouse')
+      ? rng.pick(['vigne', 'verger', 'prairie', 'ble'])
+      : (c.owner?.nom === 'Lille' || c.owner?.nom === 'Paris')
+        ? rng.pick(['ble', 'pivot', 'prairie'])
+        : rng.pick(['prairie', 'ble', 'verger', 'parc_cypres', 'marais']);
+  } else {
+    type = south
+      ? rng.pick(['parc_cypres', 'palmeraie', 'verger', 'vigne', 'prairie'])
+      : rng.pick(['prairie', 'ble', 'mixte', 'feuillue', 'pivot']);
+  }
+
+  const hexForest = getForestHex(type, Math.floor(rng() * 4));
+  hexForest.position.set(c.x, c.h + 0.032, c.z);
+  hexForest.rotation.y = Math.floor(rng() * 6) * (Math.PI / 3);
+  worldProps.add(hexForest);
+  c.used = true;
+  placedModelsCount++;
+}
+
+// Grand phare de Brest face à la rade + Biodôme sur la Corse !
+const brest = islands.find((v) => v.nom === 'Brest');
+if (brest) {
+  const bc = brest.cells.find((c) => c.coast && !c.mont) || brest.cells[0];
+  if (bc) {
+    const ph = lib.createById('phare', 99);
+    ph.position.set(bc.x + 0.35, bc.h + 0.032, bc.z + 0.35);
+    ph.scale.setScalar(1.12);
+    worldProps.add(ph);
+    placedModelsCount++;
+  }
+}
+const corse = islands.find((v) => v.nom === 'Corse');
+if (corse) {
+  const bc = corse.cells.find((c) => c.coast && c.h < 0.65);
+  if (bc) {
+    const bd = lib.createById('biodome', 7);
+    bd.position.set(bc.x, bc.h + 0.04, bc.z);
+    bd.scale.setScalar(0.95);
+    worldProps.add(bd);
+    placedModelsCount++;
+  }
+}
+
+// 7. Vie côtière : coraux, algues, bouées, barques, pontons, voiliers & montgolfières
+const waterPick = [...shallowCells];
+for (let i = waterPick.length - 1; i > 0; i--) {
+  const j = Math.floor(rng() * (i + 1));
+  [waterPick[i], waterPick[j]] = [waterPick[j], waterPick[i]];
+}
+waterPick.slice(0, 30).forEach((sc, i) => {
+  if (i < 8) {
+    const cr = cat.createById('corail', i, { includeBase: false });
+    cr.position.set(sc.x, -0.06, sc.z);
+    worldProps.add(cr);
+  } else if (i < 15) {
+    const al = cat.createById('algues', i, { includeBase: false });
+    al.position.set(sc.x, -0.08, sc.z);
+    worldProps.add(al);
+  } else if (i < 22) {
+    const by = cat.createById('bouee', i, { includeBase: false });
+    by.position.set(sc.x, 0.06, sc.z);
+    worldProps.add(by);
+    bobProps.push({ obj: by, baseY: 0.06, phase: rng() * Math.PI * 2 });
+  } else {
+    const bq = cat.createById('barque', i, { includeBase: false });
+    bq.position.set(sc.x, 0.07, sc.z);
+    bq.rotation.y = rng() * Math.PI * 2;
+    worldProps.add(bq);
+    bobProps.push({ obj: bq, baseY: 0.07, phase: rng() * Math.PI * 2 });
+  }
+  placedModelsCount++;
+});
+
+// Voiliers naviguant strictement au large sur le lagon (sans couper les terres)
+for (let i = 0; i < 14; i++) {
+  const isl = islands[i % islands.length];
+  const a = rng() * Math.PI * 2;
+  const rad = isl.rad * 1.44 + rng.range(2.2, 4.2);
+  const s = lib.createById('voilier', i + 3);
+  s.scale.setScalar(1.08);
+  worldProps.add(s);
+  boats.push({ obj: s, cx: isl.x, cz: isl.z, r: rad, angle: a, speed: (0.09 + rng() * 0.08) * (i % 2 ? 1 : -1) });
+  placedModelsCount++;
+}
+
+// Montgolfières au-dessus des grandes villes
+['Paris', 'Nantes', 'Bordeaux', 'Clermont-Ferrand', 'Strasbourg', 'Lyon', 'Brest', 'Toulouse'].forEach((nom, i) => {
+  const isl = islands.find((v) => v.nom === nom);
+  if (!isl) return;
+  const bal = lib.createById('montgolfiere', i * 13 + 5);
+  bal.scale.setScalar(1.18);
+  worldProps.add(bal);
+  balloons.push({ obj: bal, cx: isl.x, cz: isl.z, r: 2.0 + rng() * 2.4, baseY: 3.1 + rng() * 1.4, angle: rng() * Math.PI * 2, speed: 0.14 + rng() * 0.08 });
+  placedModelsCount++;
+});
+
+// Train côtier animé sur viaduc propre à piliers autour de Paris
+const paris = islands.find((v) => v.nom === 'Paris');
+if (paris) {
+  const rLoop = paris.rad * 1.07 + 1.45;
+  const railRing = new THREE.Group();
+  const segs = 32;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const rl = cat.createById('rail_droit', i, { includeBase: false });
+    rl.position.set(paris.x + Math.cos(a) * rLoop, 0.24, paris.z + Math.sin(a) * rLoop);
+    rl.rotation.y = -a + Math.PI * 0.5;
+    rl.scale.setScalar(0.96);
+    railRing.add(rl);
+  }
+  const deck = new THREE.Mesh(
+    new THREE.TorusGeometry(rLoop, 0.09, 6, 72).rotateX(Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xeae5db, roughness: 0.86 })
+  );
+  deck.scale.set(1, 0.45, 1);
+  deck.position.set(paris.x, 0.21, paris.z);
+  railRing.add(deck);
+  const pilGeo = new THREE.CylinderGeometry(0.11, 0.15, 0.92, 6);
+  const pilMat = new THREE.MeshStandardMaterial({ color: 0xd5cfe3, roughness: 0.88 });
+  for (let i = 0; i < segs; i += 2) {
+    const a = (i / segs) * Math.PI * 2;
+    const pil = new THREE.Mesh(pilGeo, pilMat);
+    pil.position.set(paris.x + Math.cos(a) * rLoop, -0.25, paris.z + Math.sin(a) * rLoop);
+    pil.castShadow = true; pil.receiveShadow = true;
+    railRing.add(pil);
+  }
+  worldProps.add(railRing);
+
+  const train = new THREE.Group();
+  const loco = cat.createById('locomotive', 1, { includeBase: false });
+  const w1 = cat.createById('wagon_vert', 2, { includeBase: false });
+  const w2 = cat.createById('wagon_rouge', 3, { includeBase: false });
+  loco.position.x = 0; w1.position.x = -0.92; w2.position.x = -1.78;
+  train.add(loco, w1, w2);
+  train.scale.setScalar(0.84);
+  worldProps.add(train);
+  trainLoops.push({ obj: train, cx: paris.x, cz: paris.z, r: rLoop, y: 0.27, speed: 0.22 });
+  placedModelsCount += 3;
+}
+
+// Mise à jour des compteurs
+document.getElementById('stModels').textContent = placedModelsCount.toLocaleString('fr-FR');
+document.getElementById('stHex').textContent = (landCells.length + riverCells.length).toLocaleString('fr-FR');
+
+// ── Contrôleur d'orbite amorti & ombres dynamiques ───────────────────────────
+const orbit = {
+  t: new THREE.Vector3(0, 0.4, 2), dt: new THREE.Vector3(0, 0.4, 2),
+  r: 112, dr: 112, th: 0.06, dth: 0.06, ph: 1.04, dph: 1.04,
+  drag: false, pan: false, lx: 0, ly: 0,
+};
+function setView(tx, ty, tz, r, th, ph, instant = false) {
+  orbit.dt.set(tx, ty, tz); orbit.dr = r; orbit.dth = th; orbit.dph = ph;
+  if (instant) { orbit.t.copy(orbit.dt); orbit.r = r; orbit.th = th; orbit.ph = ph; }
+}
+function updateOrbit() {
+  orbit.t.lerp(orbit.dt, 0.12);
+  orbit.r += (orbit.dr - orbit.r) * 0.12;
+  orbit.th += (orbit.dth - orbit.th) * 0.12;
+  orbit.ph += (orbit.dph - orbit.ph) * 0.12;
+  const s = Math.sin(orbit.ph);
+  camera.position.set(
+    orbit.t.x + orbit.r * s * Math.sin(orbit.th),
+    orbit.t.y + orbit.r * Math.cos(orbit.ph),
+    orbit.t.z + orbit.r * s * Math.cos(orbit.th)
+  );
+  camera.lookAt(orbit.t);
+
+  // Recentrage dynamique de la caméra d'ombre -> ombres ultra nettes en gros plan !
+  const half = Math.max(14, Math.min(92, orbit.r * 0.92));
+  sun.target.position.copy(orbit.t);
+  sun.position.set(orbit.t.x - 42, orbit.t.y + 62, orbit.t.z + 44);
+  if (Math.abs(sun.shadow.camera.right - half) > 1.2) {
+    sun.shadow.camera.left = -half; sun.shadow.camera.right = half;
+    sun.shadow.camera.top = half; sun.shadow.camera.bottom = -half;
+    sun.shadow.camera.updateProjectionMatrix();
+  }
+}
+
+canvas.addEventListener('pointerdown', (e) => { orbit.drag = true; orbit.pan = e.button === 2 || e.shiftKey; orbit.lx = e.clientX; orbit.ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!orbit.drag) return;
+  const dx = e.clientX - orbit.lx, dy = e.clientY - orbit.ly;
+  orbit.lx = e.clientX; orbit.ly = e.clientY;
+  if (orbit.pan) {
+    const sc = orbit.r * 0.0014;
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(orbit.t, camera.position).normalize(), new THREE.Vector3(0, 1, 0)).normalize();
+    orbit.dt.addScaledVector(right, -dx * sc);
+    orbit.dt.z += dy * sc * 0.8;
+  } else {
+    orbit.dth -= dx * 0.0058;
+    orbit.dph = Math.max(0.22, Math.min(1.42, orbit.dph - dy * 0.0052));
+  }
+});
+canvas.addEventListener('pointerup', () => { orbit.drag = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); orbit.dr = Math.max(4.0, Math.min(220, orbit.dr * (1 + Math.sign(e.deltaY) * 0.09))); }, { passive: false });
+
+// ── UI Villes & Palettes ─────────────────────────────────────────────────────
+const cityListEl = document.getElementById('cityList');
+const labelsEl = document.getElementById('labels');
+const infoTitle = document.getElementById('infoTitle');
+const infoDesc = document.getElementById('infoDesc');
+let showLabels = true;
+let windOn = true;
+const labelItems = [];
+
+function focusIsland(v) {
+  document.querySelectorAll('.city-btn').forEach((b) => b.classList.toggle('active', b.dataset.nom === v.nom));
+  document.getElementById('btnOverview').classList.remove('active');
+  const cx = v.cell ? v.cell.x : v.x;
+  const cz = v.cell ? v.cell.z : v.z;
+  setView(cx, 0.65, cz, v.nom === 'Paris' ? 15.5 : 11.2, 0.34, 0.96);
+  infoTitle.textContent = v.nom === 'Brest' ? '⚓ Brest (Nouveau !)' : v.nom;
+  infoDesc.textContent = `${v.desc}${v.pop ? ` — ${v.pop.toFixed(2).replace('.', ',')} M hab.` : ''}`;
+}
+
+islands.forEach((v) => {
+  const btn = document.createElement('button');
+  btn.className = 'city-btn' + (v.nom === 'Brest' ? ' brest' : '');
+  btn.dataset.nom = v.nom;
+  btn.innerHTML = `<span>${v.nom === 'Brest' ? '⚓ ' : ''}${v.nom}</span><small>${v.decor ? 'Île' : `${v.pop.toFixed(2).replace('.', ',')}M`}</small>`;
+  btn.addEventListener('click', () => focusIsland(v));
+  cityListEl.appendChild(btn);
+
+  const lbl = document.createElement('div');
+  lbl.className = 'city-label' + (v.nom === 'Brest' ? ' brest' : '');
+  lbl.innerHTML = `${v.nom}${v.decor ? '' : `<small>${v.pop.toFixed(2).replace('.', ',')}M</small>`}`;
+  lbl.addEventListener('click', () => focusIsland(v));
+  labelsEl.appendChild(lbl);
+  labelItems.push({ v, el: lbl });
+});
+
+document.getElementById('btnOverview').addEventListener('click', () => {
+  document.querySelectorAll('.city-btn').forEach((b) => b.classList.remove('active'));
+  document.getElementById('btnOverview').classList.add('active');
+  setView(0, 0.4, 2, 112, 0.06, 1.04);
+  infoTitle.textContent = 'France en archipel';
+  infoDesc.textContent = 'Rendu harmonisé sur l’onglet Arbres & Rivière : falaises blanches dégradées, eau fBM multi-teintes, flore dense et les 13 centres-villes (dont Brest).';
+});
+document.getElementById('btnLabels').addEventListener('click', (e) => {
+  showLabels = !showLabels;
+  e.target.classList.toggle('active', showLabels);
+  labelsEl.style.display = showLabels ? 'block' : 'none';
+});
+document.getElementById('btnWind').addEventListener('click', (e) => {
+  windOn = !windOn;
+  e.target.classList.toggle('active', windOn);
+  lib.windUniforms.uStrength.value = windOn ? 1.0 : 0.0;
+});
+document.getElementById('selWaterPalette').addEventListener('change', (e) => {
+  const p = WATER_PALETTES[e.target.value] || WATER_PALETTES.lagon;
+  waterUniforms.uShallow.value.setHex(p.shallow);
+  waterUniforms.uMid.value.setHex(p.mid);
+  waterUniforms.uCurrent.value.setHex(p.current);
+  waterUniforms.uDeep.value.setHex(p.deep);
+  waterUniforms.uFoam.value.setHex(p.foam);
+});
+
+function applyLighting(mode) {
+  if (mode === 'nuit') {
+    fog.color.setHex(0x232944); fog.density = 0.0056;
+    waterUniforms.uFogColor.value.setHex(0x232944);
+    skyMat.uniforms.uTop.value.setHex(0x131932);
+    skyMat.uniforms.uMid.value.setHex(0x293259);
+    skyMat.uniforms.uBot.value.setHex(0x4a4566);
+    skyMat.uniforms.uSunCol.value.setHex(0x6b7cb8);
+    sun.color.setHex(0x9fb8f0); sun.intensity = 0.96;
+    hemi.color.setHex(0x6b7cb8); hemi.groundColor.setHex(0x32283d);
+    cloudMat.emissive.setHex(0x46517e); cloudMat.emissiveIntensity = 0.16;
+    renderer.toneMappingExposure = 1.16;
+  } else if (mode === 'bleu') {
+    fog.color.setHex(0xbcd8f5); fog.density = 0.0034;
+    waterUniforms.uFogColor.value.setHex(0xbcd8f5);
+    skyMat.uniforms.uTop.value.setHex(0x1e80e6);
+    skyMat.uniforms.uMid.value.setHex(0x6ebfff);
+    skyMat.uniforms.uBot.value.setHex(0xe2f1ff);
+    skyMat.uniforms.uSunCol.value.setHex(0xfff8e2);
+    sun.color.setHex(0xfff0c8); sun.intensity = 2.55;
+    hemi.color.setHex(0xd8ecff); hemi.groundColor.setHex(0x687394);
+    cloudMat.emissive.setHex(0xffe8c8); cloudMat.emissiveIntensity = 0.18;
+    renderer.toneMappingExposure = 1.08;
+  } else {
+    fog.color.setHex(0xe6cfb0); fog.density = 0.0046;
+    waterUniforms.uFogColor.value.setHex(0xe6cfb0);
+    skyMat.uniforms.uTop.value.setHex(0x9b86b0);
+    skyMat.uniforms.uMid.value.setHex(0xf0caa2);
+    skyMat.uniforms.uBot.value.setHex(0xf7e8c6);
+    skyMat.uniforms.uSunCol.value.setHex(0xfff0c8);
+    sun.color.setHex(0xffe4ad); sun.intensity = 2.45;
+    hemi.color.setHex(0xfbe8d2); hemi.groundColor.setHex(0x7d688e);
+    cloudMat.emissive.setHex(0xffd2a0); cloudMat.emissiveIntensity = 0.28;
+    renderer.toneMappingExposure = 1.12;
+  }
+}
+document.getElementById('lightingSelect').addEventListener('change', (e) => applyLighting(e.target.value));
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+setTimeout(() => document.getElementById('loading').classList.add('hidden'), 120);
+
+const proj = new THREE.Vector3();
+const clock = new THREE.Clock();
+updateOrbit();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  waterUniforms.uTime.value = t;
+  lib.windUniforms.uTime.value = t;
+
+  worldProps.traverse((n) => {
+    if (n.name === 'rotor') n.rotation.z -= dt * 1.65;
+    if (n.name === 'roue') n.rotation.z += dt * 0.42;
+    if (n.name === 'radar') n.rotation.y += dt * 1.15;
+  });
+
+  cloudGroup.rotation.y = t * 0.004;
+
+  for (const b of boats) {
+    const a = b.angle + t * b.speed;
+    b.obj.position.set(b.cx + Math.cos(a) * b.r, 0.075 + Math.sin(t * 1.8 + b.angle) * 0.02, b.cz + Math.sin(a) * b.r);
+    b.obj.rotation.y = -a + (b.speed > 0 ? 0 : Math.PI);
+  }
+  for (const b of balloons) {
+    const a = b.angle + t * b.speed;
+    b.obj.position.set(b.cx + Math.cos(a) * b.r, b.baseY + Math.sin(t * 0.9 + b.angle) * 0.35, b.cz + Math.sin(a) * b.r);
+  }
+  for (const bo of birdsOrbits) {
+    const a = bo.phase + t * bo.speed;
+    bo.obj.position.set(bo.cx + Math.cos(a) * bo.r, bo.cy + Math.sin(t * 1.2 + bo.phase) * 0.14, bo.cz + Math.sin(a) * bo.r);
+    bo.obj.rotation.y = -a + Math.PI;
+  }
+  for (const bp of bobProps) {
+    bp.obj.position.y = bp.baseY + Math.sin(t * 1.7 + bp.phase) * 0.022;
+    bp.obj.rotation.z = Math.sin(t * 1.2 + bp.phase) * 0.05;
+  }
+  for (const jf of jumpingFish) {
+    const u = (t * 0.55 + jf.phase) % 2.6;
+    if (u < 1.0) {
+      jf.obj.visible = true;
+      const arcY = Math.sin(u * Math.PI) * 0.62;
+      const dx = (u - 0.5) * 0.68;
+      jf.obj.position.set(jf.x + Math.cos(jf.angle) * dx, 0.04 + arcY, jf.z + Math.sin(jf.angle) * dx);
+      jf.obj.rotation.y = -jf.angle + Math.PI * 0.5;
+      jf.obj.rotation.x = (0.5 - u) * 1.9;
+      jf.ringMat.opacity = 0;
+    } else {
+      jf.obj.visible = false;
+      const sp = (u - 1.0) / 0.7;
+      if (sp >= 0 && sp < 1) {
+        jf.ring.scale.setScalar(0.6 + sp * 3.8);
+        jf.ringMat.opacity = (1 - sp) * 0.58;
+      } else {
+        jf.ringMat.opacity = 0;
+      }
+    }
+  }
+  for (const mc of movingCars) {
+    mc.obj.position.x = mc.x + Math.sin(t * mc.speed + mc.phase) * 0.25;
+  }
+  for (const tr of trainLoops) {
+    const a = t * tr.speed;
+    tr.obj.position.set(tr.cx + Math.cos(a) * tr.r, tr.y, tr.cz + Math.sin(a) * tr.r);
+    tr.obj.rotation.y = -a + Math.PI * 0.5;
+  }
+
+  updateOrbit();
+  renderer.render(scene, camera);
+
+  if (showLabels) {
+    const w = window.innerWidth, h = window.innerHeight;
+    for (const item of labelItems) {
+      const x = item.v.cell ? item.v.cell.x : item.v.x;
+      const z = item.v.cell ? item.v.cell.z : item.v.z;
+      proj.set(x, 2.35, z).project(camera);
+      const vis = proj.z < 1 && proj.x > -1.08 && proj.x < 1.08 && proj.y > -1.08 && proj.y < 1.08;
+      item.el.style.display = vis ? '' : 'none';
+      if (vis) {
+        item.el.style.transform = `translate(-50%, -100%) translate(${(proj.x * 0.5 + 0.5) * w}px, ${(-proj.y * 0.5 + 0.5) * h}px)`;
+      }
+    }
+  }
+}
+animate();
+</script>
+</body>
+</html>

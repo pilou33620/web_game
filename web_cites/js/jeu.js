@@ -21,6 +21,8 @@ import { Tuto } from './tuto.js';
 import { centreDe } from './monuments.js'; // (les lieux typiques de chaque ville, dans son centre-ville)
 import { apercu, imgApercu } from './apercus.js'; // (les vignettes des quartiers, rendues dans Blender)
 import { Roue } from './roue.js';
+import { ajouterBrest } from './brest.js'; // (la quatorzième île)
+import { installerModeles } from './rendu-modeles.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles de js/modeles)
 import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, signe } from './commun.js';
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
@@ -38,9 +40,11 @@ const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 
 
 // ── Le moteur ────────────────────────────────────────────────
 const grid = carteArchipel({ terrasses: true });
+ajouterBrest(grid);
 const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
 window.hexa = e;
 const carte = S.carteDepuisGrille(grid, ILES);
+installerModeles(e, ILES, { graine: 'archipel' });
 e.ambiance.setHour(10); e.ambiance.speed = 0;
 const bulleCam = e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
 

@@ -3,6 +3,7 @@
 import * as S from '../graphismes/ville/simulation.js';
 import { REGLAGES } from '../graphismes/ville/ia/dirigeants.js';
 import { $, CLE, CLE_TUTO, EMPLACEMENTS, dateTxt, esc, fmt } from './commun.js';
+import { completerSauvegarde } from './brest.js';
 import { carte, demarrer, e, grid, j, m, message, regarder, tuto } from './jeu.js';
 
 // ── Les sauvegardes : l'automatique (CLE, l'ancienne clé) et trois emplacements ─
@@ -20,7 +21,7 @@ function majSauvegardes() { $('#mSauvegardes').innerHTML = sauvegardesHtml(!!j);
 function clicSauvegarde(ev) {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.sauver) { if (localStorage.getItem(b.dataset.sauver) && !confirm('Écraser cette sauvegarde ?')) return; try { localStorage.setItem(b.dataset.sauver, S.sauver(m)); message('Partie sauvegardée', 'bon'); } catch { message('Stockage plein : supprimez une sauvegarde', 'mal'); } }
-  else if (b.dataset.charger) { const x = localStorage.getItem(b.dataset.charger); if (x && (!m || confirm('Charger cette sauvegarde ? Ce qui n’est pas sauvegardé sera perdu.'))) try { demarrer(S.charger(x, carte)); } catch { message('Sauvegarde illisible', 'mal'); } return; }
+  else if (b.dataset.charger) { const x = localStorage.getItem(b.dataset.charger); if (x && (!m || confirm('Charger cette sauvegarde ? Ce qui n’est pas sauvegardé sera perdu.'))) try { demarrer(S.charger(completerSauvegarde(x, carte, S), carte)); } catch { message('Sauvegarde illisible', 'mal'); } return; }
   else if (b.dataset.supprimer && confirm('Supprimer cette sauvegarde ?')) localStorage.removeItem(b.dataset.supprimer);
   majSauvegardes();
 }
@@ -34,7 +35,7 @@ const diffTxt = (k) => { const R = REGLAGES[k] || REGLAGES.normal, D = S.DIFFICU
   return `Vous : ${fmt(D.tresor)} € au départ. Les IA, sans aucun bonus caché : hasard ±${Math.round(R.hasard * 100)} % sur leurs choix, prévision sur ${R.horizon} mois, ${ACTIONS_TXT[k] || ''}, agressivité ×${R.agressivite.toLocaleString('fr-FR')}, ${R.adaptation ? `adaptation aux voisins${R.adaptation > 1 ? ' ×' + R.adaptation.toLocaleString('fr-FR') : ''}` : 'sans adaptation aux voisins'}${R.pause ? `, un mois de pause sur ${R.pause}` : ''}.`; };
 function accueil() {
   const sauve = localStorage.getItem(CLE);
-  if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => { try { demarrer(S.charger(sauve, carte)); } catch { message('Sauvegarde illisible', 'mal'); } }; }
+  if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => { try { demarrer(S.charger(completerSauvegarde(sauve, carte, S), carte)); } catch { message('Sauvegarde illisible', 'mal'); } }; }
   else if (sauve) message('Sauvegarde automatique illisible', 'mal'); // (gardée telle quelle : la prochaine partie la remplacera)
   majSauvegardes();
   $('#aDifficulte').innerHTML = Object.entries(S.DIFFICULTES).map(([k, D]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${D.nom} (${fmt(D.tresor)} € au départ)</option>`).join('');
