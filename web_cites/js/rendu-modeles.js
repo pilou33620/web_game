@@ -6,16 +6,15 @@
 //  - la nature des modèles (forêts, champs, arbres, plantes, roches) de près, allégée à mi-distance (sans herbes ni petits objets),
 //    la végétation du moteur au loin (lod) ; ôtée d'une case bâtie ou traversée par une route, ressemée quand la case se libère.
 //  - le décor et la vie : voiliers, montgolfières, poissons sauteurs, coraux, bouées, barques, éoliennes et oiseaux, phares,
-//    fumée du volcan, train de Paris, Grand Théâtre de Bordeaux, biodôme de Corse.
+//    fumée du volcan, biodôme de Corse.
 //  installerModeles(e, iles, options) : après creerVille (e.grid posée) ; iles : ILES (Brest comprise).
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../graphismes/three/three.module.js';
 import { mergeGeometries } from '../graphismes/three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from '../graphismes/three/examples/jsm/loaders/GLTFLoader.js';
 import { CATALOG } from '../graphismes/engine/Buildings.js';
 import { hexDistance } from '../graphismes/engine/hex.js';
 import { makeRng } from '../graphismes/engine/noise.js';
-import { U, SAISON, patchSurface } from '../graphismes/engine/shared.js';
+import { U, SAISON } from '../graphismes/engine/shared.js';
 import { createCatalogue } from './modeles/quartiers/catalogue.js';
 import { createTreeLibrary, CATALOG as ARBRES } from './modeles/arbres/arbres_forets.js';
 
@@ -25,7 +24,7 @@ const PROCHE = 26, MOYEN = 62; // (au bord du secteur) tout ; arbres sans herbes
 const PETITS = new Set(['Mat_Herbe', 'Mat_Fleur', 'Mat_Fleurs', 'Mat_Petales']); // (le tapis des forêts : de près seulement)
 const ANIMES = new Set(['rotor', 'roue', 'radar']);
 const VARIANTES = 4, VARIANTES_Q = 3;
-const LOIN_MOBILES = 90; // (bateaux, bouées, oiseaux, rotors : cachés au-delà ; montgolfières et train un peu plus loin)
+const LOIN_MOBILES = 90; // (bateaux, bouées, oiseaux, rotors : cachés au-delà ; montgolfières un peu plus loin)
 const NON = new Set(['fumee_volcan', 'braises', 'oiseaux', 'locomotive', 'wagon_rouge', 'wagon_vert', 'corail', 'algues', 'bouee', 'barque', 'sapin_calcine',
   'route_droite', 'route_virage', 'route_t', 'route_croix', 'route_stop', 'rail_droit', 'rail_courbe', 'rail_aiguillage']);
 const COTE = /^port_|digue|marina|gardecotes|croisieres|thalasso|dessalement/;
@@ -81,7 +80,7 @@ export function installerModeles(e, iles, { graine = 'archipel', tousLesModeles 
     return [...parMat].map(([mat, geos]) => ({ mat, geo: mergeGeometries(geos) })).filter(p => p.geo);
   }
   const ombre = (o, mat) => { o.castShadow = !mat.transparent; o.receiveShadow = true; };
-  const animes = new Set(), sauts = [], bouchons = [], oiseaux = [], bateaux = [], ballons = [], trains = [];
+  const animes = new Set(), sauts = [], bouchons = [], oiseaux = [], bateaux = [], ballons = [];
 
   // ── Lots : un BatchedMesh par matériau (un appel de dessin), qui grandit à la demande ; la caméra et l'ombre écartent chaque pose
   const lots = new Map();
@@ -245,22 +244,8 @@ export function installerModeles(e, iles, { graine = 'archipel', tousLesModeles 
   }
   for (const c of g.cells) if (c.h >= 0 && !c.volcanPose) { if (occupee(c)) degages.add(c.i); else semer(c); }
   debut = false;
-  // le Grand Théâtre de Bordeaux (modèle Blender), à deux cases du centre, et le phare de Brest, le biodôme de Corse
+  // le phare de Brest, le biodôme de Corse
   const libre = (c) => c && c.h >= 0 && c.h <= 0.5 && !occupee(c) && !c.river && !c.mont && !c.lava && c.biome !== 'marsh';
-  const bordeaux = villes.find(v => v.nom === 'Bordeaux');
-  const theatre = bordeaux && g.within(bordeaux.cell, 3).filter(c => libre(c) && !c.coast && hexDistance(c, bordeaux.cell) === 2 && Math.abs(c.h - bordeaux.cell.h) < 0.05)[0];
-  if (theatre) {
-    new GLTFLoader().load(new URL('./modeles/monuments/lieuGrandTheatre.glb', import.meta.url).href, (gl) => {
-      if (occupee(theatre)) return; // (bâti entre-temps)
-      const o = gl.scene, b = new THREE.Box3().setFromObject(o), t = b.getSize(new THREE.Vector3());
-      o.traverse((m) => { if (!m.isMesh) return; for (const mat of [m.material].flat()) if (mat.isMeshStandardMaterial && !mat.userData.patche) { mat.userData.patche = true; patchSurface(mat, { snow: true, rim: true }); } ombre(m, m.material); });
-      for (const p of [...(parCase.get(theatre.i) || [])]) retirer(p);
-      const s = 1.7 / Math.max(t.x, t.z), cen = b.getCenter(new THREE.Vector3()), pivot = new THREE.Group(); o.position.set(-cen.x, -b.min.y, -cen.z); pivot.add(o);
-      mobile(pivot, theatre.x, HAUT(theatre), theatre.z, Math.atan2(bordeaux.cell.x - theatre.x, bordeaux.cell.z - theatre.z), s); prendre(theatre);
-      const p = { parts: [], S: null, cell: theatre, anim: [pivot], veg: false }; (parCase.get(theatre.i) || parCase.set(theatre.i, new Set()).get(theatre.i)).add(p); nPoses++; // (ôté si la case est bâtie)
-      if (defriche) { defriche = false; e.vegetation.rebuild(); }
-    }, undefined, (err) => console.warn('[modeles] Grand Théâtre', err));
-  }
   const brest = villes.find(v => v.nom === 'Brest'), corse = iles.find(v => v.corse);
   if (brest) { const c = g.within(brest.cell, brest.R + 4).find(c => c.coast && libre(c)); if (c) { for (const p of [...(parCase.get(c.i) || [])]) retirer(p); unique(lib.createById('phare', 99), c, c.x + 0.35, HAUT(c), c.z + 0.35, 0, 1.12); prendre(c); } }
   if (corse) { const c = g.cells.find(c => c.owner === corse && c.coast && c.h < 0.65 && libre(c)); if (c) { for (const p of [...(parCase.get(c.i) || [])]) retirer(p); unique(lib.createById('biodome', 7), c, c.x, HAUT(c), c.z, 0, 0.95); prendre(c); } }
@@ -306,26 +291,6 @@ export function installerModeles(e, iles, { graine = 'archipel', tousLesModeles 
     for (let k = 0; k < 2; k++) bateaux.push({ o: mobile(figer(lib.createById('voilier', i * 2 + k + 3)), v.x, EAU, v.z, 0, 1.1), x: v.x, z: v.z, r: v.rad * 1.35 + 2 + rng() * 3, a: rng() * 6.28, v: (0.04 + rng() * 0.04) * (k ? 1 : -1) });
     if (i % 2 === 0) ballons.push({ o: mobile(figer(lib.createById('montgolfiere', i * 13 + 5)), v.x, 4, v.z, 0, 1.2), x: v.cell.x, z: v.cell.z, r: 2 + rng() * 2.4, y: 4 + rng() * 1.5, a: rng() * 6.28, v: 0.12 + rng() * 0.08 });
   });
-  // le train de Paris, sur un viaduc en anneau au large
-  const paris = villes.find(v => v.nom === 'Paris');
-  if (paris) {
-    const R = paris.rad * 1.12 + 1.5, Y = 0.3;
-    for (let i = 0; i < 72; i++) { const a = i / 72 * 6.283; poser(type('rail_droit', () => cat.createById('rail_droit', 1, { includeBase: false })), matrice(paris.x + Math.cos(a) * R, Y, paris.z + Math.sin(a) * R, -a)); }
-    for (const [k, id] of ['rail_courbe', 'rail_aiguillage'].entries()) poser(type(id, () => cat.createById(id, 1, { includeBase: false })), matrice(paris.x + R, Y + 0.02, paris.z + 1.4 + k * 1.2));
-    ['rail_droit', 'rail_courbe', 'rail_aiguillage'].forEach(id => utilises.add(id));
-    const teinte = (geo, hex) => { // (une couleur unie en couleurs de sommets, comme les modèles)
-      const o = geo.toNonIndexed(), col = new THREE.Color(hex), a = new Float32Array(o.attributes.position.count * 3);
-      for (let i = 0; i < a.length; i += 3) col.toArray(a, i);
-      o.deleteAttribute('uv'); o.computeVertexNormals(); o.setAttribute('color', new THREE.BufferAttribute(a, 3)); return o;
-    };
-    const tablier = new THREE.Mesh(teinte(new THREE.TorusGeometry(R, 0.09, 6, 96).rotateX(Math.PI / 2).scale(1, 0.45, 1), 0xeae5db), cat.kit.MAT.solid);
-    tablier.position.set(paris.x, Y - 0.03, paris.z); ombre(tablier, tablier.material); monde.add(tablier);
-    const pile = { src: new THREE.Group(), garde: new Set(), parts: [{ b: lot(cat.kit.MAT.solid), gid: inscrire(lot(cat.kit.MAT.solid), teinte(new THREE.CylinderGeometry(0.1, 0.14, 1, 6).translate(0, -0.5, 0), 0xd5cfe3)) }] };
-    for (let i = 0; i < 72; i += 3) { const a = i / 72 * 6.283; poser(pile, new THREE.Matrix4().makeScale(1, Y - EAU + 0.6, 1).setPosition(paris.x + Math.cos(a) * R, Y - 0.04, paris.z + Math.sin(a) * R)); }
-    const train = new THREE.Group();
-    ['locomotive', 'wagon_vert', 'wagon_rouge'].forEach((id, k) => { const o = figer(cat.createById(id, k + 1, { includeBase: false })); o.position.x = -0.9 * k; train.add(o); utilises.add(id); });
-    trains.push({ o: mobile(train, paris.x, Y + 0.03, paris.z, 0, 0.84), x: paris.x, z: paris.z, r: R, y: Y + 0.03, v: 0.12 });
-  }
 
   // ── Le niveau de détail : par secteur, selon la distance de la caméra ; les arbres du moteur cachés là où ceux des modèles sont montrés
   function lod() {
@@ -353,11 +318,10 @@ export function installerModeles(e, iles, { graine = 'archipel', tousLesModeles 
       for (const b of ballons) { const a = b.a + t * b.v; b.o.position.set(b.x + Math.cos(a) * b.r, b.y + Math.sin(t * 0.9 + b.a) * 0.35, b.z + Math.sin(a) * b.r); }
       for (const b of oiseaux) { const a = b.ph + t * b.v; b.o.position.set(b.x + Math.cos(a) * b.r, b.y + Math.sin(t * 1.2 + b.ph) * 0.14, b.z + Math.sin(a) * b.r); b.o.rotation.y = -a + Math.PI; }
       for (const b of bouchons) { b.o.position.y = b.y + Math.sin(t * 1.7 + b.ph) * 0.022; b.o.rotation.z = Math.sin(t * 1.2 + b.ph) * 0.05; }
-      for (const tr of trains) { const a = t * tr.v; tr.o.position.set(tr.x + Math.cos(a) * tr.r, tr.y, tr.z + Math.sin(a) * tr.r); tr.o.rotation.y = -a + Math.PI / 2; }
       // les objets mobiles et les pièces animées, petits : seulement de près (comme la nature)
       const C = e.camera.position, pres = (o, d) => { o.visible = (o.position.x - C.x) ** 2 + (o.position.y - C.y) ** 2 + (o.position.z - C.z) ** 2 < d * d; };
       for (const b of bateaux) pres(b.o, LOIN_MOBILES); for (const b of bouchons) pres(b.o, LOIN_MOBILES); for (const b of oiseaux) pres(b.o, LOIN_MOBILES);
-      for (const b of ballons) pres(b.o, LOIN_MOBILES * 1.6); for (const tr of trains) pres(tr.o, LOIN_MOBILES * 1.6); for (const o of animes) if (o.parent === monde) pres(o, LOIN_MOBILES);
+      for (const b of ballons) pres(b.o, LOIN_MOBILES * 1.6); for (const o of animes) if (o.parent === monde) pres(o, LOIN_MOBILES);
       for (const f of sauts) {
         const u = (t * 0.55 + f.ph) % 2.6;
         f.o.visible = u < 1;
