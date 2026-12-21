@@ -6,7 +6,7 @@
 //  - la nature des modèles (forêts, champs, arbres, plantes, roches) de près, allégée à mi-distance (sans herbes ni petits objets),
 //    la végétation du moteur au loin (lod) ; ôtée d'une case bâtie ou traversée par une route, ressemée quand la case se libère.
 //  - le décor et la vie : voiliers, montgolfières, poissons sauteurs, coraux, bouées, barques, éoliennes et oiseaux, phares,
-//    fumée du volcan, biodôme de Corse.
+//    fumée du volcan.
 //  installerModeles(e, iles, options) : après creerVille (e.grid posée) ; iles : ILES (Brest comprise).
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../graphismes/three/three.module.js';
@@ -244,11 +244,7 @@ export function installerModeles(e, iles, { graine = 'archipel', tousLesModeles 
   }
   for (const c of g.cells) if (c.h >= 0 && !c.volcanPose) { if (occupee(c)) degages.add(c.i); else semer(c); }
   debut = false;
-  // le phare de Brest, le biodôme de Corse
   const libre = (c) => c && c.h >= 0 && c.h <= 0.5 && !occupee(c) && !c.river && !c.mont && !c.lava && c.biome !== 'marsh';
-  const brest = villes.find(v => v.nom === 'Brest'), corse = iles.find(v => v.corse);
-  if (brest) { const c = g.within(brest.cell, brest.R + 4).find(c => c.coast && libre(c)); if (c) { for (const p of [...(parCase.get(c.i) || [])]) retirer(p); unique(lib.createById('phare', 99), c, c.x + 0.35, HAUT(c), c.z + 0.35, 0, 1.12); prendre(c); } }
-  if (corse) { const c = g.cells.find(c => c.owner === corse && c.coast && c.h < 0.65 && libre(c)); if (c) { for (const p of [...(parCase.get(c.i) || [])]) retirer(p); unique(lib.createById('biodome', 7), c, c.x, HAUT(c), c.z, 0, 0.95); prendre(c); } }
   // la maquette : chaque autre modèle de quartier une fois, à l'écart des villes (hameaux, installations, ports de pêche…)
   if (tousLesModeles) {
     const reste = cat.CATALOG.map(it => it.id).filter(id => !utilises.has(id) && !NON.has(id) && !id.startsWith('centre_ville_') && !id.startsWith('voiture_'));
