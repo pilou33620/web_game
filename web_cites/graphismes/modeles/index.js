@@ -25,6 +25,7 @@ import { CHOIX } from './choix.js';
 import { fusionnerForet, fusionnerPlante, fusionnerQuartier } from './fusion.js';
 import { creerRaccords, rubanDeVille } from './raccords.js';
 import { creerVoies, angleGare } from './voies.js';
+import { creerGens } from './gens.js';
 import { suivreTrajet, ruesAnneau } from './quartiers/villes_plan.js';
 import { retoucher, DROITS } from './retouches.js';
 export { lignesDeTram } from './voies.js';
@@ -132,7 +133,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const type = (cle, fabrique) => types.get(cle) || types.set(cle, preparer(fabrique())).get(cle);
   const matrice = (x, y, z, ry = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(s, s, s));
 
-  const raccords = creerRaccords(e, monde);
+  const raccords = creerRaccords(e, monde), gens = e.modeles.gens = creerGens(e, monde);
   // les poses : { parts: [[lot, id, niveau]], S (secteur), cell, anim (pièces animées) } ; par case (décor, nature) et par secteur (lod)
   const parCase = new Map(), secteurs = new Map(), quartiers = new Map(), degages = new Set();
   const etatDe = (S) => { const C = e.camera.position, d = Math.hypot(C.x - S.x, C.y, C.z - S.z) - SECT * 0.71; return d < PROCHE ? PETIT : d < MOYEN ? VEG : BATI; };
@@ -234,6 +235,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
     raccords.refaire([...quartiers.values()].map(q => ({ it: q.it, t: q.p.t })));
+    gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && it.variant <= 3).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null }))); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
     // la nature et le décor quittent une case bâtie ou traversée par une route, et reviennent quand elle se libère
     for (const [i, ps] of parCase) if (ps.size && occupee(g.cells[i])) { for (const p of [...ps]) retirer(p); degages.add(i); }
@@ -399,7 +401,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   e.add({
     update(dt, t) {
       if (sale) { synchroniser(); if (defriche) { defriche = false; e.vegetation.rebuild(); } }
-      lod();
+      lod(); gens.update(dt, t);
       for (const [p, ne] of pousses) { const u = (t - ne) / POUSSE, v = u - 1; if (u >= 1 || !p.parts.length) { pousses.delete(p); if (p.parts.length) pousser(p, 1); } else pousser(p, Math.max(0.02, 1 + 2.7 * v ** 3 + 1.7 * v ** 2)); } // (un petit rebond)
       for (const q of quartiers.values()) for (const f of q.fumees || VIDE) { f.acc += dt * f.rate; while (f.acc >= 1) { f.acc -= 1; e.particles?.emit(f.type, f.pos.x, f.pos.y, f.pos.z); } } // (les cheminées des fusions, comme celles du moteur)
       for (const f of fumerolles) if (!occupee(f.c) && (f.acc += dt * 0.7) >= 1) { f.acc -= 1; e.particles?.emit('smoke', f.pos.x, f.pos.y, f.pos.z); }

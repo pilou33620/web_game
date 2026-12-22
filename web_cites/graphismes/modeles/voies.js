@@ -20,7 +20,7 @@ export const creerVoies = (tour) => ({
   parRue(c, a, b) {
     const f = c.building && tour(c.building); if (!f) return null;
     if (f.station) { // (par le bout de la station le plus proche du côté)
-      const [x, z] = f.station, sortie = (v) => { const k = cote(c, v), s = k >= 2 && k <= 4 ? -1 : 1; return { s, P: [[s * x, z], [s * (x + 0.07), 0], ...ruesTraversee(s > 0 ? 0 : 3, k).slice(1)] }; }, A = a && sortie(a), B = b && sortie(b), quai = (o) => [[-o.s * 0.3, z]];
+      const [x, z] = f.station, sortie = (v) => { const k = cote(c, v), s = k >= 2 && k <= 4 ? -1 : 1; return { s, P: [[s * x, z], [s * (x + 0.055), z], ...ruesTraversee(s > 0 ? 0 : 3, k).slice(1)] }; }, A = a && sortie(a), B = b && sortie(b), quai = (o) => [[-o.s * 0.3, z]];
       return monde(c, A && B ? [...A.P.reverse(), ...(A.s === B.s ? quai(A) : []), ...B.P] : A ? [...A.P.reverse(), ...quai(A)] : [...quai(B), ...B.P]);
     }
     if (a && b) return monde(c, ruesTraversee(cote(c, a), cote(c, b), f.r));
