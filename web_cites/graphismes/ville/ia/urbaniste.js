@@ -72,10 +72,11 @@ export function notesCases(m, ile, type) {
   const industrie = de(q => TYPES[q.type].genre === 'industrie'), volcan = m.carte.iles[ile.id].volcans?.map(i => C[i]) || [];
   const bloques = type === 'campus' || type === 'hopital' ? de(q => q._eq && q.niveau === 2 && !q._eq.campus && !q._eq.hopital) : [];
   const pres = (L, c, r) => L.filter(x => dist(x, c) <= r).length, arrets = new Set(ile.quartiers.filter(q => q.arret).map(q => q.c));
+  const eviter = front.every(i => Crise.aEviter?.(m, ile, i)) ? Crise.enDanger : Crise.aEviter; // (le fleuve traverse la ville : que des berges autour, un prudent y bâtit quand même)
   const out = [];
   for (const i of front) {
     const c = C[i];
-    if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || railEn(m, i) || Env.raisonSol(m, type, i) || (!T.fleuve && Crise.aEviter?.(m, ile, i))) continue; // (crue, tempête, volcan annoncés ; zones à risque d'un prudent)
+    if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || railEn(m, i) || Env.raisonSol(m, type, i) || (!T.fleuve && eviter?.(m, ile, i))) continue; // (crue, tempête, volcan annoncés ; zones à risque d'un prudent)
     if (front.length === 1 && !c.v.some(libre) && cases.some(j => j !== i && libre(j))) continue; // (jamais la case qui enferme la ville)
     const d = dist(c, centre);
     let s = clamp(cadre(m, ile, i, type) / 8, -1, 1) // voisinage

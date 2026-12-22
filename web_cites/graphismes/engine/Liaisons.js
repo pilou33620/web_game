@@ -239,7 +239,7 @@ export class Liaisons {
             : (a === 'residentiel' || b === 'residentiel') && HABITE.includes(a) && HABITE.includes(b) ? 'parc' : 'sol';
           g.box(0.92, 0.021, 0.2, genre === 'parc' ? 0x6aa548 : genre === 'rail' ? 0x8a8478 : col, { x, y, z, ry });
           const le = (t, o) => ({ x: x - sa * t + ca * o, z: z + ca * t + sa * o }); // le long de l'arête (t), en travers (o)
-          if (genre === 'parc') for (const t of [-0.3, 0, 0.3]) { const p = le(t, 0), [cf, sf] = feuillage(0x5e9a3a, p.x, p.z); arbre(g, p.x, y + 0.021, p.z, cf, 0.6 * Math.max(sf, 0.6)); }
+          if (genre === 'parc') for (const t of STYLE.quartiers === 'dense' ? [-0.3, 0.3] : [-0.3, 0, 0.3]) { /* (dense : les chaussées passent au milieu du côté) */ const p = le(t, 0), [cf, sf] = feuillage(0x5e9a3a, p.x, p.z); arbre(g, p.x, y + 0.021, p.z, cf, 0.6 * Math.max(sf, 0.6)); }
           if (genre === 'rail') { for (const o of [-0.025, 0.025]) g.box(0.92, 0.006, 0.006, 0x4a4654, { ...le(0, o), y: y + 0.021, ry }); for (let t = -0.42; t <= 0.42; t += 0.06) g.box(0.012, 0.004, 0.08, 0x6a4a32, { ...le(t, 0), y: y + 0.02, ry }); }
           if (genre === 'mur') g.box(0.9, 0.07, 0.03, 0x9a948a, { ...le(0, 0), y, ry });
           n.joints++;
@@ -358,7 +358,7 @@ export class Liaisons {
   }
 
   update() {
-    if (this.dirty) this.rebuild();
+    if (this.dirty) { this.rebuild(); this.e.emit?.('liaisons'); }
     this.group.visible = !(this.e.rig?.dist > 150); // au dézoom, maisons et raccords ne font plus qu'un pixel : on les masque
   }
 }

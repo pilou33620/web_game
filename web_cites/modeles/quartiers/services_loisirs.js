@@ -2218,7 +2218,7 @@ export function createServicesLoisirs(kit) {
   function buildTourismeDigue(seed, opts) {
     return wrap('tourisme_digue', PAL.sand, seed, opts, (b, content) => {
       // Digue côtière blanche épousant proprement le bord de l'hexagone
-      b.seawall(0.78, 0.13);
+      b.seawall(0.728, 0.13);
       // Base Hôtel balnéaire (n2) protégée en retrait
       addSubGroup(content, 'base_tourisme_n2', 0, -0.2, 0.62, 0, addTourismeN2Content);
       // Promenade front de mer aménagée

@@ -26,7 +26,7 @@ function ficheQuartier({ q, ile }) {
   if (specs.length) {
     h += `<h3>Spécialités</h3>`;
     const choix = moi ? S.choixSpecialites(m, j, q.c) : [];
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < Math.min(2, specs.length); k++) {
       const id = q.specs[k], s = id && specs.find(x => x.id === id);
       if (s) h += `<div class="slot"><div class="ligne"><b>${s.icone} ${esc(s.nom)}</b>${moi ? `<button data-f="retirer" data-id="${s.id}" title="Retirer (sans remboursement)">Retirer</button>` : ''}</div><small><span class="bon">+ ${esc(s.plus)}</span><br><span class="mal">− ${esc(s.moins)}</span></small></div>`;
       else if (S.slots(q) > k) h += `<div class="slot"><b>Emplacement libre</b>${moi ? choix.filter(c => !q.specs.includes(c.s.id)).map(({ s, raison }) => `<div class="choix"><span>${imgApercu(apercu(q.type, 3, [s.id]), 'mini')}<b>${s.icone} ${esc(s.nom)}</b> · ${fmt(s.cout)} €${s.entretien ? ` · ${fmt(s.entretien)} €/mois` : ''}<br><small><span class="bon">+ ${esc(s.plus)}</span> <span class="mal">− ${esc(s.moins)}</span>${raison ? `<br><i>${esc(raison)}</i>` : ''}</small></span><button data-f="specialiser" data-id="${s.id}" ${raison ? 'disabled' : ''}>Choisir</button></div>`).join('') : ''}</div>`;
@@ -38,7 +38,9 @@ function ficheQuartier({ q, ile }) {
   if (q.type === 'militaire') h += ficheBase(q, ile);
   if (moi && q.type !== 'centre') {
     h += `<div class="ligne" style="margin-top:8px"><span></span><span>`;
-    if (!T.croit && q.niveau < (T.niveaux?.length || 3)) h += `<button data-f="ameliorer" ${q.etat !== 'actif' || j.tresor < S.coutAmelioration(q) ? 'disabled' : ''}>⬆️ Améliorer (${fmt(S.coutAmelioration(q))} €)</button> `;
+    const bloque = !T.croit && S.raisonTech(q, j);
+    if (bloque) h += `<small class="mal">Niveau ${q.niveau + 1} : ${bloque}</small> `;
+    if (!T.croit && q.niveau < (T.niveaux?.length || 3)) h += `<button data-f="ameliorer" ${bloque || q.etat !== 'actif' || j.tresor < S.coutAmelioration(q) ? 'disabled' : ''}>⬆️ Améliorer (${fmt(S.coutAmelioration(q))} €)</button> `;
     if (q.etat === 'ruine') h += `<button data-f="reconstruire">🏗️ Reconstruire (${fmt(T.cout * 0.4)} €)</button> `;
     h += `<button data-f="demolir">🧨 Démolir</button></span></div>`;
   }

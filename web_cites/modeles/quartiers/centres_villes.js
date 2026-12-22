@@ -1,18 +1,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  centres_villes.js — Les 13 centres-villes emblématiques (12 villes de
-//  monuments.js + Brest). Composition signature inspirée des aperçus du jeu :
-//    • Bordure hexagonale dorée/ocre (0xd8b25a) + dallage pierre/béton
-//    • Square central vert avec fontaine turquoise (0x5cd4e6), allées & 4 arbres
-//    • Couronne dense de tours modernes blanches & verre à toits végétalisés
-//    • 1 ou 2 monuments iconiques détaillés, posés dans les secteurs avant
+//  centres_villes.js — Les 13 centres-villes : chacun est sa ville en miniature.
+//    • le plan réel, très simplifié (est à +x, sud à +z) : fleuve, port, mer, colline, grandes rues
+//    • ses monuments, bien en vue ; ses vraies tours, seulement si elle en a (plus la ville est grande, plus il y en a)
+//    • son vieux quartier et ses immeubles, dans le style de la région (villes_lieux.js : STYLES)
+//  Le moteur du plan (villes_plan.js) pose tout sans chevauchement ni dépassement.
 // ─────────────────────────────────────────────────────────────────────────────
+import { createPlan, rect, disque, Y } from './villes_plan.js';
+import { LIEUX as L, STYLES as S } from './villes_lieux.js';
 
 export function createCentresVilles(kit) {
-  const { THREE, PAL, makeBuilder, hexBase, makeRng } = kit;
+  const { THREE, PAL, colorize } = kit;
 
-  // Hauteur de la dalle intérieure créée par b.hexRim(0xd8b25a, PAL.concrete)
-  const PY = 0.024;
-  const GOLD_RIM = 0xd8b25a;
   const FOUNTAIN_WATER = 0x5cd4e6;
   const PIERRE = 0xebe1c8;
   const PIERRE_WARM = 0xe4d4b4;
@@ -21,27 +19,7 @@ export function createCentresVilles(kit) {
   const ZINC = 0x8a96a2;
   const OR = 0xe2b84a;
   const BRONZE = 0x765a40;
-  const BRONZE_DARK = 0x54402e;
   const BOIS = 0x6a4a32;
-  const VERRE_TOWER = 0x7ba3c2;
-  const VERRE_LIGHT = 0x99bdd6;
-  const GLASS_BAND = 0x8cb2ce;
-  const SEDUM = 0x6fa842;
-  const SEDUM_ALT = 0x86bc52;
-
-  // ── Enveloppe standard d'une tuile hexagonale ──────────────────────────────
-  function wrap(name, soilCol, buildFn, seed = 1, opts = {}) {
-    const group = new THREE.Group();
-    group.name = name;
-    if (opts.includeBase !== false) {
-      group.add(hexBase(soilCol, opts.cliffHeight ?? 0.22, opts.baseOpts));
-    }
-    const b = makeBuilder();
-    const rng = makeRng(seed);
-    buildFn(b, rng, opts);
-    group.add(b.build(`${name}_geo`));
-    return group;
-  }
 
   // ── Contexte local (translation, rotation Y, échelle) pour un monument ─────
   // Facilite la pose précise des détails sans erreur de trigonométrie ni flottement.
@@ -96,6 +74,19 @@ export function createCentresVilles(kit) {
       },
       windows(w, h, d, cols, rows, o = {}, winCol = PAL.windowCool, matKey = 'solid') {
         b.windows(w * scale, h * scale, d * scale, cols, rows, xf(o), winCol, matKey);
+        return api;
+      },
+      lathe(pts, seg, col, o = {}, matKey = 'solid') {
+        b.lathe(pts.map(([r, y]) => [r * scale, y * scale]), seg, col, xf(o), matKey);
+        return api;
+      },
+      /** Tronc de pyramide : base w × d, sommet tw × td. */
+      tronc(w, h, d, tw, td, col, o = {}, matKey = 'solid') {
+        const g = new THREE.BoxGeometry(w * scale, h * scale, d * scale), P = g.attributes.position, q = xf(o);
+        for (let i = 0; i < P.count; i++) if (P.getY(i) > 0) P.setXYZ(i, (P.getX(i) * tw) / w, P.getY(i), (P.getZ(i) * td) / d);
+        g.rotateY(q.ry); g.translate(q.x, q.y + (h * scale) / 2, q.z);
+        const n = g.toNonIndexed(); n.computeVertexNormals();
+        b.add(matKey, colorize(n, col));
         return api;
       },
       // Sous-helpers architecturaux locaux
@@ -190,222 +181,6 @@ export function createCentresVilles(kit) {
       },
     };
     return api;
-  }
-
-  // ── Base signature centre-ville : bordure dorée, dallage, square central ────
-  function buildPlazaAndSquare(b, plazaTint = 0xd6d2c8) {
-    // Bordure hexagonale dorée/ocre signature
-    b.hexRim(GOLD_RIM, PAL.concrete);
-    // Dalle fine de parvis en pierre claire
-    b.cyl(0.84, 0.84, 0.004, 6, plazaTint, { y: PY });
-    const topY = PY + 0.004;
-
-    // Allées radiales sobres vers le square central
-    b.box(0.11, 0.004, 1.38, 0xe4dfd3, { x: 0, y: topY, z: 0 });
-    b.box(1.36, 0.004, 0.11, 0xe4dfd3, { x: 0, y: topY, z: 0 });
-
-    // Anneau piéton central octogonal
-    b.cyl(0.24, 0.245, 0.005, 8, 0xe8e2d6, { y: topY });
-
-    // Square vert central arrondi (carré chanfreiné / octogone)
-    b.cyl(0.19, 0.195, 0.009, 8, 0xe6dfd0, { y: topY + 0.002 });
-    b.cyl(0.172, 0.176, 0.011, 8, 0x72ad44, { y: topY + 0.003 });
-    b.cyl(0.145, 0.145, 0.004, 8, 0x86c052, { y: topY + 0.014 });
-
-    // Mini allées en croix sur la pelouse
-    const lawnY = topY + 0.014;
-    b.box(0.036, 0.005, 0.31, 0xeae4d6, { x: 0, y: lawnY, z: 0 });
-    b.box(0.31, 0.005, 0.036, 0xeae4d6, { x: 0, y: lawnY, z: 0 });
-
-    // Fontaine turquoise centrale (0x5cd4e6)
-    b.cyl(0.068, 0.074, 0.022, 12, 0xf2ede2, { y: lawnY });
-    b.cyl(0.056, 0.056, 0.014, 12, FOUNTAIN_WATER, { y: lawnY + 0.012 }, 'water');
-    b.cyl(0.012, 0.018, 0.048, 8, 0xf6f2e8, { y: lawnY + 0.012 });
-    b.ball(0.013, 0x8de6f2, { y: lawnY + 0.066, detail: 1 }, 'water');
-
-    // 4 petits arbres aux coins du square
-    const tr = 0.105;
-    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      b.cyl(0.006, 0.009, 0.042, 5, PAL.bark, { x: sx * tr, y: lawnY, z: sz * tr });
-      b.ball(0.031, (sx * sz > 0) ? 0x629936 : 0x76b042, { x: sx * tr, y: lawnY + 0.058, z: sz * tr, detail: 0 }, 'foliage');
-    }
-
-    // Petits lampadaires sobres à l'entrée avant du square
-    for (const sx of [-1, 1]) {
-      b.cyl(0.004, 0.006, 0.09, 5, PAL.wallSlate, { x: sx * 0.09, y: topY, z: 0.25 }, 'metal');
-      b.ball(0.009, 0xf7df9a, { x: sx * 0.09, y: topY + 0.096, z: 0.25, detail: 0 }, 'neonGold');
-    }
-
-    return topY;
-  }
-
-  // ── Tours modernes blanches & verre (style centre__ville_paris.webp) ───────
-  function heroWhiteTower(b, x, z, w, d, h, ry, y = PY, o = {}) {
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const loc = (lx, lz) => ({ x: x + lx * cs + lz * sn, z: z - lx * sn + lz * cs });
-    const wall = o.wall ?? 0xf3f1ee;
-    const bandCol = o.bandCol ?? GLASS_BAND;
-    const trimCol = o.trimCol ?? 0xe4ddd0;
-
-    // Socle discret au rez-de-chaussée
-    b.box(w + 0.012, 0.055, d + 0.012, trimCol, { x, y, z, ry });
-    // Fût principal blanc
-    b.box(w, h, d, wall, { x, y, z, ry });
-    // Pilastres verticaux d'angle pour un rendu net en lumière rasante
-    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const p = loc(sx * w * 0.46, sz * d * 0.46);
-      b.box(0.022, h + 0.012, 0.022, 0xfaf9f7, { x: p.x, y, z: p.z, ry });
-    }
-    // Bandeaux vitrés horizontaux réguliers
-    const floors = Math.max(4, Math.round(h / 0.075));
-    for (let f = 1; f < floors; f++) {
-      const fy = y + 0.04 + (f / floors) * (h - 0.06);
-      b.box(w + 0.006, 0.032, d + 0.006, bandCol, { x, y: fy, z, ry, centerY: true });
-      b.box(w + 0.01, 0.009, d + 0.01, 0xf5f2ec, { x, y: fy - 0.02, z, ry, centerY: true });
-    }
-    // Corniche supérieure + étage technique en retrait
-    b.box(w + 0.014, 0.018, d + 0.014, 0xf8f6f2, { x, y: y + h, z, ry });
-    const hCap = h * 0.14;
-    const wCap = w * 0.66, dCap = d * 0.66;
-    b.box(wCap, hCap, dCap, 0xeae8e4, { x, y: y + h + 0.014, z, ry });
-    b.box(wCap + 0.01, 0.012, dCap + 0.01, 0xf8f6f2, { x, y: y + h + 0.014 + hCap, z, ry });
-
-    // Détail de toit : petit panneau solaire ou bloc HVAC + antenne balise rouge
-    const topY = y + h + 0.026 + hCap;
-    if (o.solar) {
-      b.box(wCap * 0.6, 0.008, dCap * 0.45, PAL.solarBlue, { x, y: topY + 0.012, z, ry, rx: 0.25, centerY: true }, 'metal');
-    } else {
-      const pAc = loc(-wCap * 0.16, -dCap * 0.12);
-      b.box(wCap * 0.36, 0.024, dCap * 0.32, 0xd4d7dc, { x: pAc.x, y: topY, z: pAc.z, ry });
-    }
-    if (o.antenna !== false) {
-      const pAn = loc(wCap * 0.18, dCap * 0.15);
-      b.cyl(0.003, 0.006, 0.095, 5, PAL.indSteel, { x: pAn.x, y: topY, z: pAn.z }, 'metal');
-      b.ball(0.008, PAL.neonRed, { x: pAn.x, y: topY + 0.1, z: pAn.z, detail: 0 }, 'neonRed');
-    }
-  }
-
-  function glassMidTower(b, x, z, w, d, h, ry, y = PY, o = {}) {
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const loc = (lx, lz) => ({ x: x + lx * cs + lz * sn, z: z - lx * sn + lz * cs });
-    const glassCol = o.glassCol ?? VERRE_TOWER;
-    const frameCol = o.frameCol ?? 0xf2f4f7;
-
-    // Noyau vitré bleu-gris propre
-    b.box(w, h, d, glassCol, { x, y, z, ry });
-    // Dalles d'étages blanches horizontales caractéristiques
-    const floors = Math.max(4, Math.round(h / 0.056));
-    for (let f = 0; f <= floors; f++) {
-      const fy = y + (f / floors) * h;
-      b.box(w + 0.01, 0.01, d + 0.01, frameCol, { x, y: fy, z, ry });
-    }
-    // Fins meneaux verticaux sur les 4 faces
-    for (const sx of [-0.46, 0.46]) {
-      for (const sz of [-0.46, 0.46]) {
-        const p = loc(sx * w, sz * d);
-        b.box(0.012, h + 0.01, 0.012, frameCol, { x: p.x, y, z: p.z, ry });
-      }
-    }
-    // Toit plat végétalisé (sédum vert) ou petite boîte HVAC
-    const topY = y + h + 0.01;
-    if (o.greenRoof !== false) {
-      b.box(w * 0.84, 0.012, d * 0.84, SEDUM, { x, y: topY, z, ry });
-      const pM = loc(w * 0.14, -d * 0.1);
-      b.box(w * 0.34, 0.016, d * 0.32, SEDUM_ALT, { x: pM.x, y: topY + 0.002, z: pM.z, ry });
-      const pAc = loc(-w * 0.18, d * 0.14);
-      b.box(w * 0.24, 0.02, d * 0.24, 0xd8dbe0, { x: pAc.x, y: topY, z: pAc.z, ry });
-    } else {
-      b.box(w * 0.86, 0.008, d * 0.86, 0xd4d7dc, { x, y: topY, z, ry });
-      b.box(w * 0.34, 0.03, d * 0.3, 0xe8eaee, { x, y: topY + 0.006, z, ry });
-    }
-  }
-
-  /**
-   * Couronne de gratte-ciels modernes autour du square central.
-   * Pour les villes à 2 monuments : 4 secteurs occupés (arc arrière & flancs).
-   * Pour Nice (1 monument) : 5 secteurs occupés (inclut les flancs avant).
-   */
-  function buildSkyscraperRing(b, rng, y, opts = {}) {
-    const wall = opts.wall ?? 0xf3f1ee;
-    const bandCol = opts.bandCol ?? GLASS_BAND;
-    const trimCol = opts.trimCol ?? 0xe4ddd0;
-    const glassA = opts.glassA ?? VERRE_TOWER;
-    const glassB = opts.glassB ?? VERRE_LIGHT;
-    const hScale = opts.hScale ?? 1;
-
-    // 4 grandes tours blanches en demi-cercle autour de la place centrale
-    const heroSpecs = [
-      { x: -0.45, z: -0.2, w: 0.185, d: 0.185, h: 0.68, ry: 0.38, solar: false },
-      { x: -0.19, z: -0.45, w: 0.19, d: 0.185, h: 0.82, ry: 0.18, solar: true },
-      { x: 0.19, z: -0.45, w: 0.185, d: 0.185, h: 0.77, ry: -0.18, solar: false },
-      { x: 0.45, z: -0.2, w: 0.185, d: 0.18, h: 0.66, ry: -0.38, solar: true },
-    ];
-    heroSpecs.forEach((s, i) => {
-      heroWhiteTower(b, s.x, s.z, s.w, s.d, (s.h + rng.range(-0.04, 0.04)) * hScale, s.ry, y, {
-        wall,
-        bandCol,
-        trimCol,
-        solar: s.solar,
-        antenna: i % 2 === 1 || opts.allAntennas,
-      });
-    });
-
-    // Couronne extérieure de tours vitrées bleu-gris à toits végétalisés
-    const midSpecs = [
-      { x: -0.62, z: -0.02, w: 0.14, d: 0.15, h: 0.39, ry: 0.08, g: true },
-      { x: -0.56, z: -0.33, w: 0.145, d: 0.145, h: 0.46, ry: 0.48, g: true },
-      { x: -0.35, z: -0.53, w: 0.145, d: 0.14, h: 0.5, ry: 0.34, g: true },
-      { x: 0.0, z: -0.64, w: 0.165, d: 0.135, h: 0.55, ry: 0.0, g: false },
-      { x: 0.35, z: -0.53, w: 0.145, d: 0.14, h: 0.48, ry: -0.34, g: true },
-      { x: 0.56, z: -0.33, w: 0.145, d: 0.145, h: 0.43, ry: -0.48, g: true },
-      { x: 0.62, z: -0.02, w: 0.14, d: 0.15, h: 0.37, ry: -0.08, g: true },
-    ];
-    midSpecs.forEach((s, i) => {
-      glassMidTower(b, s.x, s.z, s.w, s.d, (s.h + rng.range(-0.03, 0.03)) * hScale, s.ry, y, {
-        glassCol: i % 2 === 0 ? glassA : glassB,
-        greenRoof: s.g,
-      });
-    });
-
-    // Nice : 5e secteur occupé (ailes latérales avant encadrant la Promenade)
-    if (opts.fiveSectors) {
-      glassMidTower(b, -0.57, 0.17, 0.145, 0.145, 0.45 * hScale, 0.16, y, {
-        glassCol: glassB,
-        greenRoof: true,
-      });
-      glassMidTower(b, 0.57, 0.17, 0.145, 0.145, 0.42 * hScale, -0.16, y, {
-        glassCol: glassA,
-        greenRoof: true,
-      });
-      heroWhiteTower(b, -0.44, 0.05, 0.145, 0.14, 0.52 * hScale, 0.25, y, {
-        wall,
-        bandCol,
-        trimCol,
-        solar: true,
-        antenna: false,
-      });
-      heroWhiteTower(b, 0.44, 0.05, 0.145, 0.14, 0.49 * hScale, -0.25, y, {
-        wall,
-        bandCol,
-        trimCol,
-        solar: false,
-        antenna: true,
-      });
-    }
-  }
-
-  // Enveloppe complète pour une ville à 2 monuments (secteurs avant gauche & droit)
-  function buildCity2(id, soilCol, landmarkLeft, landmarkRight, seed, opts, ringOpts = {}) {
-    return wrap(id, soilCol, (b, rng) => {
-      const topY = buildPlazaAndSquare(b, ringOpts.plazaTint);
-      buildSkyscraperRing(b, rng, topY, ringOpts);
-      // Secteur avant-gauche (ouvert vers la caméra & le square central)
-      const L = makeLocal(b, -0.355, topY, 0.265, ringOpts.leftRy ?? 0.34, ringOpts.leftScale ?? 0.94);
-      landmarkLeft(L);
-      // Secteur avant-droit
-      const R = makeLocal(b, 0.355, topY, 0.265, ringOpts.rightRy ?? -0.34, ringOpts.rightScale ?? 0.94);
-      landmarkRight(R);
-    }, seed, opts);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -564,34 +339,6 @@ export function createCentresVilles(kit) {
     m.ball(0.015, OR, { y: yTop + 0.172, z: 0.062, detail: 1 }, 'metal');
   }
 
-  function lmVieuxPort(m) {
-    // Quais en pierre calcaire claire
-    m.box(0.48, 0.014, 0.42, 0xdcd2be, { y: 0 });
-    // Bassin turquoise
-    m.box(0.41, 0.009, 0.3, 0x2d8fb8, { y: 0.011, z: -0.03 }, 'water');
-    // Ombrière miroir (canopée métallique sur 4 fins poteaux)
-    m.box(0.18, 0.008, 0.09, 0xd8dfe6, { x: 0, y: 0.096, z: 0.155 }, 'metal');
-    for (const [px, pz] of [[-0.075, 0.125], [0.075, 0.125], [-0.075, 0.185], [0.075, 0.185]]) {
-      m.cyl(0.004, 0.004, 0.086, 5, 0xc2c8ce, { x: px, y: 0.012, z: pz }, 'metal');
-    }
-    // 6 petits voiliers amarrés
-    const boats = [
-      [-0.14, -0.1, BLANC], [-0.05, -0.11, 0x2c5f9a], [0.05, -0.1, BLANC],
-      [-0.11, 0.03, 0x2c5f9a], [0.0, 0.02, BLANC], [0.11, 0.02, 0xc94a3d],
-    ];
-    for (const [bx, bz, col] of boats) {
-      m.box(0.022, 0.012, 0.066, col, { x: bx, y: 0.018, z: bz });
-      m.cyl(0.002, 0.0025, 0.095, 4, 0xe4e0d8, { x: bx, y: 0.026, z: bz }, 'metal');
-      m.cone(0.014, 0.058, 3, BLANC, { x: bx + 0.006, y: 0.044, z: bz + 0.008 }, 'doubleSide');
-    }
-    // Tours des forts Saint-Jean & Saint-Nicolas encadrant l'entrée
-    for (const s of [-1, 1]) {
-      m.box(0.058, 0.082, 0.058, 0xcfa878, { x: s * 0.215, y: 0.012, z: -0.175 });
-      m.cyl(0.032, 0.036, 0.044, 8, 0xd8b484, { x: s * 0.215, y: 0.092, z: -0.175 });
-      m.cone(0.034, 0.026, 8, 0xb87a4e, { x: s * 0.215, y: 0.136, z: -0.175 });
-    }
-  }
-
   // ═══════════════════════════════════════════════════════════════════════════
   //  3. LYON — Basilique de Fourvière + Tour Part-Dieu (« le Crayon »)
   // ═══════════════════════════════════════════════════════════════════════════
@@ -629,31 +376,6 @@ export function createCentresVilles(kit) {
     // Arbres sur les pentes
     m.miniTree(-0.18, 0.12, 0.65, 0x5f8f3c, 0.06);
     m.miniTree(0.18, 0.11, 0.65, 0x70a246, 0.06);
-  }
-
-  function lmPartDieu(m) {
-    // Dalle parvis
-    m.cyl(0.24, 0.245, 0.008, 12, 0xd8d4cc, { y: 0 });
-    const y0 = 0.008;
-    // Centre commercial moderne au pied
-    m.box(0.28, 0.075, 0.15, 0xe4e0d8, { x: 0.04, y: y0, z: 0.115 });
-    m.box(0.29, 0.014, 0.16, 0xc8ccd2, { x: 0.04, y: y0 + 0.075, z: 0.115 });
-    m.windows(0.28, 0.075, 0.15, 5, 1, { x: 0.04, y: y0, z: 0.115 }, 0x86aec9, 'glass');
-
-    // Tour « le Crayon » : fût ocre-chaud cylindrique/facetté
-    const hShaft = 0.64;
-    m.cyl(0.074, 0.086, hShaft, 12, 0xc49268, { x: -0.02, y: y0, z: -0.02 });
-    // Anneaux vitrés réguliers
-    for (let i = 0; i < 10; i++) {
-      const fy = y0 + 0.05 + i * 0.058;
-      const rr = 0.086 + (0.074 - 0.086) * (i / 10) + 0.002;
-      m.cyl(rr, rr, 0.024, 12, 0x8eb0c8, { x: -0.02, y: fy, z: -0.02 }, 'metal');
-    }
-    // Couronne pyramidale terracotta emblématique
-    m.cyl(0.08, 0.076, 0.022, 12, 0xe2d8c8, { x: -0.02, y: y0 + hShaft, z: -0.02 });
-    m.cone(0.074, 0.17, 4, 0xa8483a, { x: -0.02, y: y0 + hShaft + 0.022, z: -0.02, ry: Math.PI / 4 });
-    // Flèche fine au sommet
-    m.cyl(0.003, 0.005, 0.08, 5, 0xd8dce2, { x: -0.02, y: y0 + hShaft + 0.185, z: -0.02 }, 'metal');
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -720,11 +442,6 @@ export function createCentresVilles(kit) {
   //  5. NICE — Promenade des Anglais & Hôtel Negresco (1 monument, 5 secteurs)
   // ═══════════════════════════════════════════════════════════════════════════
   function lmNegresco(m) {
-    // Promenade grise, plage dorée & fin liseré turquoise le long du bord avant
-    m.box(0.72, 0.007, 0.135, 0x6b6f75, { x: 0, y: 0, z: 0.09 });
-    m.box(0.62, 0.005, 0.115, 0xe4cc98, { x: 0, y: 0, z: 0.21 });
-    m.box(0.48, 0.006, 0.072, 0x3fa8c8, { x: 0, y: 0.001, z: 0.298 }, 'water');
-
     // Hôtel Negresco : façade Belle Époque + ailes + célèbre dôme rose
     const y0 = 0.008;
     m.box(0.46, 0.175, 0.17, BLANC, { x: 0, y: y0, z: -0.075 });
@@ -743,14 +460,6 @@ export function createCentresVilles(kit) {
     // Marquise lumineuse d'entrée
     m.box(0.16, 0.014, 0.04, 0xe4909a, { x: 0, y: y0 + 0.055, z: 0.022 });
 
-    // Palmiers & célèbres chaises bleues sur la Promenade des Anglais
-    for (let i = 0; i < 7; i++) {
-      const px = -0.32 + i * 0.106;
-      m.miniPalm(px, 0.11, 0.16 + (i % 2) * 0.03, 0.007);
-      if (i < 6) {
-        m.box(0.018, 0.014, 0.02, 0x2b7fd0, { x: px + 0.053, y: 0.007, z: 0.13 });
-      }
-    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -923,23 +632,8 @@ export function createCentresVilles(kit) {
 
     // Nef en grès rose + toit pentu
     m.box(0.15, 0.175, 0.27, G, { y: y0, z: -0.11 });
-    m.gable(0.28, 0.085, 0.16, 0x6a5850, { y: y0 + 0.175, z: -0.11, ry: Math.PI / 2 });
-  }
-
-  function lmPetiteFrance(m) {
-    // Quais + canal de l'Ill
-    m.box(0.46, 0.014, 0.42, 0xd4cbb8, { y: 0 });
-    m.box(0.46, 0.008, 0.1, 0x4b94ad, { y: 0.012, z: 0 }, 'water');
-    // Petite passerelle en pierre
-    m.box(0.055, 0.022, 0.135, 0xc2b6a2, { x: 0, y: 0.014, z: 0 });
-
-    const murs = [0xf6edd8, 0xf2dab2, 0xeccfc4, 0xf4ead8];
-    // 2 maisons à colombages de chaque côté du canal + géraniums rouges
-    for (let i = 0; i < 3; i++) {
-      const lx = -0.145 + i * 0.145;
-      m.colombage(lx, -0.13, 0.125, 0.13 + (i % 2) * 0.032, 0.095, murs[i], BOIS, 0x8e4b3a, 0, 0.014, true);
-      m.colombage(lx, 0.13, 0.125, 0.12 + ((i + 1) % 2) * 0.028, 0.092, murs[(i + 2) % 4], BOIS, 0x9e523c, Math.PI, 0.014, true);
-    }
+    m.gable(0.16, 0.085, 0.27, 0x5f8f7c, { y: y0 + 0.175, z: -0.11 }); // (le toit de cuivre, dans l'axe de la nef)
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const z = -0.22 + i * 0.05; m.box(0.012, 0.15, 0.014, GD, { x: s * 0.094, y: y0, z }); m.rod(s * 0.092, y0 + 0.14, z, s * 0.074, y0 + 0.17, z, 0.004, 0.004, GD); m.box(0.004, 0.08, 0.02, 0x5a5a7c, { x: s * 0.076, y: y0 + 0.06, z: z + 0.025 }, 'winWarm'); }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1091,25 +785,7 @@ export function createCentresVilles(kit) {
     }
     // Nef & toit d'ardoise
     m.box(0.145, 0.15, 0.26, G, { y: y0, z: -0.105 });
-    m.gable(0.27, 0.072, 0.155, 0x626872, { y: y0 + 0.15, z: -0.105, ry: Math.PI / 2 });
-  }
-
-  function lmQuaisNive(m) {
-    // Quais en pierre + rivière Nive turquoise-vert
-    m.box(0.46, 0.014, 0.42, 0xd4cbb8, { y: 0 });
-    m.box(0.46, 0.008, 0.11, 0x4f8d7a, { y: 0.012, z: 0 }, 'water');
-    // Deux ponts de pierre arqués
-    for (const bx of [-0.11, 0.11]) {
-      m.box(0.042, 0.022, 0.14, 0xa89f8f, { x: bx, y: 0.014, z: 0 });
-      m.box(0.048, 0.008, 0.14, 0xd4cbb8, { x: bx, y: 0.034, z: 0 });
-    }
-    // Maisons basques à colombages rouge / vert / bleu
-    const basqueCols = [0xb8302a, 0x2f6a3a, 0x2a4f8a];
-    for (let i = 0; i < 3; i++) {
-      const lx = -0.145 + i * 0.145;
-      m.colombage(lx, -0.135, 0.125, 0.15 + (i % 2) * 0.035, 0.095, BLANC, basqueCols[i % 3], 0xb05a3a, 0, 0.014, false);
-      m.colombage(lx, 0.135, 0.125, 0.14 + ((i + 1) % 2) * 0.032, 0.095, BLANC, basqueCols[(i + 1) % 3], 0xb05a3a, Math.PI, 0.014, false);
-    }
+    m.gable(0.158, 0.072, 0.26, 0x626872, { y: y0 + 0.15, z: -0.105 });
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1129,7 +805,7 @@ export function createCentresVilles(kit) {
     }
     // Nef noire + arcs-boutants obliques
     m.box(0.15, 0.175, 0.26, V, { y: y0, z: -0.1 });
-    m.gable(0.27, 0.072, 0.16, 0x56565e, { y: y0 + 0.175, z: -0.1, ry: Math.PI / 2 });
+    m.gable(0.162, 0.072, 0.26, 0x56565e, { y: y0 + 0.175, z: -0.1 });
     for (const s of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
         const bz = -0.18 + i * 0.08;
@@ -1137,40 +813,6 @@ export function createCentresVilles(kit) {
         m.rod(s * 0.11, y0 + 0.105, bz, s * 0.072, y0 + 0.155, bz, 0.009, 0.009, VD);
       }
     }
-  }
-
-  function lmJaudePuyDome(m) {
-    // Dalle de la place de Jaude
-    m.box(0.45, 0.008, 0.42, 0xcfc8b8, { y: 0 });
-    const y0 = 0.008;
-
-    // Socle en pierre & statue équestre en bronze de Vercingétorix
-    m.box(0.11, 0.018, 0.075, 0xd8d0c0, { x: -0.05, y: y0, z: 0.06 });
-    m.box(0.09, 0.075, 0.056, 0xe4dccb, { x: -0.05, y: y0 + 0.018, z: 0.06 });
-    m.box(0.102, 0.012, 0.066, 0xd8d0c0, { x: -0.05, y: y0 + 0.092, z: 0.06 });
-    const yS = y0 + 0.104;
-    // Cheval cabré (corps + 4 pattes reliées + cou/tête)
-    m.ball(0.028, BRONZE_DARK, { x: -0.05, y: yS + 0.044, z: 0.06, sx: 1.55, sy: 0.78, detail: 1 }, 'metal');
-    m.rod(-0.078, yS, 0.046, -0.072, yS + 0.036, 0.046, 0.005, 0.005, BRONZE_DARK, {}, 'metal');
-    m.rod(-0.078, yS, 0.074, -0.072, yS + 0.036, 0.074, 0.005, 0.005, BRONZE_DARK, {}, 'metal');
-    m.rod(-0.024, yS + 0.015, 0.046, -0.028, yS + 0.04, 0.046, 0.0045, 0.0045, BRONZE_DARK, {}, 'metal');
-    m.rod(-0.024, yS + 0.015, 0.074, -0.028, yS + 0.04, 0.074, 0.0045, 0.0045, BRONZE_DARK, {}, 'metal');
-    m.rod(-0.018, yS + 0.046, 0.06, 0.006, yS + 0.076, 0.06, 0.009, 0.007, BRONZE_DARK, {}, 'metal');
-    // Cavalier & épée levée
-    m.box(0.016, 0.042, 0.018, BRONZE_DARK, { x: -0.052, y: yS + 0.054, z: 0.06 }, 'metal');
-    m.ball(0.01, BRONZE_DARK, { x: -0.052, y: yS + 0.105, z: 0.06, detail: 0 }, 'metal');
-    m.rod(-0.045, yS + 0.088, 0.066, -0.02, yS + 0.145, 0.066, 0.0025, 0.0018, 0x8a6d48, {}, 'metal');
-
-    // Arbres bordant la place de Jaude
-    m.miniTree(-0.165, 0.12, 0.72, 0x6ea042, y0);
-    m.miniTree(-0.165, -0.02, 0.65, 0x64943a, y0);
-    m.miniTree(0.06, 0.135, 0.68, 0x76aa46, y0);
-
-    // Mini volcan Puy de Dôme & son antenne blanche à l'arrière du secteur
-    m.cone(0.14, 0.135, 10, 0x6a8e48, { x: 0.095, y: y0, z: -0.085 });
-    m.cone(0.065, 0.055, 8, 0x7ca252, { x: 0.095, y: y0 + 0.1, z: -0.085 });
-    m.cyl(0.004, 0.006, 0.095, 5, BLANC, { x: 0.095, y: y0 + 0.15, z: -0.085 }, 'metal');
-    m.ball(0.006, PAL.neonRed, { x: 0.095, y: y0 + 0.25, z: -0.085, detail: 0 }, 'neonRed');
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1231,197 +873,194 @@ export function createCentresVilles(kit) {
     m.cone(0.015, 0.058, 3, BLANC, { x: 0.006, y: 0.052, z: 0.102 }, 'doubleSide');
   }
 
-  function lmChateauBrest(m) {
-    // Rade / chenal + deux rives rocheuses en granit breton
-    m.box(0.46, 0.01, 0.42, 0x2e6f96, { y: 0 }, 'water');
-    // Falaise de granit principale portant le Château de Brest
-    m.box(0.28, 0.058, 0.34, 0x8e929a, { x: -0.09, y: 0, z: -0.02 });
-    m.box(0.27, 0.01, 0.33, 0xa8acb4, { x: -0.09, y: 0.056, z: -0.02 });
-    const yC = 0.064;
-    const GRANIT = 0xa8aab0, ROOF = 0x4b5562;
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  LES 13 VILLES
+  // ═══════════════════════════════════════════════════════════════════════════
+  const { centre } = createPlan(kit, makeLocal);
+  const E = 0, SE = 1, SO = 2, O = 3, NO = 4, NE = 5; // les côtés par où passent les fleuves du jeu (js/fleuves.js, PASSAGES : les mêmes)
+  const Q = Math.PI / 2, pres = (x, z, a, c, r) => Math.hypot(x - a, z - c) < r;
 
-    // Courtines fortifiées du Château
-    m.box(0.21, 0.092, 0.24, GRANIT, { x: -0.09, y: yC, z: -0.02 });
-    m.box(0.18, 0.014, 0.21, 0xc2c4ca, { x: -0.09, y: yC + 0.084, z: -0.02 });
-    // Donjon / logis intérieur à toit d'ardoise
-    m.box(0.125, 0.072, 0.145, 0xb6b8be, { x: -0.1, y: yC + 0.092, z: -0.03 });
-    m.gable(0.138, 0.052, 0.155, ROOF, { x: -0.1, y: yC + 0.164, z: -0.03 });
-    // 3 grosses tours rondes bastionnées aux toits coniques en ardoise
-    const towers = [[-0.19, 0.095], [0.015, 0.095], [0.015, -0.135]];
-    for (const [tx, tz] of towers) {
-      m.cyl(0.036, 0.044, 0.135, 10, GRANIT, { x: tx, y: yC, z: tz });
-      m.cyl(0.04, 0.038, 0.016, 10, 0x8e929a, { x: tx, y: yC + 0.132, z: tz });
-      m.cone(0.04, 0.058, 10, ROOF, { x: tx, y: yC + 0.146, z: tz });
-    }
-
-    // Rive opposée : quai & Tour Tanguy octogonale
-    m.box(0.13, 0.038, 0.22, 0x9ca0a8, { x: 0.165, y: 0, z: -0.07 });
-    m.box(0.135, 0.008, 0.225, 0xbcc0c8, { x: 0.165, y: 0.036, z: -0.07 });
-    const yT = 0.042;
-    m.cyl(0.044, 0.05, 0.175, 8, 0xb2b2b6, { x: 0.165, y: yT, z: -0.08 });
-    m.cyl(0.049, 0.046, 0.018, 8, 0x94969c, { x: 0.165, y: yT + 0.172, z: -0.08 });
-    m.cone(0.048, 0.068, 8, ROOF, { x: 0.165, y: yT + 0.188, z: -0.08 });
-
-    // Petit voilier amarré dans la rade
-    m.box(0.024, 0.012, 0.072, BLANC, { x: 0.135, y: 0.01, z: 0.12, ry: 0.35 });
-    m.cyl(0.002, 0.0025, 0.092, 4, 0xe8e4dc, { x: 0.135, y: 0.02, z: 0.12 }, 'metal');
-    m.cone(0.015, 0.058, 3, 0xf8f4ec, { x: 0.141, y: 0.038, z: 0.126, ry: 0.35 }, 'doubleSide');
+  function paris(v) { // la Seine et l'île de la Cité, les Champs-Élysées, La Défense à l'ouest, Montmartre au nord
+    v.eau([SE, [0.46, 0.42], [0.43, 0.25], [0.36, 0.205], [0.27, 0.155], [0.18, 0.105], [0.09, 0.055], [-0.18, 0.02], [-0.42, 0.11], [-0.5, 0.3], [-0.46, 0.5], SO], [0.1, 0.1, 0.13, 0.25, 0.285, 0.25, 0.12, 0.095, 0.095, 0.1, 0.1, 0.1]); // (elle s'élargit autour de l'île)
+    v.sol([[0, 0.155], [0.062, 0.09], [0.066, -0.09], [0, -0.15], [-0.066, -0.09], [-0.062, 0.09]].map(([x, z]) => [0.27 + x * 0.515 + z * 0.857, 0.155 - x * 0.857 + z * 0.515]), 0xd8ceb6, { h: 0.036, garde: false });
+    v.rue([[-0.36, -0.17], [0.04, -0.16]], 0.05, { arbres: true });
+    v.rue([[0.42, -0.85], [0.4, -0.3], [0.44, 0.02]]); v.rue([[0.4, -0.08], [0.85, -0.12]]); v.rue([[0.04, 0.2], [0.2, 0.47], [0.2, 0.85]]);
+    v.pont(0.02, 0.046, 0.13, 0.14); v.pont(-0.31, 0.069, 0.36, 0.14); v.pont(0.45, 0.35, Q - 0.17, 0.14); v.pont(0.374, 0.214, 1.03 + Q, 0.27, 0.026, { arches: 5, h: 0.04 });
+    v.lieu('Tour Eiffel', lmTourEiffel, -0.21, 0.36, 0, 0.8, 0.25);
+    v.lieu('Arc de Triomphe', lmArcEtoile, -0.5, -0.155, -Q, 0.58, 0.26);
+    v.lieu('Notre-Dame', () => L.notreDame(v.T(0.25, 0.143, 1.03 + Math.PI, 0.56, Y + 0.034)), 0.25, 0.143, 1.03 + Math.PI, 0.56, 0.2, 0.36);
+    v.lieu('Louvre', L.louvre, 0.12, -0.16, -Q, 0.62, 0.34, 0.21);
+    v.lieu('Sacré-Cœur', L.sacreCoeur, 0.2, -0.45, 0, 0.88, 0.19);
+    v.lieu('Montparnasse', L.montparnasse, 0.055, 0.6, 0.1, 1, 0.2, 0.12);
+    v.lieu('Grande Arche', L.grandeArche, -0.34, -0.46, 0.55, 0.95, 0.17, 0.15);
+    v.lieu('Tour First', (T) => L.tour(T, { w: 0.075, d: 0.075, h: 0.56, col: 0x5f8fb8, mat: 0.07 }), -0.19, -0.58, 0, 1, 0.11, 0.11);
+    v.lieu('Tour Majunga', (T) => L.tour(T, { w: 0.07, d: 0.08, h: 0.46, col: 0x86aecb }), -0.49, -0.375, 0.5, 1, 0.09, 0.1);
+    v.lieu('Tour Total', (T) => L.tour(T, { w: 0.08, d: 0.06, h: 0.5, col: 0x44668c }), -0.165, -0.43, 0.2, 1, 0.11, 0.09);
+    v.remplir((x, z) => (pres(x, z, -0.33, -0.5, 0.2) ? 'moderne' : pres(x, z, 0.32, -0.04, 0.27) || pres(x, z, 0.4, 0.38, 0.2) ? 'parisAncien' : 'haussmann'), { moderne: S.moderne, haussmann: S.haussmann, parisAncien: S.parisAncien });
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  //  CATALOGUE & CONSTRUCTEURS (13 centres-villes)
-  // ═══════════════════════════════════════════════════════════════════════════
-  const entries = [
-    {
-      id: 'centre_ville_paris',
-      variante: 'ville_paris',
-      ville: 'Paris',
-      label: 'Paris',
-      desc: 'Tour Eiffel en treillis, Arc de Triomphe & place de l’Étoile, square central et tours modernes.',
-      fn: (seed, opts) => buildCity2('centre_ville_paris', PAL.concrete, lmTourEiffel, lmArcEtoile, seed, opts, {
-        leftRy: 0.25, rightRy: -0.28, leftScale: 1.04, hScale: 0.94,
-      }),
-    },
-    {
-      id: 'centre_ville_marseille',
-      variante: 'ville_marseille',
-      ville: 'Marseille',
-      label: 'Marseille',
-      desc: 'Notre-Dame-de-la-Garde sur son rocher et Vieux-Port avec Ombrière, voiliers et forts.',
-      fn: (seed, opts) => buildCity2('centre_ville_marseille', PAL.concrete, lmNotreDameGarde, lmVieuxPort, seed, opts, {
-        plazaTint: 0xdcd4c4, trimCol: 0xdfd3be, leftRy: 0.28, rightRy: -0.32,
-      }),
-    },
-    {
-      id: 'centre_ville_lyon',
-      variante: 'ville_lyon',
-      ville: 'Lyon',
-      label: 'Lyon',
-      desc: 'Basilique de Fourvière sur sa colline verte et tour Part-Dieu « le Crayon » avec centre commercial.',
-      fn: (seed, opts) => buildCity2('centre_ville_lyon', PAL.concrete, lmFourviere, lmPartDieu, seed, opts, {
-        leftRy: 0.3, rightRy: -0.25,
-      }),
-    },
-    {
-      id: 'centre_ville_toulouse',
-      variante: 'ville_toulouse',
-      ville: 'Toulouse',
-      label: 'Toulouse',
-      desc: 'Capitole en brique rose et croix occitane, fusée Ariane de la Cité de l’espace et planétarium.',
-      fn: (seed, opts) => buildCity2('centre_ville_toulouse', PAL.concrete, lmCapitole, lmAriane, seed, opts, {
-        plazaTint: 0xdcd0c0, trimCol: 0xe6d2be, leftRy: 0.3, rightRy: -0.3,
-      }),
-    },
-    {
-      id: 'centre_ville_nice',
-      variante: 'ville_nice',
-      ville: 'Nice',
-      label: 'Nice',
-      desc: 'Promenade des Anglais (palmiers, chaises bleues, plage) et Hôtel Negresco à dôme rose.',
-      fn: (seed, opts) => wrap('centre_ville_nice', PAL.concrete, (b, rng) => {
-        const topY = buildPlazaAndSquare(b, 0xdfd6c6);
-        buildSkyscraperRing(b, rng, topY, {
-          fiveSectors: true,
-          trimCol: 0xe8dcc6,
-          hScale: 0.96,
-        });
-        const N = makeLocal(b, 0, topY, 0.34, 0, 1);
-        lmNegresco(N);
-      }, seed, opts),
-    },
-    {
-      id: 'centre_ville_nantes',
-      variante: 'ville_nantes',
-      ville: 'Nantes',
-      label: 'Nantes',
-      desc: 'Château des ducs de Bretagne à douves et Grand Éléphant mécanique bois & bronze.',
-      fn: (seed, opts) => buildCity2('centre_ville_nantes', PAL.concrete, lmChateauDucs, lmElephant, seed, opts, {
-        leftRy: 0.3, rightRy: -0.35,
-      }),
-    },
-    {
-      id: 'centre_ville_montpellier',
-      variante: 'ville_montpellier',
-      ville: 'Montpellier',
-      label: 'Montpellier',
-      desc: 'Opéra Comédie & fontaine des Trois Grâces, château d’eau du Peyrou & aqueduc Saint-Clément.',
-      fn: (seed, opts) => buildCity2('centre_ville_montpellier', PAL.concrete, lmComedie, lmPeyrou, seed, opts, {
-        plazaTint: 0xe0d6c2, trimCol: 0xe8dcc4, leftRy: 0.32, rightRy: -0.32,
-      }),
-    },
-    {
-      id: 'centre_ville_strasbourg',
-      variante: 'ville_strasbourg',
-      ville: 'Strasbourg',
-      label: 'Strasbourg',
-      desc: 'Cathédrale en grès rose à flèche unique et Petite France sur l’Ill à colombages.',
-      fn: (seed, opts) => buildCity2('centre_ville_strasbourg', PAL.concrete, lmCathedraleStras, lmPetiteFrance, seed, opts, {
-        plazaTint: 0xd8cec2, leftRy: 0.28, rightRy: -0.32,
-      }),
-    },
-    {
-      id: 'centre_ville_bordeaux',
-      variante: 'ville_bordeaux',
-      ville: 'Bordeaux',
-      label: 'Bordeaux',
-      desc: 'Place de la Bourse & Miroir d’eau ardoise, Grand Théâtre à péristyle de 12 colonnes.',
-      fn: (seed, opts) => buildCity2('centre_ville_bordeaux', PAL.concrete, lmPlaceBourse, lmGrandTheatre, seed, opts, {
-        plazaTint: 0xdcd5c4, trimCol: 0xe6dac2, leftRy: 0.32, rightRy: -0.32,
-      }),
-    },
-    {
-      id: 'centre_ville_lille',
-      variante: 'ville_lille',
-      ville: 'Lille',
-      label: 'Lille',
-      desc: 'Beffroi & Hôtel de Ville en brique flamande, Vieille Bourse à pignons à gradins.',
-      fn: (seed, opts) => buildCity2('centre_ville_lille', PAL.concrete, lmBeffroiLille, lmVieilleBourse, seed, opts, {
-        leftRy: 0.28, rightRy: -0.32,
-      }),
-    },
-    {
-      id: 'centre_ville_bayonne',
-      variante: 'ville_bayonne',
-      ville: 'Bayonne',
-      label: 'Bayonne',
-      desc: 'Cathédrale Sainte-Marie à deux flèches et quais de la Nive à maisons basques colorées.',
-      fn: (seed, opts) => buildCity2('centre_ville_bayonne', PAL.concrete, lmCathedraleBayonne, lmQuaisNive, seed, opts, {
-        leftRy: 0.28, rightRy: -0.32,
-      }),
-    },
-    {
-      id: 'centre_ville_clermontferrand',
-      variante: 'ville_clermontferrand',
-      ville: 'Clermont-Ferrand',
-      label: 'Clermont-Ferrand',
-      desc: 'Cathédrale noire en pierre de Volvic, place de Jaude (Vercingétorix) et puy de Dôme.',
-      fn: (seed, opts) => buildCity2('centre_ville_clermontferrand', PAL.concrete, lmCathedraleNoire, lmJaudePuyDome, seed, opts, {
-        plazaTint: 0xcfcac2, leftRy: 0.28, rightRy: -0.32,
-      }),
-    },
-    {
-      id: 'centre_ville_brest',
-      variante: 'ville_brest',
-      ville: 'Brest',
-      label: 'Brest',
-      desc: 'Pont levant de Recouvrance sur la Penfeld, Château de Brest en granit et Tour Tanguy.',
-      fn: (seed, opts) => buildCity2('centre_ville_brest', PAL.concrete, lmPontRecouvrance, lmChateauBrest, seed, opts, {
-        plazaTint: 0xcdd2d8, glassA: 0x628fb2, glassB: 0x82aac8, leftRy: 0.3, rightRy: -0.32,
-      }),
-    },
+  function marseille(v) { // le Vieux-Port ouvert sur la mer, le Panier au nord, la Bonne Mère au sud, Euroméditerranée
+    v.mer([[-1, -0.58], [-0.62, -0.36], [-0.59, 0.36], [-1, 0.597]], undefined, [[[-1, -0.58], [-0.62, -0.36], [-0.6, -0.02]], [[-0.59, 0.14], [-0.59, 0.36], [-1, 0.597]]]);
+    v.mer([[-0.6, -0.015], [-0.14, -0.015], [-0.14, 0.135], [-0.6, 0.135]], undefined, [[[-0.6, -0.021], [-0.14, -0.021]], [[-0.59, 0.141], [-0.14, 0.141]], [[-0.134, -0.027], [-0.134, 0.147]]], { facades: true });
+    v.sol(rect(-0.075, 0.06, 0.1, 0.19), 0xe2dccc); L.ombriere(v.T(-0.075, 0.05, Q));
+    v.rue([[-0.02, 0.06], [0.9, 0.04]], 0.056, { arbres: true }); v.rue([[0.24, 0.04], [0.2, -0.4], [0.24, -0.9]]);
+    L.bateaux(v.flot(-0.36, 0.06), [[-0.16, -0.05, 0], [-0.12, -0.05, 0], [-0.08, -0.05, 0], [-0.04, -0.05, 0], [0, -0.05, 0], [0.05, -0.05, 0], [0.1, -0.05, 0], [0.15, -0.05, 0], [-0.13, 0.05, 0], [-0.09, 0.05, 0], [-0.04, 0.05, 0], [0.01, 0.05, 0], [0.06, 0.05, 0], [0.11, 0.05, 0], [0.16, 0.05, 0]], v.rng);
+    L.navette(v.flot(-0.38, 0.062, Q)); L.navette(v.flot(-0.655, 0.12, 0.2), 0x2c5f9a);
+    v.lieu('Fort Saint-Jean', L.fort, -0.5, -0.075, 0, 1, 0.1, 0.085); v.lieu('Fort Saint-Nicolas', L.fort, -0.49, 0.2, Math.PI, 1, 0.1, 0.085);
+    v.lieu('Mucem', L.mucem, -0.51, -0.19, 0, 0.95, 0.125, 0.125);
+    v.lieu('Notre-Dame-de-la-Garde', (T) => { lmNotreDameGarde(T); for (let k = 0; k < 11; k++) { const a = k * 0.571; T.miniTree(Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0.55, k % 2 ? 0x5f8f3c : 0x7aa648, 0.078); } }, -0.09, 0.46, -0.5, 0.95, 0.265);
+    v.lieu('Stade Vélodrome', L.velodrome, 0.37, 0.36, 0.5, 1.1, 0.138);
+    v.lieu('Tour CMA CGM', L.cmaCgm, -0.3, -0.5, 0.5, 1, 0.1); v.lieu('La Marseillaise', L.marseillaise, -0.12, -0.57, 0.1, 1, 0.1, 0.1);
+    v.lieu('Tour Mirabeau', (T) => L.tour(T, { w: 0.07, d: 0.07, h: 0.33, col: 0x7ba3c2 }), 0.03, -0.55, 0, 1, 0.1, 0.1);
+    v.lieu('Tour D2', (T) => L.tour(T, { w: 0.065, d: 0.065, h: 0.28, col: 0x9ab6c8 }), -0.44, -0.37, 0.4, 1, 0.1, 0.1);
+    v.remplir((x, z) => (z < -0.42 && x < 0.16 ? 'moderne' : (x < -0.05 && z < 0.02) || (x < 0.18 && z > 0.13) ? 'provence' : 'bourgeois'), { provence: S.provence, moderne: S.moderne, bourgeois: S.bourgeois }, { plante: 'palmier' });
+  }
+
+  function lyon(v) { // Fourvière et le Vieux Lyon, la Saône, la Presqu'île, le Rhône, la Part-Dieu
+    v.eau([NO, [-0.24, -0.3], [-0.3, 0.1], [-0.235, 0.42], [-0.12, 0.6]], 0.07); v.eau([NE, [0.16, -0.3], [0.15, 0.2], [0.08, 0.47], [-0.1, 0.61], [-0.27, 0.6], SO], [0.095, 0.095, 0.095, 0.095, 0.11, 0.12, 0.12]); v.confluent(-0.125, 0.602, 0.055);
+    v.rue([[-0.05, -0.85], [-0.05, 0]], 0.04); v.rue([[0.22, 0.045], [0.9, 0.045]], 0.05, { arbres: true }); v.rue([[0.46, 0.05], [0.42, 0.8]]);
+    v.pont(0.15, 0.045, Q, 0.15); v.pont(0.165, -0.32, Q, 0.15); v.pont(-0.275, -0.03, Q, 0.12); v.pont(-0.262, 0.28, 1.77, 0.12);
+    v.lieu('Fourvière', lmFourviere, -0.52, -0.06, Q, 0.72, 0.27);
+    v.lieu('Bellecour', L.bellecour, -0.065, 0.1, 0, 1, 0.21, 0.18);
+    v.lieu('Musée des Confluences', L.confluences, -0.025, 0.36, Q, 0.85, 0.21, 0.13);
+    v.lieu('Tour Part-Dieu', L.crayon, 0.42, -0.1, 0, 1, 0.09); v.lieu('Tour Incity', L.incity, 0.32, -0.27, 0, 0.98, 0.13, 0.12);
+    v.lieu('Tour Oxygène', L.oxygene, 0.56, -0.2, 0, 1, 0.12, 0.1); v.lieu('To-Lyon', (T) => L.tour(T, { w: 0.075, d: 0.075, h: 0.42, col: 0x3f5f80, mat: 0.05 }), 0.37, 0.15, 0, 1, 0.11, 0.11);
+    v.remplir((x, z) => (x > 0.2 && z < 0.24 && z > -0.42 ? 'moderne' : x > 0.18 ? 'bourgeois' : 'lyonnais'), { moderne: S.moderne, lyonnais: S.lyonnais, bourgeois: S.bourgeois });
+  }
+
+  function toulouse(v) { // la ville rose au bord de la Garonne, le Pont-Neuf, le Capitole, Saint-Sernin, l'aéronautique
+    v.eau([SO, [-0.42, 0.42], [-0.34, 0.05], [-0.44, -0.3], NO], 0.11);
+    v.rue([[-0.25, 0.12], [0.1, 0.23], [0.9, 0.08]], 0.046, { arbres: true }); v.rue([[0.24, 0.18], [0.24, -0.9]]); v.rue([[0.08, 0.22], [0.1, 0.9]]);
+    v.pont(-0.355, 0.11, 1.8, 0.17, 0.05, { col: 0xd8987c, arches: 6, h: 0.04 });
+    v.lieu('Capitole', lmCapitole, 0, -0.04, 0, 0.84, 0.25); v.lieu('Saint-Sernin', L.saintSernin, -0.02, -0.42, 0.3, 1.15, 0.2, 0.28);
+    v.lieu('Dôme de la Grave', L.domeGrave, -0.56, 0.05, Q, 1.1, 0.16, 0.1); v.lieu('Ariane', lmAriane, 0.4, 0.355, -0.3, 0.76, 0.25); v.lieu('Airbus', L.airbus, 0.5, -0.05, 0.7, 1, 0.14);
+    v.lieu('Tour du Belvédère', (T) => L.tour(T, { w: 0.07, d: 0.07, h: 0.3, col: 0x7ba3c2, vert: true }), 0.35, -0.4, 0.5, 1, 0.1, 0.1);
+    v.lieu('Compans', (T) => L.tour(T, { w: 0.07, d: 0.08, h: 0.23, col: 0x9ab8c8, vert: true }), 0.49, -0.31, 0.5, 1, 0.09, 0.1);
+    v.remplir((x, z) => (x > 0.28 && z < -0.2 ? 'moderne' : 'brique'), { moderne: S.moderne, brique: S.brique }, { arbres: 50 });
+  }
+
+  function nice(v) { // la baie des Anges, la Promenade et le Negresco, Masséna, le Vieux-Nice et la colline du Château
+    v.mer([[-1, 0.435], [1, 0.4], [1, 1], [-1, 1]], 0x2f9fc8); v.sol([[-1, 0.43], [1, 0.395], [1, 0.47], [-1, 0.505]], 0xecdcb4, { h: (x, z) => 0.0435 - (z + 0.0175 * x - 0.4175) * 1.75 }); v.sol([[-1, 0.39], [1, 0.355], [1, 0.4], [-1, 0.435]], 0xecdcb4, { h: 0.0175 });
+    v.reserver(rect(0, 0.335, 1.6, 0.085, 0.0175)); L.promenade(v.T(0, 0.345, 0.0175, 0.62), 1.86); L.parasols(v.T(0, 0.392, 0.0175, 1, 0.0435), 1.02);
+    v.rue([[0.06, 0], [0.04, -0.9]], 0.046, { arbres: true });
+    L.bateaux(v.flot(0, 0.55), [[-0.3, 0, 0.4], [-0.12, 0.08, 0.2], [0.1, -0.02, -0.3], [0.28, 0.02, 0.5], [0, 0.18, 0]], v.rng);
+    v.lieu('Negresco', () => lmNegresco(v.T(-0.34, 0.235, 0, 0.86)), -0.34, 0.17, 0, 0.86, 0.48, 0.22);
+    v.lieu('Masséna', L.massena, 0.07, 0.15, 0, 0.92, 0.25, 0.275); v.lieu('Colline du Château', L.colline, 0.55, 0.15, 0, 1.1, 0.135);
+    v.lieu('Cathédrale russe', L.cathRusse, -0.42, -0.25, 0, 1.5, 0.125, 0.125);
+    v.lieu('Hôtel', (T) => L.hotelPlage(T, { h: 0.24 }), -0.14, -0.5, 0, 1, 0.13, 0.07); v.lieu('Arénas', (T) => L.tour(T, { w: 0.07, d: 0.07, h: 0.28, col: 0x86b4cc, vert: true }), 0.22, -0.5, -0.5, 1, 0.1, 0.1);
+    v.remplir((x, z) => (z < -0.44 ? 'moderne' : x > 0.16 && z > -0.16 ? 'provence' : 'bourgeois'), { moderne: S.moderne, provence: S.provence, bourgeois: S.bourgeois }, { plante: 'palmier', arbres: 55 });
+  }
+
+  function nantes(v) { // le château des ducs, la cathédrale, la tour Bretagne ; sur l'île, l'Éléphant et la grue Titan
+    v.eau([E, [0.64, 0.17], [0.47, 0.325], [0.2, 0.29], [-0.04, 0.283], [-0.3, 0.3], [-0.55, 0.2], O], 0.09);
+    v.rue([[-0.1, -0.9], [-0.1, -0.08]], 0.044, { arbres: true }); v.rue([[-0.6, -0.06], [-0.2, 0.02]]); v.rue([[0, 0.02], [0.11, 0.03]]);
+    v.pont(-0.04, 0.284, 0, 0.13); v.pont(-0.42, 0.252, -0.38, 0.13);
+    v.lieu('Place Royale', (T) => L.place(T, { r: 0.09, arbres: 0 }), -0.1, 0.02, 0, 1, 0.09);
+    v.lieu('Château des ducs', lmChateauDucs, 0.3, 0.05, 0, 0.76, 0.46, 0.44); v.lieu('Cathédrale', L.cathNantes, 0.26, -0.3, -0.25, 1.2, 0.125, 0.28);
+    v.lieu('Tour Bretagne', L.tourBretagne, -0.3, -0.24, 0.2, 1.05, 0.17, 0.14); v.lieu('Grand Éléphant', lmElephant, -0.17, 0.5, 0.35, 0.64, 0.24);
+    v.lieu('Grue Titan', L.grueTitan, 0.12, 0.52, 0.5, 1.15, 0.1); v.lieu('Anneaux de Buren', (T) => L.anneaux(T, 5), 0.32, 0.405, -0.12, 0.9, 0.26, 0.05);
+    L.navette(v.flot(-0.3, 0.308, Q + 0.08), 0xd8433a);
+    v.lieu('Tour LU', (T) => L.tour(T, { w: 0.065, d: 0.065, h: 0.2, col: 0x8fb4c8, vert: true }), -0.5, -0.24, 0.5, 1, 0.095, 0.095);
+    v.remplir((x, z) => (z > 0.34 ? 'moderne' : x > -0.04 && z > -0.32 ? 'parisAncien' : 'tuffeau'), { moderne: S.moderne, parisAncien: S.parisAncien, tuffeau: S.tuffeau });
+  }
+
+  function montpellier(v) { // le Peyrou et l'aqueduc, l'Écusson, la Comédie, Antigone et l'Arbre blanc
+    v.rue([[-0.2, -0.02], [-0.08, 0.02]], 0.04, { facades: false }); v.rue([[0.32, 0.06], [0.36, 0.05]], 0.044, { facades: false }); v.rue([[-0.12, 0.2], [-0.18, 0.85]]); v.rue([[0.3, 0.26], [0.42, 0.7]]); v.rue([[0.28, -0.16], [0.3, -0.42], [0.42, -0.85]], 0.044, { arbres: true });
+    v.lieu('Comédie', lmComedie, 0.12, 0.08, 0, 0.82, 0.25); v.lieu('Peyrou', lmPeyrou, -0.49, -0.02, Q, 0.8, 0.44, 0.4); v.lieu('Arc du Peyrou', L.arcPeyrou, -0.25, -0.03, Q, 1.3, 0.11, 0.05);
+    v.lieu('Cathédrale Saint-Pierre', L.cathMontpellier, -0.17, -0.36, 0.2, 1.2, 0.135, 0.25); v.lieu('Antigone', L.antigone, 0.51, 0.03, -Q, 0.98, 0.155);
+    v.lieu("L'Arbre blanc", L.arbreBlanc, 0.44, -0.27, 0.4, 0.95, 0.1); v.lieu('Esplanade', (T) => L.parc(T, 0.13, 0.2, 12, v.rng), 0.14, -0.25, 0, 1, 0.13, 0.2);
+    v.lieu('Tour Higher Roch', (T) => L.tour(T, { w: 0.065, d: 0.065, h: 0.22, col: 0x9cc0d4, vert: true }), 0.2, -0.5, 0, 1, 0.095, 0.095);
+    v.remplir((x, z) => (x > 0.3 && z < 0.24 ? 'moderne' : pres(x, z, -0.12, -0.08, 0.36) ? 'ecusson' : 'bourgeois'), { moderne: S.moderne, ecusson: S.ecusson, bourgeois: S.bourgeois }, { arbres: 50 });
+  }
+
+  function strasbourg(v) { // la Grande Île entre les deux bras de l'Ill, la cathédrale, la Petite France, le Parlement
+    v.eau([O, [-0.46, 0.08], [-0.24, -0.27], [0.24, -0.3], [0.52, 0.0], E], 0.062); v.eau([[-0.46, 0.08], [-0.24, 0.33], [0.24, 0.34], [0.52, 0.0]], 0.052);
+    v.confluent(-0.46, 0.08, 0.034); v.confluent(0.52, 0, 0.034);
+    v.pont(-0.02, -0.285, 0, 0.09); v.pont(0.38, -0.15, -0.82, 0.09); v.pont(-0.03, 0.335, 0, 0.085); v.pont(0.38, 0.17, 0.88, 0.085); v.pont(-0.35, -0.095, 1.0, 0.09);
+    v.rue([[-0.02, 0.38], [0, 0.9]]); v.rue([[-0.02, -0.34], [-0.04, -0.9]], 0.044, { arbres: true });
+    v.lieu('Cathédrale', () => lmCathedraleStras(v.T(0.08, 0.02, -Q, 0.94)), 0.138, 0.02, -Q, 0.94, 0.27, 0.4); v.lieu('Place Kléber', (T) => L.place(T, { r: 0.07, eau: false, st: 0x4c5a50 }), -0.2, -0.02, 0, 1, 0.07);
+    for (const [x, z, a] of [[-0.55, -0.04, 0.1], [-0.55, 0.18, -0.1], [-0.45, 0.25, 0.8]]) v.lieu('Ponts couverts', L.tourCouverte, x, z, a, 1.05, 0.062, 0.062);
+    v.lieu('Parlement européen', () => L.parlement(v.T(0.2, -0.485, 0, 0.84)), 0.27, -0.47, 0, 0.84, 0.36, 0.22); v.lieu('Black Swans', L.blackSwans, 0.29, 0.46, 0.5, 1, 0.21, 0.085);
+    const ile = (x, z) => (x / 0.5) ** 2 + (z / 0.36) ** 2 < 1;
+    v.remplir((x, z) => (pres(x, z, 0.3, 0.46, 0.17) ? 'moderne' : ile(x, z) || (x < 0.1 && z > -0.2) ? 'colombage' : 'haussmann'), { colombage: S.colombage, moderne: S.moderne, haussmann: S.haussmann });
+  }
+
+  function bordeaux(v) { // le port de la Lune : la Garonne en croissant, la Bourse et son miroir d'eau, le pont de pierre
+    v.eau([SE, [0.47, 0.35], [0.45, -0.05], [0.51, -0.38], NE], 0.125, { col: 0x6fa3a0 });
+    v.rue([[0.37, 0.21], [-0.2, 0.27], [-0.9, 0.2]], 0.046, { arbres: true }); v.rue([[-0.3, -0.14], [-0.34, -0.9]]); v.rue([[0.03, 0.26], [0.0, 0.9]], 0.036);
+    v.pont(0.46, 0.2, Q, 0.18, 0.05, { arches: 8, h: 0.04, col: 0xd8a888 });
+    v.lieu('Place de la Bourse', lmPlaceBourse, 0.21, -0.07, Q, 0.68, 0.48, 0.44); v.lieu('Grand Théâtre', lmGrandTheatre, -0.12, -0.35, 0, 0.72, 0.46, 0.36);
+    v.lieu('Saint-André', () => L.saintAndre(v.T(-0.31, 0.06, 0, 1.12)), -0.275, 0.05, 0, 1.12, 0.25, 0.26); v.lieu('Grosse Cloche', L.grosseCloche, 0.12, 0.36, 0, 1.35, 0.115, 0.055);
+    v.lieu('Cité du Vin', L.citeVin, 0.225, -0.45, 0.4, 1.05, 0.095); v.lieu('Girondins', L.deesse, 0.16, -0.288, 0, 1, 0.1, 0.1);
+    v.lieu('Mériadeck', (T) => L.tour(T, { w: 0.075, d: 0.075, h: 0.27, col: 0x8fa8b8 }), -0.55, -0.02, 0, 1, 0.105, 0.105); v.lieu('Cité administrative', (T) => L.tour(T, { w: 0.09, d: 0.05, h: 0.32, col: 0xa4b4c0 }), -0.51, -0.19, 0.3, 1, 0.12, 0.08);
+    v.sol([[0.45, -0.9], [0.9, -0.9], [0.9, 0.9], [0.45, 0.9], [0.5, 0.35], [0.5, -0.38]], 0x86b058, { garde: false });
+    L.navette(v.flot(0.485, -0.2, 0.2));
+    v.remplir((x, z) => (x > 0.5 || (x > 0.38 && Math.abs(z) > 0.5) ? null : x < -0.42 && z < 0.12 && z > -0.34 ? 'moderne' : pres(x, z, 0.14, 0.24, 0.26) ? 'ecusson' : 'bordelais'), { moderne: S.moderne, ecusson: S.ecusson, bordelais: S.bordelais }, { arbres: 60 });
+  }
+
+  function lille(v) { // la citadelle, la Grand'Place et le Vieux-Lille, le beffroi, les tours d'Euralille
+    v.rue([[-0.3, -0.02], [-0.13, 0.0]], 0.044, { arbres: true }); v.rue([[0.1, 0.28], [-0.02, 0.4], [-0.04, 0.9]]); v.rue([[0.36, 0.02], [0.9, 0.0]], 0.05); v.rue([[-0.2, 0.2], [-0.7, 0.34]]); v.rue([[0.14, -0.14], [0.12, -0.9]], 0.036);
+    v.sol([[-0.9, -0.36], [-0.3, -0.36], [-0.27, -0.06], [-0.3, 0.19], [-0.9, 0.44]], 0x86b058, { garde: false }); // (le bois de Boulogne, autour de la citadelle)
+    v.lieu('Citadelle', L.citadelle, -0.5, -0.06, 0.3, 1.12, 0.166); v.lieu('Vieille Bourse', lmVieilleBourse, -0.0, -0.01, 0, 0.58, 0.44, 0.44);
+    v.lieu("Grand'Place", L.deesse, 0, 0.2, 0, 1.15, 0.175, 0.135); v.lieu('Opéra', () => L.operaLille(v.T(0.27, 0.03, 0, 1.05)), 0.245, 0.03, 0, 1.05, 0.2, 0.11);
+    v.lieu('Beffroi', lmBeffroiLille, 0.31, 0.34, -0.3, 0.92, 0.24); v.lieu('Porte de Paris', L.arcPeyrou, 0.03, 0.56, 0, 1.2, 0.11, 0.05);
+    v.lieu('Tour de Lille', L.tourLille, 0.5, -0.15, 0, 1, 0.175, 0.105); v.lieu('Tour Lilleurope', L.lilleurope, 0.36, -0.36, 0.5, 1, 0.16, 0.085); v.lieu('Euralille', (T) => L.tour(T, { w: 0.075, d: 0.06, h: 0.25, col: 0x7ba3c2 }), 0.22, -0.52, 0.5, 1, 0.11, 0.09);
+    v.remplir((x, z) => (x > 0.18 && z < -0.02 ? 'moderne' : x < -0.28 && z > -0.36 && z < 0.2 ? null : x > -0.3 && x < 0.2 && z > -0.36 && z < 0.24 ? 'flamand' : x > 0.12 && z < 0.55 ? 'brique' : 'haussmann'), { moderne: S.moderne, flamand: S.flamand, brique: S.brique, haussmann: S.haussmann }, { arbres: 90 });
+  }
+
+  function bayonne(v) { // la Nive rejoint l'Adour : Grand et Petit Bayonne, les maisons basques des quais, les remparts
+    v.eau([NE, [0.29, -0.5], [0.12, -0.41], [-0.16, -0.41], [-0.32, -0.52], NO], 0.11); v.eau([SE, [0.2, 0.42], [0.1, 0], [0.13, -0.38]], 0.075, { col: 0x4f9a88 }); v.confluent(0.13, -0.4, 0.052);
+    v.pont(0.117, -0.19, Q - 0.1, 0.12); v.pont(0.13, 0.13, Q + 0.2, 0.12); v.pont(-0.02, -0.41, 0, 0.16, 0.05, { arches: 5 });
+    v.rue([[0.3, -0.36], [0.36, 0.1], [0.35, 0.38]], 0.04); v.rue([[-0.2, 0.24], [-0.16, 0.8]], 0.034);
+    v.lieu('Sainte-Marie', lmCathedraleBayonne, -0.2, -0.03, 0.25, 0.98, 0.245); v.lieu('Château-Vieux', L.chateauVieux, -0.52, -0.22, 0.2, 1.1, 0.155, 0.145);
+    v.lieu('Arènes', L.arenes, -0.38, 0.4, 0, 1.05, 0.112); v.lieu('Remparts', (T) => L.rempart(T, 0.32), -0.66, 0.09, Q, 1, 0.32, 0.055); v.lieu('Halles', L.halles, 0.02, 0.3, Q + 0.2, 1, 0.14, 0.085);
+    L.bateaux(v.flot(0, -0.43), [[-0.13, 0, 1.5], [0.05, 0.03, 1.4], [0.22, -0.02, 2.1]], v.rng);
+    v.remplir((x, z) => (z < -0.46 || x > 0.48 ? 'bourgeois' : 'basque'), { basque: S.basque, bourgeois: S.bourgeois }, { arbres: 60 });
+  }
+
+  function clermont(v) { // la cathédrale noire sur sa butte, Jaude et Vercingétorix, le puy de Dôme, les pistes Michelin
+    v.rue([[-0.14, 0.2], [-0.02, 0.36], [0.02, 0.85]]); v.rue([[-0.4, 0.34], [-0.75, 0.5]]); v.rue([[0.24, 0.04], [0.9, 0.12]], 0.044, { arbres: true }); v.rue([[0.02, -0.34], [0.04, -0.9]], 0.036);
+    v.lieu('Cathédrale', lmCathedraleNoire, 0, -0.08, 0, 1.04, 0.245); v.lieu('Place de Jaude', L.jaude, -0.27, 0.27, 0.45, 1.12, 0.25, 0.14); v.lieu('Notre-Dame-du-Port', L.notreDamePort, 0.34, -0.2, 0.3, 1.2, 0.13, 0.2);
+    v.lieu('Puy de Dôme', L.puyDome, -0.5, -0.13, 0.2, 0.98, 0.205); v.lieu('Pistes Michelin', L.pistes, 0.27, 0.42, 0.4, 1.05, 0.245, 0.12);
+    v.lieu('Tour', (T) => L.tour(T, { w: 0.07, d: 0.07, h: 0.25, col: 0x8fa8b8, vert: true }), 0.52, 0.0, 0, 1, 0.1, 0.1);
+    v.remplir((x, z) => (x > 0.4 && z > -0.12 && z < 0.3 ? 'moderne' : pres(x, z, 0.04, -0.06, 0.56) ? 'volvic' : 'bourgeois'), { moderne: S.moderne, volvic: S.volvic, bourgeois: S.bourgeois }, { arbres: 60 });
+  }
+
+  function brest(v) { // la rade, la Penfeld et le pont de Recouvrance, le château, la rue de Siam reconstruite en blanc
+    v.mer([[-1, 0.5], [1, 0.45], [1, 1], [-1, 1]], 0x2e6f96, [[[-1, 0.5], [-0.247, 0.481]], [[-0.123, 0.478], [1, 0.45]]]); v.eau([NO, [-0.235, -0.38], [-0.2, 0], [-0.185, 0.48]], 0.1, { col: 0x2e6f96, quai: 0xaab0b8, estuaire: [0, 0.48] });
+    v.rue([[-0.05, 0], [0.34, -0.13], [0.9, -0.3]], 0.054, { arbres: true }); v.rue([[0.3, -0.1], [0.32, 0.24]]); v.rue([[-0.34, 0], [-0.9, 0.06]]);
+    v.lieu('Pont de Recouvrance', () => lmPontRecouvrance(v.T(-0.2, 0, 0, 0.6, Y + 0.012)), -0.2, 0, 0, 0.6, 0.46, 0.42); v.lieu('Château', L.chateauBrest, 0.04, 0.36, 0, 1.05, 0.28, 0.19); v.lieu('Tour Tanguy', L.tourTanguy, -0.31, 0.24, 0, 1.15, 0.046);
+    v.lieu('Capucins', L.capucins, -0.5, -0.17, 0.5, 0.95, 0.205, 0.185); v.lieu('Téléphérique', (T) => L.telepherique(T, 0.3, 0.02), -0.34, -0.31, 0, 1, 0.026); v.reserver(disque(-0.04, -0.29, 0.03));
+    v.lieu('Hôtel de ville', L.hotelVilleBrest, 0.18, -0.44, 0, 1.1, 0.21, 0.062); v.lieu('Place de la Liberté', L.obelisque, 0.18, -0.31, 0, 1.1, 0.165, 0.095); v.lieu('Océanopolis', L.oceanopolis, 0.52, 0.24, -0.4, 1, 0.15, 0.1);
+    v.lieu('Grues', (T) => L.grueTitan(T, 0x3a6fb0), 0.3, 0.37, -0.6, 0.9, 0.09); L.bateaux(v.flot(0, 0.58), [[-0.24, 0, 0.6], [-0.1, 0.06, 0.3], [0.08, 0, -0.4], [0.2, 0.05, 0.2]], v.rng); L.navette(v.flot(-0.02, 0.7, 1.2), 0x6a7480);
+    v.lieu('Tour', (T) => L.tour(T, { w: 0.065, d: 0.075, h: 0.24, col: 0x82aac8 }), 0.55, -0.08, 0, 1, 0.095, 0.105);
+    v.remplir((x) => (x < -0.27 ? 'granit' : 'reconstruction'), { granit: S.granit, reconstruction: S.reconstruction }, { arbres: 50 });
+  }
+
+  // ── Catalogue ──────────────────────────────────────────────────────────────
+  const VILLES = [
+    ['Paris', paris, 0xdad4c6, 'La Seine et Notre-Dame, tour Eiffel, Arc de Triomphe, Louvre, Sacré-Cœur, Montparnasse et La Défense, immeubles haussmanniens.'],
+    ['Marseille', marseille, 0xe0d8c6, 'Le Vieux-Port et ses forts, la Bonne Mère, le Panier, le Mucem, le Vélodrome, les tours CMA CGM et La Marseillaise.'],
+    ['Lyon', lyon, 0xdcd4c4, 'Fourvière et le Vieux Lyon, la Presqu’île entre Saône et Rhône, les Confluences, les tours de la Part-Dieu.'],
+    ['Toulouse', toulouse, 0xe0cdbc, 'La ville rose : Capitole, Saint-Sernin, le Pont-Neuf sur la Garonne, le dôme de la Grave, Ariane et Airbus.'],
+    ['Nice', nice, 0xe4dac6, 'La Promenade des Anglais et sa plage, le Negresco, la place Masséna, le Vieux-Nice et la colline du Château.'],
+    ['Nantes', nantes, 0xd8d6ce, 'Le château des ducs, la cathédrale, la tour Bretagne ; sur l’île, le Grand Éléphant et la grue Titan.'],
+    ['Montpellier', montpellier, 0xe6dcc4, 'La Comédie, le Peyrou et l’aqueduc, l’Écusson, Antigone et l’Arbre blanc.'],
+    ['Strasbourg', strasbourg, 0xdcd2c6, 'La cathédrale de grès rose sur la Grande Île, les colombages de la Petite France, le Parlement européen.'],
+    ['Bordeaux', bordeaux, 0xe2d8c0, 'La Garonne en croissant, la place de la Bourse et son miroir d’eau, le Grand Théâtre, le pont de pierre, la Cité du Vin.'],
+    ['Lille', lille, 0xd6cec2, 'La Grand’Place et la Vieille Bourse, le Vieux-Lille à pignons, le beffroi, la citadelle, les tours d’Euralille.'],
+    ['Bayonne', bayonne, 0xdcd4c4, 'La Nive et l’Adour, les maisons basques des quais, la cathédrale Sainte-Marie, les remparts et les arènes.'],
+    ['Clermont-Ferrand', clermont, 0xd0cac2, 'La cathédrale noire en pierre de Volvic, la place de Jaude, Notre-Dame-du-Port et le puy de Dôme.'],
+    ['Brest', brest, 0xd4d8dc, 'La Penfeld et le pont de Recouvrance, le château sur la rade, la tour Tanguy, la rue de Siam reconstruite.'],
   ];
-
-  const CATALOG = entries.map(({ fn, ...meta }) => ({
-    ...meta,
-    quartierId: 'centre_ville',
-    niveau: 3,
-    category: 'centres_villes',
-  }));
-
-  const builders = {};
-  for (const e of entries) {
-    builders[e.id] = (seed = 1, opts = {}) => e.fn(seed, opts);
-  }
-
-  return { CATALOG, builders };
+  // les villes côtières : leur sol, en polygones convexes (le reste de la case est la mer)
+  const TERRES = {
+    Marseille: [[[-0.62, -1.2], [1.2, -1.2], [1.2, -0.015], [-0.6, -0.015], [-0.62, -0.36]], [[-1.2, -1.2], [-0.62, -1.2], [-0.62, -0.36], [-1.2, -0.696]], [[-0.59, 0.135], [1.2, 0.135], [1.2, 1.2], [-0.59, 1.2]], [[-1.2, 0.713], [-0.59, 0.36], [-0.59, 1.2], [-1.2, 1.2]], [[-0.14, -0.05], [1.2, -0.05], [1.2, 0.2], [-0.14, 0.2]]],
+    Nice: [[[-1.2, -1.2], [1.2, -1.2], [1.2, 0.3965], [-1.2, 0.4385]]],
+    Brest: [[[-1.2, -1.2], [1.2, -1.2], [1.2, 0.05], [-1.2, 0.05]], [[-1.2, 0], [-0.256, 0], [-0.241, 0.481], [-1.2, 0.505]], [[-0.144, 0], [1.2, 0], [1.2, 0.445], [-0.129, 0.478]]],
+  };
+  const cle = (nom) => 'ville_' + nom.toLowerCase().replace(/[^a-z]/g, '');
+  const CATALOG = VILLES.map(([ville, , , desc]) => ({ id: 'centre_' + cle(ville), variante: cle(ville), ville, label: ville, desc, quartierId: 'centre_ville', niveau: 3, category: 'centres_villes' }));
+  const builders = Object.fromEntries(VILLES.map(([ville, f, sol]) => ['centre_' + cle(ville), (seed = 1, opts = {}) => centre('centre_' + cle(ville), f, seed, opts, { sol, terre: TERRES[ville] })]));
+  return { CATALOG, builders, makeLocal };
 }

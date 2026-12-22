@@ -222,7 +222,9 @@ export class Buildings {
   model(type, variant = 0, liens, neuf) {
     const arr = this.models[type], v = variant % arr.length, L = liens == null ? arr : (this.modelsL[type] ||= {}), k = liens == null ? v : `${v}:${liens}`;
     if (neuf && this.perimes.has(L[k])) L[k] = undefined; // (neuf : pas celui d'une autre saison, voir perimer)
-    return L[k] ||= liens == null ? MODELS[type](makeRng(type + v), v) : MODELS[type](makeRng(type + v), v, liens);
+    if (L[k]) return L[k];
+    const m = L[k] = liens == null ? MODELS[type](makeRng(type + v), v) : MODELS[type](makeRng(type + v), v, liens);
+    this.e?.modeles?.retoucher(type, v, m); return m;
   }
 
   /** Saison : les modèles affichés le restent et sont réassemblés peu à peu (rafraichir), les autres le seront à la demande ; tout jeter
@@ -253,11 +255,14 @@ export class Buildings {
     return true;
   }
 
-  /** Orientation : face vers l'eau pour le port, sinon multiple de 60°. */
+  /** Orientation : face au milieu du plus long rivage pour le port, sinon multiple de 60° (ou celle que veut son modèle, src/modeles). */
   autoRot(cell, type, rng = Math.random) {
     if (type === 'fusee') return -Math.PI / 2; // tour de lancement derrière la fusée (vue par défaut)
+    const droit = this.e?.modeles?.rotation(type); if (droit != null) return droit;
     if (CATALOG[type].rule === 'coast') {
-      const i = cell.n.findIndex(n => n && n.h < 0 && n.biome !== 'marsh');
+      const mer = cell.n.map(n => !!n && n.h < 0 && n.biome !== 'marsh');
+      const marge = (i) => { let a = 0, b = 0; while (a < 6 && mer[(i + a) % 6]) a++; while (b < 6 && mer[(i + 6 - b) % 6]) b++; return Math.min(a, b) * 10 + a + b; }; // (les côtés de mer de part et d'autre)
+      const i = [0, 1, 2, 3, 4, 5].reduce((u, i) => (mer[i] && (u < 0 || marge(i) > marge(u)) ? i : u), -1);
       if (i >= 0) return Math.PI / 2 - i * Math.PI / 3 - (CATALOG[type].quai || 0); // quai : l'angle du côté de l'eau dans le modèle (0 : +z)
     }
     return Math.floor(rng() * 6) * Math.PI / 3;
@@ -321,6 +326,7 @@ export class Buildings {
   }
 
   baseMatrix(it, out = new THREE.Matrix4(), grow = 1, mod) { // mod : son modèle, s'il est connu (le chercher crée une chaîne en mode dense)
+    if (this.e?.modeles?.modeleDe(it)) return out.makeScale(1e-4, 1e-4, 1e-4).setPosition(it.cell.x, -40, it.cell.z); // (dessiné par src/modeles : escamoté, minuscule, sous la mer)
     _q.setFromAxisAngle(UPV, it.rot);
     const sink = STYLE.plots === 'herbe' && (mod || this.model(it.type, it.variant, it.liens)).usesPlot ? 0.035 : 0; // pas de socle : on pose au sol
     return out.compose(_p.set(it.cell.x, it.cell.h - sink, it.cell.z), _q, _s.set(1, grow, 1));
@@ -981,6 +987,7 @@ export class Rails {
   }
   /** Le chemin de la voie dans la case c entre ses voisines a et b, le long de la chaussée (décalé vers l'intérieur), sinon null. */
   longeRoute(c, a, b) {
+    const quais = !this.tram && this.e.modeles?.parGare(c, a, b); if (quais) return quais; // (src/modeles)
     const R = this.e.roads, T = R?.style === 'bords' && c.road && !c.river && R.traces.get(c); if (!T || !a || !b) return null;
     const A = T.att.get(c.n.indexOf(a)), B = T.att.get(c.n.indexOf(b)); if (!A || !B) return null;
     const { pl, ferme } = T, L = pl.L; let d = B.s - A.s; if (ferme && Math.abs(d) > L / 2) d -= Math.sign(d) * L;
@@ -997,6 +1004,7 @@ export class Rails {
   }
   /** Tram : le chemin dans le quartier de la case c, de sa voisine a à sa voisine b par ses rues (Vehicles.rueVers ; le centre au bout de ligne). */
   parRue(c, a, b) {
+    const tour = this.e.modeles?.parRue(c, a, b); if (tour) return tour; // (src/modeles)
     const V = this.e.vehicles, A = a && V?.rueVers(c, a), B = b && V?.rueVers(c, b);
     return A || B ? [...(A ? [...A].reverse() : [[c.x, c.z]]), ...(B || [[c.x, c.z]])] : null;
   }

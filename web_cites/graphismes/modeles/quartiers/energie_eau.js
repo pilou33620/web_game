@@ -1062,8 +1062,8 @@ export function createEnergieEau(kit) {
 
     const group = b.build('energie_eolien_base');
     // 3 grandes éoliennes blanches épurées à rotors SÉPARÉS nommés 'rotor'
-    const t0 = sectorPos(0, 0.62, 0.06);
-    const t2 = sectorPos(2, 0.6, -0.04);
+    const t0 = sectorPos(0, 0.5, 0.06); // (les pales tournent sans sortir de la case)
+    const t2 = sectorPos(2, 0.545, -0.04);
     const t4 = sectorPos(4, 0.61, 0.04);
     group.add(
       buildWindTurbine(t0.x, t0.z, 0.64, 0.29, 0.25, rng, Y0),

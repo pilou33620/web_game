@@ -12,14 +12,9 @@
 //   - Échelle de référence : hexagone pointy-top de rayon R = 1.0 (compatible web_cites)
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Remarque : on passe THREE en paramètre via createTreeLibrary(THREE) OU on utilise
-// l'import par défaut depuis le chemin relatif de web_cites/graphismes/three/three.module.js.
-// Utilisez `createTreeLibrary(THREE)` si vous intégrez ce fichier dans un autre projet Three.js !
-
-// Copie de modeles/arbres/arbres_forets.js pour la maquette : tous les matériaux reçoivent les effets de surface du jeu (patchSurface du
-// moteur : neige, givre, pluie, ombres de nuages, sécheresse, brouillards, feuillage peint) et le vent du jeu (uWind, rafales) au lieu
-// du vent propre au studio ; lanternes et lave s'allument la nuit (nuit), le feuillage suit les saisons du moteur (saison).
-import { patchSurface } from '../../../graphismes/engine/shared.js';
+// Tous les matériaux reçoivent les effets de surface du moteur (patchSurface : neige, givre, pluie, ombres de nuages, sécheresse, brouillards,
+// feuillage peint) et son vent (uWind, rafales) ; lanternes et lave s'allument la nuit (nuit), le feuillage suit les saisons (saison).
+import { patchSurface } from '../../engine/shared.js';
 
 /** Générateur pseudo-aléatoire déterministe (Mulberry32). */
 export function makeRng(seed = 1) {
@@ -69,15 +64,15 @@ export const PALETTE = {
 
   // Sapins / conifères élancés (droite de la capture, près de la zone industrielle)
   pine: [
-    { bot: 0x343a25, mid: 0x515834, top: 0x797d43 },
-    { bot: 0x3c4128, mid: 0x5b6138, top: 0x87884a },
-    { bot: 0x2c3422, mid: 0x475031, top: 0x6a713f },
+    { bot: 0x1c3a26, mid: 0x2c5f38, top: 0x4c8a48 },
+    { bot: 0x224430, mid: 0x356a40, top: 0x5c9650 },
+    { bot: 0x183222, mid: 0x265434, top: 0x427a44 },
   ],
 
   // Cyprès méditerranéens (village & parvis du monument en bas à droite)
   cypress: [
-    { bot: 0x384121, mid: 0x565f30, top: 0x838a42 },
-    { bot: 0x414a26, mid: 0x626b34, top: 0x8f9448 },
+    { bot: 0x1c3a20, mid: 0x2c5a2e, top: 0x4c803a },
+    { bot: 0x224226, mid: 0x336434, top: 0x568a40 },
   ],
 
   // Sous-bois, arbustes fleuris, herbes dorées et rochers
@@ -85,13 +80,15 @@ export const PALETTE = {
     { bot: 0x3a431f, mid: 0x5e692c, top: 0x868f3c },
     { bot: 0x454d22, mid: 0x6f7831, top: 0x989f41 },
   ],
+  bushFleur: { bot: 0x2c5c28, mid: 0x4a8c38, top: 0x7cbc50 },
+  palmNain: { base: 0x2c7030, mid: 0x4fa03a, tip: 0xa4d452 },
   bushMauve: { bot: 0x513f52, mid: 0x7c617c, top: 0xa98aa4 },
-  flowerRed: [0xd9483b, 0xee6a46, 0xc73438, 0xf2904a],
+  flowerRed: [0xe8404a, 0xff6a5c, 0xf2487a, 0xff9ab0],
   flowerMauve: [0xb484c4, 0xd1a4db, 0x9a6cad],
   grassGold: { bot: 0x6e6c2b, mid: 0xa89f3f, top: 0xd9cb68 },
   grassOlive: { bot: 0x4f5a23, mid: 0x7e8a33, top: 0xb2b54c },
   grassThick: { bot: 0x5c6922, mid: 0x9fb032, top: 0xe0e15c },
-  rock: { bot: 0x68616e, mid: 0x8d8590, top: 0xb7aeb2 },
+  rock: { bot: 0x686a70, mid: 0x94969c, top: 0xc2c4c8 },
 
   // Flore des photos 2 & 3 (marais, plage, blé, tulipes)
   lilyPad: { bot: 0x3f7e2b, mid: 0x66ad38, top: 0x96d44b },
@@ -400,7 +397,7 @@ export function createTreeLibrary(THREE) {
     const height = opts.height ?? rng.range(0.66, 0.92);
     const lean = opts.lean ?? rng.range(0.11, 0.22);
     const leanAngle = opts.leanAngle ?? rng.range(0, Math.PI * 2);
-    const pal = rng.pick(PALETTE.palm);
+    const pal = opts.dwarf ? PALETTE.palmNain : rng.pick(PALETTE.palm);
     const trunkBase = rng.pick(PALETTE.barkPalm);
     const trunkAlt = 0x8f6b4a;
     const isDwarf = !!opts.dwarf;
@@ -902,7 +899,7 @@ export function createTreeLibrary(THREE) {
   // ── 6. BUISSONS (olive, fleuri corail, mauve) ────────────────────────────
   function createBush(seed = 1, mode = 'olive') {
     const rng = makeRng(seed);
-    const pal = mode === 'mauve' ? PALETTE.bushMauve : rng.pick(PALETTE.bush);
+    const pal = mode === 'mauve' ? PALETTE.bushMauve : mode === 'flower' ? PALETTE.bushFleur : rng.pick(PALETTE.bush);
     const blobs = [
       { x: 0, y: 0.08, z: 0, rx: 0.13, ry: 0.098, rz: 0.125 },
       { x: 0.09, y: 0.058, z: 0.042, rx: 0.088, ry: 0.072, rz: 0.082 },
@@ -937,7 +934,7 @@ export function createTreeLibrary(THREE) {
 
     if (mode === 'flower' || mode === 'mauve') {
       const fPal = mode === 'mauve' ? PALETTE.flowerMauve : PALETTE.flowerRed;
-      const count = mode === 'flower' ? 18 : 13;
+      const count = mode === 'flower' ? 38 : 13;
       const fGeos = [];
       for (let i = 0; i < count; i++) {
         const blob = blobs[i % blobs.length];
@@ -946,7 +943,7 @@ export function createTreeLibrary(THREE) {
         const fx = blob.x + Math.sin(phi) * Math.cos(theta) * blob.rx * 0.96;
         const fy = blob.y + Math.cos(phi) * blob.ry * 0.96;
         const fz = blob.z + Math.sin(phi) * Math.sin(theta) * blob.rz * 0.96;
-        const rad = rng.range(0.015, 0.024);
+        const rad = mode === 'flower' ? rng.range(0.017, 0.027) : rng.range(0.015, 0.024);
         const raw = new THREE.IcosahedronGeometry(rad, 0);
         raw.translate(fx, fy, fz);
         const fc = rng.pick(fPal);
@@ -1025,17 +1022,17 @@ export function createTreeLibrary(THREE) {
       displaceOrganic(raw, 0.013, 18.0, seed + idx * 4.1);
       raw.rotateY(st.ry);
       raw.translate(st.x, st.y, st.z);
-      return normalizeGeo(raw, (_x, y, _z, _i, out) => triGrad(y / 0.15, PALETTE.rock, out));
+      return normalizeGeo(raw, (x, y, z, _i, out) => { triGrad(y / 0.15, PALETTE.rock, out); if (y < 0.03 && Math.sin(x * 60 + seed) + Math.cos(z * 50) > 0.1) out.lerp(_c1.setHex(0x6f9044), 0.65); }); // (un peu de mousse au pied)
     });
-    // Coussins de mousse veloutée sur le dessus des pierres
+    // Petites taches de mousse sur les flancs
     const mossGeos = [
-      { x: -0.02, y: 0.132, z: 0.01, rx: 0.068, ry: 0.024, rz: 0.058 },
-      { x: 0.085, y: 0.076, z: 0.055, rx: 0.042, ry: 0.018, rz: 0.036 },
+      { x: -0.095, y: 0.075, z: 0.05, rx: 0.028, ry: 0.012, rz: 0.022 },
+      { x: 0.11, y: 0.066, z: 0.05, rx: 0.02, ry: 0.009, rz: 0.018 },
     ].map((m) => {
       const raw = new THREE.IcosahedronGeometry(1, 1);
       raw.scale(m.rx, m.ry, m.rz);
       raw.translate(m.x, m.y, m.z);
-      return normalizeGeo(raw, (_x, y, _z, _i, out) => triGrad((y - (m.y - m.ry)) / (m.ry * 2), PALETTE.bush[0], out));
+      return normalizeGeo(raw, (_x, y, _z, _i, out) => triGrad((y - (m.y - m.ry)) / (m.ry * 2), PALETTE.bushFleur, out));
     });
     // Petite touffe d'herbe bien visible dans la fissure entre la pierre principale et le galet latéral
     const crackGrass = buildBladeClump(seed + 44, {
@@ -1842,6 +1839,29 @@ export function createTreeLibrary(THREE) {
     return child;
   }
 
+  /** Ramène dans la case (apothème 0,866) chaque plante dont les palmes ou la cime en sortent ; un champ trop large se resserre. */
+  function rentrer(root, max = 0.84) {
+    const v = new THREE.Vector3(), N = [0, 1, 2, 3, 4, 5].map(k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)]);
+    const exces = (o) => {
+      o.updateMatrixWorld(true);
+      const M = N.map(() => -Infinity);
+      o.traverse((m) => {
+        if (!m.isMesh) return;
+        const P = m.geometry.attributes.position;
+        for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); N.forEach(([x, z], k) => { M[k] = Math.max(M[k], v.x * x + v.z * z); }); }
+      });
+      return M;
+    };
+    root.updateMatrixWorld(true);
+    for (const o of root.children) {
+      if (o.name === 'socle_hex') continue;
+      for (let t = 0; t < 4; t++) exces(o).forEach((d, k) => { if (d > max) { o.position.x -= N[k][0] * (d - max) * 0.6; o.position.z -= N[k][1] * (d - max) * 0.6; } });
+      const d = Math.max(...exces(o));
+      if (d > max + 0.01) { const s = max / d; o.position.x *= s; o.position.z *= s; o.scale.x *= s; o.scale.z *= s; o.updateMatrixWorld(true); }
+    }
+    return root;
+  }
+
   /** Vérifie qu'un point (x, z) reste à l'intérieur d'un hexagone pointy-top de rayon r. */
   function insideHex(x, z, r = 0.78) {
     const ax = Math.abs(x), az = Math.abs(z);
@@ -1927,13 +1947,13 @@ export function createTreeLibrary(THREE) {
       }
     } else if (type === 'coniferes') {
       if (includeBase) root.add(createHexBase(0.998, cliffHeight, PALETTE.soilMoss, PALETTE.cliffWhite, 0x434424));
-      for (let i = 0; i < 11; i++) {
-        const pos = sample(0.22);
+      for (let i = 0; i < 15; i++) { // (des sapins seuls : quelques grands, puis de plus en plus jeunes)
+        const pos = sample(i < 5 ? 0.24 : 0.17);
         if (!pos) continue;
-        const compact = i >= 7;
+        const compact = i >= 6;
         const pine = createPine(seed + i * 17, { compact });
         pine.rotation.z = rng.range(-0.04, 0.04);
-        place(root, pine, pos[0], pos[1], rng.range(0.82, 1.18), rng.range(0, 6.28));
+        place(root, pine, pos[0], pos[1], i < 3 ? rng.range(1.1, 1.3) : i < 9 ? rng.range(0.75, 1.0) : rng.range(0.42, 0.62), rng.range(0, 6.28));
       }
       for (let i = 0; i < 2; i++) {
         const pos = sample(0.16);
@@ -2072,48 +2092,26 @@ export function createTreeLibrary(THREE) {
         if (pos) place(root, createThickGrass(seed + 120 + i * 3), pos[0], pos[1], rng.range(0.8, 1.05), rng.range(0, 6.28));
       }
     } else if (type === 'volcan') {
-      if (includeBase) root.add(createHexBase(0.998, cliffHeight, 0x26243d, 0x454068, 0x151424));
-      // Anneau de crêtes basaltiques sombres autour du cœur de lave incandescente
-      const rimGeos = [];
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + rng.range(-0.18, 0.18);
-        const rad = rng.range(0.46, 0.64);
-        const pk = new THREE.ConeGeometry(rng.range(0.20, 0.29), rng.range(0.32, 0.56), 6);
-        pk.translate(Math.cos(a) * rad, 0.16, Math.sin(a) * rad);
-        rimGeos.push(normalizeGeo(pk, (_x, y, _z, _i, out) => triGrad(y / 0.44, { bot: 0x191829, mid: 0x2c2944, top: 0x4f496e }, out)));
-      }
-      const rimMesh = new THREE.Mesh(mergeGeos(rimGeos), MAT_ROCK);
-      rimMesh.name = 'cratere'; rimMesh.castShadow = true; rimMesh.receiveShadow = true;
-      root.add(rimMesh);
-      // Cœur de magma en fusion + coulées lumineuses
-      const lavaPool = new THREE.CylinderGeometry(0.38, 0.42, 0.06, 9);
-      lavaPool.translate(0, 0.03, 0);
-      const lavaGeos = [normalizeGeo(lavaPool, (x, _y, z, _i, out) => {
-        const d = Math.hypot(x, z) / 0.42;
-        _c1.setHex(0xffdf48); _c2.setHex(0xe83b0e);
-        out.copy(_c1).lerp(_c2, d);
-      })];
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2 + 0.4;
-        const vein = new THREE.BoxGeometry(0.08, 0.028, 0.42);
-        vein.rotateY(a);
-        vein.translate(Math.sin(a) * 0.52, 0.014, Math.cos(a) * 0.52);
-        lavaGeos.push(normalizeGeo(vein, (_x, _y, _z, _i, out) => out.setHex(0xff6b18)));
-      }
-      const lavaMesh = new THREE.Mesh(mergeGeos(lavaGeos), MAT_LAVA);
-      lavaMesh.name = 'magma'; root.add(lavaMesh);
-      // Volutes de fumée volcanique
-      const smokeGeos = [];
-      for (let i = 0; i < 4; i++) {
-        const s = new THREE.IcosahedronGeometry(0.09 + i * 0.032, 1);
-        s.translate(i * 0.06 - 0.08, 0.48 + i * 0.14, Math.sin(i) * 0.06);
-        smokeGeos.push(normalizeGeo(s, (_x, _y, _z, _i, out) => out.setHex(0xc8c4d4)));
-      }
-      const smokeMesh = new THREE.Mesh(mergeGeos(smokeGeos), MAT_SMOKE);
-      smokeMesh.name = 'fumee'; root.add(smokeMesh);
-      // 2 petits sapins sombres accrochés aux pentes extérieures
-      place(root, createPine(seed + 88, { compact: true }), -0.58, 0.34, 0.72, 0.4);
-      place(root, createPine(seed + 91, { compact: true }), 0.54, -0.36, 0.66, 2.1);
+      if (includeBase) root.add(createHexBase(0.998, cliffHeight, 0x3a3436, 0x5a5052, 0x1c181a));
+      // Un vrai cône : flancs ravinés, cratère ouvert sur la lave, coulées qui descendent en suivant la pente
+      const N = 18, PROFIL = [[0.8, 0], [0.7, 0.05], [0.56, 0.16], [0.42, 0.31], [0.31, 0.46], [0.235, 0.555], [0.2, 0.565], [0.155, 0.5]];
+      const pli = Array.from({ length: N }, (_, i) => Math.sin(i * 2.1 + seed) * 0.5 + rng.range(-0.5, 0.5));
+      const flanc = (a, k) => { const u = (((a / (Math.PI * 2)) % 1) + 1) % 1 * N, i = Math.floor(u) % N, f = u - Math.floor(u), d = pli[i] * (1 - f) + pli[(i + 1) % N] * f, [r, y] = PROFIL[k], w = k > 0 && k < 5 ? 1 : k ? 0.35 : 0.2; return [Math.cos(a) * r * (1 + d * 0.07 * w), y + (k > 0 && k < 7 ? d * 0.022 : 0), Math.sin(a) * r * (1 + d * 0.07 * w)]; };
+      const pos3 = [];
+      for (let k = 0; k + 1 < PROFIL.length; k++) for (let i = 0; i < N; i++) { const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2, A = flanc(a0, k), B = flanc(a1, k), C = flanc(a1, k + 1), D = flanc(a0, k + 1); pos3.push(...A, ...D, ...C, ...A, ...C, ...B); }
+      const cone = new THREE.BufferGeometry(); cone.setAttribute('position', new THREE.Float32BufferAttribute(pos3, 3)); cone.computeVertexNormals();
+      const coneMesh = new THREE.Mesh(normalizeGeo(cone, (x, y, z, _i, out) => { triGrad(y / 0.56, { bot: 0x2e2a2c, mid: 0x4c4244, top: 0x7a5a50 }, out); if (Math.hypot(x, z) < 0.21) out.lerp(_c1.setHex(0x8a2f1c), 0.55); }), MAT_ROCK);
+      coneMesh.name = 'cratere'; coneMesh.castShadow = true; coneMesh.receiveShadow = true; root.add(coneMesh);
+      const lac = new THREE.CylinderGeometry(0.17, 0.17, 0.02, 14); lac.translate(0, 0.505, 0);
+      const lavaGeos = [normalizeGeo(lac, (x, _y, z, _i, out) => { _c1.setHex(0xffdf48); _c2.setHex(0xf0500e); out.copy(_c1).lerp(_c2, Math.min(1, Math.hypot(x, z) / 0.17)); })];
+      [[0.7, 1], [2.75, 2], [4.7, 3]].forEach(([a, fin]) => { // (fin : jusqu'où descend la coulée)
+        const P = [], bords = (k) => { const l = [0.05, 0.07, 0.055, 0.045, 0.05, 0.05, 0.05, 0.05][k] / PROFIL[k][0] * 0.62, b = a + Math.sin(k * 1.7 + a) * 0.1; return [flanc(b - l, k), flanc(b + l, k)].map(([x, y, z]) => [x * 1.012, y + 0.009, z * 1.012]); };
+        for (let k = 6; k > fin; k--) { const [A, B] = bords(k), [D, C] = bords(k - 1); P.push(...A, ...B, ...C, ...A, ...C, ...D); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+        lavaGeos.push(normalizeGeo(g, (_x, y, _z, _i, out) => { _c1.setHex(0xe8360c); _c2.setHex(0xffb52a); out.copy(_c1).lerp(_c2, Math.min(1, y / 0.5)); }));
+      });
+      const lavaMesh = new THREE.Mesh(mergeGeos(lavaGeos), MAT_LAVA); lavaMesh.name = 'magma'; root.add(lavaMesh); // (sa fumée : des particules, index.js)
+      for (let i = 0; i < 4; i++) { const a = i * 1.6 + 0.2; place(root, createVolcanicRock(seed + 50 + i), Math.cos(a) * 0.68, Math.sin(a) * 0.68, 0.42, a); }
     } else if (type === 'verger') {
       if (includeBase) root.add(createHexBase(0.998, cliffHeight, 0x8e4b30, PALETTE.cliffWhite, 0x62311d));
       // Parcelles de pelouse verte surélevées avec 5 pommiers chargés de fruits
@@ -2167,30 +2165,27 @@ export function createTreeLibrary(THREE) {
       root.add(armMesh);
     } else if (type === 'vigne') {
       if (includeBase) root.add(createHexBase(0.998, cliffHeight, 0xe8e4dc, PALETTE.cliffWhite, 0xcac6bc));
-      // 3 parcelles en trèfle (vignes vert tendre & lavande/raisin — photo 4)
-      const rowGeos = [];
-      for (let sector = 0; sector < 3; sector++) {
-        const a = (sector / 3) * Math.PI * 2 + 0.52;
-        const cx = Math.cos(a) * 0.36, cz = Math.sin(a) * 0.36;
-        const pad = new THREE.CylinderGeometry(0.34, 0.35, 0.022, 6);
-        pad.rotateY(-a);
-        pad.translate(cx, 0.011, cz);
-        rowGeos.push(normalizeGeo(pad, (_x, _y, _z, _i, out) => out.setHex(0x88b342)));
-        // Rangs de vigne parallèles alternant vert vif et prune/raisin
-        for (let k = -2; k <= 2; k++) {
-          const rBar = new THREE.BoxGeometry(0.42 - Math.abs(k) * 0.06, 0.045, 0.042);
-          rBar.translate(0, 0.04, k * 0.085);
-          rBar.rotateY(-a);
-          rBar.translate(cx, 0, cz);
-          const col = k % 2 === 0 ? 0x628c2c : 0x7b5d8c;
-          rowGeos.push(normalizeGeo(rBar, (_x, _y, _z, _i, out) => out.setHex(col)));
+      // Un vignoble : de longs rangs parallèles d'un bord à l'autre, leurs piquets et leurs grappes ; un petit chai au bout de son chemin
+      const R = 0.82, large = (z) => Math.min(R * 0.866, (R - Math.abs(z)) * 1.732) - 0.03, bois = [], feuilles = [], murs = [], mettre = (l, g, x, y, z, col) => { g.translate(x, y, z); l.push(normalizeGeo(g, (_x, _y, _z, _i, out) => out.setHex(col))); };
+      const pre = new THREE.CylinderGeometry(R, R + 0.02, 0.018, 6); mettre(murs, pre, 0, 0.009, 0, 0x9fb254);
+      const chai = [0.42, -0.33], occupe = (x, z) => (Math.abs(x - chai[0]) < 0.2 && Math.abs(z - chai[1]) < 0.15) || (Math.abs(x - chai[0]) < 0.045 && z > chai[1]);
+      for (let k = -5; k <= 5; k++) {
+        const z = k * 0.135, L = large(z); if (L < 0.12) continue;
+        for (let x = -L; x < L; x += 0.07) {
+          if (occupe(x, z)) continue; mettre(murs, new THREE.BoxGeometry(0.072, 0.012, 0.06), x, 0.02, z, 0x8a6238);
+          const f = new THREE.DodecahedronGeometry(1, 0); f.scale(0.044, 0.042 + rng() * 0.012, 0.032); mettre(feuilles, f, x, 0.082 + rng() * 0.008, z, rng.pick([0x5c9434, 0x6fa83c, 0x4c8430, 0x7cb444]));
+          mettre(bois, new THREE.CylinderGeometry(0.005, 0.007, 0.06, 4), x, 0.045, z, 0x6a4a30);
+          for (const s of [-1, 1]) if (rng() < 0.7) { const g = new THREE.IcosahedronGeometry(0.013, 0); g.scale(1, 1.4, 1); mettre(feuilles, g, x + rng.range(-0.02, 0.02), 0.06, z + s * 0.027, rng.pick([0x5a2a78, 0x6f3a94, 0x4a2068])); }
         }
+        for (const s of [-1, 1]) if (!occupe(s * L, z)) mettre(bois, new THREE.CylinderGeometry(0.007, 0.007, 0.13, 5), s * L, 0.07, z, 0x8a6a48);
       }
-      const vineMesh = new THREE.Mesh(mergeGeos(rowGeos), MAT_FOLIAGE);
-      vineMesh.name = 'rangs_vigne'; vineMesh.castShadow = true; vineMesh.receiveShadow = true;
-      root.add(vineMesh);
+      mettre(murs, new THREE.BoxGeometry(0.06, 0.006, 0.62), chai[0], 0.02, 0.05, 0xd8c498); // le chemin, le chai et ses tonneaux
+      mettre(murs, new THREE.BoxGeometry(0.22, 0.12, 0.14), chai[0], 0.075, chai[1], 0xeadcc0); mettre(murs, new THREE.BoxGeometry(0.05, 0.075, 0.004), chai[0], 0.055, chai[1] + 0.072, 0x7a4a30);
+      const toitG = new THREE.CylinderGeometry(0.001, 0.115, 0.075, 4, 1); toitG.rotateY(Math.PI / 4); toitG.scale(1.5, 1, 1); mettre(murs, toitG, chai[0], 0.172, chai[1], 0xc05a3a);
+      for (let i = 0; i < 3; i++) { const t = new THREE.CylinderGeometry(0.018, 0.018, 0.034, 8); t.rotateX(Math.PI / 2); mettre(murs, t, chai[0] - 0.09 + i * 0.038, 0.034, chai[1] + 0.1, 0x9a6238); }
+      for (const [nom, l, mat] of [['sol_vigne', murs, MAT_ROCK], ['ceps', bois, MAT_TRUNK], ['rangs_vigne', feuilles, MAT_FOLIAGE]]) { const o = new THREE.Mesh(mergeGeos(l), mat); o.name = nom; o.castShadow = o.receiveShadow = true; root.add(o); }
     }
-    return root;
+    return rentrer(root);
   }
 
   /** Fabrique un modèle par son identifiant du CATALOG. */

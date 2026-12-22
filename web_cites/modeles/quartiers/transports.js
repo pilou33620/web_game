@@ -1068,10 +1068,10 @@ export function createTransports(kit) {
       containerStack(b, 0.48, qh, -0.28, 2, [2, 1], CONTAINER_COLS, rng, Math.PI * 0.5, 0.82);
 
       // Méga-terminal blanc moderne à toit courbé + néon cyan
-      b.box(0.76, 0.22, 0.28, PAL.wallWhite, { x: -0.12, y: qh, z: -0.48 });
-      b.box(0.72, 0.14, 0.014, PAL.windowCool, { x: -0.12, y: qh + 0.04, z: -0.336 }, 'glass');
-      curvedRoof(b, -0.12, qh + 0.22, -0.48, 0.82, 0.34, 0.12, 8, PAL.wallWhite, 'solid', { thick: 0.022 });
-      b.box(0.78, 0.014, 0.018, PAL.neonCyan, { x: -0.12, y: qh + 0.215, z: -0.31 }, 'neonCyan');
+      b.box(0.76, 0.22, 0.28, PAL.wallWhite, { x: -0.07, y: qh, z: -0.48 });
+      b.box(0.72, 0.14, 0.014, PAL.windowCool, { x: -0.07, y: qh + 0.04, z: -0.336 }, 'glass');
+      curvedRoof(b, -0.07, qh + 0.22, -0.48, 0.82, 0.33, 0.12, 8, PAL.wallWhite, 'solid', { thick: 0.022 });
+      b.box(0.78, 0.014, 0.018, PAL.neonCyan, { x: -0.07, y: qh + 0.215, z: -0.31 }, 'neonCyan');
 
       // Réservoirs, camions, caisses & phare
       fuelTank(b, -0.58, qh, -0.26, 0.056, 0.14, PAL.wallWhite, PAL.neonCyan);

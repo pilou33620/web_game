@@ -29,8 +29,12 @@ export function budgetCrise(m, ile) {
  *  volcan avant l'éruption ; zones inondables et pied du volcan toujours pour un dirigeant prudent, et pour l'expansionniste après une crise. */
 export function aEviter(m, ile, c) {
   const C = m.carte.cases[c], g = genes(m, ile), v = volcanDe(m, ile.id), pied = v != null && dist(C, m.carte.cases[v]) <= 3;
-  if ((annonce(m, ile, 'tempete') && C.cote) || (annonce(m, ile, 'crue') && C.bordFleuve) || (annonce(m, ile, 'eruption') && v != null && dist(C, m.carte.cases[v]) <= 5)) return true;
-  return (g.prudence >= 0.7 || (g.expansion >= 0.9 && recente(m, ile, 24))) && (C.bordFleuve || pied);
+  return enDanger(m, ile, c) || ((g.prudence >= 0.7 || (g.expansion >= 0.9 && recente(m, ile, 24))) && (C.bordFleuve || pied));
+}
+/** Une case où une crise est annoncée. */
+export function enDanger(m, ile, c) {
+  const C = m.carte.cases[c], v = volcanDe(m, ile.id);
+  return (annonce(m, ile, 'tempete') && C.cote) || (annonce(m, ile, 'crue') && C.bordFleuve) || (annonce(m, ile, 'eruption') && v != null && dist(C, m.carte.cases[v]) <= 5);
 }
 
 /** Une digue sur le quartier le plus peuplé du bord (fleuve ou côte), pas encore à l'abri ; true si posée.

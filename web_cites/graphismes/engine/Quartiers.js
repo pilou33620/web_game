@@ -505,7 +505,7 @@ const DECOR = {
 };
 
 // ── Rues, gens et véhicules ──────────────────────────────────
-const RUES = { gaulois: { c: 0xa48c5e }, romain: { c: 0xd9cfb6, b: 0xa89e88 }, xviii: { c: 0x9c968c, b: 0x6f6a62, p: 1 }, industrie: { c: 0x8c8882, b: 0xc4beb2, p: 1 }, moderne: { c: 0x4b4c52, b: 0xd2cdc4, l: 0xf2f0e8 } };
+const RUES = { gaulois: { c: 0xa48c5e }, romain: { c: 0xd9cfb6, b: 0xa89e88 }, xviii: { c: 0x9c968c, b: 0x6f6a62, p: 1 }, industrie: { c: 0x8c8882, b: 0xc4beb2, p: 1 }, moderne: { c: 0x807b76, b: 0xe9e4d8, l: 0xf2c84a } /* (de la couleur des routes) */ };
 export const rueDe = ep => RUES[ep] || RUES.xviii;
 /** Une rue de (x0, z0) à (x1, z1) : chemin de terre, dalles, pavés (joints), ou chaussée et trottoirs à ligne pointillée. */
 function rue(m, ep, x0, z0, x1, z1, w = 2 * demiLargeurRoute()) { // (la largeur des routes : une seule taille de voie partout)
@@ -679,7 +679,7 @@ export const QUARTIERS = [
   // ── Quartiers modernes des jeux de gestion (web_cites) : énergie, eau, déchets, services, tourisme (leurs spécialités : Specialites.js)
   { id: 'energie', nom: 'Zone énergétique', couleur: 0x8a6a5a, par: { moderne: { c: 'e:poste', cs: 0.32, r: ['e:tac', null, null, null, null, null] } } }, // (ses spécialités : centrales, éolien, solaire… voir specialites/)
   { id: 'dechets', nom: 'Pôle déchets', couleur: 0x7a8a4a, par: { moderne: { p: [['w:incin', -0.15, 0.2, 0.42], ['w:tri', 0.45, -0.25, 0.32], ['w:decheterie', -0.45, -0.4, 0.3], ['w:compost', 0.45, 0.4, 0.28]] } } },
-  { id: 'dessalement', nom: 'Usine de dessalement', couleur: 0x5ab8d8, cote: true, par: { moderne: { p: [['w:dessal', 0, 0.1, 0.55], ['w:reservoir', -0.45, -0.4, 0.3], ['w:pompage', 0.45, -0.4, 0.3]] } } },
+  { id: 'dessalement', nom: 'Usine de dessalement', couleur: 0x5ab8d8, cote: true, par: { moderne: { p: [['w:dessal', 0, 0.2, 0.55, -Math.PI / 2], ['w:reservoir', -0.45, -0.4, 0.3], ['w:pompage', 0.45, -0.4, 0.3]] } } },
   { id: 'epuration', nom: 'Station d’épuration', couleur: 0x6a9a7a, par: { moderne: { p: [['w:step', 0, 0.05, 0.6], ['w:lagunage', 0.45, -0.45, 0.3], ['n:immeuble', -0.5, -0.45]] } } },
   { id: 'hopital', nom: 'Centre hospitalier', couleur: 0xe85a6a, par: { moderne: { c: 'e:hopital', cs: 0.5, r: ['n:immeuble', null, 'n:immeuble', '-', 'n:immeuble', null], d: 'parking' } } },
   { id: 'securite', nom: 'Police et pompiers', couleur: 0x3a4ab8, par: { moderne: { c: 'industrie:caserne', cs: 0.4, r: ['w:garage', 'n:immeuble', null, 'n:immeuble', 'w:garage', null] } } },
@@ -1020,11 +1020,13 @@ const chevauche = (A, B) => ![A, B].some(P => P.some(([px, pz], i) => {
   return Math.max(...a) <= Math.min(...b) + l || Math.max(...b) <= Math.min(...a) + l;
 }));
 
+/** Le liseré de la case : la couleur du quartier ; à l'époque moderne, un trottoir neutre, le même partout. */
+const bordure = (q, ep) => (ep === 'moderne' ? 0xa3a29c : q.couleur);
 /** Assemble le quartier q (une ligne de QUARTIERS) à l'époque ep. */
 function construire(q, s, ep, rng, niveau = 3, liens = 63) {
   const m = M(), P = palDe(ep), dense = ep === 'moderne' && STYLE.quartiers === 'dense';
   const xviii = XVIII.includes(ep);
-  m.body.hexp(0.9, Y0, s.sol ?? (dense ? SOLS_DENSES[GENRE[q.id]] ?? SOL_DENSE : xviii ? SOLS_XVIII[q.id] ?? P.sol : P.sol)); m.body.hexRing(0.9, xviii ? 0.78 : 0.82, Y0 + 0.001, q.couleur); // (1700-1816 : un liseré plus large)
+  m.body.hexp(0.9, Y0, s.sol ?? (dense ? SOLS_DENSES[GENRE[q.id]] ?? SOL_DENSE : xviii ? SOLS_XVIII[q.id] ?? P.sol : P.sol)); m.body.hexRing(0.9, xviii ? 0.78 : 0.82, Y0 + 0.001, bordure(q, ep)); // (1700-1816 : un liseré plus large)
   m.height = 0.2;
   if (q.cote) { // l'eau devant le quai (+z : côté de la mer), et une barque qui y croise
     if (s.d !== 'quaiRomain') { eau(m, 1.5, 0.22, 0, 0.72, ep); box(m, 1.5, 0.03, 0.05, P.pierre, 0, 0.6, Y0 - 0.005); }
@@ -1150,7 +1152,7 @@ export const ETATS = ['niveau1', 'niveau2', 'niveau3', 'chantier', 'ruine', 'fri
 /** Un quartier en chantier : sol de terre, grues dont la flèche tourne, carcasses d'immeubles dans leurs échafaudages, tas de matériaux, camions. */
 function chantier(q, ep, rng) {
   const m = M(), P = palDe(ep), bois = ep === 'gaulois' || ep === 'romain';
-  m.body.hexp(0.9, Y0, 0x9a8466); m.body.hexRing(0.9, 0.82, Y0 + 0.001, q.couleur); m.height = 0.5;
+  m.body.hexp(0.9, Y0, 0x9a8466); m.body.hexRing(0.9, 0.82, Y0 + 0.001, bordure(q, ep)); m.height = 0.5;
   for (const [x, z, w, d, n] of [[-0.3, -0.25, 0.22, 0.18, 3], [0.3, 0.1, 0.18, 0.2, 2], [-0.1, 0.38, 0.16, 0.14, 1]]) {
     for (let k = 0; k < n; k++) m.body.box(w, 0.008, d, bois ? P.bois : 0xc8c6c0, { x, y: Y0 + k * 0.06 + 0.05, z }); // dalles
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.body.box(0.008, n * 0.06 + 0.05, 0.008, bois ? P.bois : 0xb8b4ac, { x: x + a * w / 2, y: Y0, z: z + b * d / 2 }); // poteaux

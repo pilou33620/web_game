@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Maquette de l'archipel : la scène du jeu de base (creerVille du moteur : terrain en terrasses, mer, fleuves, ciel, jour et nuit,
 //  saisons, météo, post-traitement) sur la carte du jeu avec Brest, les villes du jeu (villesArchipel : avenues, ponts, quartiers le
-//  long des rues, voitures), et le rendu des modèles du jeu (js/rendu-modeles.js, le même que dans le jeu), avec en plus chaque
+//  long des rues, voitures), et le rendu des modèles du jeu (graphismes/modeles, le même que dans le jeu), avec en plus chaque
 //  autre modèle de quartier posé une fois hors des villes.
 // ─────────────────────────────────────────────────────────────
 import { creerVille } from '../../graphismes/engine/Ville.js';
@@ -9,7 +9,8 @@ import { QUALITY } from '../../graphismes/engine/Engine.js';
 import { WEATHERS } from '../../graphismes/engine/Weather.js';
 import { setSaison } from '../../graphismes/engine/Epoques.js';
 import { villesArchipel } from '../../graphismes/archipel/carte.js';
-import { installerModeles } from '../../js/rendu-modeles.js';
+import { installerModeles } from '../../graphismes/modeles/index.js';
+import { raccorderEaux } from '../../graphismes/archipel/fleuves.js';
 import { carteMaquette } from './carte.js';
 
 const $ = (s) => document.querySelector(s);
@@ -18,10 +19,10 @@ const qualite = QUALITY[localStorage.getItem(CLE_QUALITE)] ? localStorage.getIte
 
 const { g, iles } = carteMaquette();
 const e = creerVille($('#app'), g, { quality: qualite, graine: 'maquette' });
-window.hexa = e;
+window.hexa = e; raccorderEaux(e);
 e.ambiance.setHour(10);
 villesArchipel(e, g);
-const modeles = installerModeles(e, iles, { graine: 'maquette', tousLesModeles: true });
+const modeles = installerModeles(e, iles, { graine: 'maquette', tousLesModeles: true, theatre: new URL('../../js/modeles/monuments/lieuGrandTheatre.glb', import.meta.url).href });
 
 // ── Le panneau : îles, heure, défilement, saison, météo, graphismes
 const SAISONS = ['Hiver', 'Printemps', 'Été', 'Automne'];

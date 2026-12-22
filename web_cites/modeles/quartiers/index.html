@@ -179,6 +179,7 @@
 <script type="module">
 import * as THREE from '../../graphismes/three/three.module.js';
 import { createCatalogue } from './catalogue.js';
+import { suivreTrajet } from './villes_plan.js';
 
 const canvas = document.getElementById('canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -681,6 +682,8 @@ function animate() {
     if (n.name === 'rotor') n.rotation.z -= dt * 1.65;
     if (n.name === 'roue') n.rotation.z += dt * 0.42;
     if (n.name === 'radar') n.rotation.y += dt * 1.15;
+    if (n.name === 'helice') n.rotation.y += dt * 14;
+    if (n.name === 'mobile') suivreTrajet(n, t);
     if (n.name === 'bras_pivot') n.rotation.y += dt * 0.28;
     if (n.userData.bob !== undefined) {
       n.position.y = -0.34 + Math.sin(t * 1.5 + n.userData.bob) * 0.02;

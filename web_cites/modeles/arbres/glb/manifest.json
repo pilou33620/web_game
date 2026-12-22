@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T19:08:01.586Z",
+  "generatedAt": "2026-12-22T10:37:21.623Z",
   "threeVersion": "187",
   "hexRadius": 1,
   "models": [
@@ -31,9 +31,9 @@
       "vertices": 1578,
       "triangles": 526,
       "size": {
-        "x": 0.524,
+        "x": 0.537,
         "y": 0.344,
-        "z": 0.565
+        "z": 0.628
       },
       "minY": -0.033
     },
@@ -179,13 +179,13 @@
       "category": "sous-bois",
       "desc": "Arbuste ponctué de fleurs corail et orangées (parvis & village).",
       "file": "glb/buisson_fleur.glb",
-      "bytes": 111232,
+      "bytes": 176032,
       "meshes": 3,
-      "vertices": 3012,
-      "triangles": 1004,
+      "vertices": 4812,
+      "triangles": 1604,
       "size": {
         "x": 0.35,
-        "y": 0.225,
+        "y": 0.233,
         "z": 0.269
       },
       "minY": -0.022
@@ -247,7 +247,7 @@
       "category": "sous-bois",
       "desc": "Ensemble de pierres facettées aux nuances gris-lavande.",
       "file": "glb/rocher.glb",
-      "bytes": 42936,
+      "bytes": 42932,
       "meshes": 3,
       "vertices": 1125,
       "triangles": 375,
@@ -507,9 +507,9 @@
       "vertices": 36099,
       "triangles": 12033,
       "size": {
-        "x": 2.076,
+        "x": 1.927,
         "y": 1.468,
-        "z": 2.045
+        "z": 1.996
       },
       "minY": -0.24
     },
@@ -536,14 +536,14 @@
       "category": "forets",
       "desc": "Forêt serrée de 11 sapins élancés de hauteurs variées avec rochers.",
       "file": "glb/foret_coniferes.glb",
-      "bytes": 810240,
-      "meshes": 38,
-      "vertices": 21648,
-      "triangles": 7216,
+      "bytes": 995144,
+      "meshes": 46,
+      "vertices": 26604,
+      "triangles": 8868,
       "size": {
         "x": 1.729,
-        "y": 1.631,
-        "z": 2.008
+        "y": 1.857,
+        "z": 1.996
       },
       "minY": -0.24
     },
@@ -553,14 +553,14 @@
       "category": "forets",
       "desc": "Transition de terrasse mêlant palmiers, feuillus, cyprès et buissons fleuris.",
       "file": "glb/foret_mixte.glb",
-      "bytes": 1119972,
+      "bytes": 1184784,
       "meshes": 37,
-      "vertices": 30294,
-      "triangles": 10098,
+      "vertices": 32094,
+      "triangles": 10698,
       "size": {
-        "x": 2.053,
+        "x": 1.864,
         "y": 1.392,
-        "z": 2
+        "z": 1.996
       },
       "minY": -0.24
     },
@@ -570,10 +570,10 @@
       "category": "forets",
       "desc": "Composition urbaine de cyprès élancés, arbre d’ornement et arbustes fleuris.",
       "file": "glb/foret_parc_cypres.glb",
-      "bytes": 891664,
+      "bytes": 1021260,
       "meshes": 34,
-      "vertices": 24048,
-      "triangles": 8016,
+      "vertices": 27648,
+      "triangles": 9216,
       "size": {
         "x": 1.729,
         "y": 1.322,
@@ -604,12 +604,12 @@
       "category": "forets",
       "desc": "Tuile agricole recouverte de rangées serrées de blé mûr doré.",
       "file": "glb/foret_ble.glb",
-      "bytes": 1007076,
+      "bytes": 1007188,
       "meshes": 4,
       "vertices": 27873,
       "triangles": 9291,
       "size": {
-        "x": 1.808,
+        "x": 1.729,
         "y": 1.004,
         "z": 1.996
       },
@@ -621,10 +621,10 @@
       "category": "forets",
       "desc": "Prairie ensoleillée parsemée de tulipes violettes, feuillus dorés et herbes épaisses.",
       "file": "glb/foret_prairie.glb",
-      "bytes": 1071512,
+      "bytes": 1136312,
       "meshes": 33,
-      "vertices": 29028,
-      "triangles": 9676,
+      "vertices": 30828,
+      "triangles": 10276,
       "size": {
         "x": 1.729,
         "y": 0.932,
@@ -638,14 +638,14 @@
       "category": "forets",
       "desc": "Sable pêche-doré, palmiers côtiers inclinés, pampa blonde et fougères.",
       "file": "glb/foret_plage.glb",
-      "bytes": 788672,
+      "bytes": 788668,
       "meshes": 35,
       "vertices": 21135,
       "triangles": 7045,
       "size": {
         "x": 1.729,
         "y": 1.29,
-        "z": 2.262
+        "z": 2.125
       },
       "minY": -0.24
     },
@@ -655,13 +655,13 @@
       "category": "forets",
       "desc": "Basalte sombre, cratère de lave incandescente, fumée et sapins calcinés.",
       "file": "glb/foret_volcan.glb",
-      "bytes": 163344,
-      "meshes": 9,
-      "vertices": 4320,
-      "triangles": 1440,
+      "bytes": 163940,
+      "meshes": 12,
+      "vertices": 4284,
+      "triangles": 1428,
       "size": {
         "x": 1.729,
-        "y": 1.326,
+        "y": 0.827,
         "z": 1.996
       },
       "minY": -0.24
@@ -706,13 +706,13 @@
       "category": "forets",
       "desc": "Motif géométrique en trèfle bordé de blanc, rangs verts et lavande.",
       "file": "glb/foret_vigne.glb",
-      "bytes": 37788,
-      "meshes": 3,
-      "vertices": 972,
-      "triangles": 324,
+      "bytes": 1705720,
+      "meshes": 5,
+      "vertices": 47256,
+      "triangles": 15752,
       "size": {
         "x": 1.729,
-        "y": 0.302,
+        "y": 0.449,
         "z": 1.996
       },
       "minY": -0.24
@@ -728,9 +728,9 @@
       "vertices": 35883,
       "triangles": 11961,
       "size": {
-        "x": 2.076,
+        "x": 1.927,
         "y": 1.264,
-        "z": 2.042
+        "z": 1.903
       },
       "minY": -0.036
     },
@@ -757,16 +757,16 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt coniferes prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_coniferes_sans_socle.glb",
-      "bytes": 800764,
-      "meshes": 36,
-      "vertices": 21432,
-      "triangles": 7144,
+      "bytes": 985664,
+      "meshes": 44,
+      "vertices": 26388,
+      "triangles": 8796,
       "size": {
-        "x": 1.683,
-        "y": 1.433,
-        "z": 1.673
+        "x": 1.625,
+        "y": 1.664,
+        "z": 1.601
       },
-      "minY": -0.042
+      "minY": -0.047
     },
     {
       "id": "foret_mixte_sans_socle",
@@ -774,14 +774,14 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt mixte prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_mixte_sans_socle.glb",
-      "bytes": 1110492,
+      "bytes": 1175304,
       "meshes": 35,
-      "vertices": 30078,
-      "triangles": 10026,
+      "vertices": 31878,
+      "triangles": 10626,
       "size": {
-        "x": 2.023,
+        "x": 1.835,
         "y": 1.171,
-        "z": 1.935
+        "z": 1.795
       },
       "minY": -0.019
     },
@@ -791,10 +791,10 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt parc_cypres prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_parc_cypres_sans_socle.glb",
-      "bytes": 882188,
+      "bytes": 1011784,
       "meshes": 32,
-      "vertices": 23832,
-      "triangles": 7944,
+      "vertices": 27432,
+      "triangles": 9144,
       "size": {
         "x": 1.174,
         "y": 1.101,
@@ -825,14 +825,14 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt ble prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_ble_sans_socle.glb",
-      "bytes": 997624,
+      "bytes": 997732,
       "meshes": 2,
       "vertices": 27657,
       "triangles": 9219,
       "size": {
-        "x": 1.802,
+        "x": 1.667,
         "y": 0.766,
-        "z": 1.73
+        "z": 1.6
       },
       "minY": -0.002
     },
@@ -842,10 +842,10 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt prairie prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_prairie_sans_socle.glb",
-      "bytes": 1062044,
+      "bytes": 1126844,
       "meshes": 31,
-      "vertices": 28812,
-      "triangles": 9604,
+      "vertices": 30612,
+      "triangles": 10204,
       "size": {
         "x": 1.514,
         "y": 0.709,
@@ -859,14 +859,14 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt plage prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_plage_sans_socle.glb",
-      "bytes": 779196,
+      "bytes": 779192,
       "meshes": 33,
       "vertices": 20919,
       "triangles": 6973,
       "size": {
-        "x": 1.639,
+        "x": 1.593,
         "y": 1.069,
-        "z": 2.262
+        "z": 2.079
       },
       "minY": -0.019
     },
@@ -876,16 +876,16 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt volcan prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_volcan_sans_socle.glb",
-      "bytes": 153876,
-      "meshes": 7,
-      "vertices": 4104,
-      "triangles": 1368,
+      "bytes": 154472,
+      "meshes": 10,
+      "vertices": 4068,
+      "triangles": 1356,
       "size": {
-        "x": 1.556,
-        "y": 1.192,
-        "z": 1.439
+        "x": 1.59,
+        "y": 0.613,
+        "z": 1.581
       },
-      "minY": -0.106
+      "minY": -0.026
     },
     {
       "id": "foret_verger_sans_socle",
@@ -927,14 +927,14 @@
       "category": "forets-sans-socle",
       "desc": "Assemblage de forêt vigne prêt à poser sur une tuile ou un terrain existant.",
       "file": "glb/foret_vigne_sans_socle.glb",
-      "bytes": 28336,
-      "meshes": 1,
-      "vertices": 756,
-      "triangles": 252,
+      "bytes": 1696260,
+      "meshes": 3,
+      "vertices": 47040,
+      "triangles": 15680,
       "size": {
-        "x": 1.324,
-        "y": 0.062,
-        "z": 1.149
+        "x": 1.455,
+        "y": 0.209,
+        "z": 1.68
       },
       "minY": 0
     }

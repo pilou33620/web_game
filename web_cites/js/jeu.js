@@ -22,7 +22,9 @@ import { centreDe } from './monuments.js'; // (les lieux typiques de chaque vill
 import { apercu, imgApercu } from './apercus.js'; // (les vignettes des quartiers, rendues dans Blender)
 import { Roue } from './roue.js';
 import { ajouterBrest } from './brest.js'; // (la quatorzième île)
-import { installerModeles } from './rendu-modeles.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles de js/modeles)
+import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js'; // (les fleuves et la mer dans les centres-villes)
+import { corrigerJournal, retirerSpecialites } from './regles.js'; // (les règles propres à ce jeu, en place dès l'import)
+import { installerModeles, lignesDeTram } from '../graphismes/modeles/index.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles ; les trams des quartiers de transports)
 import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, signe } from './commun.js';
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
@@ -40,11 +42,11 @@ const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 
 
 // ── Le moteur ────────────────────────────────────────────────
 const grid = carteArchipel({ terrasses: true });
-ajouterBrest(grid);
+ajouterBrest(grid); tracerEaux(grid);
 const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
-window.hexa = e;
+window.hexa = e; raccorderEaux(e);
 const carte = S.carteDepuisGrille(grid, ILES);
-installerModeles(e, ILES, { graine: 'archipel' });
+installerModeles(e, ILES, { graine: 'archipel', theatre: new URL('./modeles/monuments/lieuGrandTheatre.glb', import.meta.url).href });
 e.ambiance.setHour(10); e.ambiance.speed = 0;
 const bulleCam = e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
 
@@ -117,7 +119,7 @@ function synchroniser() {
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
-  const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => i._t.tram.map(l => l.cases)), bus = m.iles.flatMap(i => i._t.bus.map(l => l.cases));
+  const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => [...i._t.tram.map(l => l.cases), ...lignesDeTram(e, i)]), bus = m.iles.flatMap(i => i._t.bus.map(l => l.cases));
   const kt = JSON.stringify([tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
   if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus); }
   synchroniserMilitaire();
@@ -136,6 +138,7 @@ function synchroniserMilitaire() {
 // ── La partie ────────────────────────────────────────────────
 function demarrer(monde) {
   m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; oublierReglage(); compris = ''; vuePensees.ile = null;
+  for (const ile of retirerSpecialites(m)) S.calculer(m, ile); // (une sauvegarde d'avant : sans les spécialités disparues)
   attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
   tuto.arreter(false); // (une autre partie : sans le tutoriel)
@@ -153,7 +156,7 @@ addEventListener('beforeunload', sauvegarder); addEventListener('pagehide', sauv
 
 function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null, niv = new Map(j?.quartiers.map(q => [q.c, q.niveau]));
-  S.avancer(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes();
+  S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes();
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
     const ev = [...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
@@ -401,7 +404,7 @@ function poserTrains(lignes, trams, bus) {
     for (const c of cells) { avant.delete(c); if (!c.building && e.vegetation.items.some(it => it.cell === c)) { e.vegetation.clearCell(c); arbres = true; } }
     Ve.addTrain(R.add(cells), 3, l.genre);
   }
-  for (const l of trams) Ve.addTrain(e.trams.add(l.map(c => grid.cells[c])), 1, 'tram'); // (deux voitures)
+  for (const l of trams) Ve.addTrain(e.trams.add(l.map(c => grid.cells[c])), 1, 'tram').speed = 0.3; // (deux voitures, lentes : on les suit des yeux)
   Ve.setBus(bus.map(l => l.map(c => grid.cells[c])));
   for (const c of avant) if (!c.building && !c.road) { e.vegetation.populateCell(c, rngVue); arbres = true; } // (une voie retirée : la case reverdit)
   if (arbres) e.vegetation.rebuild();
@@ -433,8 +436,8 @@ function majBarre() {
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
 /** Une alerte : [son nom, ce qui protège]. */
-const ALERTE = (a) => a.type === 'tempete' ? ['Tempête', 'Des garde-côtes (spécialité de Police et pompiers) protègent la côte'] : a.type === 'eruption' ? ['Éruption', 'Le volcan gronde : coulée au pied du volcan (3 cases), cendres jusqu’à 5 cases ; un hôpital soigne les blessés']
-  : a.forte ? ['Grande crue', 'Une digue (spécialité d’un quartier du bord) protège son quartier et ses voisins'] : ['Crue', 'Un parc ou une réserve au bord du fleuve, ou une digue, protège les quartiers'];
+const ALERTE = (a) => a.type === 'tempete' ? ['Tempête', 'Elle peut endommager vos quartiers de la côte : gardez de quoi réparer'] : a.type === 'eruption' ? ['Éruption', 'Le volcan gronde : coulée au pied du volcan (3 cases), cendres jusqu’à 5 cases ; un hôpital soigne les blessés']
+  : a.forte ? ['Grande crue', 'Un parc ou une réserve à côté protège les quartiers du bord une fois sur deux'] : ['Crue', 'Un parc ou une réserve à côté protège les quartiers du bord'];
 /** Les trois jauges de la demande RCI : la barre monte au-dessus du trait si la demande est forte, descend dessous s'il y a trop de ce type. */
 const RCI = [['r', 'R', 'var(--vert)', 'Résidentiel'], ['c', 'C', 'var(--bleu)', 'Commerce'], ['i', 'I', 'var(--or)', 'Industrie']];
 const jauges = (d) => RCI.map(([k, l, coul, nom]) => { const v = d[k], h = Math.abs(v) * 50; return `<span class="l" style="color:${coul}">${l}</span><span class="j" title="${nom} : ${v > 0.15 ? 'demandé' : v < -0.15 ? 'en trop' : 'équilibré'}"><b style="background:${coul};height:${h}%;${v >= 0 ? 'bottom' : 'top'}:50%"></b></span>`; }).join('');

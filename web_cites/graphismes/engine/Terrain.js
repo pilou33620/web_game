@@ -88,18 +88,24 @@ export class Terrain {
   build(grid) {
     this.grid = grid;
     this.dispose();
-    this.buildPillars();
-    this.buildWater();
+    this.avecMer(() => { this.buildPillars(); this.buildWater(); });
     this.buildLava();
   }
 
+  /** cell.mer : une case de terre dont le quartier laisse entrer la mer (une ville portuaire, une plage : src/modeles). Le terrain et la mer la
+   *  dessinent comme une case d'eau, son modèle apporte le sol et les quais ; pour tout le reste, c'est une case de terre. */
+  avecMer(dessiner) {
+    const cases = this.grid.cells.filter(c => c.mer).map(c => ({ c, h: c.h, biome: c.biome }));
+    for (const { c } of cases) { c.h = -0.12; c.biome = 'shallow'; }
+    try { dessiner(); } finally { for (const { c, h, biome } of cases) { c.h = h; c.biome = biome; } }
+  }
+
   /** La saison (0 hiver … 3 automne) : la couleur des prairies et des forêts change. */
-  setSeason(s) { if (s === this.season) return; this.season = s; if (this.mesh) this.buildPillars(true); } // (seules les couleurs du dessus changent : ni géométrie, ni texture de profondeur, ni lave à refaire)
+  setSeason(s) { if (s === this.season) return; this.season = s; if (this.mesh) this.avecMer(() => this.buildPillars(true)); } // (seules les couleurs du dessus changent : ni géométrie, ni texture de profondeur, ni lave à refaire)
 
   rebuildPillars() {
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
-    this.buildPillars();
-    this.buildDepthTexture();
+    this.avecMer(() => { this.buildPillars(); this.buildDepthTexture(); });
     this.buildLava();
   }
 
@@ -424,7 +430,7 @@ export class Terrain {
     if (n !== this.eau) {
       this.eau = n;
       if (this.water) { this.water.material.defines.EAU = n; this.water.material.needsUpdate = true; }
-      if (n >= 1 && this.grid && !this.waterUniforms.uShoreTex.value) this.buildShoreTexture();
+      if (n >= 1 && this.grid && !this.waterUniforms.uShoreTex.value) this.avecMer(() => this.buildShoreTexture());
       if (n < 2 && this.reflet) { this.reflet.dispose(); this.reflet.geometry.dispose(); this.reflet = null; this.waterUniforms.uReflTex.value = null; }
     }
     // de haut et de loin (vue d'archipel), le reflet de la ville ne se voit plus : il s'efface et n'est plus rendu (ciel du niveau 1)

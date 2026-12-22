@@ -6,9 +6,9 @@
 //  quartiers techniques, solaire, bois chaud, béton doux, verre et eau).
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Copie de modeles/quartiers/commun.js pour la maquette : les matériaux reçoivent les effets de surface du jeu (patchSurface du moteur :
+// Les matériaux reçoivent les effets de surface du moteur (patchSurface :
 // neige, givre, pluie, ombres de nuages, sécheresse, brouillards, textures de façade, vent du feuillage) et s'allument la nuit (kit.nuit).
-import { patchSurface } from '../../../graphismes/engine/shared.js';
+import { patchSurface } from '../../engine/shared.js';
 
 /** Générateur pseudo-aléatoire déterministe (Mulberry32). */
 export function makeRng(seed = 1) {
@@ -90,6 +90,9 @@ export const PAL = {
   cliffWhite: 0xebe9f2,
   cliffShade: 0xb4b0ca,
 };
+
+/** Le sol autour des quartiers (celui que le moteur met entre deux quartiers voisins). */
+export const TROTTOIR = 0xa3a29c;
 
 /** Construit l'usine de matériaux et helpers géométriques liée à THREE. */
 export function createKit(THREE) {
@@ -323,8 +326,9 @@ export function createKit(THREE) {
         }
         return b;
       },
-      /** Bordure hexagonale colorée autour de la dalle (alignée pointy-top, style city-builder). */
-      hexRim(rimCol, innerCol = null, o = {}) {
+      /** Le trottoir autour de la dalle (pointes en ±z), sans couleur : le même pour tous les quartiers. */
+      hexRim(_rimCol, innerCol = null, o = {}) {
+        const rimCol = TROTTOIR;
         const outer = o.outer ?? 0.922;
         const inner = o.inner ?? 0.856;
         const h = o.h ?? 0.02;

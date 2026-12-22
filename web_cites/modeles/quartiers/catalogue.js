@@ -10,16 +10,18 @@ import { createEnergieEau } from './energie_eau.js';
 import { createTransports } from './transports.js';
 import { createServicesLoisirs } from './services_loisirs.js';
 import { createCentresVilles } from './centres_villes.js';
+import { createQuartiersRefaits } from './quartiers_refaits.js';
 
 export function createCatalogue(THREE) {
   const kit = createKit(THREE);
+  const villes = createCentresVilles(kit);
   const packs = [
     createNatureProps(kit),
     createZones(kit),
     createEnergieEau(kit),
     createTransports(kit),
     createServicesLoisirs(kit),
-    createCentresVilles(kit),
+    villes,
   ];
 
   const CATALOG = [];
@@ -28,6 +30,9 @@ export function createCatalogue(THREE) {
     for (const item of p.CATALOG) CATALOG.push(item);
     Object.assign(builders, p.builders);
   }
+
+  const refaits = createQuartiersRefaits(kit, villes.makeLocal); Object.assign(builders, refaits.builders); // (ceux-là remplacent l'ancien dessin du même id)
+  for (const it of CATALOG) if (refaits.DESCRIPTIONS[it.id]) it.desc = refaits.DESCRIPTIONS[it.id];
 
   /** Liste ordonnée des 27 familles de quartiers (pour le Comparateur N1→N2→N3). */
   const QUARTIERS_MAP = new Map();

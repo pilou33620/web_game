@@ -38,6 +38,7 @@ Sur tablette : un toucher fait l'action de l'outil (puis montre la case), un app
 ```
 index.html             l'interface
 js/jeu.js              le rendu (moteur), l'état de la partie, la carte (survol, clics), la palette, la barre, le conseiller, le test des performances
+js/regles.js           les règles propres à ce jeu, par-dessus celles du moteur (les quartiers sans spécialités)
 js/commun.js           les petits outils partagés (sélecteur, nombres, échappement, mois, clés du stockage)
 js/panneau.js          le panneau de droite et ses onglets (besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique)
 js/fiche.js            la fiche de la case choisie
@@ -48,12 +49,13 @@ js/tuto.js             le tutoriel (ses étapes : ETAPES)
 js/roue.js             la roue des constructions (appui long, au doigt)
 js/monuments.js        les lieux typiques de chaque ville dans son centre-ville
 js/brest.js            l'île de Brest (la treizième île-ville, ajoutée à la carte du moteur) ; les sauvegardes d'avant la reçoivent, tenue par une IA
-js/rendu-modeles.js    les quartiers dessinés par les modèles de js/modeles (chantier, ruine et friche : ceux du moteur), leur nature de près
-                       (allégée à mi-distance, la végétation du moteur au loin), le décor et la vie (voiliers, montgolfières, poissons, phares, train…)
-js/modeles/            les modèles (copies de modeles/, aux effets de surface du moteur : neige, vent, nuit, saisons) et le Grand Théâtre (GLB)
+js/modeles/monuments/  le Grand Théâtre de Bordeaux (GLB)
 js/apercus.js          les vignettes des quartiers (img/apercus/, rendus Blender de maquette_blender/) : fiche, palette, roue, onglet Ville, montées de niveau, tutoriel
                        (l'état (m, j…) appartient à jeu.js : les autres modules le lisent par ses exports et le changent par ses fonctions)
 graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation
+                       et graphismes/modeles/ : les modèles des quartiers et de la nature, leurs raccords aux routes (installerModeles), choisis dans choix.js ;
+                       graphismes/archipel/fleuves.js : les fleuves et la mer dans les centres-villes. Tout se modifie dans web_engine_3D (src/modeles/)
+modeles/               l'atelier : catalogues à regarder (index.html), exports GLB, maquette de l'archipel (elle utilise graphismes/modeles/)
 outils/maj-graphismes.sh
 tests/
 ```
@@ -63,7 +65,9 @@ technologies, profils d'IA, objectifs ; `simulation.js` la simulation, pure, un 
 `catastrophes.js`) ; ses valeurs sont le catalogue par défaut, celui de ce jeu. Les spécialités y sont déclarées une seule fois, règles et
 dessin ensemble (`src/engine/specialites/<famille>.js`, mode d'emploi : `src/engine/specialites/LISEZMOI.md`). Pour changer une règle :
 la modifier dans web_engine_3D (avec ses tests, `npm test`), `npm run lib`, puis `outils/maj-graphismes.sh` ici ; ou, propre à ce jeu
-seulement, la changer dans jeu.js avant `creerMonde` (README du moteur, « Simulation de ville »).
+seulement, la changer dans `js/regles.js` (README du moteur, « Simulation de ville ») : il ôte les spécialités de l'hôpital, des
+transports, de l'aéroport, du parc aquatique, des loisirs, de la station balnéaire et du port, avec leurs bonus dans les niveaux, et supprime digues, silos,
+vidéoprotection et garde-côtes.
 
 ## Mettre à jour les graphismes
 

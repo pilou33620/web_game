@@ -3,10 +3,11 @@
 // ─────────────────────────────────────────────────────────────
 import { carteArchipel, ILES } from '../../graphismes/archipel/carte.js';
 import { ajouterBrest } from '../../js/brest.js';
+import { tracerEaux } from '../../graphismes/archipel/fleuves.js';
 
 /** { g : la grille (à donner à creerVille), iles : ILES, Brest comprise } */
 export function carteMaquette() {
   const g = carteArchipel({ terrasses: true });
-  ajouterBrest(g);
+  ajouterBrest(g); tracerEaux(g);
   return { g, iles: ILES };
 }
