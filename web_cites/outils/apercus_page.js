@@ -1,0 +1,43 @@
+// La page d'outils/apercus.mjs : la carte du jeu, sans les autres quartiers ; window.vues (les noms des vignettes) et window.photo(nom).
+import { creerVille } from '../graphismes/engine/Ville.js';
+import { U } from '../graphismes/engine/shared.js';
+import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
+import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js';
+import { installerModeles } from '../graphismes/modeles/index.js';
+import { TYPES } from '../graphismes/ville/donnees.js';
+import { specialitesDe } from '../graphismes/ville/specialites.js';
+import { ajouterBrest } from '../js/brest.js';
+import { slugVille } from '../js/apercus.js';
+import '../js/regles.js'; // (les spécialités que le jeu propose vraiment)
+
+const g = carteArchipel({ terrasses: true }); ajouterBrest(g); tracerEaux(g);
+const e = creerVille(document.getElementById('app'), g, { quality: 'ultra', reglages: { dof: false } }); raccorderEaux(e);
+e.ambiance.setHour(10.5); e.ambiance.speed = 0; e.weather.set('clair');
+for (const s of [e.ambient, e.clouds]) e.systems.splice(e.systems.indexOf(s), 1); e.clouds.mesh.visible = false; // (ni oiseaux, ni nuages, ni leur brume)
+
+const vues = window.vues = [], quoi = new Map(), ajouter = (nom, o) => { vues.push(nom); quoi.set(nom, o); };
+for (const [type, T] of Object.entries(TYPES)) {
+  if (type === 'centre') { for (const v of ILES) if (v.cell && !v.decor) ajouter('centre__ville_' + slugVille(v.nom), { type, niveau: 3, specs: [], cell: v.cell }); continue; }
+  const S = specialitesDe(type).map(s => s.id);
+  for (let n = 1; n <= 3; n++) ajouter(`${type}_n${n}`, { type, niveau: n, specs: [], cote: !!T.cote });
+  S.forEach((a, i) => { ajouter(`${type}__${a}`, { type, niveau: 3, specs: [a], cote: !!T.cote }); for (const b of S.slice(i + 1)) ajouter(`${type}__${a}__${b}`, { type, niveau: 3, specs: [a, b], cote: !!T.cote }); });
+}
+// un pré plat loin des villes ; et une côte dont la mer est au sud, face à la caméra
+const plat = (c, r) => g.within(c, r).every(n => n.h >= 0 && !n.mont && !n.river && n.h === c.h && !n.lava), loin = (c, d) => ILES.every(v => !v.cell || Math.hypot(v.cell.x - c.x, v.cell.z - c.z) > d);
+const PRE = g.cells.find(c => c.h >= 0 && !c.mont && !c.river && !c.coast && ['grass', 'meadow'].includes(c.biome) && loin(c, 9) && plat(c, 2)) || g.cells.find(c => c.h >= 0 && !c.mont && !c.river && !c.coast && loin(c, 4) && plat(c, 1));
+const mer = (n) => !n || n.h < 0, COTE = g.cells.filter(c => c.h >= 0 && c.coast && !c.mont && !c.river && loin(c, 8) && mer(c.n[1]) && mer(c.n[2]) && c.n.filter(mer).length <= 3 && [3, 4, 5, 0].filter(k => !mer(c.n[k]) && Math.abs(c.n[k].h - c.h) < 0.05).length >= 3)[0];
+const autour = new Set([PRE, COTE].flatMap(c => g.within(c, 2))); for (const c of autour) { c.reserve = true; e.vegetation.clearCell(c); } e.vegetation.rebuild(); // (dégagé : les hautes herbes cachaient le quartier)
+installerModeles(e, ILES, { graine: 'apercus' });
+for (const c of autour) c.reserve = false;
+const image = () => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+let pose = null;
+window.photo = async (nom) => {
+  const { type, niveau, specs, cell, cote } = quoi.get(nom), c = cell || (cote ? COTE : PRE);
+  for (const x of e.particles.systems) x.age.fill(99); // (les fumées du quartier d'avant)
+  if (pose) e.ville.retirer(pose); e.ville.poser(c, type, { etat: 'niveau' + niveau, specialites: specs, animer: false }); pose = c;
+  e.rig.goalYaw = e.rig.yaw = 0.35; e.rig.tilt = e.rig.goalTilt = 0.38; e.rig.focus(c.x, c.z + 0.05, 2.75, c.h + 0.12);
+  for (let k = 0; k < 6; k++) await image(); await new Promise(ok => setTimeout(ok, 250));
+  return new Promise(ok => e.on('frame', function une() { if (une.fait) return; une.fait = true; requestAnimationFrame(() => {
+    const s = e.renderer.domElement, v = document.createElement('canvas'); v.width = 480; v.height = 270; U.uCloudShadow.value = U.uHFog.value = 0; e.post.render(0, e.time); const x = v.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, 480, 270); ok(v.toDataURL('image/webp', 0.86));
+  }); }));
+};

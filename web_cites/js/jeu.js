@@ -19,7 +19,7 @@ import { DIRIGEANTS, CLES, attribuer } from '../graphismes/ville/ia/dirigeants.j
 import * as Cons from '../graphismes/ville/ia/conseiller.js'; // ia
 import { Tuto } from './tuto.js';
 import { centreDe } from './monuments.js'; // (les lieux typiques de chaque ville, dans son centre-ville)
-import { apercu, imgApercu } from './apercus.js'; // (les vignettes des quartiers, rendues dans Blender)
+import { apercu, imgApercu } from './apercus.js'; // (les vignettes des quartiers)
 import { Roue } from './roue.js';
 import { ajouterBrest } from './brest.js'; // (la quatorzième île)
 import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js'; // (les fleuves et la mer dans les centres-villes)

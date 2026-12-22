@@ -27,7 +27,8 @@ const ouvrir = async (options, banc = false) => { // banc : sans ?banc=non, jusq
 // un toucher (ou un clic) simulé sur la case c : l'événement 'tap' du moteur, aux coordonnées de la case à l'écran
 const OUTILS = () => {
   window.taper = (c, pointerType = 'mouse') => {
-    const cell = hexa.grid.cells[c], v = hexa.camera.position.clone().set(cell.x, Math.max(cell.h, 0), cell.z).project(hexa.camera);
+    const cell = hexa.grid.cells[c], viser = () => hexa.camera.position.clone().set(cell.x, Math.max(cell.h, 0), cell.z).project(hexa.camera);
+    let v = viser(); if (Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95 || v.z > 1) { hexa.rig.focus(cell.x, cell.z); hexa.camera.updateMatrixWorld(); v = viser(); } // (hors de l'écran, on ne peut pas la toucher : la caméra y va)
     const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight; hexa.emit('tap', { x, y, pointerType }); return { x, y };
   };
   window.libre = (ile, filtre = () => true) => { const { monde: m, S } = window.cites, C = m.carte.cases; for (const q of [...ile.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === ile.id && C[n].sol && !S.quartierEn(m, n) && filtre(C[n])) return n; };
@@ -450,7 +451,7 @@ let spect;
       sauvegarde: localStorage.getItem('web_cites:partie'), visite: window.cites.visite, ile: window.cites.ileVue };
   });
   ok(r.joueur === null && r.ia && r.fin === 120 && r.graine === 777, 'spectateur : lancé de l’accueil ' + JSON.stringify(r));
-  ok(r.lignes === 12 && r.journal >= 3, 'spectateur : classement et journal de plusieurs îles ' + JSON.stringify(r));
+  ok(r.lignes === 13 && r.journal >= 3, 'spectateur : classement et journal de plusieurs îles ' + JSON.stringify(r));
   ok(r.cache && r.vitesses, 'spectateur : outils cachés, vitesses là ' + JSON.stringify(r));
   ok(r.sauvegarde === null, 'spectateur : pas de sauvegarde');
   await s.waitForFunction((i) => window.cites.ileVue !== i, r.ile, { timeout: 120000 }).catch(() => errs.push('spectateur : la visite ne change pas d’île'));
@@ -486,20 +487,21 @@ let spect;
 {
   const t = await ouvrir({ viewport: { width: 1280, height: 800 } }, true), G = () => t.evaluate(() => JSON.parse(localStorage.getItem('web_cites:graphismes')));
   const resultat = async () => { await t.waitForSelector('#bancFin:not([hidden])', { timeout: 120000 }); return t.evaluate(() => ({ ...window.banc, garder: !document.querySelector('#bGarder').hidden, lignes: document.querySelectorAll('#bancTable tr').length, texte: document.querySelector('#bancChoix').textContent })); };
+  const accueil = async () => { await t.waitForSelector('#choixIles button', { timeout: 120000 }); await t.waitForFunction(() => !localStorage.getItem('web_cites:demarrage'), null, { timeout: 120000 }); }; // (rechargé avant ses 10 premières images, le jeu croit à un plantage et baisse les graphismes)
   const premier = await resultat();
   ok(premier.choix && !premier.garder && premier.lignes === 5 && /Recommandé/.test(premier.texte) && (await G()).preset === premier.choix, 'test des performances au premier lancement : ' + JSON.stringify(premier));
-  await t.click('#bAppliquer'); await t.waitForSelector('#choixIles button', { timeout: 120000 });
+  await t.click('#bAppliquer'); await accueil();
   ok(!(await t.evaluate(() => document.querySelector('#banc').classList.contains('on'))), 'test des performances : pas relancé');
   const menu = () => t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gBanc').click(); });
   await t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gPresets [data-preset="ultra"]').click(); });
   await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 });
-  await t.evaluate(() => document.querySelector('#bPasser').click()); await t.waitForSelector('#choixIles button', { timeout: 120000 });
+  await t.evaluate(() => document.querySelector('#bPasser').click()); await accueil();
   ok((await G()).preset === 'ultra', 'test des performances passé : réglages gardés ' + JSON.stringify(await G()));
   await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 }); await t.screenshot({ path: `${out}/ui-banc.png` });
   const res = await resultat();
   ok(res.choix && res.garder && /Vos réglages : Ultra/.test(res.texte), 'test des performances depuis le menu : ' + JSON.stringify(res));
   await t.screenshot({ path: `${out}/ui-banc-resultat.png` });
-  await t.click('#bAppliquer'); await t.waitForSelector('#choixIles button', { timeout: 120000 });
+  await t.click('#bAppliquer'); await accueil();
   const charge = await t.evaluate(async (c) => { const { QUALITY } = await import('/graphismes/engine/Engine.js'); return hexa.q.textures === QUALITY[c].textures && hexa.q.dpr === QUALITY[c].dpr; }, res.choix);
   ok((await G()).preset === res.choix && charge, 'test des performances : appliqué et chargé ' + JSON.stringify(await G()));
   await t.context().close();

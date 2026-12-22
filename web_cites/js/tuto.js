@@ -7,7 +7,7 @@
 const $ = (s) => document.querySelector(s);
 const nb = (j, ...types) => j.quartiers.filter(q => types.includes(q.type)).length;
 
-const V = (vue) => `img/apercus/${vue}.webp`; // (une vignette des quartiers, rendue dans Blender : js/apercus.js)
+const V = (vue) => `img/apercus/${vue}.webp`; // (une vignette des quartiers, photographiée dans le jeu : js/apercus.js)
 /** titre, texte, image (une vignette, facultative), cible (ce qu'il faut toucher), fait (jeu, état au début de l'étape : mois, caméra) : (un quartier déjà bâti compte : l'ordre est libre) passe seule à la suivante, suivant : bouton « Suivant »,
  *  entree (jeu) : à l'ouverture de l'étape. */
 export const ETAPES = [
