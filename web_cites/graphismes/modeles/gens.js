@@ -11,7 +11,7 @@ import * as THREE from '../three/three.module.js';
 import { CATALOG } from '../engine/Buildings.js';
 import { Geo } from '../engine/models.js';
 import { makeRng } from '../engine/noise.js';
-import { surfaceMaterial } from '../engine/shared.js';
+import { surfaceMaterial, SAISON } from '../engine/shared.js';
 
 const TAILLE = 0.031, PRES = 15, MAX = 1400, ENGINS = 160, PAS = 0.02, N = 84, DEMI = N * PAS / 2; // (la taille d'un adulte : un peu plus que nature, pour qu'on le voie)
 // ── Où marcher ───────────────────────────────────────────────
@@ -53,9 +53,10 @@ function solDe(parts, rng, bord, rails, trajets = []) { // (personne ne marche s
 }
 
 // ── La figure : haute de 1, ses pièces numérotées pour le shader ─
-const TETE = 0, HAUT = 1, JG = 2, JD = 3, BG = 4, BD = 5, CHEVEUX = 6, CASQUE = 7, CAISSE = 8, OUTIL = 9, SAC = 10;
+const TETE = 0, HAUT = 1, JG = 2, JD = 3, BG = 4, BD = 5, CHEVEUX = 6, CASQUE = 7, CAISSE = 8, OUTIL = 9, SAC = 10, PARAPLUIE = 11, MANTEAU = 12, BONNET = 13;
 export const GESTES = { marche: 0, parle: 1, travaille: 2, porte: 3, joue: 4, assis: 5, creuse: 6, garde: 7, court: 8, nage: 9 };
-const T_CASQUE = 1, T_CAISSE = 2, T_OUTIL = 4, T_SAC = 8;
+const T_CASQUE = 1, T_CAISSE = 2, T_OUTIL = 4, T_SAC = 8, T_PARAPLUIE = 16;
+const TEMPS = { uPluie: { value: 0 }, uFroid: { value: 0 } }; // (0 ou 1 : ceux qui en ont un ouvrent leur parapluie ; chacun met manteau et bonnet)
 function figure() {
   const g = new Geo(), piece = [], P = (id, f) => { const n = g.pos.length; f(); for (let i = (g.pos.length - n) / 3; i > 0; i--) piece.push(id); }, PEAU = 0xf0c8a0;
   P(JG, () => g.box(0.13, 0.46, 0.15, 0xffffff, { x: -0.085, y: 0 })); P(JD, () => g.box(0.13, 0.46, 0.15, 0xffffff, { x: 0.085, y: 0 }));
@@ -65,9 +66,11 @@ function figure() {
   P(CASQUE, () => { g.cyl(0.1, 0.165, 0.12, 8, 0xffffff, { y: 0.985 }); g.box(0.2, 0.025, 0.1, 0xffffff, { y: 0.985, z: 0.16 }); });
   P(CAISSE, () => g.box(0.34, 0.24, 0.26, 0xb07a45, { y: 0.5, z: 0.3 })); P(OUTIL, () => { g.box(0.035, 0.62, 0.035, 0x8a5e3c, { x: 0.225, y: 0.2, z: 0.08 }); g.box(0.13, 0.09, 0.06, 0x8a929c, { x: 0.225, y: 0.16, z: 0.08 }); });
   P(SAC, () => g.box(0.22, 0.26, 0.12, 0x5a4a7a, { y: 0.5, z: -0.17 }));
+  P(PARAPLUIE, () => { g.box(0.025, 0.78, 0.025, 0x4a4654, { x: 0.2, y: 0.62, z: 0.12 }); g.cyl(0.03, 0.46, 0.16, 8, 0xffffff, { x: 0.12, y: 1.3, z: 0.06 }); });
+  P(MANTEAU, () => { g.cyl(0.2, 0.27, 0.56, 8, 0xffffff, { y: 0.26 }); g.cyl(0.15, 0.17, 0.07, 8, 0xd8d0c4, { y: 0.79 }); }); P(BONNET, () => { g.cyl(0.07, 0.15, 0.12, 8, 0xffffff, { y: 0.98 }); g.ball(0.045, 0xf4f1ea, { y: 1.12 }, 0); });
   const geo = g.build(); geo.setAttribute('aPiece', new THREE.Float32BufferAttribute(piece, 1)); return geo;
 }
-const DECL = `attribute float aPiece; attribute vec2 aAnim; attribute float aTenue; attribute vec3 aBas; attribute vec3 aChef; attribute vec3 aHaut;
+const DECL = `uniform float uPluie, uFroid; attribute float aPiece; attribute vec2 aAnim; attribute float aTenue; attribute vec3 aBas; attribute vec3 aChef; attribute vec3 aHaut;
   vec3 plie(vec3 p, float y, float a){ float c = cos(a), s = sin(a), v = p.y - y; return vec3(p.x, y + v * c - p.z * s, v * s + p.z * c); }
   bool porte(float bit){ return mod(floor(aTenue / bit + 0.01), 2.0) > 0.5; }\n`;
 const BOUGE = `{ float q = aPiece, geste = aAnim.x, ph = aAnim.y, s = sin(ph), a = 0.0, haut = 0.0, buste = 0.0;
@@ -79,13 +82,14 @@ const BOUGE = `{ float q = aPiece, geste = aAnim.x, ph = aAnim.y, s = sin(ph), a
     else if (geste == 5.0) { if (jambe) a = -1.45; if (bg || bd) a = -0.55 + 0.05 * s; haut = -0.32; }
     else if (geste == 6.0) { buste = 0.5 + 0.22 * s; if (bg || bd) a = -0.9 - 0.35 * s; }
     else if (geste == 9.0) { if (bg) a = -ph; if (bd) a = -ph - 3.14; if (jambe) a = 0.25 * sin(ph * 2.0 + (jg ? 0.0 : 3.14)); }
+    bool abri = uPluie > 0.5 && porte(16.0); if (abri && bd) a = -2.0;
     if (jambe) transformed = plie(transformed, 0.46, -a); else { if (bg || bd) transformed = plie(transformed, 0.76, -a); if (buste > 0.0) transformed = plie(transformed, 0.46, buste); }
     transformed.y += haut; if (geste == 9.0) { transformed = plie(transformed, 0.5, 1.45); transformed.y -= 0.52; }
-    if ((q == 6.0 && porte(1.0)) || (q == 7.0 && !porte(1.0)) || (q == 8.0 && !porte(2.0)) || (q == 9.0 && !porte(4.0)) || (q == 10.0 && !porte(8.0))) transformed = vec3(0.0, 0.5, 0.0); }`;
-const TEINTE = `\n  if (aPiece == 1.0 || aPiece == 4.0 || aPiece == 5.0) vColor.rgb *= aHaut; else if (aPiece == 2.0 || aPiece == 3.0) vColor.rgb *= aBas; else if (aPiece == 6.0 || aPiece == 7.0) vColor.rgb *= aChef;`;
+    if ((q == 6.0 && porte(1.0)) || (q == 7.0 && !porte(1.0)) || (q == 8.0 && !porte(2.0)) || (q == 9.0 && !porte(4.0)) || (q == 10.0 && !porte(8.0)) || (q == 11.0 && !abri) || (q == 12.0 && (uFroid < 0.5 || geste == 5.0 || geste == 9.0)) || (q == 13.0 && (uFroid < 0.5 || porte(1.0))) || (q == 6.0 && uFroid > 0.5)) transformed = vec3(0.0, 0.5, 0.0); }`;
+const TEINTE = `\n  if (aPiece == 1.0 || aPiece == 4.0 || aPiece == 5.0 || aPiece == 12.0) vColor.rgb *= aHaut * (1.0 - 0.35 * uFroid); else if (aPiece == 11.0) vColor.rgb *= aHaut.brg * 0.8 + 0.08; else if (aPiece == 13.0) vColor.rgb *= aHaut.gbr * 0.8 + 0.06; else if (aPiece == 2.0 || aPiece == 3.0) vColor.rgb *= aBas; else if (aPiece == 6.0 || aPiece == 7.0) vColor.rgb *= aChef;`;
 function animer(mat, teinte) {
   const f = mat.onBeforeCompile, cle = mat.customProgramCacheKey;
-  mat.onBeforeCompile = (sh, r) => { f?.call(mat, sh, r); sh.vertexShader = DECL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BOUGE); if (teinte) sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>' + TEINTE); };
+  mat.onBeforeCompile = (sh, r) => { f?.call(mat, sh, r); Object.assign(sh.uniforms, TEMPS); sh.vertexShader = DECL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BOUGE); if (teinte) sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>' + TEINTE); };
   mat.customProgramCacheKey = () => 'gens-' + teinte + (cle?.call(mat) || ''); return mat;
 }
 /** Un chariot élévateur (les autres engins en sont des teintes) : nez vers +z, 1 de long. */
@@ -104,7 +108,7 @@ const OUVRIER = R('poste', 'travaille', { ...gilet(0xff8a3d, 0xf2c94c), tenue: T
 const TECHNICIEN = R('poste', 'travaille', { ...gilet(0x3a6fd8, 0xf4f1ea), tenue: T_CASQUE | T_OUTIL }), RONDE = R('marche', 'marche', gilet(0x3a6fd8, 0xf4f1ea)), JARDINIER = R('place', 'creuse', { haut: [0x3fa86b, 0x5a8a4a], chef: [0xd8b878], tenue: T_CASQUE | T_OUTIL, quand: J });
 const VOYAGEUR = R('marche', 'marche', { tenue: T_SAC, vite: 1.3 }), ATTEND = R('place', 'garde', { tenue: T_SAC }), ASSIS = R('place', 'assis', { quand: J }), COSTUME = R('marche', 'marche', { haut: SOMBRES, quand: J }), GARDE = R('poste', 'garde', { haut: [0x2a3f7a], bas: [0x1e2438], chef: [0x1e2438], tenue: T_CASQUE, dos: true });
 const SOIGNANT = R('marche', 'marche', { haut: [0xf4f8f8, 0x8fd0d8], bas: [0xf4f8f8, 0x8fd0d8], vite: 1.3 }), SOLDAT = R('file', 'marche', { haut: [0x5a6b3a], bas: [0x4a5a32], chef: [0x4a5a32], tenue: T_CASQUE, quand: J }), POLICIER = R('marche', 'marche', { haut: [0x2a4a9a], bas: [0x1e2a4a], chef: [0x1e2a4a], tenue: T_CASQUE }), POMPIER = R('file', 'court', { haut: [0xc8322a], bas: [0x3a3440], chef: [0xe8c040], tenue: T_CASQUE, vite: 2.2, quand: J });
-const NAGEUR = R('eau', 'nage', { haut: PEAUX, bas: VIFS, quand: J }), BAIGNEUR = R('place', 'joue', { haut: PEAUX, bas: VIFS, quand: J }), SPECTATEUR = R('groupe', 'parle', { quand: S }), SUPPORTER = R('place', 'joue', { haut: [0xd8433a, 0x3a6fd8], quand: S }), FERMIER = R('place', 'creuse', { haut: [0x4a78b0, 0xb0583a, 0x6a8a4a], chef: [0xd8b878], tenue: T_CASQUE | T_OUTIL, quand: J });
+const NAGEUR = R('eau', 'nage', { ete: true, haut: PEAUX, bas: VIFS, quand: J }), BAIGNEUR = R('place', 'joue', { ete: true, haut: PEAUX, bas: VIFS, quand: J }), SPECTATEUR = R('groupe', 'parle', { quand: S }), SUPPORTER = R('place', 'joue', { haut: [0xd8433a, 0x3a6fd8], quand: S }), FERMIER = R('place', 'creuse', { haut: [0x4a78b0, 0xb0583a, 0x6a8a4a], chef: [0xd8b878], tenue: T_CASQUE | T_OUTIL, quand: J });
 const ORANGE = 0xf2a024, ROUGE = 0xd8433a, VERT = 0x3fa86b;
 /** Quartier → { gens : [part, rôle], n : combien aux niveaux 1, 2, 3, engins : combien (et leur teinte) }. Les spécialités d'abord. */
 const METIERS = {
@@ -129,7 +133,7 @@ const METIERS = {
   culte: { n: [14, 18, 22], gens: [[5, PROMENEUR], [3, VOISINS], [1, ASSIS]] },
   theatre: { n: [21, 27, 36], gens: [[5, PROMENEUR], [5, SPECTATEUR], [3, VOISINS], [2, ASSIS], [1, SUPPORTER]] },
   divertissement: { n: [24, 33, 42], gens: [[6, SUPPORTER], [5, PROMENEUR], [3, VOISINS], [2, ENFANT]] },
-  tourisme: { n: [24, 30, 36], gens: [[4, NAGEUR], [6, BAIGNEUR], [4, R('place', 'assis', { haut: PEAUX, bas: VIFS, quand: J })], [4, PROMENEUR], [2, ENFANT], [1, VOISINS]] },
+  tourisme: { n: [24, 30, 36], gens: [[4, NAGEUR], [6, BAIGNEUR], [4, R('place', 'assis', { ete: true, haut: PEAUX, bas: VIFS, quand: J })], [4, PROMENEUR], [2, ENFANT], [1, VOISINS]] },
   gouvernement: { n: [16, 21, 27], gens: [[5, COSTUME], [3, GARDE], [2, R('groupe', 'parle', { haut: SOMBRES, quand: J })], [2, PROMENEUR]] },
   militaire: { n: [21, 27, 36], gens: [[9, SOLDAT], [3, R('poste', 'garde', { haut: [0x5a6b3a], bas: [0x4a5a32], chef: [0x4a5a32], tenue: T_CASQUE, dos: true })], [2, R('poste', 'travaille', { haut: [0x5a6b3a], bas: [0x4a5a32], tenue: T_OUTIL, quand: J })]], engins: [1, 0x5a6b3a] },
   spatioport: { n: [15, 20, 24], gens: [[5, R('marche', 'marche', { haut: [0xf4f8fa], bas: [0xf4f8fa], chef: [0xf4f8fa], tenue: T_CASQUE })], [3, TECHNICIEN], [2, VOISINS]], engins: [1, 0xf4f1ea] },
@@ -160,7 +164,7 @@ export function creerGens(e, monde) {
     const { it } = q, d = CATALOG[it.type], rng = makeRng('gens' + it.cell.i + it.type), V = d.specialites?.map(x => METIERS[`${d.quartier}~${x}`]).find(Boolean), W = it.variant === 3 ? METIERS.chantier : V || METIERS[d.quartier] || METIERS.residentiel;
     const gens = [], tot = W.gens.reduce((a, x) => a + x[0], 0), n = Math.min(W.n[Math.min(2, it.variant)], Math.ceil(s.libres.length / 5)); if (!s.noeuds.length) return { gens, engins: [] };
     const chemin = (long) => { let i = Math.floor(rng() * s.noeuds.length); for (let k = 0; k < 8 && !s.liens[i].length; k++) i = Math.floor(rng() * s.noeuds.length); const l = [i]; for (let k = 0; k < long && s.liens[i].length; k++) { const v = s.liens[i].filter(j => j !== l.at(-2)), j = rng.pick(v.length ? v : s.liens[i]); l.push(j); i = j; } return tracer(l.map(j => s.noeuds[j])); };
-    const libre = () => s.libres[Math.floor(rng() * s.libres.length)], pose = (r, o) => gens.push({ r, quand: r.quand, g: GESTES[r.geste], taille: TAILLE * (r.taille || 1) * (0.94 + rng() * 0.12), haut: rng.pick(r.haut), bas: rng.pick(r.bas), chef: rng.pick(r.chef), tenue: r.tenue, ph: rng() * 60, v: 0.034 * (r.vite || 1) * (0.85 + rng() * 0.3), seuil: rng(), ...o });
+    const libre = () => s.libres[Math.floor(rng() * s.libres.length)], pose = (r, o) => gens.push({ r, quand: r.quand, g: GESTES[r.geste], taille: TAILLE * (r.taille || 1) * (0.94 + rng() * 0.12), haut: rng.pick(r.haut), bas: rng.pick(r.bas), chef: rng.pick(r.chef), tenue: r.tenue | (!(r.tenue & (T_CASQUE | T_CAISSE | T_OUTIL)) && ['marche', 'parle', 'garde'].includes(r.geste) && rng() < 0.8 ? T_PARAPLUIE : 0), ph: rng() * 60, v: 0.034 * (r.vite || 1) * (0.85 + rng() * 0.3), seuil: rng(), ...o });
     for (let k = 0; k < n;) {
       let x = rng() * tot, r = W.gens[0][1]; for (const [p, q] of W.gens) { if ((x -= p) < 0) { r = q; break; } }
       if (r.ou === 'marche') { pose(r, { trajet: chemin(3 + Math.floor(rng() * 4)) }); k++; }
@@ -185,14 +189,14 @@ export function creerGens(e, monde) {
   const teinter = (A, i, hex) => { c.setHex(hex); A.array[i * 3] = c.r; A.array[i * 3 + 1] = c.g; A.array[i * 3 + 2] = c.b; };
 
   /** Qui est là : les quartiers proches et dans le champ, leurs habitants à cette heure ; refait quand cela change. */
-  function choisir(h, pluie) {
+  function choisir(h, pluie, froid) {
     const C = e.camera.position, vus = [];
     champ.setFromProjectionMatrix(M4.multiplyMatrices(e.camera.projectionMatrix, e.camera.matrixWorldInverse));
     for (const q of liste) { const k = q.it.cell, d = Math.hypot(k.x - C.x, k.h - C.y, k.z - C.z); if (d > PRES) continue; sphere.center.set(k.x, k.h, k.z); if (champ.intersectsSphere(sphere)) vus.push([d, q]); }
-    vus.sort((a, b) => a[0] - b[0]); const cle = vus.map(v => v[1].it.cell.i).join() + '|' + Math.floor(h * 2) + '|' + (pluie > 0.4); if (cle === choisir.cle && !sale) return; choisir.cle = cle; sale = false; actifs = []; let n = 0, m = 0;
+    vus.sort((a, b) => a[0] - b[0]); const cle = vus.map(v => v[1].it.cell.i).join() + '|' + Math.floor(h * 2) + '|' + (pluie > 0.4) + froid; if (cle === choisir.cle && !sale) return; choisir.cle = cle; sale = false; actifs = []; let n = 0, m = 0;
     for (const [, q] of vus) {
       let v = villages.get(q.cle); if (!v) { const s = solPour(q); if (!s) { sale = true; continue; } villages.set(q.cle, v = peupler(q, s)); }
-      const gens = v.gens.filter(p => p.seuil < presence[p.quand](h) * (pluie > 0.4 ? 0.45 : 1)), engins = h > 6.5 && h < 21 ? v.engins : []; if (n + gens.length > MAX || m + engins.length > ENGINS) break;
+      const gens = v.gens.filter(p => p.seuil < presence[p.quand](h) * (pluie > 0.4 ? (p.tenue & T_PARAPLUIE ? 0.75 : 0.35) : 1) && !((froid || pluie > 0.4) && (p.r.ete || p.g === GESTES.assis))), engins = h > 6.5 && h < 21 ? v.engins : []; if (n + gens.length > MAX || m + engins.length > ENGINS) break;
       actifs.push({ q, gens, engins, n, m });
       for (const p of gens) { aTenue.array[n] = p.tenue; teinter(aHaut, n, p.haut); teinter(aBas, n, p.bas); teinter(aChef, n, p.chef); n++; } for (const p of engins) parc.setColorAt(m++, c.setHex(p.teinte));
     }
@@ -203,7 +207,8 @@ export function creerGens(e, monde) {
     suivre(l) { liste = l.map(q => ({ ...q, cle: `${q.it.cell.i}:${q.it.type}:${q.it.variant}:${q.it.rot}` })); const garde = new Set(liste.map(q => q.cle)); for (const k of villages.keys()) if (!garde.has(k)) villages.delete(k); sale = true; },
     update(dt, t) {
       if (attente > 0) attente--; const loin = e.rig?.dist > PRES * 1.3; foule.visible = parc.visible = !loin; if (loin) return;
-      choisir(e.ambiance?.hour ?? 12, Math.max(e.weather?.s?.rain || 0, e.weather?.s?.snow || 0)); if (!foule.count) return;
+      const M = e.weather?.s || {}, froid = SAISON.v === 0 || M.snow > 0.3 || M.frost > 0.3; TEMPS.uPluie.value = M.rain > 0.3 ? 1 : 0; TEMPS.uFroid.value = froid ? 1 : 0;
+      choisir(e.ambiance?.hour ?? 12, Math.max(M.rain || 0, M.snow || 0), froid); if (!foule.count) return;
       const gros = 1 + 0.7 * Math.min(1, Math.max(0, ((e.rig?.dist ?? 5) - 3.5) / 9)); // (un peu plus grands de loin : on voit encore du monde)
       const A = foule.instanceMatrix.array, B = parc.instanceMatrix.array, G = aAnim.array;
       for (const v of actifs) {

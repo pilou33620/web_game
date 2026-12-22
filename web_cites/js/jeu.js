@@ -47,7 +47,7 @@ ajouterBrest(grid); tracerEaux(grid);
 const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), routes: 'avenues', graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
 window.hexa = e; raccorderEaux(e);
 const carte = S.carteDepuisGrille(grid, ILES);
-installerModeles(e, ILES, { graine: 'archipel', theatre: new URL('./modeles/monuments/lieuGrandTheatre.glb', import.meta.url).href });
+installerModeles(e, ILES, { graine: 'archipel' });
 e.ambiance.setHour(10); e.ambiance.speed = 0;
 const bulleCam = e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
 

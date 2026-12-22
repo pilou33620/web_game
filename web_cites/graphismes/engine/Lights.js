@@ -45,7 +45,7 @@ export class LightPools {
     this.dirty = false;
     if (this.mesh) { this.e.scene.remove(this.mesh); this.mesh.dispose(); this.mesh = null; }
     const src = [...this.extra];
-    for (const l of this.e.roads?.lamps || []) src.push({ x: l.x + Math.sin(l.ry) * 0.08, y: l.y + 0.012, z: l.z + Math.cos(l.ry) * 0.08, r: 0.42, c: WARM, k: 1 });
+    for (const l of this.e.roads?.lamps || []) src.push({ x: l.x + Math.sin(l.ry) * 0.08, y: l.y + 0.012, z: l.z + Math.cos(l.ry) * 0.08, r: l.r || 0.42, c: WARM, k: l.k || 1 });
     for (const it of this.e.buildings?.items.values() || []) {
       const def = CATALOG[it.type]; const sp = SPECIAL[it.type];
       if (sp === null || (def.cat === 'quartiers' && it.variant > 2)) continue; // (chantier, ruine, friche : pas âme qui vive)

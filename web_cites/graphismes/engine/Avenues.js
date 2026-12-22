@@ -12,13 +12,14 @@ import * as THREE from '../three/three.module.js';
 import { Geo, STYLE } from './models.js';
 import { quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { routeLiee } from './hex.js';
+import { SAISON } from './shared.js';
 
 const R3 = Math.sqrt(3) / 2, SIX = Math.PI / 3;
 export const TRAM = 0.028; // (l'écart des deux voies du tram à l'axe)
 const PLAT = 0.058, VOIE = 0.042, BORD = 0.006, TROT = 0.032, DEMI = PLAT + BORD + VOIE, ETROIT = 0.044, ROND = 0.27, PLACE = 0.12, PONT = 0.075; // (la case a un rayon de 1)
 const Y1 = 0.014, Y0 = Y1 - 0.0025, Y2 = Y1 + 0.0045; // la chaussée (celle des raccords des quartiers), le trottoir dessous, la pelouse du tram
 export const YTRAM = Y2 + 0.002 - 0.0081; // (la hauteur de la voie du tram, telle que ses rails, Rails.dessiner, affleurent la pelouse)
-const CHAUSSEE = 0x807b76, TROTTOIR = 0xe9e4d8, LIGNE = 0xf2c84a, BLANC = 0xf4f2ea, HERBE = 0x7cb04a, PAVE = 0xc9bba4, RAIL = 0xd8dce4, ROUGE = 0xd8433a, SOMBRE = 0x4a4654, PIERRE = 0xd5cbb8, BOIS = 0x8a5e3c;
+const CHAUSSEE = 0x807b76, TROTTOIR = 0xe9e4d8, LIGNE = 0xf2c84a, BLANC = 0xf4f2ea, PELOUSE = [0x8f9a62, 0x84bd4c, 0x7cb04a, 0x97a04a] /* hiver, printemps, été, automne */, PAVE = 0xc9bba4, RAIL = 0xd8dce4, ROUGE = 0xd8433a, SOMBRE = 0x4a4654, PIERRE = 0xd5cbb8, BOIS = 0x8a5e3c;
 
 const long = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => a + (b - a) * t, doux = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const n6 = (k) => [Math.cos(k * SIX), Math.sin(k * SIX)], lien = (a, b) => (a.i < b.i ? a.i + '-' + b.i : b.i + '-' + a.i), cote = (c, v) => c.n.indexOf(v);
@@ -40,11 +41,11 @@ function croisements(P, Q) {
 }
 const polyligne = (P) => { const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + long(P[i - 1], P[i])); return { L: s.at(-1), at(d) { d = Math.max(0, Math.min(s.at(-1), d)); let i = 1; while (i < s.length - 1 && s[i] < d) i++; const a = P[i - 1], b = P[i], l = s[i] - s[i - 1] || 1, u = (d - s[i - 1]) / l; return { x: mix(a[0], b[0], u), z: mix(a[1], b[1], u), y: mix(a[2], b[2], u), tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }; } }; };
 
-/** Ce qui change le dessin sans que les routes changent : les lignes de tram et de train (Roads le compare pour savoir s'il faut redessiner). */
-export const signatureVoies = (e) => [e.rails, e.trams].map(R => (R?.lines || []).map(l => l.cells.map(c => c.i).join()).join(';')).join('|');
+/** Ce qui change le dessin sans que les routes changent : la saison, les lignes de tram et de train (Roads le compare pour savoir s'il faut redessiner). */
+export const signatureVoies = (e) => [e.rails, e.trams].map(R => (R?.lines || []).map(l => l.cells.map(c => c.i).join()).join(';')).join('|') + '|' + SAISON.v;
 
 export function tracerAvenues(roads) {
-  const e = roads.e, grid = e.grid, W = demiLargeurRoute(), K = BORDURE_ROUTE, geo = new Geo(), lum = new Geo(), traces = roads.traces, passages = [];
+  const e = roads.e, grid = e.grid, W = demiLargeurRoute(), K = BORDURE_ROUTE, geo = new Geo(), lum = new Geo(), traces = roads.traces, passages = [], HERBE = PELOUSE[SAISON.v];
   // par quelles arêtes passent le tram, et le train à côté de la route : l'avenue d'un côté, le train de l'autre, à droite du train
   const trams = new Set(), ecRoute = new Map(), ecTrain = new Map(), NUL = [0, 0], fleuve = (c) => !!c.river;
   for (const l of e.trams?.lines || []) l.cells.forEach((c, i) => { if (i) trams.add(lien(l.cells[i - 1], c)); });
@@ -134,7 +135,7 @@ export function tracerAvenues(roads) {
       } else semer(P, o.rue ? 0.06 : 0.075, (x, z, tx, tz, y) => { const h = o.rue ? 0.013 : 0.016; if (ici(x, z)) bande([[x - tx * h, z - tz * h, y], [x + tx * h, z + tz * h, y]], -0.002, 0.002, Y1 + 0.001, LIGNE); }, 0.05);
       if (!o.rue) for (const s of [-1, 1]) semer(P, 0.56, (x, z, tx, tz, y, f) => { // les lampadaires, sur le trottoir
         const d = s * (mix(o.tram ? W : demi, demi, f) + trot * 0.75), a = x - tz * d, b = z + tx * d; if (o.tram && f < 0.9 || !ici(x, z) || S.tronçons.some(q => q !== o && q.P.some(p => Math.hypot(p[0] - a, p[1] - b) < q.demi + 0.03))) return;
-        roads.lamps.push({ x: a, z: b, y: y + Y0, ry: Math.atan2(tz * s, -tx * s) });
+        roads.lamps.push({ x: a, z: b, y: y + Y0, ry: Math.atan2(tz * s, -tx * s), r: 0.2, k: 0.5 }); // (r, k : une lumière plus petite, ils sont nombreux)
       }, s > 0 ? 0.16 : 0.44);
     }
     if (S.rond) { // l'anneau, son trottoir, l'îlot planté ; le tram au travers

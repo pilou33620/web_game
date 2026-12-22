@@ -26,6 +26,7 @@ import { Ferries } from './Ferries.js';
 import { Militaire } from './Militaire.js';
 import { STYLE } from './models.js';
 import { makeRng } from './noise.js';
+import { SAISON } from './shared.js';
 import { ETATS } from './Quartiers.js';
 import { typeSpecialise } from './Specialites.js'; // (inscrit les spécialités au catalogue, avant Buildings)
 
@@ -119,5 +120,8 @@ export class Ville {
     if (this.arbres) { this.arbres = false; this.e.vegetation.rebuild(); }
     if (this.routes) { this.routes = false; this.e.roads.rebuild(); this.e.emit('roads'); }
   }
-  update() { this.refaire(); }
+  /** À chaque image : les poses en attente, et les fleuves suivent la météo (ils gèlent par grand froid, se troublent quand la pluie les gonfle). */
+  update() {
+    this.refaire(); const s = this.e.weather?.s; if (s) this.e.rivers?.setTint({ ice: s.ice, flood: Math.min(1, Math.max(0, s.level / 0.24)), winter: SAISON.v ? 0 : 0.3 });
+  }
 }

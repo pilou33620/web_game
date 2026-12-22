@@ -760,7 +760,7 @@ export class Roads {
   /** Style 'avenues' : ce qui borde les routes de la case c. Le long d'une avenue, des plates-bandes : grands arbres de la même essence (une par île), massifs
    *  de fleurs, haies basses, bancs ; entre l'avenue et le train, une promenade plantée ; le long d'une rue sans tram, un arbre de loin en loin. */
   planter(c, T, { g, V, y, libre, poser, arbre, m }) {
-    const ile = makeRng('avenue:' + (c.owner?.nom || '')), essence = ile.pick([0x5f9e3a, 0x8fbf4a, 0xe79ab4, 0x6aa548]), rng = makeRng('plate-bande:' + c.i), FLEURS = [0xe2504a, 0xf2c94c, 0xe878b0, 0xf4f0e8, 0xb57ae0], herbe = V ? 0x7cb04a : 0xa8a878;
+    const ile = makeRng('avenue:' + (c.owner?.nom || '')), essence = ile.pick([0x5f9e3a, 0x8fbf4a, 0xe79ab4, 0x6aa548]), rng = makeRng('plate-bande:' + c.i), FLEURS = [0xe2504a, 0xf2c94c, 0xe878b0, 0xf4f0e8, 0xb57ae0], herbe = [0xa8a878, 0x84bd4c, 0x7cb04a, 0x97a04a][V];
     const fleurs = (x, z, ry) => { g.box(0.06, 0.007, 0.03, 0x7a5a3a, { x, y, z, ry }); const co = Math.cos(ry), si = Math.sin(ry), a = rng.pick(FLEURS), b = rng.pick(FLEURS); if (V) for (let i = 0; i < 4; i++) { const u = (i - 1.5) * 0.014, w = i % 2 ? 0.006 : -0.006; g.box(0.012, 0.01, 0.012, i % 2 ? a : b, { x: x + u * co + w * si, y: y + 0.006, z: z - u * si + w * co, ry }); } };
     const haie = (x, z, ry) => g.box(0.07, 0.02, 0.018, 0x4f7a32, { x, y, z, ry });
     if (!T.main?.tram) { // une rue : un arbre tous les 30 cm, d'un côté puis de l'autre
@@ -783,8 +783,8 @@ export class Roads {
     }
   }
 
-  /** Style 'avenues' : redessine les routes si une ligne de tram ou de train a changé (appelé avant les systèmes qui lisent leur tracé : Vehicles.update). */
-  suivreVoies() { if (!this.voiesSales) return; this.voiesSales = false; if (this.style === 'avenues' && this.voies !== signatureVoies(this.e)) this.rebuild(); }
+  /** Style 'avenues' : redessine les routes si une ligne de tram ou de train, ou la saison, a changé (appelé avant les systèmes qui lisent leur tracé : Vehicles.update). */
+  suivreVoies() { if (!this.voiesSales && (this.style !== 'avenues' || this.saison === SAISON.v)) return; this.voiesSales = false; this.saison = SAISON.v; if (this.style === 'avenues' && this.voies !== signatureVoies(this.e)) this.rebuild(); }
   lampadaires() {
     if (!this.lamps.length) return;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
