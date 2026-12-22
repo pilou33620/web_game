@@ -44,7 +44,7 @@ const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 
 // ── Le moteur ────────────────────────────────────────────────
 const grid = carteArchipel({ terrasses: true });
 ajouterBrest(grid); tracerEaux(grid);
-const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
+const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), routes: 'avenues', graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
 window.hexa = e; raccorderEaux(e);
 const carte = S.carteDepuisGrille(grid, ILES);
 installerModeles(e, ILES, { graine: 'archipel', theatre: new URL('./modeles/monuments/lieuGrandTheatre.glb', import.meta.url).href });
@@ -177,6 +177,8 @@ function moisSuivant() {
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le découvert de ${esc(j.nom)} a dépassé le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
 }
 /** Les catastrophes du mois à l'image (m.evenements : la zone de chacune, les quartiers noyés ou secoués). */
+// un train a pris une voiture sur un passage à niveau (Vehicles.heurter) : rare, et sans effet sur la ville
+e.on('accident', ({ cell }) => { const i = m?.iles[carte.cases[cell.i]?.ile]; if (i && (i === j || !j)) message(`💥 Accident au passage à niveau${j ? '' : ` de ${i.nom}`} : une voiture percutée, le train s’est arrêté`, 'mal'); });
 function jouerCatastrophes() {
   const K = e.catastrophes, cell = (c) => grid.cells[c], noyes = m.evenements.filter(x => x.type === 'inondation').map(x => cell(x.c));
   for (const x of m.evenements) {

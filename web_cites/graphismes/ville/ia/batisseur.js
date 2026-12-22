@@ -1,7 +1,7 @@
 // Le Bâtisseur : quoi bâtir ou améliorer ce mois-ci (spécification des IA, § 2).
 // score = (0,4 + priorité du tag / priorité max + 2,5 × urgence) × valeur × besoin, ± le hasard léger ; puis les meilleures actions
 // que le trésor et la prévision permettent (épargne pour le meilleur choix trop cher, emprunt via le Trésorier si urgent).
-import { notesCases, caseIA, caseRoute, sortieIA, polluant } from './urbaniste.js';
+import { notesCases, caseIA, caseRoute, sortieIA, polluant, suiteAvenue } from './urbaniste.js';
 import { TYPES, PROFILS, ROUTE, ARRETS } from '../donnees.js';
 import * as G from '../gestion.js';
 import * as Mil from '../militaire.js';
@@ -115,7 +115,7 @@ function propositions(m, ile) {
     out.push(p);
   }
   // les routes : bouchons, ou les rues du Pionnier jusqu'au bord ; enfermée, une sortie
-  const enfermee = caseIA(m, ile, 'residentiel') == null, cr = enfermee ? sortieIA(m, ile) : caseRoute(m, ile);
+  const enfermee = caseIA(m, ile, 'residentiel') == null, cr = enfermee ? sortieIA(m, ile) : suiteAvenue(m, ile) ?? caseRoute(m, ile);
   if (cr != null && (enfermee || B.transport > 0 || cle === 'pionnier')) {
     const p = { action: 'route', c: cr, cout: ROUTE.cout * (C[cr].fleuve ? 4 : 1), gain: -ROUTE.entretien, tags: ['infrastructure', 'expansion'], urgence: enfermee ? 0.8 : B.transport * 0.25, besoin: enfermee ? 0.8 : B.transport * 0.5 };
     p.score = score(p, p.tags, 0.5); p.raison = enfermee ? 'La ville est enfermée : une route vers la terre libre' : cle === 'pionnier' && B.transport <= 0 ? 'Pour grandir : une rue vers le bord de l’île' : raison({ ...p, type: 'transports' }, 'une route');
@@ -149,8 +149,25 @@ function executer(m, ile, p) {
 }
 const emprunt = (m, ile, cout, urgence) => T.accepterEmprunt?.(m, ile, cout, urgence) ?? G.iaEmprunt(m, ile, cout);
 
+/** La grande avenue du plan (urbaniste.js) : une case de route chaque fois que la ville a grandi de trois quartiers, puis le tram, dès que la ville en a les
+ *  moyens : une station au centre et une au bout de chaque branche. En plus des actions du mois : une route coûte 40 €, et le tram attend un trésor à l'aise. */
+function amenager(m, ile) {
+  const C = m.carte.cases, faites = (ile.plan?.avenue || []).map(b => { const k = b.findIndex(i => !ile.routes.includes(i)); return k < 0 ? b : b.slice(0, k); }), n = faites.reduce((s, b) => s + b.length, 0);
+  if (n < Math.floor(ile.quartiers.length / 3) && ile.tresor > 1500) { const c = suiteAvenue(m, ile); if (c != null && !poserRoute(m, ile, c) && !n) penser(m, ile, 'Urbaniste', 'La grande avenue de la ville : la première rue est tracée'); }
+  if (ile.pop < 5000 || revenuNet(ile) < 200 || ile.etatMajor?.epargne || (ile.armee && Mil.guerriere(m, ile))) return; // (militaire : l'armée d'abord)
+  const centre = ile.quartiers[0], touche = (q, cases) => cases.some(i => C[i].v.includes(q.c)), stations = ile.quartiers.filter(q => q.arret === 'tram' && q !== centre), voulues = [];
+  for (const [k, b] of faites.entries()) { // la station d'une branche : au bout, dès trois cases ; une seconde quand la branche est finie et la dépasse
+    const bout = b.slice(-2); if (b.length < 3 || stations.some(q => touche(q, b.length < ile.plan.avenue[k].length ? b : bout))) continue;
+    const q = ile.quartiers.find(q => q.etat === 'actif' && q !== centre && !stations.includes(q) && touche(q, bout)); if (q) voulues.push(q);
+  }
+  if (!voulues.length) return; const l = centre.arret === 'tram' ? [voulues[0]] : [centre, voulues[0]]; if (ile.tresor < ARRETS.tram.cout * l.length + 2500) return;
+  for (const q of l) poserArret(m, ile, q.c, 'tram');
+  penser(m, ile, 'Urbaniste', l.length > 1 ? 'Le tram arrive : une première ligne au milieu de l’avenue' : 'La ligne de tram s’allonge jusqu’au bout de l’avenue');
+}
+
 /** Le mois du Bâtisseur : les meilleures actions que le trésor et la prévision permettent. */
 export function batisseur(m, ile) {
+  amenager(m, ile);
   const n = actions(m, ile), liste = propositions(m, ile);
   let faits = 0, epargne = (revenuNet(ile) > 0 && ile.etatMajor?.epargne) || null; // (militaire : l'état-major épargne pour sa première unité de frappe)
   for (const p of liste) {

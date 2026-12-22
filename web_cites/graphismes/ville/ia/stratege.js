@@ -2,7 +2,7 @@
 // Il ne construit rien : il pose ile.prio (lu par toutes les IA via priorites), ile.voie, et au premier mois le plan de ville (ile.plan).
 import { occupation, relation, embargo, clamp } from '../simulation.js';
 import { DIRIGEANTS, genes, reglages, penser, dirigeantDe } from './dirigeants.js';
-import { dessinerPlan } from './urbaniste.js';
+import { dessinerPlan, dessinerAvenue } from './urbaniste.js';
 
 const NOMS = { economie: 'l’économie', science: 'la science', expansion: 'l’expansion', commerce: 'le commerce', bonheur: 'le bonheur', infrastructure: 'les réseaux', defense: 'la protection', militaire: 'la rivalité' };
 export const VOIES = { tresor: 'le trésor', recherche: 'la recherche', population: 'la population' };
@@ -47,6 +47,7 @@ function voieDe(m, ile, G) {
 export function stratege(m, ile) {
   const G = genes(m, ile), A = reglages(m).adaptation;
   if (!ile.plan) { ile.plan = dessinerPlan(m, ile); penser(m, ile, 'Stratège', `${DIRIGEANTS[dirigeantDe(m, ile).cle].nom} dessine le plan de la ville : logements autour du centre, industrie sous le vent`); }
+  ile.plan.avenue ||= dessinerAvenue(m, ile); // (aussi pour une partie d'avant les avenues)
   const voie = voieDe(m, ile, G);
   if (voie !== ile.voie) { if (ile.voie) penser(m, ile, 'Stratège', `Nouvelle voie : ${VOIES[voie]} plutôt que ${VOIES[ile.voie]}`); else penser(m, ile, 'Stratège', `Notre voie : ${VOIES[voie]}`); ile.voie = voie; }
   // la voie pèse sur les priorités (parts normalisées, comme le progrès pondéré par le goût)

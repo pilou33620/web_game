@@ -3,6 +3,7 @@
 //  cargos et voiliers sur l'eau, montgolfières portées par le vent.
 // ─────────────────────────────────────────────────────────────
 import { voie, demiLargeurRoute } from './Buildings.js';
+import { trajet, croisees, YAUTO } from './Avenues.js';
 import * as THREE from '../three/three.module.js';
 import { vehicleGeo } from './models.js';
 import { makeRng } from './noise.js';
@@ -89,7 +90,7 @@ export class Vehicles {
   addTrain(line, wagons = 4, genre = 'voyageurs') {
     const R = RAMES[genre] || RAMES.voyageurs, noms = genre === 'fret' ? [R[0], ...Array.from({ length: wagons }, (_, i) => R[1 + i % (R.length - 1)])] : [R[0], ...Array(Math.max(0, wagons - 1)).fill(R[1]), R[2]];
     const k = genre === 'tram' ? 0.5 : 1, vap = genre === 'vapeur', parts = noms.map((_, i) => this.mesh(vap ? (i ? 'voiture' : 'vapeur') : i ? 'wagon' : 'loco', i ? i : undefined)); for (const g of parts) g.scale.setScalar(0.42 * k); // (le modèle dessiné, à l'échelle des rames)
-    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: k * (vap ? 0.7 : 1.1), parts, wait: 0, fumee: genre !== 'tram', k };
+    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: k * (vap ? 0.7 : 1.1), parts, line, genre, long: (parts.length - 1) * ECART * k, wait: 0, fumee: genre !== 'tram', k };
     this.trains.push(tr);
     if (vap) return tr; // (pas de rame du kit : elles sont modernes)
     chargerRames().then(G => {
@@ -182,18 +183,104 @@ export class Vehicles {
     return best.map(w);
   }
 
+  /** La voiture c est-elle prise par un train sur un passage à niveau ? Alors un accident : elle est projetée, le train freine, et le jeu est prévenu (e.on('accident'), { x, z, cell }). */
+  heurter(c) {
+    const p = c.g.position;
+    for (const tr of this.trains) if (tr.genre !== 'tram' && !(tr.wait > 0)) for (const h of tr.parts) {
+      const dx = p.x - h.position.x, dz = p.z - h.position.z; if (dx * dx + dz * dz > 0.002) continue;
+      const a = h.rotation.y, tx = Math.sin(a) * tr.dir, tz = Math.cos(a) * tr.dir, s = dx * tz - dz * tx > 0 ? 1 : -1; // (du côté où elle se trouve, un peu dans le sens du train)
+      c.choc = { t: 0, vx: tz * s * 0.55 + tx * 0.35, vz: -tx * s * 0.55 + tz * 0.35, sol: p.y, tour: s * (5 + Math.random() * 3) }; tr.wait = 7;
+      this.e.emit('accident', { x: p.x, z: p.z, cell: c.c }); return;
+    }
+  }
+  /** La voiture accidentée : un vol court, puis l'épave fume au bord de la voie ; au bout de douze secondes elle est enlevée, et la voiture repart d'une autre route. */
+  accidenter(c, dt) {
+    const k = c.choc, g = c.g, P = this.e.particles; k.t += dt;
+    if (k.t < 0.6) { g.position.x += k.vx * dt; g.position.z += k.vz * dt; g.position.y = k.sol + Math.sin(k.t / 0.6 * Math.PI) * 0.07; g.rotation.set(0, g.rotation.y + k.tour * dt, k.t / 0.6 * 1.5, 'YXZ'); }
+    else { g.position.y = k.sol + 0.006; if (P && Math.random() < dt * 14) P.emit('exhaust', g.position.x, g.position.y + 0.02, g.position.z, 0, 0.09, 0); if (P && k.t < 2 && Math.random() < dt * 40) P.emit('soudure', g.position.x, g.position.y + 0.01, g.position.z, 0, 0.1, 0); }
+    if (k.t > 12) { const l = [...this.e.roads.traces.keys()].filter(r => r !== c.c); c.choc = null; c.sa = null; if (!c.ligne && l.length) { c.a = l[Math.floor(Math.random() * l.length)]; c.b = c.a.n.find(v => v && this.passe(c.a, v)) || c.a; c.c = null; c.ch = null; c.t = 0; } }
+    g.updateMatrix(); const ls = g.userData.lots; for (let j = 0; j < ls.length; j++) ls[j].m.setMatrixAt(ls[j].n++, g.matrix);
+  }
+
+  /** Le tram tr s'arrête-t-il là : devant un passage à niveau fermé, ou un moment à chacune de ses stations (style de routes 'avenues') ? */
+  tramAttend(tr, dt) {
+    const R = this.e.roads; if (R?.style !== 'avenues') return false;
+    const u = tr.u * tr.L, tete = tr.dir > 0 ? u : u - tr.long, avance = tr.speed * dt;
+    for (const [N, s] of R.passages ? croisees(R.passages, tr) : []) { const d = (s - tete) * tr.dir; if ((N.clos || N.ferme > 0.3) && d > N.d && d < N.d + 0.16) return true; }
+    if (this.gene(tr, tete, dt)) return true;
+    if (tr.arrets?.curve !== tr.curve) { // ses stations : [distance depuis le début de la ligne]
+      const pts = tr.curve.getSpacedPoints(Math.ceil(tr.L / 0.04)), l = []; for (const c of tr.line?.cells || []) { const S = R.traces.get(c)?.station; if (!S) continue; let d = 0.06, s = -1; pts.forEach((p, i) => { const q = Math.hypot(p.x - S[0], p.z - S[1]); if (q < d) { d = q; s = i / (pts.length - 1) * tr.L; } }); if (s >= 0) l.push(s); }
+      tr.arrets = { curve: tr.curve, l };
+    }
+    const milieu = u - tr.long / 2; for (const s of tr.arrets.l) if ((s - milieu) * tr.dir > 0 && (s - milieu) * tr.dir <= avance) { tr.wait = 2; tr.u += (s - milieu + tr.dir * 1e-3) / tr.L; return true; }
+    return false;
+  }
+
+  /** Le tram tr doit-il laisser la place à un autre : une voie unique (le quai d'une station, un bout de ligne) déjà prise, ou une rame juste devant lui, sur sa voie ? */
+  gene(tr, tete, dt) {
+    if (tr.unique?.curve !== tr.curve) { // ses voies uniques : [début, fin, la case]
+      const l = [], n = Math.ceil(tr.L / 0.03); let z = null;
+      for (let i = 0; i <= n; i++) { const u = i / n; if ((tr.line?.ecart?.(u) || 0) < 0.012) { const p = tr.curve.getPointAt(u); if (!z) l.push(z = [u * tr.L, 0, this.e.grid.at(p.x, p.z)]); z[1] = u * tr.L; } else z = null; }
+      tr.unique = { curve: tr.curve, l };
+    }
+    const occupe = (o, c) => o.unique && o.unique.l.some(([a, b, k]) => k === c && o.u * o.L > a && o.u * o.L - o.long < b), trams = this.trains.filter(o => o !== tr && o.genre === 'tram');
+    let bloque = false;
+    for (const [a, b, c] of tr.unique.l) { const d = tr.dir > 0 ? a - tete : tete - b; if (d > -0.02 && d < 0.1 && trams.some(o => occupe(o, c))) bloque = true; }
+    if (!bloque) { const g = tr.parts[tr.dir > 0 ? 0 : tr.parts.length - 1], x = g.position.x, z = g.position.z, dx = Math.sin(g.rotation.y) * tr.dir, dz = Math.cos(g.rotation.y) * tr.dir;
+      for (const o of trams) for (const h of o.parts) { const ax = (h.position.x - x) * dx + (h.position.z - z) * dz; if (ax > 0.02 && ax < 0.2 && Math.abs((h.position.x - x) * dz - (h.position.z - z) * dx) < 0.034) bloque = true; } }
+    tr.patience = bloque ? (tr.patience || 0) + dt : 0; if (tr.patience > 15) { tr.force = 2; tr.patience = 0; } if (tr.force > 0) { tr.force -= dt; return false; } // (deux rames qui s'attendent : l'une finit par passer)
+    return bloque;
+  }
+
+  /** Une voiture en style 'avenues' : le chemin entier de chaque case (Avenues.trajet), d'une voisine à l'autre ; c.c : sa case, c.d : où elle en est. */
+  rouler(c, dt, charge) {
+    const R = this.e.roads;
+    if (c.sa !== R.traces || !c.c) { // (routes redessinées : elle reprend au milieu de sa case)
+      const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (!(c.c.road || c.c.building) || (c.n && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); if (c.p && !this.passe(c.p, c.c)) c.p = null; c.ch = this.chemin(c.c, c.p, c.n); c.d = f * c.ch.L; c.file = null;
+    }
+    let v = c.speed / (1 + charge(c.c));
+    for (const [ligne, voie, N, cote] of c.ch.arrets || []) { // un passage à niveau fermé : elle s'arrête à la ligne, ou derrière celles qui attendent
+      const clos = N.clos || N.ferme > 0.3, F = N.files[cote];
+      if (c.file === N && !clos) { const i = F.indexOf(c); c.repart = (c.repart ?? i * 0.35) - dt; if (c.repart <= 0) { F.splice(i, 1); c.file = null; c.repart = null; } else v = 0; continue; } // (elles repartent l'une après l'autre)
+      if (!clos || c.d > voie) continue; if (c.d > ligne + 0.01 && !c.file) { v = Math.max(v, 0.7); continue; } // (déjà engagée : elle dégage, même dans un bouchon)
+      const reste = ligne - (c.file ? F.indexOf(c) : F.length) * 0.075 - c.d; if (reste < 0.02) { if (!c.file) { c.file = N; F.push(c); } v = 0; } else if (reste < 0.15) v *= 0.45;
+    }
+    c.d += v * dt;
+    while (c.d >= c.ch.L) { c.d -= c.ch.L; const p = c.c; c.c = c.n; c.p = p; c.n = this.suivante(c, charge); c.ch = this.chemin(c.c, c.p, c.n); }
+    const { P, s } = c.ch; let i = 1; while (i < s.length - 1 && s[i] < c.d) i++; const a = P[i - 1], b = P[i], l = s[i] - s[i - 1] || 1, u = (c.d - s[i - 1]) / l, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+    c.g.position.set(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u + YAUTO, a[1] + (b[1] - a[1]) * u); c.g.rotation.set(-Math.atan2(b[2] - a[2], l), Math.atan2(dx, dz), 0, 'YXZ');
+    c.g.scale.setScalar(demiLargeurRoute() / 0.105 * (c.g.userData.base || 1)); c.g.updateMatrix(); const ls = c.g.userData.lots; for (let j = 0; j < ls.length; j++) ls[j].m.setMatrixAt(ls[j].n++, c.g.matrix);
+  }
+  /** La case où va la voiture c après c.c (le bus : sa ligne ; les autres : plutôt vers les routes chargées, sans faire demi-tour si elle peut). */
+  suivante(c, charge) {
+    if (c.ligne) { const i = c.ligne.indexOf(c.c); if (i >= 0) { const k = i + c.dir; if (!c.ligne[k]) c.dir = -c.dir; return c.ligne[i + c.dir] || c.c; } }
+    const nbs = c.c.n.filter(x => this.passe(c.c, x)), fwd = nbs.filter(x => x !== c.p), L = fwd.length ? fwd : nbs; let r = Math.random() * L.reduce((s, x) => s + 0.25 + charge(x), 0); return L.find(x => (r -= 0.25 + charge(x)) < 0) || L[0] || c.p || c.c;
+  }
+  /** Une voiture va-t-elle de a à b en style 'avenues' ? (pas de rue vers un quartier par le lit de son fleuve) */
+  passe(a, b) { const T = this.e.roads.traces, ok = (r, v) => !r.road || !!T.get(r)?.att.has(r.n.indexOf(v)); return voie(a, b) && ok(a, b) && ok(b, a); }
+  /** Le chemin dans la case c, de a (null : du milieu) à b : { P : [x, z, y]…, s, L }. */
+  chemin(c, a, b) {
+    const T = c.road && b !== c && trajet(this.e.roads, c, a, b); if (T) return T;
+    const W = demiLargeurRoute(), y = c.h + 0.026 - YAUTO, vers = (v) => (v && v !== c && this.rueVers(c, v)) || [[c.x, c.z], [(c.x + (v || c).x) / 2, (c.z + (v || c).z) / 2]], pts = [...(a ? [...vers(a)].reverse() : []), ...vers(b)].filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-3);
+    if (pts.length < 2) pts.push([pts[0][0] + 0.01, pts[0][1]]);
+    const P = pts.map((p, i) => { const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * W / 2, p[1] + (r[0] - q[0]) / l * W / 2, y]; });
+    const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, s, L: Math.max(0.02, s.at(-1)) };
+  }
+
   update(dt, t) {
+    this.e.roads?.suivreVoies?.(); // (avant Liaisons, qui lit le tracé des routes)
     // Trains : aller-retour avec arrêt en gare
     for (const tr of this.trains) {
       const E = ECART * (tr.k || 1), u0 = Math.min(0.5, (tr.parts.length - 1) * E / tr.L); // (la tête parcourt [u0, 1] : la rame entière reste sur la voie)
       if (tr.wait > 0) tr.wait -= dt;
-      else {
+      else if (!(tr.genre === 'tram' && this.tramAttend(tr, dt))) {
         tr.u += tr.dir * tr.speed * dt / tr.L;
         if (tr.u > 1 || tr.u < u0) { tr.u = Math.min(1, Math.max(u0, tr.u)); tr.dir *= -1; tr.wait = 3; }
       }
       for (let i = 0; i < tr.parts.length; i++) {
         const uu = Math.min(1, Math.max(0, tr.u - i * E / tr.L));
         tr.curve.getPointAt(uu, _p); tr.curve.getTangentAt(uu, _t);
+        if (tr.line?.ecart) { const f = tr.line.ecart(uu) * tr.dir, l = Math.hypot(_t.x, _t.z) || 1; _p.x -= _t.z / l * f; _p.z += _t.x / l * f; } // (au milieu d'une avenue : la voie de droite)
         tr.parts[i].position.copy(_p);
         tr.parts[i].rotation.set(0, Math.atan2(_t.x, _t.z), 0);
       }
@@ -209,10 +296,12 @@ export class Vehicles {
         }
       }
     }
+    const avenues = this.e.roads?.style === 'avenues'; if (avenues) this.e.roads.passages?.update(dt, t, this.trains);
     // Camionnettes : de cellule en cellule sur le réseau routier
     const charge = (x) => this.charge?.get(x.i) || 0;
     for (const L of this.lots.values()) L.n = 0;
     for (const c of this.cars) {
+      if (avenues) { if (c.choc) this.accidenter(c, dt); else { this.rouler(c, dt, charge); if (c.c.road && c.ch.arrets?.length && !c.file) this.heurter(c); } continue; }
       c.t += dt * c.speed / 1.73 / (1 + charge(c.t < 0.5 ? c.a : c.b)); // (bouchons : jusqu'à trois fois plus lent)
       if (c.t >= 1) {
         c.t -= 1;

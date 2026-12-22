@@ -291,7 +291,7 @@ export class Liaisons {
       for (const pts of lignes) for (let k = 1; k < pts.length; k++) rues.push([...pts[k - 1], ...pts[k]]);
       if (plein && !R) g.cyl(0.04, 0.04, 0.008, 8, rueDe(ep).c, { x: c.x, y, z: c.z });
       const dRue = (x, z) => Math.min(...rues.map(([x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); }));
-      const bord = W + BORDURE_ROUTE, carrefour = R && !T && con.length >= 3 ? 0.175 + 2 * W : 0; // le bord de la voie (trottoir compris) ; style 'centre' : le disque du carrefour, le rond-point
+      const bord = T?.large ?? W + BORDURE_ROUTE, carrefour = R && !T && con.length >= 3 ? 0.175 + 2 * W : 0; // le bord de la voie (trottoir compris) ; style 'centre' : le disque du carrefour, le rond-point
       const pris = [], libre = (x, z, r) => !pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < r + pr); // [x, z, rayon] : ce qui est déjà posé
       const dedans = (x, z, m) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * dir(k)[0] + (z - c.z) * dir(k)[1] < HEX_INNER - m);
       const arbreJardin = (x, z, k = 0.7, yy = y) => { const [cf, sf] = feuillage(rng() < 0.5 ? 0x6aa548 : 0x8fbf4a, x, z); arbre(g, x, yy, z, cf, k * Math.max(sf, 0.6)); }; // (aux couleurs de la saison)
@@ -425,7 +425,7 @@ function signature(c, tr) {
   let s = `${SAISON.v}${STYLE.roads}${STYLE.plots}`;
   for (const v of [c, ...c.n]) {
     if (!v) { s += '|'; continue; }
-    const T = tr?.get(v); s += `|${v.building?.type}:${v.building?.variant}:${v.h}:${v.road ? 1 : 0}:${T ? JSON.stringify(T.pieces) + T.ferme : ''}`;
+    const T = tr?.get(v); s += `|${v.building?.type}:${v.building?.variant}:${v.h}:${v.road ? 1 : 0}:${T ? (T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')) : ''}`;
     for (const w of v.n) s += w ? `,${w.h}${w.road ? 'r' : ''}` : ',';
   }
   return s;

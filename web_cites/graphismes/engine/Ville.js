@@ -30,8 +30,8 @@ import { ETATS } from './Quartiers.js';
 import { typeSpecialise } from './Specialites.js'; // (inscrit les spécialités au catalogue, avant Buildings)
 
 /** La scène d'un city builder sur la grille donnée (generateMap, carteArchipel…), démarrée. options : celles de new Engine
- *  (quality, reglages, contenu — 'quartiers' par défaut), plus graine (le hasard du décor : arbres, nuages, horizon). */
-export function creerVille(el, grille, { graine = 'ville', ...options } = {}) {
+ *  (quality, reglages, contenu — 'quartiers' par défaut), plus routes (le style des routes : 'bords' ou 'avenues', Roads.setStyle) et graine (le hasard du décor : arbres, nuages, horizon). */
+export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...options } = {}) {
   const e = new Engine(el, { contenu: 'quartiers', ...options });
   e.weather = e.add(new Weather(e));
   e.ambiance = e.add(new Ambiance(e)); e.ambiance.setShadowSize?.(e.q.shadow);
@@ -62,7 +62,7 @@ export function creerVille(el, grille, { graine = 'ville', ...options } = {}) {
   e.rig.maxDist = 520;
   e.grid = grille; e.terrain.build(grille); e.rivers.build(grille.chains || []); e.liaisons.dirty = true;
   e.vegetation.populate(grille, graine); e.clouds.layout(grille, graine); e.horizon.build(grille, graine);
-  e.roads.setStyle('bords'); e.rig.bounds = grille.extent * 0.85;
+  e.roads.setStyle(routes); e.rig.bounds = grille.extent * 0.85;
   e.start();
   return e;
 }

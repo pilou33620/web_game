@@ -76,7 +76,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const TOURS = { 0.706: ruesAnneau(0.706), 0.75: ruesAnneau(0.75), 0.77: ruesAnneau(0.77) }, centre = (type) => villes.length > 0 && CATALOG[type].quartier === 'centre';
   const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id]; return id ? { r: f.anneau ? 0.706 : id.startsWith('centre_') ? 0.77 : 0.75, station: f.station, gare: f.gare } : null; };
   e.modeles = {
-    modeleDe, ...creerVoies(tour), monde,
+    modeleDe, ...creerVoies(tour), monde, station: (it) => !!tour(it)?.station,
     rotation: (type) => (DROITS.test(type) || centre(type) ? 0 : null),
     retoucher(type, v, mod) { retoucher(type, v, mod); const f = v <= 2 && CATALOG[type]?.traverse && (centre(type) ? { r: 0.77 } : tour({ type, variant: v })); if (f) mod.rues = TOURS[f.r]; },
     poses: () => nPoses, types: () => new Set([...utilises, ...[...types.keys()].map(k => k.replace(/^(quartier|q)_/, '').replace(/_\d+$/, ''))]).size,

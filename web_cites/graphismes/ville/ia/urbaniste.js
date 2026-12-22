@@ -44,6 +44,30 @@ export function dessinerPlan(m, ile) {
   if (P.branches) plan.branches = P.branches.map(r);
   return plan;
 }
+/** Les branches de la grande avenue du plan : deux au plus, du centre vers l'extérieur ([[cases]…]), droites tant que c'est possible, là où il reste le plus
+ *  de terre à bâtir de chaque côté. Les quartiers s'alignent le long (notesCases), les routes puis le tram suivent (batisseur.js, amenager). Sans hasard. */
+export function dessinerAvenue(m, ile) {
+  const C = m.carte.cases, occ = occupation(m), o = C[ile.quartiers[0].c], libre = (i) => C[i].ile === ile.id && C[i].sol && !occ.has(i) && !railEn(m, i);
+  const bords = (c) => c.v.filter(n => C[n].ile === ile.id && C[n].sol).length, pris = new Set(), branches = [];
+  const tracer = (k0) => {
+    const l = [k0]; let dx = C[k0].x - o.x, dz = C[k0].z - o.z;
+    while (l.length < 6) {
+      const c = C[l.at(-1)], n = c.v.filter(i => libre(i) && !l.includes(i) && !pris.has(i) && dist(C[i], o) > dist(c, o) && !l.slice(0, -1).some(j => C[j].v.includes(i))).map(i => [i, ((C[i].x - c.x) * dx + (C[i].z - c.z) * dz) / (Math.hypot(dx, dz) * Math.hypot(C[i].x - c.x, C[i].z - c.z)) * 3 + bords(C[i]) * 0.3]).filter(([, s]) => s > 1).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+      if (!n) break; dx = C[n[0]].x - c.x; dz = C[n[0]].z - c.z; l.push(n[0]);
+    }
+    return l;
+  };
+  for (let b = 0; b < 2; b++) {
+    const l = o.v.filter(i => libre(i) && !pris.has(i) && !C[i].v.some(j => pris.has(j))).map(tracer).map(l => [l, l.reduce((s, i) => s + bords(C[i]), 0)]).filter(([l]) => l.length >= 3).sort((x, y) => y[1] - x[1] || x[0][0] - y[0][0])[0];
+    if (!l) break; branches.push(l[0]); for (const i of l[0]) pris.add(i);
+  }
+  return branches;
+}
+/** La prochaine case de l'avenue à paver : la plus proche du centre, une branche après l'autre (null : finie, ou barrée). */
+export function suiteAvenue(m, ile) {
+  const occ = occupation(m), R = new Set(ile.routes);
+  return (ile.plan?.avenue || []).map(b => { const k = b.findIndex(i => !R.has(i)); return k >= 0 && !occ.has(b[k]) && !railEn(m, b[k]) ? [k, b[k]] : null; }).filter(Boolean).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
+}
 /** La zone du plan en c : 'industrie', 'loisir', 'habitat' (l'anneau autour du centre, les branches du Pionnier) ou ''. */
 export function zonePlan(m, ile, c, plan = ile.plan || dessinerPlan(m, ile)) {
   const C = m.carte.cases, o = C[ile.quartiers[0].c], x = C[c], d = dist(o, x), a = angle(o, x), [ia, il, id] = plan.industrie, [la, ll, l1, l2] = plan.loisir;
@@ -65,7 +89,7 @@ export function notesCases(m, ile, type) {
   const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c], cle = cleDe(m, ile), G = genes(m, ile), gout = GOUT[cle] || GOUT.batisseuse;
   const libre = (i) => C[i].ile === ile.id && C[i].sol && !occ.has(i);
   const ville = (i) => occ.get(i)?.ile === ile && !occ.get(i).defense;
-  const cases = m.carte.iles[ile.id].cases, front = cases.filter(i => libre(i) && C[i].v.some(ville));
+  const avenue = new Set(ile.plan?.avenue?.flat()), cases = m.carte.iles[ile.id].cases, tout = cases.filter(i => libre(i) && C[i].v.some(ville)), hors = tout.filter(i => !avenue.has(i)), front = hors.length ? hors : tout; // (l'avenue du plan reste libre pour la route)
   const plan = ile.plan || dessinerPlan(m, ile), zone = ZONE(type), gene = polluant(type), sensible = ['habitat', 'soin', 'savoir'].includes(T.genre);
   const de = (f) => ile.quartiers.filter(q => q.etat !== 'ruine' && f(q)).map(q => C[q.c]);
   const habitat = de(q => TYPES[q.type].genre === 'habitat'), pollueurs = gene || sensible ? de(q => polluant(q.type)) : [], ports = de(q => q.type === 'port'), gares = de(q => q.type === 'gare' && q.etat === 'actif');
@@ -81,7 +105,7 @@ export function notesCases(m, ile, type) {
     const d = dist(c, centre);
     let s = clamp(cadre(m, ile, i, type) / 8, -1, 1) // voisinage
       + (1 - d / 8) * gout.compacite // compacité
-      + (c.v.some(n => ile.routes.includes(n) || arrets.has(n)) ? 0.3 : 0) + ((T.genre === 'industrie' || type === 'tourisme') && pres(gares, c, 2) ? 0.5 : 0) // accès
+      + (c.v.some(n => ile.routes.includes(n) || arrets.has(n)) ? 0.3 : 0) + (avenue.size && c.v.some(n => avenue.has(n)) ? 0.25 : 0) + ((T.genre === 'industrie' || type === 'tourisme') && pres(gares, c, 2) ? 0.5 : 0) // accès
       + (gout.terrain(c) ? 0.3 : 0) + (cle === 'pionnier' ? 0.3 * Math.min(1, d / 6) : 0) // goût (le Pionnier : vers les bords)
       - (gene ? 0.4 * pres(habitat, c, 2) * (cle === 'batisseuse' && T.genre === 'industrie' ? 2 : 1) : 0) - (sensible ? 0.4 * pres(pollueurs, c, 2) : 0) // gêne
       - G.prudence * ((c.bordFleuve ? 0.5 : 0) + (volcan.some(v => dist(v, c) <= 3) ? 1 : 0) + (c.cote && !T.cote ? 0.3 : 0)) // risque (crue, coulée, raz-de-marée)

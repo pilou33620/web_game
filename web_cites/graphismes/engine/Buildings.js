@@ -8,6 +8,7 @@ import { makeRng, clamp } from './noise.js';
 import { surfaceMaterial, U, SAISON, feuillage } from './shared.js';
 import { CORNERS, HEX_INNER as HEX_IN, routeLiee } from './hex.js';
 import { textures } from './Textures.js';
+import { tracerAvenues, signatureVoies, TRAM, YTRAM } from './Avenues.js';
 
 /** Catalogue : tout ce qui peut être posé. energy > 0 = production. */
 export const CATALOG = {
@@ -586,23 +587,25 @@ export class Roads {
     this.headGeo = new Geo().box(0.045, 0.02, 0.06, 0xffe0a8, { y: 0.315, z: 0.1 }).build();
     this.stopMat = new THREE.MeshBasicMaterial({ map: stopTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     this.stopGeo = new THREE.PlaneGeometry(0.1, 0.05).rotateX(-Math.PI / 2); // mis à la largeur d'une voie (LARG, voir rebuild)
-    this.style = 'centre'; // 'centre' : chaussée du centre vers le milieu des côtés ; 'bords' : chaussée le long des bords de la case (voir setStyle)
+    this.style = 'centre'; // 'centre' : chaussée du centre vers le milieu des côtés ; 'bords' : chaussée le long des bords de la case ; 'avenues' : Avenues.js (voir setStyle)
     this.traces = new Map(); // style 'bords' : case → tracé de sa chaussée (véhicules, Liaisons)
     // décor du reste des cases de route (style 'bords', voir decorer) : refait à l'image suivante quand routes, bâtiments, rails ou saison changent
     this.decor = new THREE.Group(); this.decor.name = 'decor-routes'; engine.scene.add(this.decor);
-    this.decorMat = surfaceMaterial({ snow: true, roughness: 0.9 });
+    this.decorMat = surfaceMaterial({ snow: true, roughness: 0.9 }); this.decorAttente = 0; // (style 'avenues' : quelques images plus tard que les bâtiments, pour ne pas tout refaire dans la même)
     const sale = () => { this.decorSale = true; };
     for (const ev of ['roads', 'buildings', 'rails']) engine.on?.(ev, sale);
-    engine.on?.('frame', () => { if (this.decorSale || this.decorSaison !== SAISON.v) this.decorer(); this.decor.visible = !(this.e.rig?.dist > 150); });
+    engine.on?.('rails', () => { this.voiesSales = true; }); // (style 'avenues' : une route change de dessin quand un tram ou un train y passe)
+    engine.on?.('frame', () => { this.suivreVoies(); if (this.decorSale || this.decorSaison !== SAISON.v) { if (this.style !== 'avenues' || !this.decor.children.length || this.decorSaison !== SAISON.v || ++this.decorAttente > 4) { this.decorAttente = 0; this.decorer(); } } this.decor.visible = !(this.e.rig?.dist > 150); });
   }
 
   /** Dessin des routes : 'centre' (par défaut, en étoile depuis le centre des cases) ou 'bords' (la chaussée longe les bords des hexagones,
-   *  bordée de trottoirs clairs, et contourne les quartiers ; les cases de route sur un fleuve, les ponts, restent droites). Seul le dessin change. */
+   *  bordée de trottoirs clairs, et contourne les quartiers ; les cases de route sur un fleuve, les ponts, restent droites) ;
+   *  ou 'avenues' (Avenues.js : la chaussée passe par le milieu des cases, le tram au milieu de l'avenue, passages à niveau). Seul le dessin change. */
   setStyle(style) { if (this.style === style) return; this.style = style; this.rebuild(); }
 
   /** Style 'bords' : le chemin d'une voiture dans la case de route c, de son point de passage jusqu'au bord commun avec v ([x, z]…), sinon null. */
   versBord(c, v) {
-    const T = this.traces.get(c), a = T?.att.get(c.n.indexOf(v)); if (!a) return null;
+    const T = this.traces.get(c), a = T?.att.get(c.n.indexOf(v)); if (!a || this.style === 'avenues') return null;
     const { pl, ferme } = T, L = pl.L;
     let d = a.s - T.hub; if (ferme && Math.abs(d) > L / 2) d -= Math.sign(d) * L;
     const n = Math.max(1, Math.ceil(Math.abs(d) / 0.08)), pts = [];
@@ -616,16 +619,21 @@ export class Roads {
    *  rail) ; rien sur les cases où Liaisons pose déjà sa banlieue. Déterministe (graine : la case) ; un maillage et ses fenêtres. */
   decorer() {
     this.decorSale = false; this.decorSaison = SAISON.v;
-    for (const o of [...this.decor.children]) { this.decor.remove(o); o.geometry.dispose(); }
-    this.decorCases = 0;
-    if (!this.traces.size) return;
-    const g = new Geo(), win = new Geo(), m = { body: g, win }, W = demiLargeurRoute(), BORD = W + BORDURE_ROUTE + 0.01, dirt = STYLE.roads === 'terre', V = SAISON.v;
+    const vider = () => { for (const o of [...this.decor.children]) { this.decor.remove(o); o.geometry.dispose(); } this.decorCases = 0; }; if (!this.traces.size) { this.decorCle = ''; return vider(); }
+    const lots = [], W = demiLargeurRoute(), BORD = W + BORDURE_ROUTE + 0.01, dirt = STYLE.roads === 'terre', V = SAISON.v;
     const voies = [...(this.e.rails?.lines || []), ...(this.e.trams?.lines || [])].map(l => l.curve.getSpacedPoints(Math.max(2, Math.ceil(l.curve.getLength() / 0.1))));
-    const nrm = k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)];
-    for (const [c, T] of this.traces) {
-      if (c.building || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
+    const nrm = k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)], sigVoies = signatureVoies(this.e); this.decorCache ||= new Map(); for (const c of this.decorCache.keys()) if (!this.traces.has(c)) this.decorCache.delete(c);
+    // d'un mois à l'autre, peu de cases changent : leur décor est gardé sous la signature de ce qu'il lit (comme la banlieue, Liaisons) ; si rien n'a changé, on ne refait rien
+    const cases = []; for (const [c, T] of this.traces) {
+      if (c.building || c.river || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
+      cases.push([c, T, `${V}${dirt}${c.h}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}`]);
+    }
+    const cle = cases.map(([c, , s]) => c.i + s).join('\n'); if (cle === this.decorCle && this.decor.children.length) return; this.decorCle = cle; vider();
+    for (const [c, T, sig] of cases) {
+      const garde = this.decorCache.get(c); this.decorCases++; if (garde?.sig === sig) { lots.push(garde); continue; }
+      const g = new Geo(), win = new Geo(), m = { body: g, win };
       const rng = makeRng('decor:' + c.i), y = c.h, routes = [], segs = [], pris = []; // segments [x0, z0, x1, z1, marge] ; pris : [x, z, rayon]
-      for (const pts of T.pieces) for (let k = 1; k < pts.length; k++) routes.push([...pts[k - 1], ...pts[k], BORD]);
+      T.pieces.forEach((pts, i) => { for (let k = 1; k < pts.length; k++) routes.push([...pts[k - 1], ...pts[k], T.demis ? T.demis[i] + 0.01 : BORD]); }); // (demis : style 'avenues', chaque voie a sa largeur)
       if (T.raquette) routes.push([...T.raquette, ...T.raquette, W + 0.02 + BORD]);
       segs.push(...routes);
       for (const P of voies) for (let k = 1; k < P.length; k++) if (Math.hypot(P[k].x - c.x, P[k].z - c.z) < 1.3) segs.push([P[k - 1].x, P[k - 1].z, P[k].x, P[k].z, 0.08 + Math.max(0, P[k].y - 0.03 - c.h) * 0.35]); // (ballast : 0,055 de part et d'autre du rail, plus le talus d'une rampe)
@@ -643,7 +651,7 @@ export class Roads {
       const auBord = (r, parts, rangs = [0.004]) => { // rangs : les écarts au trottoir essayés tour à tour (seconde rangée, derrière une voie ferrée)
         for (const e of rangs) for (const f of parts) {
           const p = T.pl.at(T.pl.L * f); let ox = -p.tz, oz = p.tx; if (ox * (c.x - p.x) + oz * (c.z - p.z) < 0) { ox = -ox; oz = -oz; }
-          const d = BORD + r + e, x = p.x + ox * d, z = p.z + oz * d;
+          const d = (T.demis ? T.demis[0] + 0.01 : BORD) + r + e, x = p.x + ox * d, z = p.z + oz * d;
           if (poser(x, z, r)) return { x, z, ry: Math.atan2(-ox, -oz) };
         }
         return null;
@@ -655,6 +663,7 @@ export class Roads {
         win.box(w * 0.77, 0.012, d * 1.4 + 0.003, 0xfff0c0, { ...M, y: y + h * 0.63 });
         g.box(0.18, 0.03, 0.017, 0x4f7a32, L(0, -0.05)); const t = L(-0.045, 0.02); arbre(t.x, t.z, 1.1, rng.pick([0x6aa548, 0x8fbf4a]));
       };
+      if (T.demis) this.planter(c, T, { g, V, y, libre, poser, arbre, m });
       const ville = c.n.some(v => v?.building);
       let b = auBord(0.03, [0.3, 0.2, 0.4]); if (b) bench(m, b.x, b.z, y, b.ry);
       if ((c.q + c.r) % 2 && !dirt && (b = auBord(0.03, [0.6, 0.7, 0.5]))) { g.add(this.poleGeo.clone(), 0x4a4654, { ...b, y, s: LAMPE }); win.add(this.headGeo.clone(), 0xffe0a8, { ...b, y, s: LAMPE }); }
@@ -740,16 +749,56 @@ export class Roads {
         else if (ville) continue;
         else { const [cf, k] = feuillage(0x5e8a3a, x, z); g.ball(0.026 * Math.max(k, 0.6), cf, { x, y: y + 0.012, z }); }
       }
-      this.decorCases++;
+      const neuf = { sig, g: ['pos', 'nor', 'col'].map(k => new Float32Array(g[k])), w: ['pos', 'nor', 'col'].map(k => new Float32Array(win[k])) }; this.decorCache.set(c, neuf); lots.push(neuf);
     }
-    if (!g.empty) { const o = new THREE.Mesh(g.build(), this.decorMat); o.castShadow = o.receiveShadow = true; this.decor.add(o); }
-    if (!win.empty) this.decor.add(new THREE.Mesh(win.build(), this.winMat));
+    const reunir = (k) => { const n = lots.reduce((a, l) => a + l[k][0].length, 0), G = new THREE.BufferGeometry(); if (!n) return null; ['position', 'normal', 'color'].forEach((nom, i) => { const A = new Float32Array(n); let o = 0; for (const l of lots) { A.set(l[k][i], o); o += l[k][i].length; } G.setAttribute(nom, new THREE.BufferAttribute(A, 3)); }); return G; };
+    const corps = reunir('g'), vitres = reunir('w');
+    if (corps) { const o = new THREE.Mesh(corps, this.decorMat); o.castShadow = o.receiveShadow = true; this.decor.add(o); }
+    if (vitres) this.decor.add(new THREE.Mesh(vitres, this.winMat));
+  }
+
+  /** Style 'avenues' : ce qui borde les routes de la case c. Le long d'une avenue, des plates-bandes : grands arbres de la même essence (une par île), massifs
+   *  de fleurs, haies basses, bancs ; entre l'avenue et le train, une promenade plantée ; le long d'une rue sans tram, un arbre de loin en loin. */
+  planter(c, T, { g, V, y, libre, poser, arbre, m }) {
+    const ile = makeRng('avenue:' + (c.owner?.nom || '')), essence = ile.pick([0x5f9e3a, 0x8fbf4a, 0xe79ab4, 0x6aa548]), rng = makeRng('plate-bande:' + c.i), FLEURS = [0xe2504a, 0xf2c94c, 0xe878b0, 0xf4f0e8, 0xb57ae0], herbe = V ? 0x7cb04a : 0xa8a878;
+    const fleurs = (x, z, ry) => { g.box(0.06, 0.007, 0.03, 0x7a5a3a, { x, y, z, ry }); const co = Math.cos(ry), si = Math.sin(ry), a = rng.pick(FLEURS), b = rng.pick(FLEURS); if (V) for (let i = 0; i < 4; i++) { const u = (i - 1.5) * 0.014, w = i % 2 ? 0.006 : -0.006; g.box(0.012, 0.01, 0.012, i % 2 ? a : b, { x: x + u * co + w * si, y: y + 0.006, z: z - u * si + w * co, ry }); } };
+    const haie = (x, z, ry) => g.box(0.07, 0.02, 0.018, 0x4f7a32, { x, y, z, ry });
+    if (!T.main?.tram) { // une rue : un arbre tous les 30 cm, d'un côté puis de l'autre
+      for (const [k, P] of T.pieces.entries()) { if (T.demis[k] < 0.05 || (T.rond && k >= T.tronçons.length)) continue; const pl = polyline(P); for (let d = 0.12, i = 0; d < pl.L - 0.05; d += 0.15, i++) { const p = pl.at(d), o = (i % 2 ? 1 : -1) * (T.demis[k] + 0.042), x = p.x - p.tz * o, z = p.z + p.tx * o; if (poser(x, z, 0.03)) arbre(x, z, 1.15 + rng() * 0.25, essence); } }
+      for (const P of T.tronçons.filter(o => o.tram).map(o => polyline(o.P))) for (let d = 0.1; d < P.L - 0.1; d += 0.14) for (const s of [-1, 1]) { const p = P.at(d), o = s * (0.138 + 0.042), x = p.x - p.tz * o, z = p.z + p.tx * o; if (poser(x, z, 0.03)) arbre(x, z, 1.35 + rng() * 0.25, essence); }
+      return;
+    }
+    if (T.train) { // la promenade, entre l'avenue et la voie ferrée : pelouse, allée, deux rangs d'arbres, bancs
+      let i = 0, av = null; const bande = (A, B, wa, wb, h, col) => { const n = (P) => [P.nx, P.nz], K = (P, o) => [P.x + n(P)[0] * o, y + h, P.z + n(P)[1] * o], a = K(A, -wa), b = K(A, wa), c2 = K(B, wb), e = K(B, -wb), dir = (b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0]); g.tris(new Float32Array(dir < 0 ? [...a, ...b, ...c2, ...a, ...c2, ...e] : [...a, ...c2, ...b, ...a, ...e, ...c2]), col, {}); }; // (face vers le haut)
+      for (let d = 0.03; d < T.pl.L; d += 0.06, i++) {
+        const p = T.pl.at(d); let q = null, best = 9; for (const t of T.train) { const l = Math.hypot(t[0] - p.x, t[1] - p.z); if (l < best) { best = l; q = t; } } const w = best - 0.138 - 0.1; if (w < 0.07 || w > 0.34) { av = null; continue; }
+        const nx = (q[0] - p.x) / best, nz = (q[1] - p.z) / best, r = 0.146 + w / 2, x = p.x + nx * r, z = p.z + nz * r, ry = -Math.atan2(p.tz, p.tx); if (!libre(x, z, 0.022)) { av = null; continue; }
+        const ici = { x, z, nx, nz, w }; if (av) { bande(av, ici, av.w / 2, w / 2, 0.0025, herbe); bande(av, ici, 0.015, 0.015, 0.0038, 0xe0d6c0); } av = ici;
+        for (const s of [-1, 1]) { const o = s * (w / 2 - 0.022), a = x + nx * o, b = z + nz * o, k = (i + (s > 0 ? 1 : 0)) % 4; if (w > 0.1 && poser(a, b, 0.02)) { if (k === 0) arbre(a, b, 1.3 + rng() * 0.25, essence); else if (k === 2) fleurs(a, b, ry); else if (i % 8 === 1) bench(m, a, b, y, Math.atan2(-nx * s, -nz * s)); } }
+      }
+    }
+    for (const s of [-1, 1]) for (let d = 0.06, i = 0; d < T.pl.L - 0.02; d += 0.075, i++) { // les plates-bandes, au bord des trottoirs
+      const p = T.pl.at(d), o = s * (T.demis[0] + 0.043), x = p.x - p.tz * o, z = p.z + p.tx * o, ry = -Math.atan2(p.tz, p.tx); if (!poser(x, z, 0.031)) continue;
+      g.box(0.078, 0.003, 0.056, herbe, { x, y, z, ry }); if (i % 2 === 0) arbre(x, z, 1.45 + rng() * 0.3, essence); else if (i % 8 === 3) bench(m, x, z, y, Math.atan2(p.tz * s, -p.tx * s)); else if (i % 4 === 1) fleurs(x, z, ry); else haie(x + p.tz * -s * 0.012, z + p.tx * s * 0.012, ry);
+    }
+  }
+
+  /** Style 'avenues' : redessine les routes si une ligne de tram ou de train a changé (appelé avant les systèmes qui lisent leur tracé : Vehicles.update). */
+  suivreVoies() { if (!this.voiesSales) return; this.voiesSales = false; if (this.style === 'avenues' && this.voies !== signatureVoies(this.e)) this.rebuild(); }
+  lampadaires() {
+    if (!this.lamps.length) return;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    const pole = new THREE.InstancedMesh(this.poleGeo, this.mat, this.lamps.length), head = new THREE.InstancedMesh(this.headGeo, this.winMat, this.lamps.length);
+    this.lamps.forEach((l, i) => { q.setFromAxisAngle(UPV, l.ry); m4.compose(_p.set(l.x, l.y, l.z), q, _s.setScalar(LAMPE)); pole.setMatrixAt(i, m4); head.setMatrixAt(i, m4); });
+    pole.castShadow = true; pole.frustumCulled = head.frustumCulled = false;
+    this.group.add(pole, head);
   }
 
   rebuild() {
     for (const o of [...this.group.children]) { this.group.remove(o); if (o.geometry !== this.poleGeo && o.geometry !== this.headGeo && o.geometry !== this.stopGeo) o.geometry.dispose(); }
-    this.lamps = []; this.traces = new Map();
+    this.lamps = []; this.traces = new Map(); this.trainDans = this.tramDans = null; if (this.style !== 'avenues') this.passages?.refaire([]);
     const grid = this.e.grid; if (!grid) return;
+    if (this.style === 'avenues') { this.voies = signatureVoies(this.e); tracerAvenues(this); this.lampadaires(); this.e.emit('roads'); return; }
     const body = new MeshBuilder(), neon = new MeshBuilder();
     const grassy = STYLE.plots === 'herbe', dirt = STYLE.roads === 'terre'; // terre : chemin nu, sans marquage ni lampadaire
     const asph = new THREE.Color(dirt ? 0xb39a72 : grassy ? 0x807b76 /* gris chaud : le violet tranchait sur l'herbe */ : PAL.asph), paint = new THREE.Color(grassy ? 0xf2c84a : 0xf4efe6), edge = new THREE.Color(grassy ? 0xd8a070 : 0xffb36b);
@@ -928,14 +977,7 @@ export class Roads {
     }
     if (body.p.length) { const m = new THREE.Mesh(body.build(), this.mat); m.receiveShadow = true; this.group.add(m); }
     if (neon.p.length) this.group.add(new THREE.Mesh(neon.build(), this.neonMat));
-    // Lampadaires
-    if (this.lamps.length) {
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
-      const pole = new THREE.InstancedMesh(this.poleGeo, this.mat, this.lamps.length), head = new THREE.InstancedMesh(this.headGeo, this.winMat, this.lamps.length);
-      this.lamps.forEach((l, i) => { q.setFromAxisAngle(UPV, l.ry); m4.compose(_p.set(l.x, l.y, l.z), q, _s.setScalar(LAMPE)); pole.setMatrixAt(i, m4); head.setMatrixAt(i, m4); });
-      pole.castShadow = true; pole.frustumCulled = head.frustumCulled = false;
-      this.group.add(pole, head);
-    }
+    this.lampadaires();
     // Marquages STOP
     if (stops.length) {
       const im = new THREE.InstancedMesh(this.stopGeo, this.stopMat, stops.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -950,6 +992,7 @@ export class Roads {
 // ─────────────────────────────────────────────────────────────
 //  Rails : courbe lissée passant par les centres des cellules
 // ─────────────────────────────────────────────────────────────
+const mixer = (a = 0, b = 0, t = 0) => a + (b - a) * t;
 export class Rails {
   /** opts.tram : la voie fine d'un tram (moins de moitié de la largeur), au ras du trottoir des routes qu'elle longe (derrière la voie ferrée
    *  quand un train longe aussi la case), dans l'axe des rues des quartiers qu'elle traverse ; ses cases portent cell.tram, pas cell.rail. */
@@ -988,7 +1031,8 @@ export class Rails {
   /** Le chemin de la voie dans la case c entre ses voisines a et b, le long de la chaussée (décalé vers l'intérieur), sinon null. */
   longeRoute(c, a, b) {
     const quais = !this.tram && this.e.modeles?.parGare(c, a, b); if (quais) return quais; // (src/modeles)
-    const R = this.e.roads, T = R?.style === 'bords' && c.road && !c.river && R.traces.get(c); if (!T || !a || !b) return null;
+    const R = this.e.roads; if (R?.style === 'avenues') return (this.tram ? R.tramDans : R.trainDans)?.(c, a, b) || null; // (Avenues.js : au milieu de l'avenue, ou de l'autre côté de la case)
+    const T = R?.style === 'bords' && c.road && !c.river && R.traces.get(c); if (!T || !a || !b) return null;
     const A = T.att.get(c.n.indexOf(a)), B = T.att.get(c.n.indexOf(b)); if (!A || !B) return null;
     const { pl, ferme } = T, L = pl.L; let d = B.s - A.s; if (ferme && Math.abs(d) > L / 2) d -= Math.sign(d) * L;
     const n = Math.max(2, Math.ceil(Math.abs(d) / 0.06)), pts = [...(A.branche || [])].reverse();
@@ -1010,11 +1054,12 @@ export class Rails {
   }
   dessiner(line) {
     const { cells } = line, pts = [], Y = this.tram ? 0.028 : 0.03, k = this.tram ? 0.45 : 1; // (tram : au-dessus des rues des quartiers)
-    const pousse = (x, y, z) => { const v = pts.at(-1); if (!v || Math.hypot(v.x - x, v.z - z) > 0.03) pts.push(new THREE.Vector3(x, y, z)); };
+    const pousse = (x, y, z, f = 0) => { const v = pts.at(-1); if (!v || Math.hypot(v.x - x, v.z - z) > 0.03) pts.push(Object.assign(new THREE.Vector3(x, y, z), { f })); }; // (f, de 0 à 1 : la voie du tram se dédouble au milieu d'une avenue)
+    const deux = this.tram && this.e.roads?.style === 'avenues', RUE2 = 0.7; // (style 'avenues' : deux voies partout, serrées dans les rues des quartiers, sauf au quai d'une station)
     cells.forEach((c, i) => {
-      const v = cells[i - 1], w = cells[i + 1], P = this.longeRoute(c, v, w) || (this.tram && !c.road && this.parRue(c, v, w));
+      const gare = deux && c.building && this.e.modeles?.station?.(c.building), v = cells[i - 1], w = cells[i + 1], P = this.longeRoute(c, v, w) || (this.tram && !c.road && this.parRue(c, v, w));
       if (P) { // (ses deux bouts sont sur les côtés : à la hauteur de la plus haute des deux cases)
-        P.forEach((p, k) => { const nb = k === 0 ? v : k === P.length - 1 ? w : null; pousse(p[0], (nb ? Math.max(nb.h, c.h) : c.h) + Y, p[1]); });
+        P.forEach((p, k) => { if (p.length > 2) return pousse(p[0], p[2] + (this.tram ? mixer(Y, YTRAM, p[4]) : Y), p[1], this.tram ? mixer(RUE2, 1, p[4]) : 0); const nb = k === 0 ? v : k === P.length - 1 ? w : null; pousse(p[0], (nb ? Math.max(nb.h, c.h) : c.h) + Y, p[1], deux && !(gare && Math.hypot(p[0] - c.x, p[1] - c.z) < 0.66) ? RUE2 : 0); });
         return;
       }
       if (v && Math.abs(v.h - c.h) > 1e-3 && !this.longeRoute(v, cells[i - 2], c)) pousse((v.x + c.x) / 2, Math.max(v.h, c.h) + Y, (v.z + c.z) / 2);
@@ -1022,7 +1067,8 @@ export class Rails {
     });
     // un train ne prend pas de virage serré (la route en fait aux carrefours) : là où la voie tourne de plus de 50° sur la longueur d'un wagon (de part et d'autre),
     // elle coupe au plus court (passage à niveau), sur un même palier
-    const fin = []; pts.forEach((p, k) => { if (k) { const a = pts[k - 1], n = Math.ceil(a.distanceTo(p) / 0.04); for (let t = 1; t < n; t++) fin.push(a.clone().lerp(p, t / n)); } fin.push(p); });
+    const fin = []; pts.forEach((p, k) => { if (k) { const a = pts[k - 1], n = Math.ceil(a.distanceTo(p) / 0.04); for (let t = 1; t < n; t++) fin.push(Object.assign(a.clone().lerp(p, t / n), { f: mixer(a.f, p.f, t / n) })); } fin.push(p); });
+    if (fin.some(p => p.f)) { let d = 0; for (const l of [fin, [...fin].reverse()]) { d = 0; l.forEach((p, i) => { if (i) d += p.distanceTo(l[i - 1]); p.f = Math.min(p.f, d / 0.2); }); } } // (au bout de la ligne, une seule voie : la rame y change de sens)
     const plat = (i, j) => { for (let k = i; k < j; k++) if (Math.abs(fin[k].y - fin[k + 1].y) > 1e-3) return false; return true; };
     for (let fini = this.tram; !fini;) { // (le tram tourne dans les rues)
       fini = true;
@@ -1034,33 +1080,34 @@ export class Rails {
     }
     pts.length = 0; pts.push(...fin);
     const curve = line.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
-    const L = curve.getLength(), n = Math.ceil(L / 0.025);
+    const L = curve.getLength(), n = Math.ceil(L / 0.025), F = line.ecart = pts.some(p => p.f) ? (u) => { const x = curve.getUtoTmapping(u) * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(x)); return mixer(pts[i].f, pts[i + 1].f, x - i) * TRAM; } : null; // (l'écart de chacune des deux voies à l'axe)
     const mb = new MeshBuilder();
     const ballast = new THREE.Color(0x9a8f84), talus = new THREE.Color(0x7e746a), sleeper = new THREE.Color(0x6a4a36), rail = new THREE.Color(0xd8dce4);
     const UP = [0, 1, 0], B = 0.055 * k;
     const sol = (p) => { let best = Infinity, h = 0; for (const c of cells) { const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < best) { best = d; h = c.h; } } return h; }; // (le sol sous la voie : la case de la ligne la plus proche)
+    const porte = this.e.roads?.style === 'avenues' && this.tram; // (le talus est celui de l'avenue)
     let prev = null;
     for (let i = 0; i <= n; i++) {
       const u = i / n, p = curve.getPointAt(u), tg = curve.getTangentAt(u);
-      const side = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), haut = Math.max(0, p.y - Y - sol(p));
+      const side = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), f = F ? F(u) : 0, haut = f > 0 || porte ? 0 : Math.max(0, p.y - Y - sol(p));
       if (prev) {
         const strip = (w0, w1, dy, col) => mb.quad(
           [prev.p.x + prev.s.x * w0, prev.p.y + dy, prev.p.z + prev.s.z * w0], [p.x + side.x * w0, p.y + dy, p.z + side.z * w0],
           [p.x + side.x * w1, p.y + dy, p.z + side.z * w1], [prev.p.x + prev.s.x * w1, prev.p.y + dy, prev.p.z + prev.s.z * w1], col, col, col, col, UP);
-        strip(-B, B, -0.005 * k, ballast);
-        strip(0.026 * k, 0.034 * k, 0.018 * k, rail); strip(-0.034 * k, -0.026 * k, 0.018 * k, rail);
+        if (f < 0.002) strip(-B, B, -0.005 * k, ballast);
+        for (const s of f || prev.f ? [-1, 1] : [0]) for (const q of [-1, 1]) { const a = q * 0.026 * k, b = q * 0.034 * k, lo = Math.min(a, b), hi = Math.max(a, b); mb.quad(...[[prev, lo], [{ p, s: side, f }, lo], [{ p, s: side, f }, hi], [prev, hi]].map(([o, w]) => [o.p.x + o.s.x * (w + s * o.f), o.p.y + 0.018 * k, o.p.z + o.s.z * (w + s * o.f)]), rail, rail, rail, rail, UP); }
         if (haut > 0.004 || prev.haut > 0.004) for (const k of [-1, 1]) { // talus : le flanc du ballast descend jusqu'au sol, en s'évasant
           const A = (q, s, h, w) => [q.x + s.x * k * w, q.y - 0.005 - h, q.z + s.z * k * w];
           const quad = [A(prev.p, prev.s, 0, B), A(p, side, 0, B), A(p, side, haut, B + haut * 0.35), A(prev.p, prev.s, prev.haut, B + prev.haut * 0.35)];
           mb.quad(...quad, talus, talus, talus, talus, [side.x * k, 0.5, side.z * k]);
         }
       }
-      if (i % 2 === 0) {
+      if (i % 2 === 0 && f < 0.002) {
         const f = new THREE.Vector3().copy(tg).multiplyScalar(0.005);
         const a = p.clone().addScaledVector(side, -0.045 * k), b = p.clone().addScaledVector(side, 0.045 * k), y = 0.008 * k;
         mb.quad([a.x - f.x, a.y + y, a.z - f.z], [b.x - f.x, b.y + y, b.z - f.z], [b.x + f.x, b.y + y, b.z + f.z], [a.x + f.x, a.y + y, a.z + f.z], sleeper, sleeper, sleeper, sleeper, UP);
       }
-      prev = { p, s: side, haut };
+      prev = { p, s: side, haut, f };
     }
     const m = line.mesh = new THREE.Mesh(mb.build(), this.mat); m.receiveShadow = true;
     this.group.add(m);
