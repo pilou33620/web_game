@@ -188,6 +188,7 @@ const SOIL_GLSL = `{
 export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil = false, foliage = sway > 0, rim = false, tex = '' } = {}) {
   const choix = TEX_CHOIX[soil ? 'soil' : tex]; // textures procédurales (Textures.js) : lues seulement si engine.q.textures > 0
   if (choix) TEX.mats.add(mat);
+  mat.userData.vent = sway > 0;
   mat.onBeforeCompile = (sh) => {
     const tx = choix && TEX.size > 0;
     Object.assign(sh.uniforms, U);

@@ -503,9 +503,9 @@ export const ENERGIE = {
   hopital(rng) { // hôpital : barre d'hospitalisation à croix rouge, plateau technique, urgences sous auvent, hélisurface, ambulance, jardin
     const m = M(); const y = plot(m);
     sol(m, y, 0xd7dfcf, 0.78);
-    m.body.box(0.6, 0.42, 0.22, 0xfbfaf6, { x: -0.06, y, z: -0.26 }); for (let k = 1; k <= 5; k++) m.body.box(0.61, 0.008, 0.23, k === 5 ? 0xe0453a : 0xd9e2e6, { x: -0.06, y: y + k * 0.084 - 0.008, z: -0.26 }); // barre d'hospitalisation
+    m.body.box(0.6, 0.42, 0.22, 0xfbfaf6, { x: -0.06, y, z: -0.26 }); for (let k = 1; k <= 5; k++) m.body.box(0.61, 0.008, 0.23, k === 5 ? 0xe0453a : 0xd9e2e6, { x: -0.06, y: y + k * 0.084 - 0.005, z: -0.26 }); // barre d'hospitalisation
     windows(m, 0.6, 0.42, 0.22, y, 8, 5, { x: -0.06, z: -0.26 }); m.body.box(0.1, 0.5, 0.12, 0xe6eef2, { x: -0.06, y, z: -0.13 }); m.win.box(0.06, 0.44, 0.006, 0xcfeaf2, { x: -0.06, y: y + 0.03, z: -0.068 }); // cage d'escalier vitrée
-    for (const [w, d] of [[0.16, 0.05], [0.05, 0.16]]) m.neon.box(w, 0.012, d, 0xe0453a, { x: 0.12, y: y + 0.421, z: -0.26 });                                // croix rouge sur le toit
+    for (const [w, d] of [[0.16, 0.05], [0.05, 0.16]]) m.neon.box(w, 0.012, d, 0xe0453a, { x: 0.12, y: y + 0.424, z: -0.26 });                                // croix rouge sur le toit
     m.body.box(0.06, 0.06, 0.004, PAL.white, { x: -0.06, y: y + 0.42, z: -0.068 }); for (const [w, h] of [[0.04, 0.012], [0.012, 0.04]]) m.neon.box(w, h, 0.004, 0xe0453a, { x: -0.06, y: y + 0.45 - h / 2, z: -0.064 });
     halle(m, 0.3, 0.1, y, 0.3, 0.2, 0.36, 0xf4f3ee, 0x3fb7a8, 3, 2, Math.PI / 2); m.body.box(0.1, 0.04, 0.08, 0xc8ccd4, { x: 0.3, y: y + 0.2, z: 0.1 }); ventilo(m, 0.3, y + 0.24, 0.1, 'ventilo', 0.03); // plateau technique
     m.body.box(0.2, 0.008, 0.12, 0xe0453a, { x: 0.02, y: y + 0.09, z: 0.12 }); for (const x of [-0.07, 0.11]) m.body.box(0.008, 0.09, 0.008, PAL.white, { x, y, z: 0.17 }); m.win.box(0.1, 0.07, 0.006, 0xcfeaf2, { x: 0.02, y, z: 0.062 }); m.body.box(0.2, 0.1, 0.06, 0xfbfaf6, { x: 0.02, y, z: 0.03 }); // urgences : auvent rouge

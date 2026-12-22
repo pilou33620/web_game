@@ -91,6 +91,22 @@
   #tPalette { left: max(0px, calc(var(--sl) - 16px)); border-radius: 0 9px 9px 0; } #tCote { right: max(0px, calc(var(--sr) - 8px)); border-radius: 9px 0 0 9px; }
   #accueil .ligne label { display: flex; gap: 6px; align-items: center; }
   #chargement { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: #1b2230; font-size: 16px; }
+  /* l'introduction (js/intro.js) : le film, et par-dessus les textes, la carte du quartier et les compteurs */
+  #intro { position: fixed; inset: 0; z-index: 60; background: #1b2230 url(img/intro/debut.jpg) center / cover; overflow: hidden; transition: opacity 0.55s; } #intro[hidden] { display: none; } #intro.part { opacity: 0; pointer-events: none; }
+  #introFilm { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #intro::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(10, 14, 22, 0.72), transparent 34%); }
+  #introTexte { position: absolute; left: max(28px, 5vw); right: 24px; bottom: max(44px, 8vh); margin: 0; z-index: 1; font-size: clamp(24px, 4.2vw, 54px); font-weight: 750; line-height: 1.08; letter-spacing: -0.015em; text-wrap: balance; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); opacity: 0; }
+  #introTexte.on { opacity: 1; animation: introMonte 0.55s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  @keyframes introMonte { from { opacity: 0; transform: translateY(22px); } }
+  #introCarte { position: absolute; top: max(24px, 5vh); left: max(28px, 5vw); z-index: 1; width: clamp(170px, 21vw, 290px); padding: 8px 8px 10px; border-radius: 14px; background: var(--fond); border: 1px solid var(--bord); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); opacity: 0; }
+  #introCarte.on { opacity: 1; animation: introPose 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); } @keyframes introPose { from { transform: scale(0.94) translateY(6px); } }
+  #introCarte img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 9px; margin-bottom: 7px; } #introCarte b { display: block; font-size: 15px; } #introPrix { color: var(--or); font-size: 14px; font-weight: 650; }
+  #introCompte { position: absolute; top: max(24px, 5vh); right: max(24px, 4vw); z-index: 1; display: flex; gap: 8px; opacity: 0; transition: opacity 0.4s; } #intro.compte #introCompte { opacity: 1; }
+  #introCompte span { padding: 6px 13px; border-radius: 12px; background: var(--fond); font-size: clamp(13px, 1.3vw, 18px); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #introTitre { position: absolute; inset: 0; z-index: 1; background: radial-gradient(60% 46% at 50% 50%, rgba(10, 14, 28, 0.72), transparent); display: grid; place-content: center; text-align: center; padding: 24px; opacity: 0; transition: opacity 0.9s; pointer-events: none; } #intro.titre #introTitre { opacity: 1; }
+  #introTitre h1 { margin: 0; font-size: clamp(38px, 8vw, 112px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; text-wrap: balance; text-shadow: 0 4px 34px rgba(0, 0, 0, 0.6); } #introTitre p { margin: 14px 0 0; font-size: clamp(17px, 2.1vw, 28px); color: var(--or); font-weight: 600; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7); }
+  #introPasser { position: absolute; right: max(24px, 4vw); bottom: max(28px, 5vh); z-index: 2; min-height: 44px; padding: 8px 18px; font-size: 15px; background: rgba(24, 28, 36, 0.8); }
+  @media (max-width: 640px) { #introCompte { top: auto; bottom: calc(max(44px, 8vh) + 96px); left: 28px; right: auto; } #introTexte { bottom: 92px; } }
   @media (min-width: 1001px) and (pointer: fine) { #bPalette, #bCote { display: none; } } /* (replier sert aux écrans étroits ou tactiles) */
   @media (max-width: 1000px) { #palette { width: 180px; } #cote { width: 300px; } }
   @media (max-width: 1000px) { #fiche { left: 8px; right: 8px; transform: none; width: auto; min-width: 0; z-index: 6; } }
@@ -176,7 +192,7 @@
   Bâtissez des quartiers, spécialisez-les, gérez l'eau, l'électricité, les déchets et les transports, ménagez le voisinage, levez l'impôt et commercez d'île en île.</p>
   <div id="reprendre"></div>
   <p><button id="aTuto">🎓 Apprendre à jouer</button> <small>Margot, votre adjointe, vous guide pas à pas sur l’île de Bordeaux (une dizaine de minutes).</small></p>
-  <p><button id="aGraphismes">⚙️ Graphismes</button></p>
+  <p><button id="aGraphismes">⚙️ Graphismes</button> <button id="aIntro">🎬 Revoir l’introduction</button></p>
   <details><summary>Charger une sauvegarde</summary><div id="aSauvegardes"></div></details>
   <h3>Nouvelle partie</h3>
   <div class="ligne"><label>Difficulté <select id="aDifficulte"></select></label><label title="Éruptions, raz-de-marée, grandes crues, séismes, tornades : fixé pour toute la partie">Catastrophes <select id="aCatastrophes"></select></label><label>Graine <input id="aGraine" placeholder="vide : au hasard" size="14" autocomplete="off"></label><label title="Bases, armées, défenses, guerres entre îles, pirates et envahisseurs ; vaut aussi pour « Regarder les IA jouer »"><input type="checkbox" id="aMilitaire"> ⚔️ Mode militaire</label></div>
@@ -221,6 +237,15 @@
 </div></div>
 <div id="fin" class="ecran"><div class="panneau"><div id="finTexte"></div><p><button id="fContinuer">Continuer en bac à sable</button> <button id="fCharger">Charger une sauvegarde</button> <button id="fRecommencer">Nouvelle partie</button></p></div></div>
 <div id="chargement">Préparation de l'archipel…</div>
+<div id="intro" role="dialog" aria-label="Introduction" hidden>
+  <video id="introFilm" muted playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
+  <div id="introCarte" aria-hidden="true"><img id="introVue" alt=""><b id="introNom"></b><span id="introPrix"></span></div>
+  <div id="introCompte" aria-hidden="true"><span id="introHab"></span><span id="introTresor"></span></div>
+  <p id="introTexte" aria-live="polite"></p>
+  <div id="introTitre"><h1>Cités de l'archipel</h1><p>Bâtissez. Commercez. Gouvernez.</p></div>
+  <button id="introPasser">Passer</button>
+</div>
+<script type="module" src="js/intro.js"></script>
 <script type="module" src="js/jeu.js"></script>
 </body>
 </html>

@@ -82,7 +82,7 @@ class GBufferPass extends Pass {
       if (!o.visible) return;
       const m = o.material;
       if (o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && m.transparent && !o.userData.ao)) { o.visible = false; cache.push(o, null); return; }
-      if (o.isMesh) { let p = o; while (p && p !== veg) p = p.parent; cache.push(o, m); o.material = p ? this.flag : this.nMat; }
+      if (o.isMesh) { let p = o; while (p && p !== veg) p = p.parent; cache.push(o, m); o.material = p || m?.userData.vent ? this.flag : this.nMat; } // (ce que le vent balance : pas d'arêtes, elles resteraient en place)
     });
     const bg = scene.background, fog = scene.fog, cc = renderer.getClearColor(this._c), ca = renderer.getClearAlpha();
     scene.background = null; scene.fog = null;

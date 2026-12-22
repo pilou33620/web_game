@@ -35,7 +35,7 @@ function helico(m, id, x, z, y0, y1, c, w = 0.3) {
 }
 /** Hélisurface ronde (sol ou toit) : disque sombre, cercle et H blancs, balises vertes. */
 function helisurface(m, x, z, y, r = 0.17) {
-  m.body.cyl(r, r, 0.012, 16, 0x5a5f68, { x, y, z }); m.body.cyl(r * 0.82, r * 0.82, 0.003, 16, BLANC, { x, y: y + 0.012, z }); m.body.cyl(r * 0.74, r * 0.74, 0.004, 16, 0x5a5f68, { x, y: y + 0.012, z });
+  m.body.cyl(r, r, 0.012, 16, 0x5a5f68, { x, y, z }); m.body.cyl(r * 0.82, r * 0.82, 0.003, 16, BLANC, { x, y: y + 0.012, z }); m.body.cyl(r * 0.74, r * 0.74, 0.007, 16, 0x5a5f68, { x, y: y + 0.012, z });
   for (const s of [-1, 1]) m.body.box(0.014, 0.004, 0.1, BLANC, { x: x + s * 0.035, y: y + 0.014, z }); m.body.box(0.07, 0.004, 0.014, BLANC, { x, y: y + 0.0145, z });
   for (let k = 0; k < 6; k++) m.neon.box(0.012, 0.01, 0.012, 0x5aff8a, { x: x + Math.cos(k * 1.047) * r, y: y + 0.012, z: z + Math.sin(k * 1.047) * r });
 }

@@ -65,7 +65,7 @@ specialite('energie', 'thermique', {
       dalle(t, 0.34, 0.4, GRAVIER, 0, 0.04);
       t.body.box(0.2, 0.12, 0.12, 0x9c5a44, { x: 0.02, y: 0, z: -0.08 }); t.body.box(0.21, 0.014, 0.13, 0xe0d6c4, { x: 0.02, y: 0.12, z: -0.08 }); // salle des machines
       t.win.box(0.17, 0.02, 0.122, 0xffe2a8, { x: 0.02, y: 0.06, z: -0.08 });
-      t.body.box(0.1, 0.22, 0.1, 0x8e9aa4, { x: 0.06, y: 0, z: 0.05 }); t.body.box(0.104, 0.02, 0.104, 0x6b6f75, { x: 0.06, y: 0.2, z: 0.05 }); // chaudière
+      t.body.box(0.1, 0.22, 0.1, 0x8e9aa4, { x: 0.06, y: 0, z: 0.05 }); t.body.box(0.104, 0.02, 0.104, 0x6b6f75, { x: 0.06, y: 0.204, z: 0.05 }); // chaudière
       for (const y of [0.07, 0.14]) t.body.box(0.104, 0.008, 0.104, 0x6b6f75, { x: 0.06, y, z: 0.05 }); t.win.box(0.102, 0.01, 0.03, 0xffe2a8, { x: 0.06, y: 0.17, z: 0.05 });
       for (let i = 0; i < 7; i++) t.body.cyl(0.024 - (i + 1) * 0.0012, 0.024 - i * 0.0012, 0.07, 10, i % 2 ? PAL.white : 0xd8433a, { x: -0.1, y: i * 0.07, z: 0.11 }); // cheminée rouge et blanche
       t.body.cyl(0.017, 0.017, 0.012, 10, DARKM, { x: -0.1, y: 0.49, z: 0.11 }); t.neon.box(0.01, 0.01, 0.01, ROUGE, { x: -0.083, y: 0.46, z: 0.11 });

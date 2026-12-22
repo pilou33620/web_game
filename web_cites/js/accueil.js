@@ -4,6 +4,7 @@ import * as S from '../graphismes/ville/simulation.js';
 import { REGLAGES } from '../graphismes/ville/ia/dirigeants.js';
 import { $, CLE, CLE_TUTO, EMPLACEMENTS, dateTxt, esc, fmt } from './commun.js';
 import { completerSauvegarde } from './brest.js';
+import { revoirIntro } from './intro.js';
 import { carte, demarrer, e, grid, j, m, message, regarder, tuto } from './jeu.js';
 
 // ── Les sauvegardes : l'automatique (CLE, l'ancienne clé) et trois emplacements ─
@@ -25,6 +26,7 @@ function clicSauvegarde(ev) {
   else if (b.dataset.supprimer && confirm('Supprimer cette sauvegarde ?')) localStorage.removeItem(b.dataset.supprimer);
   majSauvegardes();
 }
+$('#aIntro').onclick = revoirIntro;
 $('#mSauvegardes').onclick = clicSauvegarde; $('#aSauvegardes').onclick = clicSauvegarde;
 
 // l'accueil : reprendre, ou choisir la difficulté, la graine et son île

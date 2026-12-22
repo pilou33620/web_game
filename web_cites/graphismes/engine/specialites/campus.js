@@ -24,7 +24,7 @@ const demi = (r, n = 8) => Array.from({ length: n + 1 }, (_, i) => [Math.cos(i /
 function laboP3(rng) {
   const m = M(); sol(m, 0.62, 0xd9e4dc);
   bloc(m, 0.7, 0.3, 0.34, 0xf6f8f6, 0, -0.14, 7, 3);
-  for (let k = 1; k <= 3; k++) m.body.box(0.71, 0.012, 0.35, 0x2fa89a, { y: y + k * 0.1 - 0.012, z: -0.14 }); // bandeaux turquoise
+  for (let k = 1; k <= 3; k++) m.body.box(0.71, 0.012, 0.35, 0x2fa89a, { y: y + k * 0.1 - 0.009, z: -0.14 }); // bandeaux turquoise
   m.body.box(0.24, 0.12, 0.2, 0xe6ece8, { x: 0.18, y: y + 0.3, z: -0.16 });                                    // local des filtres
   for (const x of [-0.3, -0.18, -0.06]) { m.body.cyl(0.025, 0.03, 0.34, 8, METAL, { x, y: y + 0.3, z: -0.22 }); m.body.cyl(0.035, 0.03, 0.02, 8, DARKM, { x, y: y + 0.64, z: -0.22 }); } // cheminées d'extraction
   m.body.box(0.36, 0.04, 0.04, METAL, { x: -0.12, y: y + 0.34, z: -0.08 });

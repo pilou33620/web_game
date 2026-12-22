@@ -30,6 +30,7 @@ import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGr
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
+import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
 addEventListener('error', (ev) => { // une erreur avant la fin du chargement : le dire, au lieu de rester sur « Préparation de l'archipel »
   const c = $('#chargement'); if (!c) return; c.style.flexDirection = 'column'; c.style.gap = '12px'; c.style.textAlign = 'center';
   c.innerHTML = `Le chargement a échoué : ${esc(ev.message || 'erreur inconnue')}<br><button id="chargementReessayer">Réessayer avec des graphismes plus légers</button>`;
@@ -613,7 +614,8 @@ async function testerPerformances() {
 try { await e.precompiler?.(); } catch { /* sans précompilation : la 1re image compilera les programmes */ } // (pendant l'écran de chargement : compilés en parallèle quand le navigateur le permet)
 $('#chargement').remove();
 { let n = 0; e.on('frame', () => { if (++n === 10) try { localStorage.removeItem(CLE_DEMARRAGE); } catch { /* */ } }); } // (10 images dessinées : les cibles de rendu sont allouées, ce préréglage tient)
-if (banc) testerPerformances(); else { creerNoms(); accueil(); }
+if (introEnCours) { const i = e.q.fpsMax; e.q.fpsMax = 10; introFinie.then(() => { e.q.fpsMax = i; }); } // (derrière le film : peu d'images, il garde la machine pour lui)
+if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
 window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
 export { ALERTE, agir, allerA, basculer, carte, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, m, majBarre, majTout, message, occupeTxt, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voisinsTxt };

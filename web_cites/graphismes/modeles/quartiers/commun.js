@@ -118,7 +118,7 @@ export function createKit(THREE) {
     m.name = name;
     m.userData.e0 = m.emissiveIntensity;
     const vitre = opts.transparent || name === 'Mat_Lave';
-    patchSurface(m, name === 'Mat_Feuillage' ? { sway: 0.03, swayBase: 0.1 }
+    patchSurface(m, name === 'Mat_Feuillage' ? { foliage: true } // (sans vent : il monte avec la hauteur, et les buissons des toits glissaient)
       : { snow: !vitre, rim: !vitre, tex: name === 'Mat_Solide' ? 'bati' : '' });
     return m;
   }
@@ -300,11 +300,11 @@ export function createKit(THREE) {
           for (let c = 0; c < cols; c++) {
             const fx = cols === 1 ? 0 : (-0.36 + (c / (cols - 1)) * 0.72) * w;
             const fz = cols === 1 ? 0 : (-0.36 + (c / (cols - 1)) * 0.72) * d;
-            placeW(fx, ly, d * 0.5 + 0.004, ww, wh, 0.006);
-            placeW(fx, ly, -d * 0.5 - 0.004, ww, wh, 0.006);
+            placeW(fx, ly, d * 0.5 + 0.0055, ww, wh, 0.006);
+            placeW(fx, ly, -d * 0.5 - 0.0055, ww, wh, 0.006);
             if (!o.frontOnly) {
-              placeW(w * 0.5 + 0.004, ly, fz, 0.006, wh, wd);
-              placeW(-w * 0.5 - 0.004, ly, fz, 0.006, wh, wd);
+              placeW(w * 0.5 + 0.0055, ly, fz, 0.006, wh, wd);
+              placeW(-w * 0.5 - 0.0055, ly, fz, 0.006, wh, wd);
             }
           }
         }
@@ -373,7 +373,7 @@ export function createKit(THREE) {
           b.box(w2 - 0.008, 0.012, d2 - 0.008, o.greenRoof ? PAL.grassBright : PAL.concrete, { x: pUp.x, y: y + h + 0.01, z: pUp.z, ry });
           if (o.solar) {
             const pSol = loc(-w2 * 0.1, -d * 0.06);
-            b.box(w2 * 0.54, 0.01, d2 * 0.46, PAL.solarBlue, { x: pSol.x, y: y + h + 0.032, z: pSol.z, ry, rx: 0.24, centerY: true }, 'metal');
+            b.box(w2 * 0.54, 0.01, d2 * 0.46, PAL.solarBlue, { x: pSol.x, y: y + h + 0.03 + d2 * 0.056, z: pSol.z, ry, rx: 0.24, centerY: true }, 'metal');
           } else if (o.greenRoof) {
             const pShr = loc(w2 * 0.14, -d * 0.08);
             b.ball(0.026, PAL.grassPark, { x: pShr.x, y: y + h + 0.034, z: pShr.z, detail: 0 }, 'foliage');
@@ -388,7 +388,7 @@ export function createKit(THREE) {
           b.box(w + 0.026, 0.018, d + 0.026, PAL.wallWhite, { x, y: y + h1, z, ry });
           b.box(w - 0.01, 0.01, d - 0.01, o.greenRoof ? PAL.grassBright : PAL.concrete, { x, y: y + h1 + 0.01, z, ry });
           if (o.solar) {
-            b.box(w * 0.56, 0.01, d * 0.52, PAL.solarBlue, { x, y: y + h1 + 0.03, z, ry, rx: 0.22, centerY: true }, 'metal');
+            b.box(w * 0.56, 0.01, d * 0.52, PAL.solarBlue, { x, y: y + h1 + 0.028 + d * 0.058, z, ry, rx: 0.22, centerY: true }, 'metal');
           }
         }
         if (o.pool) {

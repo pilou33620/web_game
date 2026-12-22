@@ -50,6 +50,8 @@ js/roue.js             la roue des constructions (appui long, au doigt)
 js/monuments.js        les lieux typiques de chaque ville dans son centre-ville
 js/brest.js            l'île de Brest (la treizième île-ville, ajoutée à la carte du moteur) ; les sauvegardes d'avant la reçoivent, tenue par une IA
 js/modeles/monuments/  le Grand Théâtre de Bordeaux (GLB)
+js/intro.js            l'introduction jouée pendant le chargement (img/intro/ : intro.mp4 à la première visite, fin.mp4 ensuite), ses textes et compteurs ; film tourné dans
+                       web_engine_3D : `node outils/film.mjs intro.mp4 1600 2.6` et `… fin.mp4 1600 3 30` ; `?banc=non` la saute, `?banc=non&intro=oui` la joue
 js/apercus.js          les vignettes des quartiers (img/apercus/, photographiées dans le jeu : `node outils/apercus.mjs`, à relancer quand les modèles changent) : fiche, palette, roue, onglet Ville, montées de niveau, tutoriel
                        (l'état (m, j…) appartient à jeu.js : les autres modules le lisent par ses exports et le changent par ses fonctions)
 graphismes/            la bibliothèque de web_engine_3D, à ne pas modifier ici ; dont graphismes/ville/ : les règles et la simulation

@@ -161,7 +161,7 @@ export function atelier(m, rng, O) {
     const h = 0.034, pas = D / (n + 0.4);
     for (let i = 0; i < n; i++) {
       const d = D - i * pas, lz = D / 2 - d / 2, y = Y0 + i * h;
-      B.box(w, h, d, VERRE, L(0, lz, y)); m.win.box(w + 0.002, 0.012, d + 0.002, LED, L(0, lz, y + 0.01)); B.box(w + 0.004, 0.004, d + 0.004, BLANC, L(0, lz, y + h - 0.004));
+      B.box(w, h, d, VERRE, L(0, lz, y)); m.win.box(w + 0.002, 0.012, d + 0.002, LED, L(0, lz, y + 0.01)); B.box(w + 0.004, 0.004, d + 0.004, BLANC, L(0, lz, y + h - 0.003));
       for (const s of [-1, 1]) B.box(0.004, h, 0.004, BLANC, L(s * w / 2, D / 2 - d, y));
       if (i < n - 1) B.box(w * 0.94, 0.008, pas * 0.7, 0x5e9a3a, L(0, D / 2 - d + pas / 2, y + h)); else B.roof(w + 0.004, d + 0.004, 0.024, VITRE, L(0, lz, y + h));
     }

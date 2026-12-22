@@ -2297,7 +2297,7 @@ export function createServicesLoisirs(kit) {
       b.box(1.04, 0.028, 0.52, PAL.wallWhite, { x: 0, y: 0.016, z: -0.16 });
       b.box(0.94, 0.024, 0.44, PAL.wallCream, { x: 0, y: 0.044, z: -0.16 });
       b.box(0.42, 0.016, 0.07, PAL.wallWhite, { x: 0, y: 0.016, z: 0.13 });
-      b.box(0.38, 0.028, 0.05, PAL.wallCream, { x: 0, y: 0.016, z: 0.09 });
+      b.box(0.38, 0.03, 0.05, PAL.wallCream, { x: 0, y: 0.016, z: 0.09 });
 
       b.box(0.9, 0.26, 0.28, PAL.wallWhite, { x: 0, y: 0.068, z: -0.18 });
       b.windows(0.9, 0.2, 0.28, 8, 2, { x: 0, y: 0.096, z: -0.18 }, PAL.windowCool, 'glass');

@@ -286,7 +286,7 @@ function stade(m) {
   for (const z of [-0.2, 0.2]) box(m, 0.62, 0.002, 0.006, 0xf4f4f0, 0, z, Y0 + 0.009);
   for (const x of [-0.26, 0.26]) { for (const z of [-0.03, 0.03]) m.body.box(0.005, 0.14, 0.005, 0xf4f4f0, { x, y: Y0, z }); m.body.box(0.005, 0.005, 0.065, 0xf4f4f0, { x, y: Y0 + 0.04, z: 0 }); }
   for (let k = 0; k < 28; k++) { const a = k / 28 * 6.283, x = Math.cos(a) * 0.48, z = Math.sin(a) * 0.34;
-    for (let r = 0; r < 3; r++) m.body.box(0.12, 0.03 + r * 0.03, 0.05, r % 2 ? 0xd8d4cc : [0x3a6fd8, 0xd8433a, 0xf2c94c][k % 3], { x: x * (1 + r * 0.08), y: Y0, z: z * (1 + r * 0.1), ry: -a + Math.PI / 2 }); }
+    for (let r = 0; r < 3; r++) m.body.box(0.12, 0.03 + r * 0.03 + (k % 3) * 0.001, 0.05, r % 2 ? 0xd8d4cc : [0x3a6fd8, 0xd8433a, 0xf2c94c][k % 3], { x: x * (1 + r * 0.08), y: Y0, z: z * (1 + r * 0.1), ry: -a + Math.PI / 2 }); }
   for (const [x, z] of [[-0.62, -0.42], [0.62, -0.42], [-0.62, 0.42], [0.62, 0.42]]) floodlight(m, x, z, Y0, 0.4);
 }
 const avionGeo = () => geoDe(g => {
@@ -744,8 +744,8 @@ const FACADES = {
     m.body.box(0.018, 0.026, 0.004, 0x4a4654, T(0, d / 2 + 0.002));
     acrotere(m, T, w, d, h); const t = rng();
     if (t < 0.35) m.body.box(w * 0.75, 0.006, d * 0.7, 0x7fae4a, T(0, 0, h + 0.006));
-    else if (t < 0.65) m.body.box(w * 0.65, 0.004, d * 0.55, PAL.panel, penche(T, 0, 0, h + 0.014, -0.4));
-    else { m.body.box(w * 0.85, 0.004, d * 0.8, 0xb8b4ac, T(0, 0, h + 0.004)); m.body.box(0.02, 0.02, 0.02, 0x6a8ab0, T(w * 0.25, d * 0.15, h + 0.008)); }
+    else if (t < 0.65) m.body.box(w * 0.5, 0.004, d * 0.55, PAL.panel, penche(T, w * 0.12, 0, h + 0.009 + d * 0.107, -0.4)); // (son bas posé sur le toit, à côté du climatiseur)
+    else { m.body.box(w * 0.85, 0.004, d * 0.8, 0xb8b4ac, T(0, 0, h + 0.0065)); m.body.box(0.02, 0.02, 0.02, 0x6a8ab0, T(w * 0.25, d * 0.15, h + 0.008)); }
     m.body.box(0.026, 0.02, 0.022, 0xcfcbc4, T(-w * 0.28, -d * 0.2, h + 0.006));
   },
   tour(m, T, w, d, h, rng) { // tour de bureaux : socle à vitrines, fût de verre, arêtes claires, couronne lumineuse ou antenne
@@ -762,14 +762,14 @@ const FACADES = {
   com(m, T, w, d, h, rng) { // commerces : rez-de-chaussée vitré, store rayé, enseigne ; bureaux au-dessus ; panneau publicitaire sur le toit
     const r0 = 0.045, acc = choix(rng, VIFS), n = 4;
     m.body.box(w, r0, d, choix(rng, [0xf2efe8, 0xf4d8b0, 0xd8e8f0, 0xf0c8c0, 0xe0ecd0]), T()); m.win.box(w * 0.86, 0.026, 0.004, 0xfff0c8, T(0, d / 2 + 0.002, 0.004));
-    m.body.box(w + 0.004, 0.008, d + 0.004, acc, T(0, 0, r0 - 0.008)); // (le bandeau de l'enseigne, tout autour)
+    m.body.box(w + 0.004, 0.008, d + 0.004, acc, T(0, 0, r0 - 0.007)); // (le bandeau de l'enseigne, tout autour ; un rien au-dessus du toit, qu'il couvre)
     for (let i = 0; i < n; i++) m.body.box(w * 0.9 / n, 0.003, 0.03, i % 2 ? 0xf6f2ea : acc, penche(T, -w * 0.45 + (i + 0.5) * w * 0.9 / n, d / 2 + 0.013, 0.032, 0.4));
     m.neon.box(w * 0.5, 0.01, 0.004, choix(rng, NEONS), T(0, d / 2 + 0.003, r0 - 0.008));
     const a = det(m, 1).body; a.box(w * 0.86 + 0.006, 0.005, 0.008, 0x8a8f99, T(0, d / 2 + 0.003)); a.box(0.018, 0.026, 0.006, 0x3d3a44, T(w * 0.3, d / 2 + 0.003, 0.004)); // de près : soubassement et porte (niveau 1), meneaux de la vitrine (niveau 2)
     for (let i = 1, k = Math.round(w * 0.86 / 0.022); i < k; i++) det(m, 2).body.box(0.0025, 0.026, 0.007, 0x4a4f58, T(-w * 0.43 + i * w * 0.86 / k, d / 2 + 0.003, 0.004));
     let H = r0;
     if (rng() < 0.4) { m.body.box(w * 0.94, 0.004, d * 0.9, choix(rng, [0xe8742e, 0x3fa86b, 0x2f8fd0, 0xd8433a]), T(0, 0, r0)); m.body.cyl(d * 0.22, d * 0.22, w * 0.8, 8, 0xbfe0f0, { ...T(w * 0.4, 0, r0), rz: Math.PI / 2 }); } // (une galerie basse à toit de couleur et verrière)
-    else if (h > 0.08) { H = h; m.body.box(w * 0.9, h - r0, d * 0.82, choix(rng, [0x8fb8d8, 0x9ec4d8, 0x7aa8c8, 0xb0c8d8, 0xe8dcc8]), T(0, -d * 0.06, r0)); etages(m, T, w * 0.9, d * 0.82, r0, h, 0xdff0ff, 0.03, -d * 0.06); acrotere(m, T, w * 0.9, d * 0.82, h); }
+    else if (h > 0.08) { H = h; m.body.box(w * 0.9, h - r0, d * 0.82, choix(rng, [0x8fb8d8, 0x9ec4d8, 0x7aa8c8, 0xb0c8d8, 0xe8dcc8]), T(0, -d * 0.06, r0)); etages(m, T, w * 0.9, d * 0.82, r0, h, 0xdff0ff, 0.03, -d * 0.06); acrotere(m, (x, z, y) => T(x, z - d * 0.06, y), w * 0.9, d * 0.82, h); }
     if (rng() < 0.55) { for (const s of [-1, 1]) m.body.box(0.003, 0.03, 0.003, 0x5a5a62, T(s * w * 0.2, -d * 0.1, H)); m.neon.box(w * 0.55, 0.024, 0.004, choix(rng, NEONS), T(0, -d * 0.1, H + 0.026)); }
     else m.body.box(0.03, 0.018, 0.026, 0xc8ccd4, T(w * 0.2, -d * 0.15, H));
   },
@@ -834,7 +834,7 @@ const FACADES = {
     const r = rng();
     m.body.box(w, 0.004, d, 0xa8a49a, T());
     if (r < 0.45) {
-      m.body.box(w, 0.06, d * 0.7, 0xd8dcd0, T(0, -d * 0.15)); m.body.box(w + 0.004, 0.01, d * 0.7 + 0.004, 0x3fa86b, T(0, -d * 0.15, 0.05)); m.body.roof(w + 0.008, d * 0.7 + 0.008, 0.022, 0x8a929c, T(0, -d * 0.15, 0.06));
+      m.body.box(w, 0.06, d * 0.7, 0xd8dcd0, T(0, -d * 0.15)); m.body.box(w + 0.004, 0.01, d * 0.7 + 0.004, 0x3fa86b, T(0, -d * 0.15, 0.049)); m.body.roof(w + 0.008, d * 0.7 + 0.008, 0.022, 0x8a929c, T(0, -d * 0.15, 0.06));
       for (let i = -1; i <= 1; i++) m.body.box(0.026, 0.014, 0.018, choix(rng, VIFS), T(i * w * 0.3, d * 0.36));
     } else if (r < 0.75) {
       for (const [lx, lz] of [[-w * 0.25, -d * 0.15], [w * 0.2, -d * 0.2], [0, d * 0.22]]) m.body.cone(0.032, 0.03 + rng() * 0.02, 6, choix(rng, [0x8a7a5a, 0x7a7a72, 0x9a8a6a, 0x5e7a3a]), T(lx, lz));
@@ -845,7 +845,7 @@ const FACADES = {
     const r = rng(), p = T();
     if (r < 0.45) { m.body.cyl(d * 0.46, d * 0.48, 0.02, 14, 0xd8d4cc, p); m.body.cyl(d * 0.41, d * 0.41, 0.004, 14, 0x4fa6c8, { ...p, y: p.y + 0.018 }); m.body.box(d * 0.9, 0.008, 0.01, 0xe8c040, T(0, 0, 0.024)); }
     else if (r < 0.8) { m.body.cyl(d * 0.42, d * 0.42, 0.06 + h * 0.15, 14, 0xf2f2ee, p); m.body.cyl(d * 0.43, d * 0.43, 0.01, 14, 0x2f8fd0, { ...p, y: p.y + 0.04 }); m.body.cone(d * 0.43, 0.02, 14, 0xd8dce2, { ...p, y: p.y + 0.06 + h * 0.15 }); }
-    else { m.body.box(w * 0.7, 0.05, d * 0.7, 0xe8e6e0, T()); m.body.box(w * 0.7 + 0.004, 0.01, d * 0.7 + 0.004, 0x2f8fd0, T(0, 0, 0.04)); const a = T(-w * 0.45, d * 0.3, 0.02), b = T(w * 0.45, d * 0.3, 0.02); m.body.seg([a.x, a.y, a.z], [b.x, b.y, b.z], 0.006, 0x4a8ab0, 6); }
+    else { m.body.box(w * 0.7, 0.05, d * 0.7, 0xe8e6e0, T()); m.body.box(w * 0.7 + 0.004, 0.01, d * 0.7 + 0.004, 0x2f8fd0, T(0, 0, 0.041)); const a = T(-w * 0.45, d * 0.3, 0.02), b = T(w * 0.45, d * 0.3, 0.02); m.body.seg([a.x, a.y, a.z], [b.x, b.y, b.z], 0.006, 0x4a8ab0, 6); }
   },
   loisir(m, T, w, d, h, rng) { // pavillons à toit pointu de couleur, petit hôtel à piscine, ou kiosque et parasols
     const r = rng(), c = choix(rng, VIFS);

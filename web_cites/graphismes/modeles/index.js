@@ -143,7 +143,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     return S;
   }
   function poser(t, m, { niv = BATI, cell = null } = {}) {
-    const p = { parts: [], S: null, cell, anim: [], veg: niv === VEG };
+    const p = { m, parts: [], S: null, cell, anim: [], veg: niv === VEG };
     if (niv !== BATI || t.parts.some(x => x.petit)) { p.S = secteur(m.elements[12], m.elements[14]); p.S.poses.add(p); if (p.veg) p.S.veg++; }
     for (const { b, gid, petit } of t.parts) {
       if (b.instanceCount >= b.maxInstanceCount) b.setInstanceCount(b.maxInstanceCount * 2);
@@ -163,7 +163,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     nPoses++; return p;
   }
   function retirer(p) {
-    for (const [b, id] of p.parts) b.deleteInstance(id);
+    for (const [b, id] of p.parts) b.deleteInstance(id); p.parts = [];
     for (const o of p.anim) { o.removeFromParent(); animes.delete(o); }
     if (p.S) { p.S.poses.delete(p); if (p.veg) p.S.veg--; }
     if (p.cell) parCase.get(p.cell.i)?.delete(p);
@@ -214,6 +214,9 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     if (t.ruban !== VIDE) { const o = new THREE.Mesh(t.ruban, e.rivers.waterMat); m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); }
     return p;
   };
+  // un quartier bâti ou amélioré sort de terre, comme ceux du moteur (it.born)
+  const pousses = new Map(), POUSSE = 0.9, MP = new THREE.Matrix4(), MH = new THREE.Matrix4();
+  const pousser = (p, h) => { MP.multiplyMatrices(p.m, MH.makeScale(1, h, 1)); for (const [b, id] of p.parts) b.setMatrixAt(id, MP); for (const o of p.anim) o.visible = h >= 1; };
   let sale = true, tourner = false, casesMer = new Set(); // (casesMer : les quartiers de bord de mer dont le modèle laisse entrer la mer, voir Terrain.avecMer)
   e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { sale = true; }); // (liaisons : la banlieue a changé)
   function synchroniser() {
@@ -226,7 +229,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       const i = it.cell.i, cle = id + (f?.parNiveau ? it.variant : '') + '|' + it.rot, q = quartiers.get(i); vus.add(i);
       if (q?.cle === cle) { q.it = it; continue; }
       if (q) retirer(q.p);
-      const p = poserQuartier(id, it); quartiers.set(i, { cle, p, it, fumees: p.fumees });
+      const p = poserQuartier(id, it); quartiers.set(i, { cle, p, it, fumees: p.fumees }); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
@@ -397,6 +400,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     update(dt, t) {
       if (sale) { synchroniser(); if (defriche) { defriche = false; e.vegetation.rebuild(); } }
       lod();
+      for (const [p, ne] of pousses) { const u = (t - ne) / POUSSE, v = u - 1; if (u >= 1 || !p.parts.length) { pousses.delete(p); if (p.parts.length) pousser(p, 1); } else pousser(p, Math.max(0.02, 1 + 2.7 * v ** 3 + 1.7 * v ** 2)); } // (un petit rebond)
       for (const q of quartiers.values()) for (const f of q.fumees || VIDE) { f.acc += dt * f.rate; while (f.acc >= 1) { f.acc -= 1; e.particles?.emit(f.type, f.pos.x, f.pos.y, f.pos.z); } } // (les cheminées des fusions, comme celles du moteur)
       for (const f of fumerolles) if (!occupee(f.c) && (f.acc += dt * 0.7) >= 1) { f.acc -= 1; e.particles?.emit('smoke', f.pos.x, f.pos.y, f.pos.z); }
       const n = U.uNight.value; cat.kit.nuit(n); lib.nuit(n);

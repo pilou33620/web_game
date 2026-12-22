@@ -321,7 +321,7 @@ function immeuble(m, x, z, ry, rng, y, kind, hk = 1) {
     const hh = h / 3;
     for (let i = 0; i < 3; i++) {
       const di = d * (1 - i * 0.22), zo = -(d - di) / 2;
-      B(m.body, w, hh, di, blanc, 0, zo, i * hh); B(m.body, w + 0.012, 0.012, di + 0.012, i === 2 ? accent : ACRO, 0, zo, (i + 1) * hh - 0.012);
+      B(m.body, w, hh, di, blanc, 0, zo, i * hh); B(m.body, w + 0.012, 0.012, di + 0.012, i === 2 ? accent : ACRO, 0, zo, (i + 1) * hh - 0.009); // (un rien au-dessus du toit : à la même hauteur, ils scintillaient ; de même plus bas)
       if (i) { const f = d * (0.5 - 0.22 * i); B(m.body, w * 0.9, 0.008, d * 0.16, 0x8fb63c, 0, f + d * 0.11, i * hh); B(m.body, w, 0.02, 0.004, VERRE, 0, f + d * 0.22 - 0.004, i * hh); } // terrasse plantée, garde-corps
       fen(0, zo, i * hh, w, hh, di, 3, Math.max(1, Math.round(floors / 3)));
     }
@@ -330,7 +330,7 @@ function immeuble(m, x, z, ry, rng, y, kind, hk = 1) {
     toit(0, -d * 0.22, h, w, d * 0.56);
   } else if (kind === 2) {                                                                    // tour vitrée
     B(m.body, w, h, d, 0xbcd8ea, 0, 0, 0);
-    for (let f = 1; f <= floors; f++) B(m.body, w + 0.016, 0.008, d + 0.016, PAL.white, 0, 0, f * h / floors - 0.008);
+    for (let f = 1; f <= floors; f++) B(m.body, w + 0.016, 0.008, d + 0.016, PAL.white, 0, 0, f * h / floors - 0.005);
     for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) B(m.body, 0.014, h, 0.014, PAL.white, cx * w / 2, cz * d / 2, 0);
     for (let f = 0; f < floors; f++) B(m.win, w + 0.004, 0.028, d + 0.004, 0xfff0c8, 0, 0, (f + 0.35) * h / floors);
     B(m.body, w * 0.8, 0.006, d * 0.8, 0x8fb63c, 0, 0, h); B(m.body, w * 0.5, 0.008, 0.07, accent, 0, d / 2 + 0.035, 0.075);                 // toit végétalisé, auvent
@@ -352,7 +352,7 @@ function immeuble(m, x, z, ry, rng, y, kind, hk = 1) {
     B(m.win, w * 0.24, 0.055, 0.008, 0xcfeaf2, w * 0.2, d / 2 + 0.008, 0); B(m.body, 0.006, h, 0.006, 0xb8bcc6, -w / 2 - 0.003, -d / 2 + 0.02, 0);
     toit(0, 0, h + 0.02, w, d);
   } else if (kind === 4) {                                                                    // plots jumeaux
-    B(m.body, w * 1.06, 0.09, d * 1.06, ACRO, 0, 0, 0); B(m.body, w * 1.06 + 0.008, 0.014, d * 1.06 + 0.008, accent, 0, 0, 0.076);
+    B(m.body, w * 1.06, 0.09, d * 1.06, ACRO, 0, 0, 0); B(m.body, w * 1.06 + 0.008, 0.014, d * 1.06 + 0.008, accent, 0, 0, 0.079);
     [[-0.29, h, blanc], [0.29, h * 0.72, 0xeef0f4]].forEach(([lx, th, c]) => {
       const tw = w * 0.42, fl = Math.round(th * 9);
       B(m.body, tw, th - 0.09, d * 0.9, c, w * lx, 0, 0.09); B(m.body, tw + 0.012, 0.02, d * 0.9 + 0.012, ACRO, w * lx, 0, th);

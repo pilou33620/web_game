@@ -450,7 +450,7 @@ export function createTransports(kit) {
     b.box(0.088 * s, 0.036 * s, boomFront + boomBack, col, {
       x, y: y + h * 0.68, z: z + (boomFront - boomBack) * 0.5,
     });
-    b.box(0.096 * s, 0.014 * s, boomFront + boomBack, PAL.wallWhite, {
+    b.box(0.096 * s, 0.018 * s, boomFront + boomBack, PAL.wallWhite, {
       x, y: y + h * 0.715, z: z + (boomFront - boomBack) * 0.5,
     });
     const apexY = y + h * 1.12;
