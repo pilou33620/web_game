@@ -164,7 +164,7 @@ export class Pollution {
   }
 
   _nappe() {
-    const cells = this.e.grid.cells, rivs = this.e.rivers?.points?.();
+    const cells = this.e.grid.cells, R = this.e.rivers;
     for (const k of ['nappe', 'nappeEau']) if (this[k]) { this.group.remove(this[k]); this[k].geometry.dispose(); this[k] = null; }
     const sol = { P: [], V: [], K: [], E: [] }, eau = { P: [], V: [], K: [], E: [] };
     // Un hexagone en 6 secteurs ; le secteur j (vers la voisine c.n[j]) déborde jusqu'à 1,3 pour se fondre dans la voisine si suite(voisine), sinon s'arrête au bord
@@ -177,9 +177,13 @@ export class Pollution {
     };
     for (const [i, v] of this.sol) { const c = cells[i]; if (c.h >= 0) hex(sol, c, c.h + 0.008, v, 0, n => n && Math.abs(n.h - c.h) < 0.03); }
     for (const [i, v] of this.eau) {
-      const c = cells[i], pts = rivs?.get(i);
+      const c = cells[i];
       if (c.h < 0) hex(eau, c, 0.012, v, 1, () => true); // (sous la terre voisine, le débord est caché)
-      else if (pts) ruban(sol, pts, c.h + 0.016, 0.21, v); // rivière : un ruban sale sur le sien (à la hauteur de la case, sans crue)
+    }
+    // les rivières : un ruban sale sur le leur ; d'une case à l'autre, la saleté monte et descend sans couture
+    for (const { i, lit, av, ap } of R?.bras || []) {
+      const v = this.eau.get(i) || 0, [a, b] = [av, ap].map((o) => (o ? this.eau.get(o.i) || 0 : v)), n = lit.length - 1; if (!v && !a && !b) continue;
+      ruban(sol, lit, lit.map((_, k) => (k * 2 < n ? (a + v) / 2 + (v - a) * k / n : v + (b - v) * (k / n - 0.5))));
     }
     const poser = (L, k, offset) => {
       if (!L.P.length) return;
@@ -195,16 +199,15 @@ export class Pollution {
   }
 }
 
-/** Ruban d'eau sale le long du tracé d'une rivière ([x, z] par point), demi-largeur w ; aE : 0 au milieu → 1 aux rives. */
-function ruban(L, pts, y, w, v) {
+/** Ruban d'eau sale sur une rivière (un de Rivers.lits), v : sa saleté par point ; aE : 0 au milieu → 1 aux rives. */
+function ruban(L, pts, v) {
   for (let i = 0; i + 1 < pts.length; i++) {
-    const nrm = (k) => { const p = pts[Math.max(0, k - 1)], q = pts[Math.min(pts.length - 1, k + 1)], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1; return [-dz / l * w, dx / l * w]; };
-    const a = pts[i], b = pts[i + 1], na = nrm(i), nb = nrm(i + 1);
+    const nrm = (k) => { const [, , , w, nx, nz] = pts[k]; return [nx * w * 0.98, nz * w * 0.98]; };
+    const a = pts[i], b = pts[i + 1], na = nrm(i), nb = nrm(i + 1), ya = a[2] + 0.004, yb = b[2] + 0.004;
     for (const s of [1, -1]) { // une moitié du ruban de chaque côté du milieu
       const A = [a[0] + na[0] * s, a[1] + na[1] * s], B = [b[0] + nb[0] * s, b[1] + nb[1] * s];
-      L.P.push(a[0], y, a[1], A[0], y, A[1], b[0], y, b[1], b[0], y, b[1], A[0], y, A[1], B[0], y, B[1]);
-      L.E.push(0, 0.7, 0, 0, 0.7, 0.7); for (let k = 0; k < 6; k++) { L.V.push(v); L.K.push(1); }
+      L.P.push(a[0], ya, a[1], A[0], ya, A[1], b[0], yb, b[1], b[0], yb, b[1], A[0], ya, A[1], B[0], yb, B[1]);
+      L.E.push(0, 0.7, 0, 0, 0.7, 0.7); L.V.push(v[i], v[i], v[i + 1], v[i + 1], v[i], v[i + 1]); for (let k = 0; k < 6; k++) L.K.push(1);
     }
   }
 }
-

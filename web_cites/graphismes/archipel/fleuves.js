@@ -3,7 +3,7 @@
 //  - tracerEaux(g) : avant creerVille, les fleuves de la carte sont déviés pour entrer et sortir au milieu des côtés où le modèle de la
 //    ville a son fleuve (PASSAGES) ; Marseille, Nice et Brest descendent sur la côte, la mer devant leur port ;
 //    la ville est dans sa vallée : le centre et ses voisines au niveau du fleuve ou du rivage.
-//  - raccorderEaux(e) : après creerVille, les rubans des fleuves se resserrent à l'entrée des villes.
+//  - raccorderEaux(e) : après creerVille, les fleuves se resserrent à l'entrée des villes.
 //  Les centres-villes sont posés sans être tournés (le nord en haut) : un côté du modèle est le même côté de la case.
 // ─────────────────────────────────────────────────────────────
 import { ILES, PALIERS } from './carte.js';
@@ -111,30 +111,7 @@ export function tracerEaux(g) {
 }
 
 // ── Le raccord, une fois le monde bâti (après creerVille) ────
-const PORTE = 0.08; // la demi-largeur du fleuve au bord d'un centre-ville (villes_plan.js, PORTE)
-const doux = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
-
-/** Les rubans du moteur (Rivers : berges puis eau, six sommets par tronçon) se resserrent à l'approche d'un centre-ville, jusqu'à la largeur de son
- *  fleuve, et y entrent dans l'axe du côté ; d'une case à l'autre, leurs deux bouts se rejoignent sans entaille. */
+/** Les fleuves se resserrent à l'approche d'un centre-ville, jusqu'à la largeur du sien, et y entrent dans l'axe du côté (Rivers.portes). */
 export function raccorderEaux(e) {
-  const villes = ILES.filter(v => v.eaux?.fleuves).map(v => v.cell), [berge, eau] = e.rivers.group.children;
-  for (const [ruban, bord] of [[berge, 0.03], [eau, 0]]) {
-    const P = ruban.geometry.attributes.position, joints = new Map(), bouts = [];
-    // les bouts de tronçon : m le milieu, u vers la rive, w la demi-largeur, S [sommet, signe]
-    for (let i = 0; i < P.count; i += 6) for (const S of [[[i, 1], [i + 2, -1], [i + 3, -1]], [[i + 1, 1], [i + 4, 1], [i + 5, -1]]]) {
-      const a = S[0][0], b = S[2][0], dx = P.getX(a) - P.getX(b), dz = P.getZ(a) - P.getZ(b), w = Math.hypot(dx, dz) / 2, B = { m: [(P.getX(a) + P.getX(b)) / 2, (P.getZ(a) + P.getZ(b)) / 2], u: [dx / 2 / w, dz / 2 / w], w, S };
-      const cle = B.m.map(x => Math.round(x * 200)).join(); bouts.push(B); (joints.get(cle) || joints.set(cle, []).get(cle)).push(B);
-    }
-    for (const J of joints.values()) { // même direction des deux côtés d'un joint
-      const u = [0, 0]; for (const B of J) { const s = Math.sign(B.u[0] * J[0].u[0] + B.u[1] * J[0].u[1]) || 1; u[0] += B.u[0] * s; u[1] += B.u[1] * s; }
-      const l = Math.hypot(...u); for (const B of J) { const s = Math.sign(B.u[0] * u[0] + B.u[1] * u[1]) || 1; B.u = [u[0] / l * s, u[1] / l * s]; }
-    }
-    for (const { m, u, w, S } of bouts) {
-      const c = villes.find(c => Math.hypot(m[0] - c.x, m[1] - c.z) < 1.9), rx = m[0] - c?.x, rz = m[1] - c?.z, d = Math.hypot(rx, rz);
-      const large = c ? Math.min(w, PORTE + bord + (w - PORTE - bord) * doux((d - 0.87) / 0.95)) : w;
-      const s = Math.sign(rx * u[1] - rz * u[0]), [ux, uz] = c && Math.abs(d - 0.866) < 0.01 ? [-rz / d * s, rx / d * s] : u;
-      for (const [k, cote] of S) { P.setX(k, m[0] + ux * large * cote); P.setZ(k, m[1] + uz * large * cote); }
-    }
-    P.needsUpdate = true;
-  }
+  e.rivers.portes = new Set(ILES.filter(v => v.eaux?.fleuves).map(v => v.cell)); e.rivers.build(e.grid.chains || []);
 }

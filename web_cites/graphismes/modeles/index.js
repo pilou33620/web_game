@@ -38,7 +38,7 @@ const LOIN_ANIMES = 48; // (bus, trams, hélicoptères des quartiers redessinés
 const LOIN_MOBILES = 90; // (bateaux, bouées, rotors : cachés au-delà ; montgolfières un peu plus loin)
 const NON = new Set(['fumee_volcan', 'braises', 'oiseaux', 'locomotive', 'wagon_rouge', 'wagon_vert', 'corail', 'algues', 'bouee', 'barque', 'sapin_calcine',
   'route_droite', 'route_virage', 'route_t', 'route_croix', 'route_stop', 'rail_droit', 'rail_courbe', 'rail_aiguillage']);
-const VIDE = [];
+const VIDE = [], POISSON = 0.2; // (la taille d'un poisson : celle des gens, pas celle des arbres)
 const COTE = /^port_|digue|marina|gardecotes|croisieres|thalasso|dessalement/;
 const PROPS = ['arbre_fleuri_rose', 'arbre_fleuri_blanc']; // (rien de bâti hors des villes : ni cabane, ni phare, ni éolienne, ni monument)
 const PALMIERS = new Set(['palmier', 'palmier_nain']);
@@ -324,10 +324,11 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     const queue = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.15, 4), f); queue.position.z = -0.19; queue.rotation.x = -Math.PI / 2; queue.scale.set(0.28, 1, 1);
     o.add(corps, queue); return o;
   };
-  (e.rivers.points() || []).forEach(([x, y, z], k) => {
-    if (k % 9 === 3) arbre('nenuphar', null, x + (rng() - 0.5) * 0.12, y + 0.002, z + (rng() - 0.5) * 0.12, 0.6 + rng() * 0.25, PETIT);
-    if (k % 23 !== 7) return;
-    const [c1, c2] = [[0xff7a3d, 0xffe4b8], [0xf5b841, 0xfff2cf], [0xe85a6a, 0xffd6d6]][k % 3], f = poisson(c1, c2);
+  // (à la taille du fleuve : des nénuphars le long d'une rive calme, un petit poisson de loin en loin)
+  for (const lit of e.rivers.lits.values()) if (rng() < 0.3) { const k = 3 + Math.floor(rng() * (lit.length - 6)), [x, z, y, w] = lit[k], [a, b] = lit[k + 1], l = Math.hypot(a - x, b - z) || 1, s = rng() < 0.5 ? -1 : 1; if (w > 0.12) for (let i = 0; i < 2 + rng() * 3; i++) { const o = s * w * (0.5 + rng() * 0.3), t = (rng() - 0.5) * 0.3; arbre('nenuphar', null, x - (b - z) / l * o + (a - x) / l * t, y + 0.001, z + (a - x) / l * o + (b - z) / l * t, 0.09 + rng() * 0.07, PETIT); } }
+  [...e.rivers.lits.values()].flat().forEach(([x, z, y, w], k) => {
+    if (w < 0.12 || k % 97 !== 7) return;
+    const [c1, c2] = [[0xff7a3d, 0xffe4b8], [0xf5b841, 0xfff2cf], [0xe85a6a, 0xffd6d6]][k % 3], f = poisson(c1, c2); f.scale.setScalar(POISSON);
     const rm = new THREE.MeshBasicMaterial({ color: 0xfbf8f0, transparent: true, opacity: 0, depthWrite: false }), r = new THREE.Mesh(anneau, rm);
     r.position.set(x, y + 0.004, z); monde.add(f, r);
     sauts.push({ o: f, r, rm, x, y, z, ph: k * 1.41, a: rng() * 6.28 });
@@ -381,8 +382,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       for (const f of sauts) {
         const u = (t * 0.55 + f.ph) % 2.6;
         f.o.visible = u < 1;
-        if (u < 1) { const d = (u - 0.5) * 0.68; f.o.position.set(f.x + Math.cos(f.a) * d, f.y + Math.sin(u * Math.PI) * 0.5, f.z + Math.sin(f.a) * d); f.o.rotation.set((0.5 - u) * 1.9, -f.a + Math.PI / 2, 0); f.rm.opacity = 0; }
-        else { const s = (u - 1) / 0.7; f.rm.opacity = s < 1 ? (1 - s) * 0.58 : 0; f.r.scale.setScalar(0.6 + Math.min(s, 1) * 3.8); }
+        if (u < 1) { const d = (u - 0.5) * 0.22; f.o.position.set(f.x + Math.cos(f.a) * d, f.y + Math.sin(u * Math.PI) * 0.14, f.z + Math.sin(f.a) * d); f.o.rotation.set((0.5 - u) * 1.9, -f.a + Math.PI / 2, 0); f.rm.opacity = 0; }
+        else { const s = (u - 1) / 0.7; f.rm.opacity = s < 1 ? (1 - s) * 0.58 : 0; f.r.scale.setScalar((0.6 + Math.min(s, 1) * 3.8) * POISSON); }
       }
     },
   });

@@ -140,9 +140,13 @@ export class Terrain {
     const tops = this.tops = new Map(); /* (la couleur de chaque case, lue par src/modeles/raccords.js) */ for (const c of grid.cells) tops.set(c, this.topColor(c, rng));
     const col = repeindre && this.mesh.geometry.attributes.color, debuts = repeindre ? this.debuts : this.debuts = new Int32Array(grid.cells.length);
     if (col) mb.out = col.array; const plates = [];
-    // une petite marche (4 cm) entre deux terres n'a ni flanc ni liseré : la case basse monte en pente douce jusqu'au bord de la haute (sauf d'une case de fleuve à la suivante : l'eau y passe ; this.pentes : gardé pour repeindre, les mêmes sommets)
-    const eaux = new Set((grid.chains || []).flat()), H = (c) => this.terres?.get(c) ?? c.h, douce = (a, b) => !!b && H(a) >= 0 && H(b) >= 0 && Math.abs(H(a) - H(b)) <= 0.06 && !((a.river || eaux.has(a.i)) && (b.river || eaux.has(b.i))) && !a.lava && !b.lava;
-    if (!repeindre) this.pentes = grid.cells.map(c => { if (c.h < 0) return null; const bords = c.n.map(n => (douce(c, n) ? Math.max(c.h, H(n)) : c.h)), coins = c.n.map((n, i) => { const u = c.n[(i + 5) % 6]; return Math.max(c.h, douce(c, n) && (!u || !douce(c, u) || douce(n, u)) ? H(n) : 0, douce(c, u) && (!n || !douce(c, n) || douce(n, u)) ? H(u) : 0); }); return [...bords, ...coins].some(y => y > c.h + 1e-4) || c.n.some(n => douce(c, n) && H(n) < c.h - 1e-4) ? { bords, coins, plats: c.n.map(n => douce(c, n) && (n.h >= 0 || H(n) > c.h + 1e-4)) } : null; });
+    // une petite marche (4 cm) entre deux terres n'a ni flanc ni liseré : la case basse monte en pente douce jusqu'au bord de la haute (Rivers y fait descendre l'eau ; this.pentes : gardé pour repeindre, les mêmes sommets)
+    const H = (c) => this.terres?.get(c) ?? c.h, douce = (a, b) => !!b && H(a) >= 0 && H(b) >= 0 && Math.abs(H(a) - H(b)) <= 0.06 && !a.lava && !b.lava;
+    if (!repeindre) this.pentes = grid.cells.map(c => {
+      if (c.h < 0) return null; const plats = c.n.map(n => douce(c, n) && (n.h >= 0 || H(n) > c.h + 1e-4)), biseau = c.n.map((n, i) => { const d = plats[i] ? 0 : c.h - (n ? n.h : BOTTOM); return d > 0.2 ? 0.045 : d > 0.06 ? 0.025 : 0; });
+      const bords = c.n.map((n, i) => (douce(c, n) ? Math.max(c.h, H(n)) : c.h - biseau[i])), coins = c.n.map((n, i) => { const u = c.n[(i + 5) % 6]; return Math.max(c.h, douce(c, n) && (!u || !douce(c, u) || douce(n, u)) ? H(n) : 0, douce(c, u) && (!n || !douce(c, n) || douce(n, u)) ? H(u) : 0) - Math.max(biseau[i], biseau[(i + 5) % 6]); }); // (un coin au bord d'une falaise descend avec son biseau, des deux côtés : sinon, un trou)
+      return [...bords, ...coins].some(y => Math.abs(y - c.h) > 1e-4) || c.n.some(n => douce(c, n) && H(n) < c.h - 1e-4) ? { bords, coins, plats } : null;
+    });
     for (const [ci, c] of grid.cells.entries()) {
       if (!repeindre) debuts[ci] = 3 * mb.n;
       else if (!VERTS.has(c.biome) && !c.n.some(n => n && VERTS.has(n.biome))) continue; // (ni elle ni ses voisines n'ont de couleur de saison)
@@ -177,8 +181,8 @@ export class Terrain {
         const rimK = c.biome === 'volcanic' ? 0.18 : c.h < 0 ? 0 /* pas de liseré sous l'eau : le fond du lagon reste uni */ : big ? 0.88 : 0.6;
         const rim = cliff && drop > 0.06 ? (pied ? _rim.copy(top).lerp(LISERE, big ? 0.5 : 0.35) : _rim.copy(top).lerp(_c2.setHex(0xffffff), rimK)) : null;
         mb.soil = cliff && drop > 0.06 ? 0 : SOIL[c.biome] || 0; // à plat, la texture du sol continue jusqu'au bord
-        const o0 = [cx + CORNERS[i][0], (pente?.coins[i] ?? h) - bev, cz + CORNERS[i][1]];
-        const o1 = [cx + CORNERS[j][0], (pente?.coins[j] ?? h) - bev, cz + CORNERS[j][1]];
+        const o0 = [cx + CORNERS[i][0], pente?.coins[i] ?? h - bev, cz + CORNERS[i][1]];
+        const o1 = [cx + CORNERS[j][0], pente?.coins[j] ?? h - bev, cz + CORNERS[j][1]];
         const a = Math.PI / 3 * i;
         const outN = [Math.cos(a), 0, Math.sin(a)];
         const bas0 = pied?.[i] ? _bas0.copy(coin[i]).multiplyScalar(0.55) : null, bas1 = pied?.[i] ? _bas1.copy(coin[j]).multiplyScalar(0.55) : null; // (le bord au pied du flanc voisin, plus sombre)
