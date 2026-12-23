@@ -212,6 +212,7 @@ const ILOTS = {
   ind: atelier, noble, camp: casernement, ecurie: ecuries, loisir: guinguette, sante: pavillon, guet: (m, T, w, d, h, ep, rng) => (rng() < 0.45 ? remise : maisons)(m, T, w, d, h, ep, rng), port: quai, bois, eau: lavoir, agri: parcelle,
 };
 const PETITS = { res: [0.058, 0.066], ville: [0.058, 0.066], com: [0.06, 0.068], ind: [0.085, 0.07], port: [0.08, 0.07], noble: [0.085, 0.078], camp: [0.1, 0.075], guet: [0.085, 0.07], sante: [0.09, 0.078], eau: [0.07, 0.07], loisir: [0.09, 0.08], bois: [0.085, 0.07], ecurie: [0.1, 0.085], agri: [0.1, 0.075] }; // un lot de rattrapage dans les trous : largeur, profondeur
+const AERE = { ville: 0.68, res: 0.62, com: 0.74 }; // la part de bâti, le reste en jardins et en cours ; les autres genres : 0.85
 const LARGES = { agri: 1.75, ind: 1.25, camp: 1.2, ecurie: 1.35, port: 1.25, noble: 1.15, sante: 1.15 };
 /** Un arbre au point p. */
 function arbreT(m, p, ep, rng, s = 1) {
@@ -224,12 +225,12 @@ function jardin(g, ep) {
   return (m, x, z, ry, w, d, _g, rng) => {
     const T = repere(x, z, ry), r = rng();
     if (g === 'agri') return parcelle(m, T, w, d, 0, ep, rng);
-    if (['com', 'ind', 'port', 'ville', 'bois'].includes(g)) { m.body.box(w, 0.004, d, PAVES[ep], T()); fatras(m, T, w, -d * 0.25, ep, rng, 4, g === 'ind' && ep !== 'romain'); if (r < 0.6) arbreT(m, T(w * 0.2, d * 0.2), ep, rng, 1.2); else { m.body.cyl(0.013, 0.014, 0.013, 9, S.pierre, T(0, d * 0.15)); for (const s of [-1, 1]) m.body.box(0.002, 0.026, 0.002, S.bois, T(s * 0.013, d * 0.15)); m.body.roof(0.034, 0.024, 0.01, S.toits[0], T(0, d * 0.15, 0.026)); } return; } // (une cour : son puits, ou un arbre)
+    if (['com', 'ind', 'port', 'bois'].includes(g) || (g === 'ville' && rng() < 0.4)) { m.body.box(w, 0.004, d, PAVES[ep], T()); fatras(m, T, w, -d * 0.25, ep, rng, 4, g === 'ind' && ep !== 'romain'); if (r < 0.6) arbreT(m, T(w * 0.2, d * 0.2), ep, rng, 1.2); else { m.body.cyl(0.013, 0.014, 0.013, 9, S.pierre, T(0, d * 0.15)); for (const s of [-1, 1]) m.body.box(0.002, 0.026, 0.002, S.bois, T(s * 0.013, d * 0.15)); m.body.roof(0.034, 0.024, 0.01, S.toits[0], T(0, d * 0.15, 0.026)); } return; } // (une cour : son puits, ou un arbre)
     m.body.box(w, 0.004, d, 0x88aa50, T());
     if (['noble', 'sante', 'loisir'].includes(g) && ep !== 'gaulois' && r < 0.6) { m.body.box(w * 0.94, 0.002, d * 0.94, 0xe0d6bc, T(0, 0, 0.0035)); for (const a of [-1, 1]) for (const b of [-1, 1]) { m.body.box(w * 0.36, 0.009, d * 0.34, 0x4f7a34, T(a * w * 0.23, b * d * 0.23, 0.004)); m.body.box(w * 0.26, 0.008, d * 0.22, choix(rng, [0xe8607a, 0xf2d05a, 0xf4f0e6, 0x9ac04a]), T(a * w * 0.23, b * d * 0.23, 0.007)); } m.body.cone(0.009, 0.03, 7, 0x35602f, T()); return; }
     m.body.box(w, 0.013, 0.007, ep === 'gaulois' ? S.bois : 0x466f35, T(0, -d / 2 + 0.004));
     if (r < 0.75) for (let i = 0; i < 3; i++) m.body.box(w * 0.46, 0.008, d * 0.14, [0x5e8a32, 0x86ae44, 0xb8863a][(i + (r * 10 | 0)) % 3], T(-w * 0.2, (i - 1) * d * 0.23, 0.003));
-    for (let i = 0; i < 2; i++) arbreT(m, T(w * (0.18 + i * 0.16), d * (i ? 0.22 : -0.2)), ep, rng, 0.9 + rng() * 0.4);
+    for (let i = 0; i < (r < 0.35 ? 2 : 1); i++) arbreT(m, T(w * (0.18 + i * 0.16), d * (i ? 0.22 : -0.2)), ep, rng, 0.85 + rng() * 0.3);
   };
 }
 
@@ -381,7 +382,7 @@ export function construirePasse(q, s, ep, rng, niveau, liens) {
   const rcoin = s.rcoin ?? 0.165, dcoin = s.mur ? 0.575 : 0.625; // les autres sujets, dans les coins de la case (1, 3 puis tous)
   (s.coins || []).slice(0, [2, 4, 6][niveau - 1]).forEach((cle, i) => { if (!cle) return; const k = (q.cote ? [3, 4, 2, 5, 3, 3] : [0, 3, 1, 4, 2, 5])[i], a = k * PI3; sujet(cle, Math.sin(a) * dcoin, Math.cos(a) * dcoin, rcoin, a + Math.PI, i); });
   for (const d of decors) DECOR[d](m, ep, rng, niveau, pris);
-  if (ILOTS[g]) { const F = ILOTS[g], [h0, dh] = sty(ep).h; densifier(m, q, decors, rng, niveau, pris, voies, { F: (m, T, w, d, h, rng) => F(m, T, w, d, h, ep, rng), genre: g, large: LARGES[g] || 1, jardin: jardin(g, ep), pave: ['agri', 'loisir', 'camp', 'ecurie'].includes(g) ? null : PAVES[ep], place, apo: s.mur ? APO_MUR : 0.735, hd: 0.038 + niveau * 0.005, petits: niveau > 1 && PETITS[g], remplir: [0.55, 0.8, 0.94][niveau - 1], zone: (x, z) => q.cote && versMer(x, z) > QUAI - 0.05, hauteur: () => (h0 + dh * niveau) * (0.85 + rng() * 0.4) }); }
+  if (ILOTS[g]) { const F = ILOTS[g], [h0, dh] = sty(ep).h; densifier(m, q, decors, rng, niveau, pris, voies, { F: (m, T, w, d, h, rng) => F(m, T, w, d, h, ep, rng), genre: g, large: LARGES[g] || 1, jardin: jardin(g, ep), pave: ['agri', 'loisir', 'camp', 'ecurie'].includes(g) ? null : PAVES[ep], place, apo: s.mur ? APO_MUR : 0.735, hd: 0.038 + niveau * 0.005, petits: niveau > 1 && PETITS[g], remplir: [0.6, 0.85, 1][niveau - 1] * (AERE[g] ?? 0.85), zone: (x, z) => q.cote && versMer(x, z) > QUAI - 0.05, hauteur: () => (h0 + dh * niveau) * (0.85 + rng() * 0.4) }); }
   if (s.mur) muraille(m, ep, L, niveau);
   else if (g !== 'agri') for (let k = 0; k < 12; k++) { const a = (k + 0.5) * PI3 / 2, d = 0.79 / Math.max(...[0, 1, 2].map(i => Math.abs(Math.cos(a - (i + 0.5) * PI3)))), x = Math.sin(a) * d, z = Math.cos(a) * d; if (rng() < 0.75 && !(q.cote && versMer(x, z) > 0.36) && !(L && [0, 1, 2, 3, 4, 5].some(i => L >> i & 1 && Math.abs(Math.sin(a - (i + 0.5) * PI3)) < 0.12 && Math.cos(a - (i + 0.5) * PI3) > 0)) && !pris.some(([X, Z, r]) => Math.hypot(X - x, Z - z) < r + 0.03)) arbre(m, x, z, ep, rng, 1.2 + rng() * 0.6); } // (des arbres sur la lisière)
   if (g === 'foret') { for (let k = 0; k < niveau; k++) circulation(m, ep, [[[-0.18, 0.76], [0, 0]], [[0, 0], [0.19, -0.78]]], rng, 1, 0); } else if (voies.length) circulation(m, ep, voies, rng, ...(s.vif || [7, 2]).map(n => Math.max(1, Math.round(n * (niveau + 1) / 4))));
