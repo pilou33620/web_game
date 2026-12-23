@@ -157,7 +157,7 @@ export function creerGens(e, monde) {
     const { it, t } = q; let cle = t, parts = null;
     if (t) { if (sols.has(t)) return sols.get(t); } else { const mod = e.buildings.model(it.type, it.variant, it.liens); if (!mod._geo?.body) return null; if (sols.has(mod)) return sols.get(mod); cle = mod; parts = [{ geo: mod._geo.body, eau: false }]; }
     if (attente > 0) return null; attente = 3;
-    if (t) { parts = []; const inv = t.src.matrixWorld.clone().invert(); t.src.updateMatrixWorld(true); t.src.traverse((o) => { if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p; p = p.parent) if (t.garde.has(p)) return; parts.push({ geo: o.geometry.clone().applyMatrix4(M4.multiplyMatrices(inv, o.matrixWorld)), eau: /eau|water|mer/i.test(o.material.name || '') }); }); }
+    if (t) { parts = []; const inv = t.src.matrixWorld.clone().invert(); t.src.updateMatrixWorld(true); t.src.traverse((o) => { if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p; p = p.parent) if (t.garde.has(p)) return; parts.push({ geo: o.geometry.clone().applyMatrix4(M4.multiplyMatrices(inv, o.matrixWorld)), eau: /eau|water|mer/i.test(o.material.name || '') }); }); if (t.fleuve) parts.push({ geo: t.fleuve[1].geometry.clone(), eau: true }); }
     const anneau = t?.src.userData.entree === 'anneau', s = solDe(parts, makeRng('sol'), anneau ? 0.655 : 0.75, t?.src.userData.rails, t ? [...t.garde].map(o => o.userData.trajet).filter(Boolean) : []); if (t) for (const p of parts) p.geo.dispose(); sols.set(cle, s); return s;
   }
   /** Les passants d'une case de route : sur ses trottoirs, d'une case à l'autre, et sur les quais de sa station de tram. */

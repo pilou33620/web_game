@@ -3,11 +3,11 @@
 //  gel, tempête de sable, canicule.
 //  Effets : ombres de nuages, gouttes + éclaboussures + ronds dans l'eau, flaques, crue,
 //  grêlons qui rebondissent, feuilles emportées, moutons sur la mer, neige/grêle au sol,
-//  givre et eau qui gèle, sécheresse et ondulation de chaleur, poussière de sable,
+//  givre et eau qui gèle, herbe un peu jaunie par la canicule, poussière de sable,
 //  éclairs (nuages illuminés), arc-en-ciel après la pluie, aurores boréales la nuit.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
-import { U, NOISE_GLSL } from './shared.js';
+import { U, CHALEUR, NOISE_GLSL } from './shared.js';
 import { clamp } from './noise.js';
 
 const W0 = { cloud: 0.12, fog: 0.04, rain: 0, snow: 0, storm: 0, hail: 0, dust: 0, heat: 0, frost: 0, leaves: 0, wind: 0, temp: 0 };
@@ -188,11 +188,11 @@ export class Weather {
     else U.uSnow.value = Math.max(0, U.uSnow.value - dt * melt);
     const wetting = Math.max(s.rain, s.hail * 0.6);
     U.uWet.value = clamp(U.uWet.value + (wetting > 0.3 ? dt * 0.2 * wetting : -dt * (0.04 + s.heat * 0.08)), 0, 1);
-    U.uDry.value = clamp(U.uDry.value + (s.heat > 0.5 ? dt * 0.03 : -dt * (0.015 + s.rain * 0.06)), 0, 1);
+    U.uDry.value = s.heat > 0.5 ? Math.min(CHALEUR, U.uDry.value + dt * 0.03) : Math.max(0, U.uDry.value - dt * (0.015 + s.rain * 0.06));
     const frostT = Math.max(s.frost, s.snow * 0.45);
     U.uFrost.value += (frostT - U.uFrost.value) * (1 - Math.exp(-dt * 0.12));
     s.ice += (Math.max(s.frost, s.snow * 0.75) - s.ice) * (1 - Math.exp(-dt * 0.08));
-    const levelT = s.rain > 0.5 ? 0.24 * s.rain : s.heat > 0.5 ? -0.09 : 0;
+    const levelT = s.rain > 0.5 ? 0.24 * s.rain : s.heat > 0.5 ? -0.09 * CHALEUR : 0;
     s.level += clamp(levelT - s.level, -dt * 0.01, dt * 0.008);
     e.waterLevel = s.level;
     if (e.terrain?.water) e.terrain.water.position.y = s.level;

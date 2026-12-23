@@ -917,7 +917,7 @@ export function createCentresVilles(kit) {
   }
 
   function lyon(v) { // Fourvière et le Vieux Lyon, la Saône, la Presqu'île, le Rhône, la Part-Dieu
-    v.eau([NO, [-0.24, -0.3], [-0.3, 0.1], [-0.235, 0.42], [-0.12, 0.6]], 0.07); v.eau([NE, [0.16, -0.3], [0.15, 0.2], [0.08, 0.47], [-0.1, 0.61], [-0.27, 0.6], SO], [0.095, 0.095, 0.095, 0.095, 0.11, 0.12, 0.12]); v.confluent(-0.125, 0.602, 0.055);
+    v.eau([NO, [-0.24, -0.3], [-0.3, 0.1], [-0.235, 0.42], [-0.12, 0.6]], 0.07); v.eau([NE, [0.16, -0.3], [0.15, 0.2], [0.08, 0.47], [-0.1, 0.61], [-0.27, 0.6], SO], [0.095, 0.095, 0.095, 0.095, 0.11, 0.12, 0.12]);
     v.rue([[-0.05, -0.85], [-0.05, 0]], 0.04); v.rue([[0.22, 0.045], [0.9, 0.045]], 0.05, { arbres: true }); v.rue([[0.46, 0.05], [0.42, 0.8]]);
     v.pont(0.15, 0.045, Q, 0.15); v.pont(0.165, -0.32, Q, 0.15); v.pont(-0.275, -0.03, Q, 0.12); v.pont(-0.262, 0.28, 1.77, 0.12);
     v.lieu('Fourvière', lmFourviere, -0.52, -0.06, Q, 0.72, 0.27);
@@ -975,7 +975,7 @@ export function createCentresVilles(kit) {
 
   function strasbourg(v) { // la Grande Île entre les deux bras de l'Ill, la cathédrale, la Petite France, le Parlement
     v.eau([O, [-0.46, 0.08], [-0.24, -0.27], [0.24, -0.3], [0.52, 0.0], E], 0.062); v.eau([[-0.46, 0.08], [-0.24, 0.33], [0.24, 0.34], [0.52, 0.0]], 0.052);
-    v.confluent(-0.46, 0.08, 0.034); v.confluent(0.52, 0, 0.034);
+   
     v.pont(-0.02, -0.285, 0, 0.09); v.pont(0.38, -0.15, -0.82, 0.09); v.pont(-0.03, 0.335, 0, 0.085); v.pont(0.38, 0.17, 0.88, 0.085); v.pont(-0.35, -0.095, 1.0, 0.09);
     v.rue([[-0.02, 0.38], [0, 0.9]]); v.rue([[-0.02, -0.34], [-0.04, -0.9]], 0.044, { arbres: true });
     v.lieu('Cathédrale', () => lmCathedraleStras(v.T(0.08, 0.02, -Q, 0.94)), 0.138, 0.02, -Q, 0.94, 0.27, 0.4); v.lieu('Place Kléber', (T) => L.place(T, { r: 0.07, eau: false, st: 0x4c5a50 }), -0.2, -0.02, 0, 1, 0.07);
@@ -985,17 +985,18 @@ export function createCentresVilles(kit) {
     v.remplir((x, z) => (pres(x, z, 0.3, 0.46, 0.17) ? 'moderne' : ile(x, z) || (x < 0.1 && z > -0.2) ? 'colombage' : 'haussmann'), { colombage: S.colombage, moderne: S.moderne, haussmann: S.haussmann });
   }
 
-  function bordeaux(v) { // le port de la Lune : la Garonne en croissant, la Bourse et son miroir d'eau, le pont de pierre
-    v.eau([SE, [0.47, 0.35], [0.45, -0.05], [0.51, -0.38], NE], 0.125, { col: 0x6fa3a0 });
-    v.rue([[0.37, 0.21], [-0.2, 0.27], [-0.9, 0.2]], 0.046, { arbres: true }); v.rue([[-0.3, -0.14], [-0.34, -0.9]]); v.rue([[0.03, 0.26], [0.0, 0.9]], 0.036);
-    v.pont(0.46, 0.2, Q, 0.18, 0.05, { arches: 8, h: 0.04, col: 0xd8a888 });
-    v.lieu('Place de la Bourse', lmPlaceBourse, 0.21, -0.07, Q, 0.68, 0.48, 0.44); v.lieu('Grand Théâtre', lmGrandTheatre, -0.12, -0.35, 0, 0.72, 0.46, 0.36);
-    v.lieu('Saint-André', () => L.saintAndre(v.T(-0.31, 0.06, 0, 1.12)), -0.275, 0.05, 0, 1.12, 0.25, 0.26); v.lieu('Grosse Cloche', L.grosseCloche, 0.12, 0.36, 0, 1.35, 0.115, 0.055);
-    v.lieu('Cité du Vin', L.citeVin, 0.225, -0.45, 0.4, 1.05, 0.095); v.lieu('Girondins', L.deesse, 0.16, -0.288, 0, 1, 0.1, 0.1);
-    v.lieu('Mériadeck', (T) => L.tour(T, { w: 0.075, d: 0.075, h: 0.27, col: 0x8fa8b8 }), -0.55, -0.02, 0, 1, 0.105, 0.105); v.lieu('Cité administrative', (T) => L.tour(T, { w: 0.09, d: 0.05, h: 0.32, col: 0xa4b4c0 }), -0.51, -0.19, 0.3, 1, 0.12, 0.08);
-    v.sol([[0.45, -0.9], [0.9, -0.9], [0.9, 0.9], [0.45, 0.9], [0.5, 0.35], [0.5, -0.38]], 0x86b058, { garde: false });
-    L.navette(v.flot(0.485, -0.2, 0.2));
-    v.remplir((x, z) => (x > 0.5 || (x > 0.38 && Math.abs(z) > 0.5) ? null : x < -0.42 && z < 0.12 && z > -0.34 ? 'moderne' : pres(x, z, 0.14, 0.24, 0.26) ? 'ecusson' : 'bordelais'), { moderne: S.moderne, ecusson: S.ecusson, bordelais: S.bordelais }, { arbres: 60 });
+  function bordeaux(v) { // le port de la Lune : la Garonne en croissant contre la ville, la Bourse et son miroir d'eau au creux, le pont de pierre, La Bastide en face
+    v.eau([SE, [0.29, 0.42], [0.178, 0.03], [0.215, -0.33], NE], [0.12, 0.145, 0.22, 0.15, 0.12], { col: 0x6fa3a0 }); // (plus large au milieu : la lune)
+    v.sol([[0.31, 0.03], [0.33, -0.26], [0.46, -0.52], [0.62, -0.62], [0.9, -0.6], [0.9, 0.6], [0.62, 0.62], [0.5, 0.54], [0.4, 0.38], [0.34, 0.2]], 0x86b058, { garde: false });
+    v.rue([[0.115, 0.295], [-0.2, 0.27], [-0.9, 0.2]], 0.046, { arbres: true }); v.rue([[0.37, 0.19], [0.56, 0.06], [0.9, 0]], 0.04, { arbres: true }); v.rue([[-0.3, -0.14], [-0.34, -0.9]]); v.rue([[0.0, 0.29], [0.0, 0.9]], 0.036);
+    v.pont(0.24, 0.24, 1.963, 0.26, 0.05, { arches: 9, h: 0.04, col: 0xd8a888 });
+    v.lieu('Place de la Bourse', lmPlaceBourse, -0.105, -0.045, Q, 0.68, 0.48, 0.44); v.lieu('Grand Théâtre', lmGrandTheatre, -0.12, -0.355, 0, 0.72, 0.46, 0.36);
+    v.lieu('Saint-André', () => L.saintAndre(v.T(-0.495, 0.06, 0, 1.12)), -0.46, 0.05, 0, 1.12, 0.25, 0.26); v.lieu('Grosse Cloche', L.grosseCloche, 0.1, 0.4, 0, 1.35, 0.115, 0.055);
+    v.lieu('Cité du Vin', L.citeVin, 0.12, -0.58, 0.4, 1.05, 0.095); v.lieu('Girondins', L.deesse, -0.06, -0.57, 0, 1, 0.1, 0.1);
+    v.lieu('Mériadeck', (T) => L.tour(T, { w: 0.075, d: 0.075, h: 0.27, col: 0x8fa8b8 }), -0.61, -0.18, 0, 1, 0.105, 0.105); v.lieu('Cité administrative', (T) => L.tour(T, { w: 0.09, d: 0.05, h: 0.32, col: 0xa4b4c0 }), -0.45, -0.2, 0.3, 1, 0.12, 0.08);
+    L.navette(v.flot(0.2, -0.17, 0.1)); L.bateaux(v.flot(0.185, 0), [[-0.03, 0.1, 0.5], [0.045, 0.02, 0.2], [-0.05, -0.05, 0.1], [0.03, -0.29, -0.3]], v.rng);
+    const bastide = (x, z) => x > 0.24 + 0.55 * z * z;
+    v.remplir((x, z) => (bastide(x, z) ? (x < 0.6 && Math.abs(z) < 0.3 ? 'ecusson' : null) : x < -0.38 && z < -0.08 && z > -0.4 ? 'moderne' : pres(x, z, 0.02, 0.36, 0.2) ? 'ecusson' : 'bordelais'), { moderne: S.moderne, ecusson: S.ecusson, bordelais: S.bordelais }, { arbres: 75 });
   }
 
   function lille(v) { // la citadelle, la Grand'Place et le Vieux-Lille, le beffroi, les tours d'Euralille
@@ -1009,7 +1010,7 @@ export function createCentresVilles(kit) {
   }
 
   function bayonne(v) { // la Nive rejoint l'Adour : Grand et Petit Bayonne, les maisons basques des quais, les remparts
-    v.eau([NE, [0.29, -0.5], [0.12, -0.41], [-0.16, -0.41], [-0.32, -0.52], NO], 0.11); v.eau([SE, [0.2, 0.42], [0.1, 0], [0.13, -0.38]], 0.075, { col: 0x4f9a88 }); v.confluent(0.13, -0.4, 0.052);
+    v.eau([NE, [0.29, -0.5], [0.12, -0.41], [-0.16, -0.41], [-0.32, -0.52], NO], 0.11); v.eau([SE, [0.2, 0.42], [0.1, 0], [0.13, -0.38]], 0.075, { col: 0x4f9a88 });
     v.pont(0.117, -0.19, Q - 0.1, 0.12); v.pont(0.13, 0.13, Q + 0.2, 0.12); v.pont(-0.02, -0.41, 0, 0.16, 0.05, { arches: 5 });
     v.rue([[0.3, -0.36], [0.36, 0.1], [0.35, 0.38]], 0.04); v.rue([[-0.2, 0.24], [-0.16, 0.8]], 0.034);
     v.lieu('Sainte-Marie', lmCathedraleBayonne, -0.2, -0.03, 0.25, 0.98, 0.245); v.lieu('Château-Vieux', L.chateauVieux, -0.52, -0.22, 0.2, 1.1, 0.155, 0.145);

@@ -282,6 +282,9 @@ export function surfaceMaterial(opts = {}) {
 /** Couleur linéaire depuis un hexadécimal sRGB. */
 export const col = (hex) => new THREE.Color(hex);
 
+/** Ce qu'on voit d'une canicule (lumière, voile, herbe jaunie, eau qui baisse), de 0 à 1 : très léger. */
+export const CHALEUR = 0.12;
+
 /** La saison en cours (0 hiver … 3 automne), posée par setSaison : lue par les modèles qui ont des arbres (quartiers, bâtiments). */
 export const SAISON = { v: 2 };
 /** La couleur et la taille d'un feuillage de modèle selon la saison (c : sa couleur d'été ; x, z : pour varier d'un arbre à l'autre). */

@@ -4,7 +4,7 @@
 //  L'état interpolé (this.s) est lu par l'eau, les nuages, les fumées et le post-traitement.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
-import { U } from './shared.js';
+import { U, CHALEUR } from './shared.js';
 import { clamp, lerp, smoothstep } from './noise.js';
 
 const K = (h, o) => ({ h, ...o });
@@ -217,7 +217,7 @@ export class Ambiance {
     s.exp *= 1 - overcast * 0.12;
     s.tint.lerp(COUVERT, overcast * 0.6);
     // Sable : tout vire à l'ocre ; canicule : lumière blanche et chaude ; gel : teinte froide
-    const dust = W.dust || 0, heat = W.heat || 0, frost = W.frost || 0;
+    const dust = W.dust || 0, heat = (W.heat || 0) * CHALEUR, frost = W.frost || 0;
     if (dust > 0.01) {
       const sand = _c.setHex(0xd9a066).multiplyScalar(1 - s.night * 0.75);
       s.fog.lerp(sand, dust * 0.8); s.hor.lerp(sand, dust * 0.8); s.zen.lerp(sand, dust * 0.55);
@@ -312,7 +312,7 @@ export class Ambiance {
     // Brume de vallée : forte à l'aube, présente la nuit, renforcée par la brume / la pluie
     const h = this.hour;
     const dawnMist = Math.max(0, 1 - Math.abs(h - 6.6) / 2.6);
-    U.uHFog.value = clamp(0.22 + dawnMist * 0.18 + s.night * 0.12 + (W.fog || 0) * 0.55 + (W.rain || 0) * 0.12 - (W.heat || 0) * 0.15 - (W.dust || 0) * 0.1, 0, 1);
+    U.uHFog.value = clamp(0.22 + dawnMist * 0.18 + s.night * 0.12 + (W.fog || 0) * 0.55 + (W.rain || 0) * 0.12 - (W.heat || 0) * CHALEUR * 0.15 - (W.dust || 0) * 0.1, 0, 1);
     U.uHFogTop.value = 1.0 + (W.fog || 0) * 0.9 + dawnMist * 0.8; // à l'aube, la brume monte jusqu'aux plateaux
     U.uHFog.value *= 1 - (this.low || 0) * 0.75 * (1 - (W.fog || 0));
     U.uHFog.value *= 1 - 0.9 * (1 - THREE.MathUtils.smoothstep(e.rig?.dist ?? 99, 8, 30)) * (1 - (W.fog || 0)); // (vue de près, par temps clair, elle ternissait toute la ville)

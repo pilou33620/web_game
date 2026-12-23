@@ -6,7 +6,8 @@
 //  encore, une cascade ; à la mer, elle s'étale et se perd. Teintes : crue (eau boueuse), pollution, gel (l'eau blanchit et s'arrête).
 //  points() (par case, le milieu du courant) et falls (le pied des cascades) servent aux jeux et aux autres systèmes ; lits : [x, z, y, demi-largeur, travers x, travers z] ; bras : [{ i, lit, av, ap }],
 //  les mêmes et les bouts d'affluents, avec la case d'amont et celle d'aval. Deux cours qui se rejoignent : le plus court se jette dans l'autre.
-//  portes : les cases (un centre-ville) qui ont leur propre fleuve : le cours s'y resserre et y entre d'équerre (archipel/fleuves.js).
+//  portes : les cases (un centre-ville) qui ont leur propre fleuve : le cours s'y resserre, monte un peu (l'eau d'une ville est plus haute) et y entre
+//  d'équerre (archipel/fleuves.js) ; traverser() y prolonge la même eau, le même lit et les mêmes berges sur le tracé du modèle de la ville.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { U, NOISE_GLSL, ATMOS_PARS, atmosGLSL, surfaceMaterial, EAU_GLSL, SAISON, saisonne } from './shared.js';
@@ -23,6 +24,25 @@ const EAU = new THREE.Color(0x3f8c94), HIVER = new THREE.Color(0xa9d3e4), GEL = 
 const c3 = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, FOND = c3(0x5c6b52), GREVE = c3(0xd6c79a), HUMIDE = c3(0x9c8a62), TERRE = c3(0x93914f), DUNE = c3(0xcdb48c);
 const doux = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 const MARCHE = 0.06, PENTE = 0.1, R3 = Math.sqrt(3) / 2; // (Terrain : une marche plus petite est une pente douce ; sur quelle longueur l'eau la descend)
+const LEVEE = 0.014; // (de combien l'eau est relevée au bord d'une ville qu'elle traverse : villes_plan.js y mène la sienne)
+/** Le lit et la berge en travers d'un cours, d'une rive à l'autre : [écart au milieu, hauteur au-dessus du sol, couleur, opacité, part de l'eau (1 : suit le niveau de l'eau, 0 : celui du sol)]. */
+function profil(o, g, sable) {
+  const bosse = 0.012 + 0.006 * onde(o.flot * 5, g + 5), T0 = sable ? DUNE : TERRE;
+  return [-1, 1].flatMap((s) => {
+    const b = o.bd[s > 0 ? 0 : 1], greve = doux(0.05, 0.12, b), C = (A, Z) => A.map((v, q) => mix(v, Z[q], greve) * (0.94 + 0.08 * onde(o.flot * 9, g + 9 + s)));
+    const l = [[o.w * 0.45, 0.003, FOND, 1, 1], [o.w - 0.012, 0.0045, HUMIDE, 1, 1], [o.w + 0.014, bosse, C(HUMIDE, GREVE), 1, 1], [o.w + b * 0.55, bosse + 0.002, C(T0, GREVE), 0.95, 0.45], [o.w + b * 1.35, 0.0035, T0, 0, 0]].map(([a, ...q]) => [a * s, ...q]);
+    return s < 0 ? l.reverse() : l;
+  });
+}
+const TRAVERS = [-1, -0.6, 0, 0.6, 1];
+/** Relie le rang de m sommets qui vient d'être posé au précédent (T.n0, T.n1 : leur premier sommet). */
+const rang = (T, m) => { if (T.n0 != null) for (let i = 0; i + 1 < m; i++) { const a = T.n0 + i, b = T.n1 + i; T.I.push(a, b, a + 1, a + 1, b, b + 1); } };
+const geometrie = (T, attrs) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(T.P, 3)); for (const [n, a, k] of attrs) o.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); o.setIndex(T.I); return versLeHaut(o); };
+/** Les faces tournées vers le haut, et leurs normales. */
+function versLeHaut(geo) {
+  geo.computeVertexNormals(); if (geo.attributes.normal.array.reduce((a, y, i) => (i % 3 === 1 ? a + y : a), 0) >= 0) return geo;
+  const I = geo.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i]; I[i] = I[i + 1]; I[i + 1] = a; } geo.computeVertexNormals(); return geo;
+}
 /** Une ondulation douce et stable le long du cours, de −1 à 1. */
 const onde = (x, k) => { const i = Math.floor(x), t = x - i, u = t * t * (3 - 2 * t); return mix(hache(i, k, 77), hache(i + 1, k, 77), u) * 2 - 1; };
 
@@ -81,7 +101,7 @@ export class Rivers {
         .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWPr'));
     };
     m.customProgramCacheKey = () => 'riviere';
-    this.pts = new Map(); this.falls = []; this.lits = new Map(); this.bras = []; this.portes = new Set(); this.ponts = new Set(); // (ponts : des cases franchies par une route que la grille ne connaît pas)
+    this.pts = new Map(); this.falls = []; this.lits = new Map(); this.bras = []; this.seuils = []; this.portes = new Set(); this.ponts = new Set(); // (ponts : des cases franchies par une route que la grille ne connaît pas)
     this.decorMat = surfaceMaterial({ snow: true, roughness: 0.95 });
     engine.on?.('roads', () => { this.decorSale = true; }); engine.on?.('buildings', () => { this.decorSale = true; }); // (ni roseau ni galet sous un pont ou un quartier)
   }
@@ -89,7 +109,7 @@ export class Rivers {
   clear() {
     for (const o of [...this.group.children]) { this.group.remove(o); if (o === this.decor) for (const m of o.children) m.dispose(); else o.geometry.dispose(); }
     for (const c of this.e.grid?.cells || []) c.river = false;
-    this.pts = new Map(); this.falls = []; this.lits = new Map(); this.bras = []; this.semis = []; this.decor = null;
+    this.pts = new Map(); this.falls = []; this.lits = new Map(); this.bras = []; this.seuils = []; this.semis = []; this.decor = null;
   }
 
   /** Les rivières de la carte : chaînes d'indices de cellules de engine.grid, d'amont en aval (les cases d'eau sont sautées ;
@@ -111,7 +131,7 @@ export class Rivers {
       // ── le niveau du sol en un point : la pente douce vers une voisine un peu plus haute, le biseau au bord d'une falaise (comme Terrain)
       const bord = (c, m, x, z) => { const dx = (m.x - c.x), dz = (m.z - c.z), l = Math.hypot(dx, dz); return l / 2 - ((x - c.x) * dx + (z - c.z) * dz) / l; };
       const sol = (o, x, z) => { let y = o.c.h; for (const m of o.c.n) { if (!m) continue; const d = bord(o.c, m, x, z), dh = m.h - o.c.h; if (d >= PENTE) continue; const q = Math.max(0, d); if (dh > 1e-4 && dh <= MARCHE && m.h >= 0) y = Math.max(y, o.c.h + dh * (1 - doux(0, PENTE, q))); else if (dh < -MARCHE && (m === o.ap || m === o.av)) y = Math.min(y, o.c.h - (dh < -0.2 ? 0.022 : 0.012) * Math.max(0, 1 - q / 0.061)); } return y; };
-      const rang = (T, m) => { if (T.n0 != null) for (let i = 0; i + 1 < m; i++) { const a = T.n0 + i, b = T.n1 + i; T.I.push(a, b, a + 1, a + 1, b, b + 1); } }, eauRang = (o, f) => { W.n1 = W.P.length / 3; for (const s of [-1, -0.6, 0, 0.6, 1]) f(s); rang(W, 5); W.n0 = W.n1; };
+      const eauRang = (o, f) => { W.n1 = W.P.length / 3; TRAVERS.forEach(f); rang(W, 5); W.n0 = W.n1; };
       /** L'embouchure : l'eau s'étale et se perd dans la mer. */
       const eventail = (o, ax, az, bas, f0) => { for (const [av, k, fondu] of [[0.16, 1.15, 0.05], [0.32, 1.45, 0.35], [0.55, 1.85, 0.75], [0.8, 2.2, 1]]) eauRang(o, (s) => { W.P.push(o.x + ax * av + o.nx * o.w * k * s, bas, o.z + az * av + o.nz * o.w * k * s); W.F.push(f0 + av, s); W.V.push(0.45 * (1 - fondu), o.w * k, fondu); }); };
       W.n0 = B.n0 = null; let cascade = 0, lit = null; // (cascade : la dernière chute, l'eau bouillonne à son pied)
@@ -120,19 +140,19 @@ export class Rivers {
       S.forEach((o, i) => {
         const p = S[i - 1], partiel = T.partiel.has(o.c), neuve = !p || p.c !== o.c; o.autres = confluents.has(o.c) ? (neuve ? [...confluents.get(o.c)].filter((X) => X !== T).flatMap((X) => X.S.filter((q) => q.c === o.c)) : p.autres) : null;
         if (!partiel) { if (neuve) this.pts.set(o.c.i, p ? [[p.x, p.z]] : []); this.pts.get(o.c.i).push([o.x, o.z]); } // (chaque case a ses deux bouts)
-        if (this.portes.has(o.c)) { W.n0 = B.n0 = null; return; }
-        const y0 = sol(o, o.x, o.z), haut = y0 - o.c.h, voisin = o.u < 0.5 ? o.av : o.ap, marche = voisin && Math.abs(voisin.h - o.c.h) > 0.01 && Math.abs(voisin.h - o.c.h) <= MARCHE && voisin.h >= 0 ? Math.hypot(o.x - (o.c.x + voisin.x) / 2, o.z - (o.c.z + voisin.z) / 2) : 9;
+        if (this.portes.has(o.c)) { if (neuve && p) this.seuils.push([p.x, p.z, p.flot]); W.n0 = B.n0 = null; return; } if (p && neuve && this.portes.has(p.c)) this.seuils.push([p.x, p.z, p.flot]); // (où le courant entre dans une ville, et en sort)
+        const y0 = sol(o, o.x, o.z), voisin = o.u < 0.5 ? o.av : o.ap, marche = voisin && Math.abs(voisin.h - o.c.h) > 0.01 && Math.abs(voisin.h - o.c.h) <= MARCHE && voisin.h >= 0 ? Math.hypot(o.x - (o.c.x + voisin.x) / 2, o.z - (o.c.z + voisin.z) / 2) : 9;
         const vif = Math.max(0.85 * (1 - doux(0.02, 0.24, marche)), cascade ? 1 - doux(0, 0.45, o.flot - cascade) : 0); o.vif = vif;
-        o.y = y0 + 0.0115; if (neuve) { lit = p && !this.portes.has(p.c) ? [[p.x, p.z, Math.abs(p.c.h - o.c.h) > MARCHE ? o.y : p.y, p.w, p.nx, p.nz]] : []; this.bras.push({ i: o.c.i, lit, av: o.av, ap: o.ap }); if (!partiel) this.lits.set(o.c.i, lit); }
+        const leve = LEVEE * (1 - doux(0.87, 1.5, o.porte)); o.y = y0 + 0.0115 + leve; if (neuve) { lit = p && !this.portes.has(p.c) ? [[p.x, p.z, Math.abs(p.c.h - o.c.h) > MARCHE ? o.y : p.y, p.w, p.nx, p.nz]] : []; this.bras.push({ i: o.c.i, lit, av: o.av, ap: o.ap }); if (!partiel) this.lits.set(o.c.i, lit); }
         if (!partiel || autre(o, o.x, o.z) > -0.13) lit.push([o.x, o.z, o.y, o.w, o.nx, o.nz]);
         if (!i && o.av?.h < 0) { // (un bras qui part de la mer)
           const ax = (o.av.x - o.c.x) / (2 * R3), az = (o.av.z - o.c.z) / (2 * R3); for (let q = 0; q <= 4; q++) { const f = q / 4; eauRang(o, (s) => { W.P.push(o.x + ax * 0.03 * f + o.nx * o.w * s, mix(o.y, 0.006, f), o.z + az * 0.03 * f + o.nz * o.w * s); W.F.push(-f * 0.06, s); W.V.push(0.3, o.w, 0); }); }
           eventail(o, ax, az, 0.006, 0); W.n0 = null;
         }
-        eauRang(o, (s) => { const x = o.x + o.nx * o.w * s, z = o.z + o.nz * o.w * s; W.P.push(x, sol(o, x, z) + 0.0115, z); W.F.push(o.flot, s); W.V.push(vif, o.w, (i === 0 && T.nait) || (i === S.length - 1 && T.meurt) ? 1 : partiel ? 1 - doux(-0.07, -0.005, autre(o, x, z)) : 0); });
+        eauRang(o, (s) => { const x = o.x + o.nx * o.w * s, z = o.z + o.nz * o.w * s; W.P.push(x, sol(o, x, z) + 0.0115 + leve, z); W.F.push(o.flot, s); W.V.push(vif, o.w, (i === 0 && T.nait) || (i === S.length - 1 && T.meurt) ? 1 : partiel ? 1 - doux(-0.07, -0.005, autre(o, x, z)) : 0); });
         // la berge et le lit, d'une rive à l'autre : [écart au milieu, hauteur, couleur, opacité]
-        const bosse = 0.012 + 0.006 * onde(o.flot * 5, g + 5), P = []; for (const s of [-1, 1]) { const b = o.bd[s > 0 ? 0 : 1], greve = doux(0.05, 0.12, b), T0 = o.c.biome === 'beach' || o.c.biome === 'desert' ? DUNE : TERRE, C = (A, Z2) => A.map((v, q) => mix(v, Z2[q], greve) * (0.94 + 0.08 * onde(o.flot * 9, g + 9 + s))), l = [[o.w * 0.45, 0.003, FOND, 1], [o.w - 0.012, 0.0045, HUMIDE, 1], [o.w + 0.014, bosse, C(HUMIDE, GREVE), 1], [o.w + b * 0.55, bosse + 0.002, C(T0, GREVE), 0.95], [o.w + b * 1.35, 0.0035, T0, 0]].map(([a, ...q]) => [a * s, ...q]); P.push(...(s < 0 ? l.reverse() : l)); }
-        B.n1 = B.P.length / 3; for (const [a, h, k, op] of P) { const x = o.x + o.nx * a, z = o.z + o.nz * a; B.P.push(x, sol(o, x, z) + h, z); const d = o.autres ? autre(o, x, z) : 9; B.K.push(...k, (i === 0 && T.nait) || (i === S.length - 1 && T.meurt) ? 0 : op * (d > 0.05 ? 1 : Math.abs(a) > o.w ? doux(-0.015, 0.045, d) : partiel ? doux(-0.06, -0.02, d) : 1)); } rang(B, P.length); B.n0 = B.n1;
+        const P = profil(o, g, o.c.biome === 'beach' || o.c.biome === 'desert');
+        B.n1 = B.P.length / 3; for (const [a, h, k, op, part] of P) { const x = o.x + o.nx * a, z = o.z + o.nz * a; B.P.push(x, sol(o, x, z) + h + leve * part, z); const d = o.autres ? autre(o, x, z) : 9; B.K.push(...k, (i === 0 && T.nait) || (i === S.length - 1 && T.meurt) ? 0 : op * (d > 0.05 ? 1 : Math.abs(a) > o.w ? doux(-0.015, 0.045, d) : partiel ? doux(-0.06, -0.02, d) : 1)); } rang(B, P.length); B.n0 = B.n1;
         if (o.c.biome !== 'snow') this.semis.push(o);
         // ── au bout de la case : une cascade, ou la mer
         const ap = o.ap; if (o.u !== 1 || !ap || o.c.h - niveau(ap) < 0.045 || this.portes.has(ap)) return; const mer = ap.h < 0, bas = niveau(ap) + (mer ? 0.006 : 0.0115), hy = y0 + 0.0115; if (!mer && hy - bas < MARCHE) return;
@@ -144,11 +164,33 @@ export class Rivers {
         W.n0 = B.n0 = null;
       });
     }
-    const poser = (geo, mat, ombre, ordre) => { geo.computeVertexNormals(); if (geo.attributes.normal.array.reduce((a, y, i) => (i % 3 === 1 ? a + y : a), 0) < 0) { const I = geo.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i]; I[i] = I[i + 1]; I[i + 1] = a; } geo.computeVertexNormals(); } const m = new THREE.Mesh(geo, mat); m.receiveShadow = ombre; m.renderOrder = ordre; this.group.add(m); };
-    const geo = (T, attrs) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(T.P, 3)); for (const [n, a, k] of attrs) o.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); o.setIndex(T.I); return o; };
-    if (B.I.length) poser(geo(B, [['color', B.K, 4]]), this.bankMat, true, -2);
-    if (W.I.length) poser(geo(W, [['aFlow', W.F, 2], ['aVif', W.V, 3]]), this.waterMat, false, 2.5); // (après la mer, où l'embouchure se fond)
-    this.decorSale = true;
+    for (const m of this.maillages(W, B)) this.group.add(m); this.decorSale = true;
+  }
+  /** Le lit (dessous) et l'eau (après la mer, où l'embouchure se fond). */
+  maillages(W, B) {
+    const l = []; for (const [T, mat, attrs, ordre] of [[B, this.bankMat, [['color', B.K, 4]], -2], [W, this.waterMat, [['aFlow', W.F, 2], ['aVif', W.V, 3]], 2.5]]) if (T.I.length) { const m = new THREE.Mesh(geometrie(T, attrs), mat); m.receiveShadow = T === B; m.renderOrder = ordre; l.push(m); }
+    return l;
+  }
+
+  /** Les fleuves d'un centre-ville posé sur la case c (fleuves : userData.fleuves de son modèle, villes_plan.js : [[x, z, y, demi-largeur], …] d'amont en aval, dans son repère) :
+   *  la même eau et le même lit que dehors ; entre ses quais, sans berge ; au-delà (apothème > 0,75), la berge de la campagne. Rend [lit, eau], dans le repère du modèle. */
+  traverser(c, fleuves) {
+    const W = { P: [], F: [], V: [], I: [] }, B = { P: [], K: [], I: [] }, apo = (x, z) => Math.max(...[0, 1, 2].map((k) => Math.abs(x * Math.cos(k * Math.PI / 3) + z * Math.sin(k * Math.PI / 3)))), sable = c.biome === 'beach' || c.biome === 'desert';
+    const entier = (P) => [P[0], P.at(-1)].every(([x, z]) => apo(x, z) > 0.86), sol = (r) => 0.0315 * (1 - doux(0.8, 0.866, r)) - 0.004; // (sol : la lisière de raccords.js)
+    fleuves.forEach((P, f) => {
+      const n = P.length, L = [0]; for (let i = 1; i < n; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+      // le courant continue celui de dehors, à l'entrée et à la sortie
+      const seuil = ([x, z]) => this.seuils.find((s) => Math.hypot(s[0] - c.x - x, s[1] - c.z - z) < 0.12)?.[2], F0 = seuil(P[0]), F1 = seuil(P[n - 1]), total = L[n - 1], a0 = F0 ?? (F1 ?? total) - total, a1 = F1 ?? a0 + total;
+      const autres = entier(P) ? [] : fleuves.filter((_, k) => k !== f), autre = (x, z) => Math.min(9, ...autres.flatMap((Q) => Q.map((q) => Math.hypot(q[0] - x, q[1] - z) - q[3]))); // (un bras se fond dans le fleuve qu'il rejoint)
+      W.n0 = B.n0 = null;
+      P.forEach(([x, z, y, w], i) => {
+        const p = P[Math.max(0, i - 1)], q = P[Math.min(n - 1, i + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l, nz = (q[0] - p[0]) / l, flot = mix(a0, a1, L[i] / total), r = apo(x, z), quai = r < 0.75;
+        W.n1 = W.P.length / 3; for (const s of TRAVERS) { const X = x + nx * w * s, Z = z + nz * w * s; W.P.push(X, y + 0.0015, Z); W.F.push(flot, s); W.V.push(0, mix(w, Math.max(w, 0.1), 1 - doux(0.7, 0.86, r)), 1 - doux(-0.07, -0.005, autre(X, Z))); } rang(W, 5); W.n0 = W.n1;
+        const T = profil({ w, flot, bd: [0.05, 0.05] }, 3, sable); B.n1 = B.P.length / 3;
+        for (const [a, h, k, op, part] of T) { const hors = Math.abs(a) > w, e = quai && hors ? w * Math.sign(a) : a, X = x + nx * e, Z = z + nz * e, s = sol(apo(X, Z)); B.P.push(X, Math.max(quai ? 0.0265 : -9, mix(s, y - 0.0075, part) + h), Z); B.K.push(...(hors ? k : k.map((v, j) => mix(v, FOND[j] * 0.7, 1 - doux(0.72, 0.84, r)))), (quai && hors ? 0 : op) * doux(-0.06, -0.02, autre(X, Z))); } rang(B, T.length); B.n0 = B.n1;
+      });
+    });
+    const l = this.maillages(W, B), eau = l[1]; eau.onBeforeRender = () => { this.waterMat.depthWrite = true; }; eau.onAfterRender = () => { this.waterMat.depthWrite = false; }; return l; // (la nuit, le halo de lumière de la ville reste sous l'eau)
   }
 
   /** Un cours : les cases ch[l…], et le bout qui le relie à un autre (depuis : celui dont il part, vers : celui où il se jette). Rend { S : ses points, de l'amont à l'aval —
@@ -182,9 +224,10 @@ export class Rivers {
     for (const o of S) {
       const aval = mer ? L - o.flot : 9, amont = source ? o.flot : 9; let w = mix(0.03, 0.115, doux(0, 1.2, amont)) + 0.075 * doux(1, 9, amont) + 0.03 * doux(3.5, 0, aval); w *= (1 + 0.13 * onde(o.flot * 1.7, g) + 0.08 * onde(o.flot * 4.3, g + 1)) * large;
       let bd = [1, -1].map((s) => (0.07 + 0.03 * onde(o.flot * 2.6, g + 2 + s) + 0.055 * Math.max(0, o.tourne * s) - 0.02 * Math.max(0, -o.tourne * s)) * Math.min(1, w / 0.1));
-      for (const P of this.portes) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < 1.9 && o.c !== P) { const f = doux(0.87, 1.7, d); w = Math.min(w, mix(0.08, w, f)); bd = bd.map((b) => mix(0.03, b, f)); } }
+      o.porte = 9; for (const P of this.portes) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < 1.9 && o.c !== P) { const f = doux(0.87, 1.7, d); o.porte = Math.min(o.porte, d); w = Math.min(w, mix(0.08, w, f)); bd = bd.map((b) => mix(0.05, b, f)); } }
       Object.assign(o, { w, bd });
     }
+    for (let i = n - 1; i > 0; i--) if (this.portes.has(S[i - 1].c) && !this.portes.has(S[i].c)) { const { x, z, flot, nx, nz } = S[i - 1]; S.splice(i, 0, { ...S[i], x, z, flot, nx, nz, u: 0 }); } // (à la sortie d'une ville, le cours reprend juste au bord)
     const T = { S, g, entieres, partiel: new Set(terre.filter(([, , r]) => r).map(([c]) => c)), nait: source, meurt: !dernier && !vers }; for (const c of T.partiel) confluents.get(c).add(T);
     return T;
   }

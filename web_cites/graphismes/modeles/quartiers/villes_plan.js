@@ -9,7 +9,7 @@
 import { TROTTOIR } from './commun.js';
 
 export const Y = 0.026; // le sol de la ville (dessus de la dalle)
-const EAU = Y + 0.019, QUAI = Y + 0.0245; // l'eau passe au-dessus du halo de lumière du moteur (0,042 au-dessus de la case), sinon elle disparaît la nuit
+const EAU = Y + 0.019, QUAI = 0.0055; // l'eau passe au-dessus du halo de lumière du moteur (0,042 au-dessus de la case), sinon elle disparaît la nuit ; le dessus d'un quai, au-dessus de l'eau
 const AP = 0.722, BORD = 0.741, COTE = 0.866; // l'apothème des bâtiments ; celui du sol (l'intérieur de la bordure) ; celui de la case
 const MER = -0.054, FOND = -0.11; // la mer devant une ville côtière, au niveau de celle du jeu (la case est à 0,05) ; le pied de ses quais
 const normales = (d) => [0, 1, 2, 3, 4, 5].map((k) => [Math.cos(((k + d) * Math.PI) / 3), Math.sin(((k + d) * Math.PI) / 3)]);
@@ -17,8 +17,9 @@ const N6 = normales(0); // (pointes en ±z)
 const N6C = normales(0.5); // un quartier de la côte : un côté plat vers la mer, en +z
 const RUE = 0.672; // l'apothème de l'îlot d'un quartier entouré de sa rue (jusqu'à BORD)
 
-/** L'eau descend par-dessus la bordure jusqu'à l'eau de la case voisine : sa hauteur en (x, z), de y à bas au bord de la case. */
-const pente = (y, bas) => (x, z) => y - (y - bas) * Math.max(0, Math.min(1, (Math.max(...N6.map(([a, c]) => x * a + z * c)) - 0.765) / (COTE - 0.765)));
+/** L'eau descend doucement jusqu'à celle de la case voisine (Rivers : LEVEE) : sa hauteur en (x, z), de y à bas au bord de la case. */
+const rayon = (x, z) => Math.max(...N6.map(([a, c]) => x * a + z * c));
+const pente = (y, bas) => (x, z) => y - (y - bas) * Math.max(0, Math.min(1, (rayon(x, z) - 0.6) / (COTE - 0.6)));
 /** Les points d'une rivière ; un nombre à un bout : le côté de la case (k·60°, 0 à l'est) par le milieu duquel elle passe, large de PORTE. */
 const PORTE = 0.16;
 const cours = (pts, w) => {
@@ -27,7 +28,18 @@ const cours = (pts, w) => {
     if (typeof p !== 'number') { P.push(p); W.push(l(i)); return; }
     const [a, c] = N6[p], bouts = [[COTE, PORTE], [0.765, (PORTE + l(i)) / 2], [0.68, l(i)]]; for (const [d, e] of i ? bouts.reverse() : bouts) { P.push([a * d, c * d]); W.push(e); }
   });
-  return [P, W];
+  return lisser(P, W);
+};
+/** Une courbe lisse par les points P, un tous les PAS (W : la largeur à chacun ; sans angle, comme le cours d'une rivière). */
+const PAS = 0.035;
+const lisser = (P, W) => {
+  const Q = [], L = [], n = P.length, d = (a, b) => Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1]));
+  const loin = (a, b) => [2 * a[0] - b[0], 2 * a[1] - b[1]], p = [loin(P[0], P[1]), ...P, loin(P[n - 1], P[n - 2])]; // (Catmull-Rom centripète : ni boucle ni dépassement)
+  for (let i = 1; i < n; i++) {
+    const [A, B, C, D] = p.slice(i - 1, i + 3), t1 = d(A, B), t2 = t1 + d(B, C), t3 = t2 + d(C, D), m = Math.max(1, Math.round((t2 - t1) ** 2 / PAS)), l = (a, b, s, e, t) => [0, 1].map((k) => (a[k] * (e - t) + b[k] * (t - s)) / (e - s));
+    for (let q = i > 1 ? 1 : 0; q <= m; q++) { const u = q / m, t = t1 + (t2 - t1) * u, x = l(A, B, 0, t1, t), y = l(B, C, t1, t2, t), z = l(C, D, t2, t3, t); Q.push(l(l(x, y, 0, t2, t), l(y, z, t1, t3, t), t1, t2, t)); L.push(W[i - 1] + (W[i] - W[i - 1]) * u * u * (3 - 2 * u)); }
+  }
+  return [Q, L];
 };
 
 /** La part d'un polygone convexe où x·a + z·c ≤ lim. */
@@ -112,7 +124,7 @@ export function createPlan(kit, makeLocal) {
     const N = cote ? N6C : N6, tourne = cote ? 0.5 : 0, ap = rue ? RUE - 0.007 : AP, bordSol = rue ? RUE : BORD;
     const group = new THREE.Group(); group.name = id;
     if (opts.includeBase !== false) { const s = hexBase(terre ? 0xd8c79a : PAL.concrete, opts.cliffHeight ?? 0.22, opts.baseOpts); if (terre) s.position.y = FOND; if (cote) s.rotation.y = Math.PI / 6; group.add(s); }
-    const b = makeBuilder(), rng = makeRng(seed), pris = [], lieux = [], voies = [], conflits = [], eaux = [], chaussees = [];
+    const b = makeBuilder(), rng = makeRng(seed), pris = [], lieux = [], voies = [], conflits = [], eaux = [], fleuves = [], quais = [], chaussees = [];
     if (rue) { // (les entrées, là où il y a une route : raccords.js)
       for (const q of anneau(BORD, 0.798)) prisme(b, q, 0, 0.02, TROTTOIR);
       b.cyl(BORD * 1.1547, BORD * 1.1547, 0.016, 6, 0x807b76); b.cyl(RUE * 1.1547, RUE * 1.1547, 0.0255, 6, sol);
@@ -133,31 +145,26 @@ export function createPlan(kit, makeLocal) {
       sol(P, col, { h = 0.004, mat = 'solid', garde = true } = {}) { const q = couper(P, bordSol, N); prisme(b, q, terre ? FOND : 0.02, typeof h === 'function' ? h : Y + h, col, mat); if (garde && q.length) pris.push(q); },
       /** Une rivière entre deux quais, d'amont en aval (pts, w : voir cours). */
       eau(ligne, larg, { col = 0x3f93b8, quai = 0xcfc6b2, estuaire = null } = {}) { // (estuaire : [z0, z1], où elle descend jusqu'à la mer)
-        const [pts, w] = cours(ligne, larg), Q = bande(pts, w), bord = pente(EAU, 0.012), nue = estuaire ? (x, z) => bord(x, z) - (EAU - MER) * Math.max(0, Math.min(1, (z - estuaire[0]) / (estuaire[1] - estuaire[0]))) : bord, rive = (s, d) => w.map((x) => s * (x / 2 + d)); let l = 0;
-        Q.forEach((q, i) => {
-          prisme(b, q, null, nue, col, 'water'); prisme(b, q, 0, (x, z) => nue(x, z) - 0.0045, 0x2c6f8f); pris.push(q);
-          eaux.push({ q, y: q.map(([x, z]) => nue(x, z)), de: l, a: l += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) }); // (l : le chemin de l'eau, pour le courant du jeu)
-        });
-        for (const s of [-1, 1]) for (const q of bande(pts, 0.012, rive(s, 0.006))) { prisme(b, q, PIED, pente(QUAI, 0.015), quai); pris.push(q); }
-        for (const s of [-1, 1]) voies.push({ pts: bande(pts, 0.001, rive(s, 0.034)).flatMap((q, i, t) => (i === t.length - 1 ? [q[0], q[3]] : [q[0]])), w: 0.036, cotes: [s] }); // (des façades sur les quais)
+        const [pts, w] = cours(ligne, larg), Q = bande(pts, w), rang = fleuves.length, bord = pente(EAU, 0.02), nue = estuaire ? (x, z) => bord(x, z) - (EAU - MER) * Math.max(0, Math.min(1, (z - estuaire[0]) / (estuaire[1] - estuaire[0]))) : bord, rive = (s, d) => w.map((x) => s * (x / 2 + d));
+        for (const q of Q) { if (opts.mer !== false) { prisme(b, q, null, (x, z) => nue(x, z) - rang * 0.0004, col, 'water'); prisme(b, q, 0, (x, z) => nue(x, z) - 0.0045, 0x2c6f8f); } pris.push(q); eaux.push({ q, rang }); } // (dans le jeu, l'eau et le lit sont ceux des rivières : Rivers.traverser)
+        fleuves.push(pts.map(([x, z], i) => [x, z, nue(x, z), w[i] / 2]));
+        for (const s of [-1, 1]) for (const q of bande(pts, 0.012, rive(s, 0.006))) { quais.push({ q, rang, quai, haut: (x, z) => bord(x, z) + QUAI }); pris.push(q); }
+        for (const s of [-1, 1]) voies.push({ pts: bande(pts, 0.001, rive(s, 0.034)).flatMap((q, i, t) => (i === t.length - 1 ? [q[0], q[3]] : i % 5 ? [] : [q[0]])), w: 0.036, cotes: [s] }); // (des façades sur les quais)
       },
       /** La mer d'une ville côtière : un polygone convexe ; rives : les lignes de quai ; facades : des immeubles sur ces quais. */
       mer(P, col = 0x2f8fbf, rives = [], { facades = false } = {}) {
-        for (const l of rives) { for (const q of bande(l, 0.012)) prisme(b, couper(q, 0.798, N), FOND, QUAI, 0xcfc6b2); if (facades) voies.push({ pts: l, w: 0.07, cotes: [-1, 1] }); }
+        for (const l of rives) { for (const q of bande(l, 0.012)) prisme(b, couper(q, 0.798, N), FOND, EAU + QUAI, 0xcfc6b2); if (facades) voies.push({ pts: l, w: 0.07, cotes: [-1, 1] }); }
         const c = couper(P, 0.8, N); if (opts.mer !== false) { prisme(b, c, null, MER, col, 'water'); prisme(b, c, null, MER - 0.0045, 0x2a7da6); } pris.push(c);
       },
-      /** Là où deux eaux se rejoignent : l'eau passe sur les murets qui s'y croisent. */
-      confluent(x, z, r, col = 0x3f93b8) { const c = couper(disque(x, z, r, 14), BORD); prisme(b, c, 0.02, QUAI + 0.001, 0x2c6f8f); prisme(b, c, 0.02, QUAI + 0.0055, col, 'water');
-        for (let i = 1; i < c.length - 1; i += 2) { const q = [c[(i + 2) % c.length], c[i + 1], c[i], c[0]]; eaux.push({ q, y: [0, 0, 0, 0].map(() => QUAI + 0.0055), de: 0.5, a: 0.5, calme: true }); } },
       /** Une rue ; arbres : un alignement de chaque côté. */
       rue(pts, w = 0.044, { col = 0x7c7873, arbres = false, axe = true, facades = true } = {}) {
         for (const q of bande(pts, w + 0.014)) { const c = couper(q, bordSol, N); prisme(b, c, 0.02, Y + 0.002, 0xe2ddd0); if (c.length) pris.push(c); }
         for (const q of bande(pts, w)) prisme(b, couper(q, bordSol, N), 0.02, Y + 0.0055, col);
-        if (axe) for (const q of bande(pts, 0.003)) prisme(b, couper(q, bordSol, N), 0.02, Y + 0.008, 0xf0e9d8);
+        if (axe) for (const q of bande(pts, 0.003)) prisme(b, couper(q, Math.min(bordSol, 0.7), N), 0.02, Y + 0.008, 0xf0e9d8);
         chaussees.push(...pts); if (facades) voies.push({ pts, w: w + 0.014, cotes: [-1, 1] });
         if (arbres) pts.slice(1).forEach((q, i) => {
           const p = pts[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / L, dz = (q[1] - p[1]) / L;
-          for (let t = 0.03; t < L; t += 0.06) for (const s of [-1, 1]) { const x = p[0] + dx * t - dz * s * (w / 2 + 0.012), z = p[1] + dz * t + dx * s * (w / 2 + 0.012); if (dedans([[x, z]]) && !pris.some((P) => P.eau && touche(disque(x, z, 0.01, 5), P))) T(x, z).miniTree(0, 0, 0.55, 0x6f9c3c); }
+          for (let t = 0.03; t < L; t += 0.06) for (const s of [-1, 1]) { const x = p[0] + dx * t - dz * s * (w / 2 + 0.012), z = p[1] + dz * t + dx * s * (w / 2 + 0.012); if (dedans([[x, z]]) && !eaux.some((o) => touche(disque(x, z, 0.012, 5), o.q))) T(x, z).miniTree(0, 0, 0.55, 0x6f9c3c); }
         });
       },
       /** Un lieu : fn(T local) dessinée en (x, z), tournée de ry, à l'échelle s ; w × d : son emprise à l'échelle 1 (d absent : un disque de rayon w). */
@@ -234,7 +241,10 @@ export function createPlan(kit, makeLocal) {
       }
     }
     dessin(v);
-    group.userData.conflits = conflits; group.userData.eaux = eaux; group.userData.acces = N.filter(ouvert); group.userData.entree = rue ? 'anneau' : cote ? null : 'rue';
+    for (const { q, rang, quai, haut } of quais) { // les quais s'arrêtent au bord de la ville (au-delà, les berges de la campagne) et là où une autre eau arrive
+      const [x, z] = [0, 1].map((k) => q.reduce((t, p) => t + p[k], 0) / 4); if (!eaux.some((o) => o.rang !== rang && dansPoly(x, z, o.q))) prisme(b, couper(q, 0.752), PIED, haut, quai);
+    }
+    group.userData.conflits = conflits; group.userData.fleuves = fleuves; group.userData.acces = N.filter(ouvert); group.userData.entree = rue ? 'anneau' : cote ? null : 'rue';
     group.add(b.build(`${id}_geo`));
     return group;
   }

@@ -21,7 +21,7 @@ import { createCatalogue } from './quartiers/catalogue.js';
 import { createTreeLibrary, CATALOG as ARBRES } from './arbres/arbres_forets.js';
 import { CHOIX, DUOS } from './choix.js';
 import { fusionnerForet, fusionnerPlante, fusionnerQuartier } from './fusion.js';
-import { creerRaccords, rubanDeVille } from './raccords.js';
+import { creerRaccords } from './raccords.js';
 import { creerVoies, angleGare } from './voies.js';
 import { creerGens } from './gens.js';
 import { suivreTrajet, ruesAnneau } from './quartiers/villes_plan.js';
@@ -215,8 +215,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       return p;
     }
     const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, t = type(`quartier_${id}_${niveau || ''}_${v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
-    p.t = t; t.ruban ??= rubanDeVille(t.src.userData.eaux) || VIDE;
-    if (t.ruban !== VIDE) { const o = new THREE.Mesh(t.ruban, e.rivers.waterMat); m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); }
+    p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
   };
   // un quartier bâti ou amélioré sort de terre, comme ceux du moteur (it.born)

@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────
 //  Post-traitement : occlusion ambiante (GTAO, qualités Haute/Ultra), arêtes en espace écran (qualité edges), rayons de soleil,
 //  halo (bloom), tonemapping, puis finition : saturation, teinte d'ambiance,
-//  voile (sable/chaleur/froid), ondulation de chaleur, vignette, grain.
+//  voile (sable/chaleur/froid), vignette, grain.
 //  Flou de maquette (objectif à bascule) : net autour du point visé, flou devant et derrière.
 //  Passes regroupées : une passe normales + profondeur pour l'occlusion et les arêtes, flou et rayons ensemble, sortie et finition ensemble.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
-import { U } from './shared.js';
+import { U, CHALEUR } from './shared.js';
 import { EffectComposer } from '../three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from '../three/examples/jsm/postprocessing/ShaderPass.js';
@@ -158,11 +158,11 @@ const FxShader = {
 };
 
 const _v = new THREE.Color(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
-/** Les réglages de la finition : saturation, contraste, teinte d'ambiance, voile, vignette, grain, ondulation de chaleur. */
+/** Les réglages de la finition : saturation, contraste, teinte d'ambiance, voile, vignette, grain. */
 const FINITION = {
   uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
   uSat: { value: 1.08 }, uContrast: { value: 1.06 }, uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmt: { value: 0.08 },
-  uVig: { value: 0.22 }, uGrain: { value: 0.012 }, uHeat: { value: 0 },
+  uVig: { value: 0.22 }, uGrain: { value: 0.012 },
   uVeil: { value: new THREE.Color(1, 1, 1) }, uVeilAmt: { value: 0 }, uSplit: { value: 0.35 },
 };
 
@@ -171,16 +171,10 @@ class FinishPass extends OutputPass {
   constructor() {
     super();
     Object.assign(this.uniforms, THREE.UniformsUtils.clone(FINITION));
-    const f = this.material.fragmentShader, LU = 'gl_FragColor = texture2D( tDiffuse, vUv );', MAIN = 'void main() {', fin = f.lastIndexOf('}');
-    if (!f.includes(LU) || !f.includes(MAIN)) throw new Error('[PostFX] OutputShader de three.js inattendu : finition impossible');
-    this.material.fragmentShader = f.slice(0, fin).replace(MAIN, `uniform float uTime, uSat, uContrast, uTintAmt, uVig, uGrain, uHeat, uVeilAmt, uSplit; uniform vec3 uTint, uVeil; uniform vec2 uRes;
-      ${MAIN}`).replace(LU, `
-      // Ondulation de l'air chaud (déformation, pas de flou), plus forte en bas de l'écran
-      vec2 uv = vUv;
-      float hk = uHeat * (1.2 - vUv.y);
-      uv.x += sin(vUv.y * 140.0 + uTime * 6.0) * 0.0011 * hk + sin(vUv.y * 61.0 - uTime * 3.7) * 0.0008 * hk;
-      uv.y += cos(vUv.x * 90.0 + uTime * 4.3) * 0.0006 * hk;
-      gl_FragColor = texture2D( tDiffuse, uv );`) + `
+    const f = this.material.fragmentShader, MAIN = 'void main() {', fin = f.lastIndexOf('}');
+    if (!f.includes(MAIN)) throw new Error('[PostFX] OutputShader de three.js inattendu : finition impossible');
+    this.material.fragmentShader = f.slice(0, fin).replace(MAIN, `uniform float uTime, uSat, uContrast, uTintAmt, uVig, uGrain, uVeilAmt, uSplit; uniform vec3 uTint, uVeil; uniform vec2 uRes;
+      ${MAIN}`) + `
       vec3 col = gl_FragColor.rgb;
       vec2 d = vUv - 0.5; float r2 = dot(d, d);
       float l = dot(col, vec3(0.299, 0.587, 0.114));
@@ -260,9 +254,8 @@ export class PostFX {
       fu.uSat.value = amb.sat;
       fu.uTint.value.copy(amb.tint);
       const W = this.e.weather?.s;
-      fu.uHeat.value = W?.heat ?? 0;
       if (W) {
-        const dust = W.dust, heat = W.heat, frost = W.frost, n = amb.night;
+        const dust = W.dust, heat = W.heat * CHALEUR, frost = W.frost, n = amb.night;
         const amt = dust * 0.42 + heat * 0.07 + frost * 0.06;
         fu.uVeil.value.setRGB(0, 0, 0)
           .add(_v.setRGB(0.86, 0.64, 0.4).multiplyScalar(dust))
