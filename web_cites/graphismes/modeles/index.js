@@ -70,15 +70,17 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     return [`${b}_n${it.variant + 1}`, `${b}_n3`].find(id => IDS.has(id)) || null;
   }
   // ce que le moteur demande aux modèles (Buildings.js) : voitures et trams font le tour des quartiers des modèles et des fusions, par leur
-  // rue en anneau, sinon par le trottoir ; un centre-ville n'est pas tourné (le nord en haut : ses fleuves et sa mer sont en face de ceux de la carte)
-  const TOURS = { 0.706: ruesAnneau(0.706), 0.75: ruesAnneau(0.75), 0.77: ruesAnneau(0.77) }, centre = (type) => villes.length > 0 && CATALOG[type].quartier === 'centre';
-  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id]; return id ? { r: f.anneau ? 0.706 : id.startsWith('centre_') ? 0.77 : 0.75, station: f.station, gare: f.gare } : null; };
+  // rue en anneau, sinon par son bord ; un centre-ville n'est pas tourné (le nord en haut : ses fleuves et sa mer sont en face de ceux de la carte)
+  const TOURS = { 0.706: ruesAnneau(0.706), 0.765: ruesAnneau(0.765) }, centre = (type) => villes.length > 0 && CATALOG[type].quartier === 'centre';
+  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id]; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare } : null; };
   e.modeles = {
     modeleDe, ...creerVoies(tour), monde,
     /** Tous les quartiers de ce type et de cette variante sont-ils dessinés ici ? (le moteur n'assemble alors pas les siens) */
     dessine: (type, v) => (CATALOG[type]?.quartier === 'centre' ? v <= 2 && CATALOG[type].epoque === 'moderne' && villes.length > 0 && villes.every(x => IDS.has(idVille(x.nom))) : !!modeleDe({ type, variant: v })), station: (it) => !!tour(it)?.station, gare: (it) => !!tour(it)?.gare,
     rotation: (type) => (DROITS.test(type) || centre(type) ? 0 : null),
-    retoucher(type, v, mod) { retoucher(type, v, mod); const f = v <= 2 && CATALOG[type]?.traverse && (centre(type) ? { r: 0.77 } : tour({ type, variant: v })); if (f) mod.rues = TOURS[f.r]; },
+    retoucher(type, v, mod) { retoucher(type, v, mod); const f = v <= 2 && CATALOG[type]?.traverse && (centre(type) ? { r: 0.765 } : tour({ type, variant: v })); if (f) mod.rues = TOURS[f.r]; },
+    /** Un quartier où l'on ne roule pas d'un côté à l'autre (sauf les bus) : on y entre, et on fait demi-tour. */
+    impasse: (it) => { const f = tour(it); return !!f && f.r !== 0.706; }, place: (c, v) => raccords.place(c, v),
     /** La hauteur du modèle posé sur la case c (0 : dessiné par le moteur). */
     hauteur: (c) => { const q = quartiers.get(c.i); return q ? new THREE.Box3().setFromObject(q.p.t.src).max.y : 0; },
     poses: () => nPoses, types: () => new Set([...utilises, ...[...types.keys()].map(k => k.replace(/^(quartier|q)_/, '').replace(/_\d+$/, ''))]).size,
@@ -221,7 +223,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const pousses = new Map(), POUSSE = 0.9, MP = new THREE.Matrix4(), MH = new THREE.Matrix4();
   const pousser = (p, h) => { MP.multiplyMatrices(p.m, MH.makeScale(1, h, 1)); for (const [b, id] of p.parts) b.setMatrixAt(id, MP); for (const o of p.anim) o.visible = h >= 1; };
   let sale = true, enJeu = false, tourner = false, casesMer = new Set(); // (casesMer : les quartiers de bord de mer dont le modèle laisse entrer la mer, voir Terrain.avecMer)
-  e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { sale = true; }); // (liaisons : la banlieue a changé)
+  e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { sale = true; }); let herbe = e.terrain?.season; e.on('frame', () => { if (e.terrain && e.terrain.season !== herbe) { herbe = e.terrain.season; sale = true; } }); e.on('bus', () => { sale = true; }); // (liaisons : la banlieue a changé)
   function synchroniser() {
     sale = false; let assembles = 0;
     const vus = new Set(), mer = new Set(), aPoser = enJeu ? [...B.items.values()].filter(it => modeleDe(it) && !quartiers.has(it.cell.i)).length : 99;
@@ -237,7 +239,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
-    raccords.refaire([...quartiers.values()].map(q => ({ it: q.it, t: q.p.t })));
+    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne').map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })));
     gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && it.variant <= 3).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
     // la nature et le décor quittent une case bâtie ou traversée par une route, et reviennent quand elle se libère

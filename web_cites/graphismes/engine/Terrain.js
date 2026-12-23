@@ -96,6 +96,7 @@ export class Terrain {
    *  dessinent comme une case d'eau, son modèle apporte le sol et les quais ; pour tout le reste, c'est une case de terre. */
   avecMer(dessiner) {
     const cases = this.grid.cells.filter(c => c.mer).map(c => ({ c, h: c.h, biome: c.biome }));
+    this.terres = new Map(cases.map(({ c, h }) => [c, h])); // (la vraie hauteur de ces cases)
     for (const { c } of cases) { c.h = -0.12; c.biome = 'shallow'; }
     try { dessiner(); } finally { for (const { c, h, biome } of cases) { c.h = h; c.biome = biome; } }
   }
@@ -136,9 +137,12 @@ export class Terrain {
     const grid = this.grid, mb = new MeshBuilder();
     const rng = makeRng(grid.seed + ':terrain');
     const UP = [0, 1, 0], roc = !!grid.terrasses;
-    const tops = new Map(); for (const c of grid.cells) tops.set(c, this.topColor(c, rng));
+    const tops = this.tops = new Map(); /* (la couleur de chaque case, lue par src/modeles/raccords.js) */ for (const c of grid.cells) tops.set(c, this.topColor(c, rng));
     const col = repeindre && this.mesh.geometry.attributes.color, debuts = repeindre ? this.debuts : this.debuts = new Int32Array(grid.cells.length);
-    if (col) mb.out = col.array;
+    if (col) mb.out = col.array; const plates = [];
+    // une petite marche (4 cm) entre deux terres n'a ni flanc ni liseré : la case basse monte en pente douce jusqu'au bord de la haute (sauf d'une case de fleuve à la suivante : l'eau y passe ; this.pentes : gardé pour repeindre, les mêmes sommets)
+    const eaux = new Set((grid.chains || []).flat()), H = (c) => this.terres?.get(c) ?? c.h, douce = (a, b) => !!b && H(a) >= 0 && H(b) >= 0 && Math.abs(H(a) - H(b)) <= 0.06 && !((a.river || eaux.has(a.i)) && (b.river || eaux.has(b.i))) && !a.lava && !b.lava;
+    if (!repeindre) this.pentes = grid.cells.map(c => { if (c.h < 0) return null; const bords = c.n.map(n => (douce(c, n) ? Math.max(c.h, H(n)) : c.h)), coins = c.n.map((n, i) => { const u = c.n[(i + 5) % 6]; return Math.max(c.h, douce(c, n) && (!u || !douce(c, u) || douce(n, u)) ? H(n) : 0, douce(c, u) && (!n || !douce(c, n) || douce(n, u)) ? H(u) : 0); }); return [...bords, ...coins].some(y => y > c.h + 1e-4) || c.n.some(n => douce(c, n) && H(n) < c.h - 1e-4) ? { bords, coins, plats: c.n.map(n => douce(c, n) && (n.h >= 0 || H(n) > c.h + 1e-4)) } : null; });
     for (const [ci, c] of grid.cells.entries()) {
       if (!repeindre) debuts[ci] = 3 * mb.n;
       else if (!VERTS.has(c.biome) && !c.n.some(n => n && VERTS.has(n.biome))) continue; // (ni elle ni ses voisines n'ont de couleur de saison)
@@ -150,11 +154,11 @@ export class Terrain {
       const coin = _coin;
       for (let i = 0; i < 6; i++) {
         const k = coin[i].copy(top); let w = 1;
-        for (let d = 5; d <= 6; d++) { const n = c.n[(i + d) % 6]; if (n && Math.abs(n.h - h) < 0.03) { k.add(tops.get(n)); w++; } }
+        for (let d = 5; d <= 6; d++) { const n = c.n[(i + d) % 6]; if (n && Math.abs(n.h - h) < (n.biome === c.biome ? 0.06 : 0.03)) { k.add(tops.get(n)); w++; } }
         k.multiplyScalar(1 / w);
       }
       // terrasses : le sol s'assombrit au pied d'une case plus haute (ombre de contact)
-      const pied = roc && h >= 0 ? c.n.map(n => !!n && n.h > h + 0.03) : null;
+      const pied = roc && h >= 0 ? c.n.map(n => !!n && n.h > h + 0.06) : null;
       if (pied) for (let i = 0; i < 6; i++) if (pied[(i + 5) % 6] || pied[i]) coin[i].multiplyScalar(0.75);
       const side = _side.set(b.side);
       const sideDark = _sideDark.copy(side).multiplyScalar(0.86);
@@ -168,17 +172,23 @@ export class Terrain {
         const j = (i + 1) % 6, nb = c.n[i];
         const nh = nb ? nb.h : BOTTOM;
         const drop = h - nh;
-        const cliff = drop > 0.03, big = drop > 0.2;
-        const bev = big ? 0.045 : cliff ? 0.025 : 0;
+        const pente = this.pentes[ci], cliff = drop > 0.03 && !pente?.plats[i], big = drop > 0.2;
+        const bev = big ? 0.045 : cliff && drop > 0.06 ? 0.025 : 0;
         const rimK = c.biome === 'volcanic' ? 0.18 : c.h < 0 ? 0 /* pas de liseré sous l'eau : le fond du lagon reste uni */ : big ? 0.88 : 0.6;
-        const rim = cliff ? (pied ? _rim.copy(top).lerp(LISERE, big ? 0.5 : 0.35) : _rim.copy(top).lerp(_c2.setHex(0xffffff), rimK)) : null;
-        mb.soil = cliff ? 0 : SOIL[c.biome] || 0; // à plat, la texture du sol continue jusqu'au bord
-        const o0 = [cx + CORNERS[i][0], h - bev, cz + CORNERS[i][1]];
-        const o1 = [cx + CORNERS[j][0], h - bev, cz + CORNERS[j][1]];
+        const rim = cliff && drop > 0.06 ? (pied ? _rim.copy(top).lerp(LISERE, big ? 0.5 : 0.35) : _rim.copy(top).lerp(_c2.setHex(0xffffff), rimK)) : null;
+        mb.soil = cliff && drop > 0.06 ? 0 : SOIL[c.biome] || 0; // à plat, la texture du sol continue jusqu'au bord
+        const o0 = [cx + CORNERS[i][0], (pente?.coins[i] ?? h) - bev, cz + CORNERS[i][1]];
+        const o1 = [cx + CORNERS[j][0], (pente?.coins[j] ?? h) - bev, cz + CORNERS[j][1]];
         const a = Math.PI / 3 * i;
         const outN = [Math.cos(a), 0, Math.sin(a)];
         const bas0 = pied?.[i] ? _bas0.copy(coin[i]).multiplyScalar(0.55) : null, bas1 = pied?.[i] ? _bas1.copy(coin[j]).multiplyScalar(0.55) : null; // (le bord au pied du flanc voisin, plus sombre)
-        mb.quad(inner[i], inner[j], o1, o0, rim || coin[i], rim || coin[j], rim || bas1 || coin[j], rim || bas0 || coin[i], [outN[0], 1, outN[2]]);
+        if (pente && !cliff) { // (le bord monte vers une voisine un peu plus haute ; près d'un coin, vers celle qui le touche)
+          const e = pente.bords[i], n0 = mb.n, P = (Q, t) => [Q[0][0] + (Q[1][0] - Q[0][0]) * t, 0, Q[0][2] + (Q[1][2] - Q[0][2]) * t], T = [[0, pente.coins[i]], [1 / 12, e], [11 / 12, e], [1, pente.coins[j]]], I = [inner[i], inner[j]], O = [o0, o1];
+          for (let q = 1; q < 4; q++) { const [t0, y0] = T[q - 1], [t1, y1] = T[q], a = P(I, t0), b = P(I, t1), d = P(O, t1), f = P(O, t0); a[1] = b[1] = h; d[1] = y1; f[1] = y0; const c0 = _bas0.copy(coin[i]).lerp(coin[j], t0), c1 = _bas1.copy(coin[i]).lerp(coin[j], t1); mb.quad(a, b, d, f, c0, c1, c1, c0, UP); }
+          mb.soil = 0; if (!col) plates.push([n0, mb.n]); continue; // (l'ombrage du sol à plat : une pente si douce ne fait pas d'arête)
+        }
+        const r0 = pente?.coins[i] > h + 1e-3 ? null : rim, r1 = pente?.coins[j] > h + 1e-3 ? null : rim; // (un coin relevé vers une case plus haute : la couleur du sol, pas une pointe claire)
+        mb.quad(inner[i], inner[j], o1, o0, r0 || coin[i], r1 || coin[j], r1 || bas1 || coin[j], r0 || bas0 || coin[i], [outN[0], 1, outN[2]]);
         mb.soil = 0;
         if (cliff && pied) this.flanc(mb, o0, o1, Math.max(nh - 0.06, BOTTOM), nh, ROCHE[c.biome] ?? 0xa88c6c, outN);
         else if (cliff) {
@@ -192,7 +202,7 @@ export class Terrain {
       }
     }
     if (col) { col.needsUpdate = true; return; }
-    const geo = mb.build();
+    const geo = mb.build(), N = geo.attributes.normal; for (const [a, b] of plates) for (let i = a; i < b; i++) N.setXYZ(i, 0, 1, 0);
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;

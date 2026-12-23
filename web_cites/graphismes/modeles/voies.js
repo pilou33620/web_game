@@ -26,6 +26,8 @@ export const creerVoies = (tour) => ({
     if (a && b) return monde(c, ruesTraversee(cote(c, a), cote(c, b), f.r));
     const k = cote(c, a || b), bout = ruesTraversee(k, k + 1, f.r).slice(0, 3); return monde(c, a ? bout : bout.reverse()); // (terminus : un peu plus loin sur l'anneau)
   },
+  /** Une voiture, d'un côté à l'autre du quartier : la rue en anneau, ou celle du bus (raccords.js). */
+  traversee: (c, a, b) => { const f = c.building && tour(c.building); return f ? monde(c, ruesTraversee(cote(c, a), cote(c, b), f.r)) : null; },
   parGare(c, a, b) {
     if (!c.building || !(a || b) || !tour(c.building)?.gare) return null;
     return monde(c, [...(a ? entree(cote(c, a)) : []), ...(b ? entree(cote(c, b)).reverse() : [])].filter((p, i, l) => !i || p[0] !== l[i - 1][0] || p[1] !== l[i - 1][1]));

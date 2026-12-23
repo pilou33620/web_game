@@ -122,6 +122,7 @@ export class Vehicles {
   setBus(lignes) {
     this.cars = this.cars.filter(c => !c.ligne || void c.g.userData.lots.forEach(L => L.k--));
     for (const cells of lignes) if (cells.length > 1) this.cars.push({ a: cells[0], b: cells[1], k: 1, dir: 1, ligne: cells, t: Math.random(), speed: 0.55, g: this.voiture(this.variante('bus', this.cars.length)) });
+    this.e.emit?.('bus'); // (les quartiers où ils passent : une rue de plus, src/modeles/raccords.js)
   }
 
   meshGeo(geo) {
@@ -268,7 +269,8 @@ export class Vehicles {
   rouler(c, dt, charge) {
     const R = this.e.roads;
     if (c.sa !== R.traces || !c.c) { // (routes redessinées : elle reprend au milieu de sa case)
-      const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (!(c.c.road || c.c.building) || (c.n && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); if (c.p && !this.passe(c.p, c.c)) c.p = null; c.ch = this.chemin(c.c, c.p, c.n); c.d = f * c.ch.L; c.file = null;
+      const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (!(c.c.road || c.c.building) || (c.n && !c.ligne && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); if (c.p && !c.ligne && !this.passe(c.p, c.c)) c.p = null; // (un bus suit sa ligne, même là où les voitures ne passent pas)
+      c.ch = this.chemin(c.c, c.p, c.n); c.d = f * c.ch.L; c.file = null;
     }
     let v = c.urgence ? this.intervenir(c, dt) : c.speed / (1 + charge(c.c));
     for (const [ligne, voie, N, cote] of c.ch.arrets || []) { // un passage à niveau fermé : elle s'arrête à la ligne, ou derrière celles qui attendent
@@ -286,17 +288,29 @@ export class Vehicles {
   /** La case où va la voiture c après c.c (le bus : sa ligne ; les autres : plutôt vers les routes chargées, sans faire demi-tour si elle peut). */
   suivante(c, charge) {
     if (c.ligne) { const i = c.ligne.indexOf(c.c); if (i >= 0) { const k = i + c.dir; if (!c.ligne[k]) c.dir = -c.dir; return c.ligne[i + c.dir] || c.c; } }
+    if (c.p && c.c.building && this.e.modeles?.impasse?.(c.c.building)) return c.p; // (une petite place au bout de l'accès : demi-tour)
     const nbs = c.c.n.filter(x => this.passe(c.c, x)), fwd = nbs.filter(x => x !== c.p), L = fwd.length ? fwd : nbs; let r = Math.random() * L.reduce((s, x) => s + 0.25 + charge(x), 0); return L.find(x => (r -= 0.25 + charge(x)) < 0) || L[0] || c.p || c.c;
   }
   /** Une voiture va-t-elle de a à b en style 'avenues' ? (pas de rue vers un quartier par le lit de son fleuve, ni de voiture sur les sentiers d'une réserve naturelle) */
-  passe(a, b) { const T = this.e.roads.traces; if (b.building && CATALOG[b.building.type]?.quartier === 'reserve') return false; const ok = (r, v) => !r.road || !!T.get(r)?.att.has(r.n.indexOf(v)); return voie(a, b) && ok(a, b) && ok(b, a); }
+  passe(a, b) { const T = this.e.roads.traces, M = this.e.modeles; if (M?.impasse && a.building && b.building && M.impasse(a.building) && M.impasse(b.building)) return false; if (b.building && CATALOG[b.building.type]?.quartier === 'reserve') return false; const ok = (r, v) => !r.road || !!T.get(r)?.att.has(r.n.indexOf(v)); return voie(a, b) && ok(a, b) && ok(b, a); }
   /** Le chemin dans la case c, de a (null : du milieu) à b : { P : [x, z, y]…, s, L }. */
   chemin(c, a, b) {
     const T = c.road && b !== c && trajet(this.e.roads, c, a, b); if (T) return T;
-    const W = demiLargeurRoute(), y = c.h + 0.026 - YAUTO, vers = (v) => (v && v !== c && this.rueVers(c, v)) || [[c.x, c.z], [(c.x + (v || c).x) / 2, (c.z + (v || c).z) / 2]], pts = [...(a ? [...vers(a)].reverse() : []), ...vers(b)].filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-3);
+    const M = c.building && this.e.modeles, q = M?.place && a === b && a ? M.place(c, a) : null; if (q) return this.demiTour(c, a, q);
+    const W = demiLargeurRoute(), y = c.h + 0.026 - YAUTO, tour = M?.traversee && a && b && a !== b && M.traversee(c, a, b), va = (P, v) => P && Math.hypot(P.at(-1)[0] - (c.x + v.x) / 2, P.at(-1)[1] - (c.z + v.z) / 2) < 0.3 && P, /* (un quartier sans rue de ce côté : tout droit, pas jusqu'à la rue d'un autre) */ vers = (v) => (v && v !== c && va(this.rueVers(c, v), v)) || [[c.x, c.z], [(c.x + (v || c).x) / 2, (c.z + (v || c).z) / 2]], pts = (tour || [...(a ? [...vers(a)].reverse() : []), ...vers(b)]).filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-3);
     if (pts.length < 2) pts.push([pts[0][0] + 0.01, pts[0][1]]);
     const P = pts.map((p, i) => { const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * W / 2, p[1] + (r[0] - q[0]) / l * W / 2, y]; });
-    const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, s, L: Math.max(0.02, s.at(-1)) };
+    if (M) for (const [v, i, j] of [[b, P.length - 1, P.length - 2], [a, 0, 1]]) if (v && v !== c && v.h > c.h + 0.01) { // (le sol monte vers un voisin plus haut : voir raccords.js)
+      const d = (p) => ((p[0] - c.x) * (v.x - c.x) + (p[1] - c.z) * (v.z - c.z)) / Math.hypot(v.x - c.x, v.z - c.z), A = P[j], B = P[i], u = (0.77 - d(A)) / (d(B) - d(A)); B[2] += v.h - c.h; if (u > 0.05 && u < 0.95) P.splice(Math.max(i, j), 0, [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, y]);
+    }
+    return this.mesure(P);
+  }
+  mesure(P) { const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, s, L: Math.max(0.02, s.at(-1)) }; }
+  /** Entrer dans la case c depuis v, tourner autour de la petite place au bout de l'accès (à r du centre, en décrivant un rond de rayon R) et ressortir. */
+  demiTour(c, v, [r, R]) {
+    const l = Math.hypot(v.x - c.x, v.z - c.z), nx = (v.x - c.x) / l, nz = (v.z - c.z) / l, o = demiLargeurRoute() / 2, y = c.h + 0.03 - YAUTO, bord = v.road ? Math.max(v.h, c.h) + 0.0165 - YAUTO : Math.max(v.h, c.h) + 0.031 - YAUTO;
+    const m = Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (0.25 + i * 1.5 / 8); return [r + Math.cos(a) * R, -Math.sin(a) * R, y]; });
+    return this.mesure([[0.88, -o, bord], [0.806, -o, y], ...m, [0.806, o, y], [0.88, o, bord]].filter(([d], i, L) => i === 0 || i === L.length - 1 || d < 0.83).map(([d, w, h]) => [c.x + nx * d - nz * w, c.z + nz * d + nx * w, h]));
   }
 
   update(dt, t) {
