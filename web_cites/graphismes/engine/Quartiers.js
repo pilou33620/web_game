@@ -521,12 +521,13 @@ const NAGEUR = (c) => geoDe(g => { g.ball(0.008, 0xf0c8a0); g.box(0.02, 0.004, 0
 //   Les époques passées dont la ligne a un `g` (genre d'îlots) sont dessinées par QuartiersPasse.js, sur le modèle des modernes ; les autres
 //   (centre de 1789, canal, barrage, embarcadère, eau et place du chef des Antiques) gardent leur dessin d'origine.
 const QUAIS = [[[-0.8, -0.3], [0.8, -0.3]], [[-0.8, 0.3], [0.8, 0.3]]]; // les deux rues de quai le long du canal
+const RIVES = [-0.29, 0.29].map(x => [[x, -0.66], [x, 0.66]]); // les deux rues le long du barrage
 export const QUARTIERS = [
   { id: 'centre', nom: 'Centre-ville', couleur: 0xd8b04a, par: {
     gaulois: { n: 'Cœur de l’oppidum', c: { k: 'chef', v: 4 }, rc: 0.27, mur: true, g: 'ville', sol: 'terre', coins: ['marcheG', 'sanctuaire', 'taverne', 'longue', 'grenier', 'forge'], vif: [9, 3] },
     romain: { n: 'Forum de la cité', c: { k: 'forum', v: 4 }, rc: 0.29, mur: true, g: 'ville', coins: ['temple', 'theatre', 'macellum', 'thermes'], vif: [10, 3] },
     xviii: { c: { k: 'cathedrale', v: 1 }, rc: 0.28, mur: true, g: 'ville', coins: [{ k: 'hotel', v: 4 }, 'marche', 'fontaine', 'hotel_particulier'], vif: [10, 3] },
-    empire: { c: { k: 'hotel', v: 4 }, r: ['maison_pierre', 'maison', 'marche', 'fontaine', 'maison_pierre', 'puits'] },
+    empire: { c: { k: 'hotel', v: 4 }, rc: 0.29, mur: true, g: 'ville', coins: ['cathedrale', 'marche', 'fontaine', 'theatre'], vif: [10, 3] },
     industrie: { c: { k: 'hotel', v: 4 }, rc: 0.29, mur: true, g: 'ville', coins: ['cathedrale', 'marche', 'banque', 'theatre'], vif: [10, 4] },
     moderne: { r: ['n:gratteciel', 'n:gratteciel', 'n:gratteciel', 'n:gratteciel', 'n:gratteciel', 'n:gratteciel'], R: 0.4 } } }, // (moderne : les tours serrées autour du carrefour, la ville plus basse vers le bord)
   { id: 'campus', nom: 'Campus', couleur: 0x4a8fd8, par: {
@@ -582,8 +583,8 @@ export const QUARTIERS = [
   { id: 'spatioport', nom: 'Spatioport', couleur: 0x3a3a5a, par: {
     moderne: { rues: 'acces', d: 'fuseeSurPas', p: [['m:fusee', 0, 0.15, 0.36], ['m:dome', -0.5, -0.42, 0.28], ['m:antennes', 0.5, -0.42, 0.28]] } } },
   { id: 'aqueduc', nom: 'Aqueduc', couleur: 0x3ac0c8, par: {
-    gaulois: { n: 'Conduite d’eau', d: 'conduiteBois', p: [['hutte', -0.45, 0.42, 0.3], ['grenier', 0.45, 0.42, 0.3]] },
-    romain: { d: 'fontaineRomaine', p: [['aqueduc', 0, -0.08, 0.62], ['domus', -0.58, 0.4, 0.28, 0.4], ['insula', 0.58, 0.4, 0.28, -0.4]] },
+    gaulois: { n: 'Conduite d’eau', d: 'conduiteBois', g: 'eau', sol: 'herbe', j: [0, 0], p: [['longue', 0, 0.42, 0.32], ['grenier', 0.45, 0.3, 0.28], ['sanctuaire', 0, -0.48, 0.3]] },
+    romain: { d: ['arcadesPierre', 'fontaineRomaine'], g: 'eau', j: [0, 0], p: [['thermes', 0, 0.36, 0.3], ['domus', -0.46, 0.28, 0.3, 1.05], ['temple', 0.46, 0.28, 0.28, -1.05]] },
     xviii: { n: 'Aqueduc et fontaines', d: 'arcadesPierre', g: 'eau', j: [0, 0], p: [['fontaine', 0, 0.36, 0.42], ['puits', -0.42, 0.3, 0.3], ['jardin', 0.45, 0.3, 0.34]] },
     moderne: { n: 'Château d’eau et réseau', p: [['w:chateau', 0, 0, 0.5], ['w:pompage', -0.48, 0.3, 0.32], ['w:potab', 0.48, -0.3, 0.34], ['w:reservoir', 0.42, 0.42, 0.3], ['n:immeuble', -0.42, -0.45]] } } },
   { id: 'residentiel', nom: 'Quartier résidentiel', couleur: 0x9ad06a, par: {
@@ -593,7 +594,7 @@ export const QUARTIERS = [
     industrie: { c: 'jardin', rc: 0.24, g: 'res', coins: ['eglise', null, 'ecole'] },
     moderne: { c: 'n:immeuble', r: ['n:immeuble', 'n:maison', 'n:immeuble', 'n:immeuble', 'n:maison', 'n:immeuble'] } } },
   { id: 'gouvernement', nom: 'Place du gouvernement', couleur: 0xb07a3a, par: {
-    gaulois: { n: 'Place du chef', c: { k: 'chef', v: 4 }, r: ['-', 'tour', null, 'sanctuaire', null, 'longue'], d: 'drapeaux' },
+    gaulois: { n: 'Place du chef', c: { k: 'chef', v: 4 }, rc: 0.31, d: 'gardes', g: 'noble', sol: 'terre', coins: ['tour', 'sanctuaire', 'longue', 'tour'] },
     romain: { n: 'Forum du gouverneur', c: { k: 'forum', v: 4 }, rc: 0.33, g: 'noble', coins: ['temple', 'villa', 'domus', 'temple'] },
     xviii: { n: 'Place royale', c: 'palais', rc: 0.34, d: 'gardes', g: 'noble', coins: ['statue', 'jardin', 'hotel_particulier', 'fontaine'] },
     empire: { c: 'palais', rc: 0.34, d: 'gardes', g: 'noble', coins: ['statue', 'jardin', 'hotel', 'fontaine'] },
@@ -604,12 +605,12 @@ export const QUARTIERS = [
     xviii: { n: 'Quartier des ambassades', c: 'jardin', g: 'noble', sol: 'herbe', coins: [{ k: 'hotel_particulier', col: '#c0392b' }, { k: 'hotel_particulier', col: '#2a8a4a' }, { k: 'hotel_particulier', col: '#e0b020' }, 'fontaine'] },
     moderne: { c: 'n:gratteciel', r: ['n:immeuble', null, 'n:immeuble', null, 'n:immeuble', null], d: 'mats' } } },
   { id: 'canal', nom: 'Canal', couleur: 0x3a9ad0, par: {
-    romain: { n: 'Fossa (canal romain)', rues: 'acces', d: 'canal', v: QUAIS, p: [['domus', -0.45, -0.45, 0.3], ['insula', 0.45, 0.45, 0.3], ['macellum', 0.45, -0.45, 0.3]] },
-    xviii: { n: 'Canal à écluse', rues: 'acces', d: 'canal', v: QUAIS, p: [['entrepot', -0.45, -0.45, 0.3], ['taverne', 0.45, 0.45, 0.3], ['maison_pierre', 0.45, -0.45, 0.28]] },
+    romain: { n: 'Fossa (canal romain)', rues: 'acces', d: 'canal', v: QUAIS, g: 'com', p: [['macellum', 0, -0.52, 0.34], ['temple', 0, 0.52, 0.3, Math.PI]] },
+    xviii: { n: 'Canal à écluse', rues: 'acces', d: 'canal', v: QUAIS, g: 'com', p: [['entrepot', 0, -0.52, 0.34], ['taverne', 0, 0.52, 0.32, Math.PI]] },
     moderne: { rues: 'acces', d: 'canal', v: QUAIS, p: [['n:immeuble', -0.45, -0.45], ['m:usine', 0.45, -0.45, 0.3], ['n:immeuble', 0.45, 0.45]] } } },
   { id: 'barrage', nom: 'Barrage', couleur: 0x6a8aa0, par: {
-    romain: { n: 'Barrage romain', rues: 'acces', d: 'barrage', p: [['moulin', 0.48, 0.4, 0.32], ['domus', -0.52, 0.35, 0.3], ['insula', -0.52, -0.35, 0.3], ['pistrinum', 0.52, -0.35, 0.28]] },
-    xviii: { n: 'Barrage et moulins', rues: 'acces', d: 'barrage', p: [['scierie', 0.48, 0.4, 0.3], ['forge', -0.48, 0.4, 0.3], ['maison_pierre', 0.52, -0.38, 0.28], ['entrepot', -0.52, -0.38, 0.3]] },
+    romain: { n: 'Barrage romain', rues: 'acces', d: 'barrage', v: RIVES, g: 'ind', sol: 'terre', p: [['pistrinum', 0.5, 0.16, 0.32, -Math.PI / 2], ['thermes', -0.5, -0.16, 0.3, Math.PI / 2]] },
+    xviii: { n: 'Barrage et moulins', rues: 'acces', d: 'barrage', v: RIVES, g: 'ind', sol: 'terre', p: [['forge', 0.5, 0.16, 0.32, -Math.PI / 2], ['tisserand', -0.5, -0.16, 0.32, Math.PI / 2]] },
     moderne: { n: 'Barrage hydroélectrique', p: [['e:barrage', 0, 0, 0.72]] } } },
   { id: 'reserve', nom: 'Réserve naturelle', couleur: 0x3a8a3a, par: {
     gaulois: { n: 'Forêt sacrée', d: 'grandeForet', rues: false, g: 'foret', sol: 'herbe' },
@@ -647,7 +648,7 @@ export const QUARTIERS = [
   { id: 'gare', nom: 'Gare', couleur: 0x2f5f9f, par: {
     xviii: { n: 'Relais de poste', c: 'haras', rc: 0.3, g: 'ecurie', sol: 'terre', coins: ['taverne', 'puits', 'hotel_particulier', 'grenier'], vif: [6, 7] },
     empire: { n: 'Poste et télégraphe Chappe', c: 'd:telegraphe', rc: 0.2, cs: 0.68, g: 'ecurie', sol: 'terre', coins: ['haras', 'taverne', 'comptoir', 'haras'], vif: [6, 7] },
-    industrie: { n: 'Embarcadère du chemin de fer', p: [['gare', 0, -0.05, 0.5], ['entrepot', -0.45, -0.5, 0.28], ['taverne', 0.45, -0.5, 0.26]] }, moderne: { rues: false, d: 'gare' } } }, // (1816 : la gare des débuts, sa locomotive à vapeur) // (pas de rues : la voie ferrée du jeu arrive par le milieu d'un côté, voir DECOR.gare)
+    industrie: { n: 'Embarcadère du chemin de fer', c: 'gare', rc: 0.36, g: 'ind', coins: ['entrepot', 'taverne', 'forge', 'comptoir'], vif: [8, 6] }, moderne: { rues: false, d: 'gare' } } }, // (1816 : la gare des débuts, sa locomotive à vapeur) // (pas de rues : la voie ferrée du jeu arrive par le milieu d'un côté, voir DECOR.gare)
   { id: 'agricole', nom: 'Quartier agricole', couleur: 0xb8862e, par: {
     gaulois: { n: 'Champs et greniers', c: 'ferme', rc: 0.26, g: 'agri', sol: 'herbe', coins: ['grenier', null, 'longue', null, 'grenier'], vif: [4, 4] },
     romain: { n: 'Domaine de la villa', c: 'villa', rc: 0.29, g: 'agri', sol: 'herbe', coins: ['pistrinum', null, 'domus'], vif: [4, 4] },

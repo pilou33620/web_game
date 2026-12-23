@@ -350,7 +350,7 @@ function arc(ra, k) { const pts = [], sens = k <= 3 ? 1 : -1, n = k <= 3 ? k : 6
 
 export function construirePasse(q, s, ep, rng, niveau, liens) {
   if (ep === 'ancien') ep = 'lumieres'; // (1700 et 1750 : un seul XVIIIe siècle)
-  const m = M(), g = s.g, W = demiLargeurRoute(), pris = [], voies = [], traverse = s.rues !== false, L = traverse ? liens : 0; m.height = 0.2;
+  const m = M(), g = s.g, W = demiLargeurRoute(), pris = [], voies = [], traverse = s.rues !== false && s.rues !== 'acces', L = traverse ? liens : 0; m.height = 0.2;
   solPasse(m, SOLS[s.mur ? 'herbe' : s.sol || 'pave'][ep], q.cote, q.id.length); if (s.mur) m.body.hexp(AMUR / C30, 0.002, SOLS[s.sol || 'pave'][ep], { y: Y0 }); // (hors des murs, l'herbe du glacis)
   /** Pose un sujet (un bâtiment du moteur ou un décor), pour qu'il tienne dans le rayon r. */
   const sujet = (cle, x, z, r, ry, k = 0, ech) => { // (ech : son échelle, à la place du rayon r)
@@ -375,7 +375,7 @@ export function construirePasse(q, s, ep, rng, niveau, liens) {
     }
   } else { // les sujets posés à la main, des rues en étoile depuis j
     const j = s.j || [0, 0]; (s.p || []).slice(0, 1 + niveau * 2).forEach(([cle, x, z, ech, ry = 0], k) => sujet(cle, x, z, 0, ry, k, ech));
-    if (s.rues !== false) { m.liens = L; for (let k = 0; k < 6; k++) if (L >> k & 1 && !(k === 4 && decors.includes('amenee'))) { const b = [Math.sin((k + 0.5) * PI3) * BORD, Math.cos((k + 0.5) * PI3) * BORD]; rue(m, ep, ...j, ...b); (m.rues ||= []).push([j, b]); voies.push(Object.assign([j, b], { w: W + 0.012 })); } if (L) m.body.cyl(0.05, 0.05, 0.006, 12, rueDe(ep).c, { x: j[0], y: Y0, z: j[1] }); }
+    if (traverse) { m.liens = L; for (let k = 0; k < 6; k++) if (L >> k & 1 && !(k === 4 && decors.includes('amenee'))) { const b = [Math.sin((k + 0.5) * PI3) * BORD, Math.cos((k + 0.5) * PI3) * BORD]; rue(m, ep, ...j, ...b); (m.rues ||= []).push([j, b]); voies.push(Object.assign([j, b], { w: W + 0.012 })); } if (L) m.body.cyl(0.05, 0.05, 0.006, 12, rueDe(ep).c, { x: j[0], y: Y0, z: j[1] }); }
     for (const v of s.v || []) { rue(m, ep, ...v[0], ...v[1]); voies.push(Object.assign([...v], { w: W + 0.012 })); }
   }
   const rcoin = s.rcoin ?? 0.165, dcoin = s.mur ? 0.575 : 0.625; // les autres sujets, dans les coins de la case (1, 3 puis tous)
