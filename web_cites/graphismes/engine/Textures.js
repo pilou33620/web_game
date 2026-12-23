@@ -149,11 +149,13 @@ export const TEX_CHOIX = {
   bati: `{
       float mx = max(c0.r, max(c0.g, c0.b)), st = (mx - min(c0.r, min(c0.g, c0.b))) / max(mx, 1e-3), lu = dot(c0, vec3(0.3, 0.59, 0.11));
       if (c0.b > c0.g * 5.0 && c0.b > c0.r * 5.0) { txL = ${L.vitre}; txK = 1.0; } // panneaux solaires (bleu vif) : cellules sous verre
+      else if (c0.b > c0.r * 2.5 && c0.b > c0.g * 1.15 && lu > 0.15 && n.y > 0.95) { txL = -1.0; }  // l'eau des bassins : lisse (des dalles s'y voyaient)
       else if (n.y > 0.95) {                                                // dessus : pelouses, bitume (rues, toits sombres), dalles
         if (c0.g > c0.r * 1.15 && c0.g > c0.b * 1.15) { txL = ${L.herbe}; txK = 0.8; }
         else if (lu < 0.3 && st < 0.3) { txL = ${L.asphalte}; txK = 0.8; }
         else { txL = ${L.beton}; txK = 0.8; }
-      } else if (n.y > 0.3) { txL = st < 0.12 ? ${L.tole} : ${L.tuile}; txK = 1.0; } // toits en pente : tuiles (ardoises si bleutées), tôle si grise
+      } else if (n.y > 0.3 && ((c0.g > c0.r * 1.12 && c0.g > c0.b * 1.8) || (lu > 0.3 && c0.b > c0.g * 1.1 && c0.r > c0.g * 1.2))) { txL = -1.0; } // feuillages et arbres en fleurs : pas de tuiles
+      else if (n.y > 0.3) { txL = st < 0.12 ? ${L.tole} : ${L.tuile}; txK = 1.0; } // toits en pente : tuiles (ardoises si bleutées), tôle si grise
       else if (n.y > -0.3) {                                                // façades
         if (c0.b > c0.r * 1.15 && c0.b >= c0.g * 0.95 && lu > 0.2) { txL = ${L.vitre}; txK = 1.0; }
         else if (st > 0.35 && c0.r > c0.g * 1.3 && c0.g >= c0.b && lu < 0.4) { txL = ${L.brique}; txK = 1.0; }

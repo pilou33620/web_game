@@ -128,8 +128,9 @@ export function createKit(THREE) {
     metal: stdMat('Mat_Metal', { roughness: 0.36, metalness: 0.58 }),
     foliage: stdMat('Mat_Feuillage', { roughness: 0.84, metalness: 0.02, flatShading: false }),
     doubleSide: stdMat('Mat_Double', { roughness: 0.76, metalness: 0.02, doubleSide: true }),
+    verriere: stdMat('Mat_Verriere', { roughness: 0.55, metalness: 0.05, transparent: true, opacity: 0.5, doubleSide: true }), // (les grands toits de verre : mats, sans l'éblouissement du soleil)
     glass: stdMat('Mat_Verre', { roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.58, doubleSide: true }),
-    water: stdMat('Mat_Eau', { roughness: 0.18, metalness: 0.12, transparent: true, opacity: 0.82 }),
+    water: stdMat('Mat_Eau', { roughness: 0.42, metalness: 0, transparent: true, opacity: 0.82 }),
     smoke: stdMat('Mat_Fumee', { roughness: 0.96, metalness: 0.0, transparent: true, opacity: 0.72 }),
     soil: stdMat('Mat_Sol', { roughness: 0.92, metalness: 0.0 }),
     cliff: stdMat('Mat_Falaise', { roughness: 0.88, metalness: 0.0 }),
@@ -354,6 +355,9 @@ export function createKit(THREE) {
         // Large baie vitrée RDC
         const pWin1 = loc(w * 0.14, d * 0.503);
         b.box(w * 0.56, h1 * 0.68, 0.012, PAL.windowCool, { x: pWin1.x, y: y + h1 * 0.12, z: pWin1.z, ry }, 'glass');
+        // Des fenêtres à l'arrière et sur les côtés (sinon, vue de dos, la maison est un bloc blanc)
+        const fenetres = (cx, cz, lw, ld, y0, hh) => { for (const k of [-0.24, 0.24]) { const p = loc(cx + lw * k, cz - ld * 0.503); b.box(lw * 0.26, hh * 0.5, 0.008, PAL.windowCool, { x: p.x, y: y0 + hh * 0.26, z: p.z, ry }, 'winWarm'); } for (const s of [-1, 1]) { const p = loc(cx + s * lw * 0.503, cz); b.box(0.008, hh * 0.5, ld * 0.36, PAL.windowCool, { x: p.x, y: y0 + hh * 0.26, z: p.z, ry }, 'winWarm'); } };
+        fenetres(0, 0, w, d, y, h1); if (!o.singleStory) fenetres(-w * 0.06, -d * 0.06, w * 0.84, d * 0.82, y + h1, h2);
         // Dalle intermédiaire en débord
         b.box(w + 0.022, 0.016, d + 0.028, PAL.wallWhite, { x, y: y + h1 - 0.006, z, ry });
         // Étage légèrement en retrait (volume moderne)

@@ -12,6 +12,7 @@ import { CATALOG } from '../engine/Buildings.js';
 import { Geo } from '../engine/models.js';
 import { makeRng } from '../engine/noise.js';
 import { surfaceMaterial, SAISON } from '../engine/shared.js';
+import { trottoirs } from '../engine/Avenues.js';
 
 const TAILLE = 0.031, PRES = 15, MAX = 1400, ENGINS = 160, PAS = 0.02, N = 84, DEMI = N * PAS / 2; // (la taille d'un adulte : un peu plus que nature, pour qu'on le voie)
 // ── Où marcher ───────────────────────────────────────────────
@@ -149,7 +150,7 @@ export function creerGens(e, monde) {
   foule.customDepthMaterial = animer(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false); foule.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const parc = new THREE.InstancedMesh(engin(), e.buildings.bodyMat.userData.plain || e.buildings.bodyMat, ENGINS); parc.name = 'engins'; parc.count = 0; parc.frustumCulled = false; parc.castShadow = true; parc.userData.noAO = true; parc.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parc.setColorAt(0, new THREE.Color(1, 1, 1));
   monde.add(foule, parc);
-  const sols = new WeakMap(), villages = new Map(), c = new THREE.Color(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), champ = new THREE.Frustum(), M4 = new THREE.Matrix4(); let liste = [], actifs = [], sale = true, attente = 0;
+  const sols = new WeakMap(), villages = new Map(), c = new THREE.Color(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), champ = new THREE.Frustum(), M4 = new THREE.Matrix4(); let liste = [], actifs = [], sale = true, attente = 0, version = 0, dessin = null; const ICI = { x: 0, z: 0, h: 0 };
 
   /** Le sol du quartier q, s'il est prêt (un seul calcul par image : quelques millisecondes). */
   function solPour(q) {
@@ -159,12 +160,20 @@ export function creerGens(e, monde) {
     if (t) { parts = []; const inv = t.src.matrixWorld.clone().invert(); t.src.updateMatrixWorld(true); t.src.traverse((o) => { if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p; p = p.parent) if (t.garde.has(p)) return; parts.push({ geo: o.geometry.clone().applyMatrix4(M4.multiplyMatrices(inv, o.matrixWorld)), eau: /eau|water|mer/i.test(o.material.name || '') }); }); }
     const anneau = t?.src.userData.entree === 'anneau', s = solDe(parts, makeRng('sol'), anneau ? 0.655 : 0.75, t?.src.userData.rails, t ? [...t.garde].map(o => o.userData.trajet).filter(Boolean) : []); if (t) for (const p of parts) p.geo.dispose(); sols.set(cle, s); return s;
   }
+  /** Les passants d'une case de route : sur ses trottoirs, d'une case à l'autre, et sur les quais de sa station de tram. */
+  function peuplerRue({ it, rue }) {
+    const rng = makeRng('rue' + it.cell.i), gens = [], pose = poseur(gens, rng);
+    for (const { P, tram } of rue.chemins) { const tr = tracer(P), n = Math.min(tram ? 14 : 6, Math.ceil(tr.L * (tram ? 5 : 2.4))); for (let k = 0; k < n; k++) { const r = rng.pick([PROMENEUR, PROMENEUR, CHALAND, VOYAGEUR, COSTUME, COUREUR]); pose(r, { trajet: tr, serre: true, ph: rng() * 400 }); } }
+    for (const [x, z, y, a] of rue.quais || []) if (rng() < 0.6) pose(rng() < 0.7 ? ATTEND : VOISINS, { x, z, y, a: a + (rng() - 0.5) * 0.7 });
+    return { gens, engins: [] };
+  }
+  const poseur = (gens, rng) => (r, o) => gens.push({ r, quand: r.quand, g: GESTES[r.geste], taille: TAILLE * (r.taille || 1) * (0.94 + rng() * 0.12), haut: rng.pick(r.haut), bas: rng.pick(r.bas), chef: rng.pick(r.chef), tenue: r.tenue | (!(r.tenue & (T_CASQUE | T_CAISSE | T_OUTIL)) && ['marche', 'parle', 'garde'].includes(r.geste) && rng() < 0.8 ? T_PARAPLUIE : 0), ph: rng() * 60, v: 0.034 * (r.vite || 1) * (0.85 + rng() * 0.3), seuil: rng(), ...o });
   /** Les habitants d'un quartier, toujours les mêmes : { gens, engins }. */
   function peupler(q, s) {
     const { it } = q, d = CATALOG[it.type], rng = makeRng('gens' + it.cell.i + it.type), V = d.specialites?.map(x => METIERS[`${d.quartier}~${x}`]).find(Boolean), W = it.variant === 3 ? METIERS.chantier : V || METIERS[d.quartier] || METIERS.residentiel;
     const gens = [], tot = W.gens.reduce((a, x) => a + x[0], 0), n = Math.min(W.n[Math.min(2, it.variant)], Math.ceil(s.libres.length / 5)); if (!s.noeuds.length) return { gens, engins: [] };
     const chemin = (long) => { let i = Math.floor(rng() * s.noeuds.length); for (let k = 0; k < 8 && !s.liens[i].length; k++) i = Math.floor(rng() * s.noeuds.length); const l = [i]; for (let k = 0; k < long && s.liens[i].length; k++) { const v = s.liens[i].filter(j => j !== l.at(-2)), j = rng.pick(v.length ? v : s.liens[i]); l.push(j); i = j; } return tracer(l.map(j => s.noeuds[j])); };
-    const libre = () => s.libres[Math.floor(rng() * s.libres.length)], pose = (r, o) => gens.push({ r, quand: r.quand, g: GESTES[r.geste], taille: TAILLE * (r.taille || 1) * (0.94 + rng() * 0.12), haut: rng.pick(r.haut), bas: rng.pick(r.bas), chef: rng.pick(r.chef), tenue: r.tenue | (!(r.tenue & (T_CASQUE | T_CAISSE | T_OUTIL)) && ['marche', 'parle', 'garde'].includes(r.geste) && rng() < 0.8 ? T_PARAPLUIE : 0), ph: rng() * 60, v: 0.034 * (r.vite || 1) * (0.85 + rng() * 0.3), seuil: rng(), ...o });
+    const libre = () => s.libres[Math.floor(rng() * s.libres.length)], pose = poseur(gens, rng);
     for (let k = 0; k < n;) {
       let x = rng() * tot, r = W.gens[0][1]; for (const [p, q] of W.gens) { if ((x -= p) < 0) { r = q; break; } }
       if (r.ou === 'marche') { pose(r, { trajet: chemin(3 + Math.floor(rng() * 4)) }); k++; }
@@ -195,7 +204,7 @@ export function creerGens(e, monde) {
     for (const q of liste) { const k = q.it.cell, d = Math.hypot(k.x - C.x, k.h - C.y, k.z - C.z); if (d > PRES) continue; sphere.center.set(k.x, k.h, k.z); if (champ.intersectsSphere(sphere)) vus.push([d, q]); }
     vus.sort((a, b) => a[0] - b[0]); const cle = vus.map(v => v[1].it.cell.i).join() + '|' + Math.floor(h * 2) + '|' + (pluie > 0.4) + froid; if (cle === choisir.cle && !sale) return; choisir.cle = cle; sale = false; actifs = []; let n = 0, m = 0;
     for (const [, q] of vus) {
-      let v = villages.get(q.cle); if (!v) { const s = solPour(q); if (!s) { sale = true; continue; } villages.set(q.cle, v = peupler(q, s)); }
+      let v = villages.get(q.cle); if (!v && q.rue) villages.set(q.cle, v = peuplerRue(q)); if (!v) { const s = solPour(q); if (!s) { sale = true; continue; } villages.set(q.cle, v = peupler(q, s)); }
       const gens = v.gens.filter(p => p.seuil < presence[p.quand](h) * (pluie > 0.4 ? (p.tenue & T_PARAPLUIE ? 0.75 : 0.35) : 1) && !((froid || pluie > 0.4) && (p.r.ete || p.g === GESTES.assis))), engins = h > 6.5 && h < 21 ? v.engins : []; if (n + gens.length > MAX || m + engins.length > ENGINS) break;
       actifs.push({ q, gens, engins, n, m });
       for (const p of gens) { aTenue.array[n] = p.tenue; teinter(aHaut, n, p.haut); teinter(aBas, n, p.bas); teinter(aChef, n, p.chef); n++; } for (const p of engins) parc.setColorAt(m++, c.setHex(p.teinte));
@@ -204,7 +213,11 @@ export function creerGens(e, monde) {
   }
   return {
     foule, parc, villages,
-    suivre(l) { liste = l.map(q => ({ ...q, cle: `${q.it.cell.i}:${q.it.type}:${q.it.variant}:${q.it.rot}` })); const garde = new Set(liste.map(q => q.cle)); for (const k of villages.keys()) if (!garde.has(k)) villages.delete(k); sale = true; },
+    /** Les quartiers posés, et les routes (en style 'avenues' : des passants sur leurs trottoirs). */
+    suivre(l, roads) {
+      liste = l.map(q => ({ ...q, cle: `${q.it.cell.i}:${q.it.type}:${q.it.variant}:${q.it.rot}` }));
+      if (roads?.style === 'avenues') { if (dessin !== roads.traces) { dessin = roads.traces; version++; } const R = new Map(); for (const x of trottoirs(roads)) (R.get(x.c) || R.set(x.c, { chemins: [], quais: roads.traces.get(x.c).quais }).get(x.c)).chemins.push(x); for (const [cell, rue] of R) liste.push({ it: { cell, type: 'rue', variant: 1, rot: 0 }, rue, cle: `rue:${cell.i}:${version}` }); }
+      const garde = new Set(liste.map(q => q.cle)); for (const k of villages.keys()) if (!garde.has(k)) villages.delete(k); sale = true; },
     update(dt, t) {
       if (attente > 0) attente--; const loin = e.rig?.dist > PRES * 1.3; foule.visible = parc.visible = !loin; if (loin) return;
       const M = e.weather?.s || {}, froid = SAISON.v === 0 || M.snow > 0.3 || M.frost > 0.3; TEMPS.uPluie.value = M.rain > 0.3 ? 1 : 0; TEMPS.uFroid.value = froid ? 1 : 0;
@@ -212,7 +225,7 @@ export function creerGens(e, monde) {
       const gros = 1 + 0.7 * Math.min(1, Math.max(0, ((e.rig?.dist ?? 5) - 3.5) / 9)); // (un peu plus grands de loin : on voit encore du monde)
       const A = foule.instanceMatrix.array, B = parc.instanceMatrix.array, G = aAnim.array;
       for (const v of actifs) {
-        const { cell: k, rot } = v.q.it, co = Math.cos(rot), si = Math.sin(rot), y0 = k.h + (v.q.t && !v.q.t.fusion ? 0.004 : 0); let i = v.n, j = v.m;
+        const { cell, rot } = v.q.it, k = v.q.rue ? ICI : cell, co = Math.cos(rot), si = Math.sin(rot), y0 = k.h + (v.q.t && !v.q.t.fusion ? 0.004 : 0); let i = v.n, j = v.m;
         for (const p of v.gens) {
           let { x, z, y, a } = p, geste = p.g, ph = (t + p.ph) * 4.5;
           if (p.trajet) { avancer(p.trajet, t + p.ph, p.v, p.serre); x = O.x; z = O.z; y = O.y; a = O.a; if (O.arret) { geste = p.tenue & T_CAISSE ? 3 : 1; ph = p.tenue & T_CAISSE ? 1.57 : (t + p.ph) * 2.2; } else ph = O.d / p.taille * (geste === 8 ? 2.6 : 4.2); }

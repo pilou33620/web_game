@@ -186,13 +186,8 @@ export function couleurEspece(geo,item){
 const memeEmprise=(a,b)=>Math.abs(a.x0-b.x0)<0.02&&Math.abs(a.x1-b.x1)<0.02&&Math.abs(a.z0-b.z0)<0.02&&Math.abs(a.z1-b.z1)<0.02;
 /** Les cases d'un bâtiment une fois déplacé et agrandi. */
 function cellsTr(cells,t){const o=new Set(),c=Math.cos(t.ry||0),q=Math.sin(t.ry||0);for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+0.5)*PAS-1-t.x,z=(j+0.5)*PAS-1-t.z,u=(x*c-z*q)/t.s+t.x0,v=(x*q+z*c)/t.s+t.z0;if(Math.abs(u)<1&&Math.abs(v)<1&&cells.has(cel(u)+N*cel(v)))o.add(i+N*j);}return o;}
-/**
- * E, M : quartiers lus (lire) ; bases : les morceaux des niveaux ordinaires du modèle ; M.bat[].ms[].base : pièce du quartier de base (d'après son nom).
- * La plus belle pièce de la spécialité (modèle) au centre, agrandie ; ses autres pièces et celles du moteur (secteurs) autour ;
- * puis cfg.ordinaires bâtiments communs, bas et au bord.
- */
-function vedette(E,M,bases,cfg={}){
-  const {rayon=0.4,max=1.55,ordinaires=7,secteursE=[90,-30,210],centre=[0,0]}=cfg;
+/** La pièce maîtresse d'un quartier lu : { heros : ses bâtiments, tr : où et à quelle échelle la poser (centre, dans rayon), platO : les cases prises, … }. */
+function enVedette(M,bases,cfg,centre,rayon,max){
   const commune=m=>m.geo.commun||bases.some(b=>memeEmprise(m,b));
   for(const b of M.bat){let a=0,t=0;for(const m of b.ms){t+=m.cells.size;if(!commune(m))a+=m.cells.size;}b.spe=a/t;}
   let S=M.bat.filter(b=>b.spe>0.5&&!b.vol); if(!S.length)S=[...M.bat].filter(b=>!b.vol).sort((a,b)=>b.aire*b.h-a.aire*a.h).slice(0,1);
@@ -216,10 +211,21 @@ function vedette(E,M,bases,cfg={}){
   const presH=dilater(ch,2),platH=M.plats.filter(m=>m.cells.size*PAS*PAS<0.8&&commun(m.cells,presH)>=m.cells.size*0.45&&!(cfg.gazon&&(()=>{const C=m.geo.attributes.color.array,i=3*m.tri[0];return C[i+1]>C[i]*1.15&&C[i+1]>C[i+2]*1.5&&m.cells.size>120;})())),platO=new Set(occ);
   for(const m of platH)for(const c of cellsTr(m.cells,tr))platO.add(c);
   const petitsH=S.filter(b=>!heros.includes(b)&&b.aire<=0.006&&commun(b.cells,dilater(ch,6)));
+  return {S,amas,heros,ech,tr,platH,petitsH,platO};
+}
+/**
+ * E, M : quartiers lus (lire) ; bases : les morceaux des niveaux ordinaires du modèle ; M.bat[].ms[].base : pièce du quartier de base (d'après son nom).
+ * La plus belle pièce de la spécialité (modèle) au centre, agrandie ; ses autres pièces et celles du moteur (secteurs) autour ;
+ * puis cfg.ordinaires bâtiments communs, bas et au bord. second ({ M, bases, cfg, centre }) : une deuxième spécialité, sa pièce maîtresse à côté de la première.
+ */
+function vedette(E,M,bases,cfg={},second=null){
+  const {rayon=0.4,max=1.55,ordinaires=7,secteursE=[90,-30,210],centre=[0,0]}=cfg;
+  const un=enVedette(M,bases,cfg,centre,rayon,max),deux=second&&enVedette(second.M,second.bases,second.cfg,second.centre,rayon,max);
+  const {S,amas,heros,ech,tr,platH,petitsH}=un,platO=new Set([...un.platO,...(deux?deux.platO:[])]);
   const plein=dilater(platO,1),prendre=(L,tol,out,n=99)=>{for(const b of L){if(out.length>=n)break;if(b.vol||commun(b.cells,plein)>b.cells.size*tol)continue;out.push(b);for(const c of b.cells)plein.add(c);}return out;};
   const parNote=(a,b)=>b.aire*(0.12+b.h)-a.aire*(0.12+a.h);
   // les autres pièces de la spécialité : modèle, puis moteur
-  const autres=cfg.seul?[]:prendre(amas.slice(1).flat().sort(parNote),0.05,[]);
+  const autres=cfg.seul||deux?[]:prendre(amas.slice(1).flat().sort(parNote),0.05,[]);
   const secE=b=>secteursE.some(a=>Math.hypot(b.x-Math.cos(a*Math.PI/180)*0.55,b.z-Math.sin(a*Math.PI/180)*0.55)<(cfg.rayE??0.25));
   const spE=prendre(E.bat.filter(b=>secE(b)).sort(parNote),0.06,[]);
   // le tissu ordinaire : quelques bâtiments bas au bord, un sur deux ; arbres et voitures où il reste de la place
@@ -233,7 +239,7 @@ function vedette(E,M,bases,cfg={}){
   const plats=(L)=>{const G=new Map();for(const m of L){const k=m.lim??(m.et<1.35?DEDANS:bord);(G.get(k)||G.set(k,[]).get(k)).push(m);}return [...G].flatMap(([bord,ms])=>grouper(ms).map(g=>({...g,bord})));},bats=L=>L.flatMap(b=>grouper(b.ms).map(g=>({...g,off:b.off})));
   const dansSol=cfg.sol==='modele'?M.sol:[];
   return {gardes:[...spE,...comE,...menus],dy:E.ySol-M.ySol,moteur:[...plats([...(cfg.sol==='modele'?[]:E.sol),...platE]),...bats([...spE,...comE,...menus].filter(b=>tient(b))),...bois.flatMap(({p,t})=>grouper(p.ms).map(g=>({...g,tr:t})))],
-    modele:[...plats([...dansSol,...platM]),...grouper([...platH,...heros.flatMap(b=>b.ms),...petitsH.flatMap(b=>b.ms)]).map(g=>({...g,tr})),...bats([...autres.filter(b=>tient(b,true)),...petits.filter(b=>tient(b))])]};
+    modele:[...plats([...dansSol,...platM]),...grouper([...platH,...heros.flatMap(b=>b.ms),...petitsH.flatMap(b=>b.ms)]).map(g=>({...g,tr})),...(deux?grouper([...deux.platH,...deux.heros.flatMap(b=>b.ms),...deux.petitsH.flatMap(b=>b.ms)]).map(g=>({...g,tr:deux.tr})):[]),...bats([...autres.filter(b=>tient(b,true)),...petits.filter(b=>tient(b))])]};
 }
 const morceauxDe=(L)=>L.flatMap(({geo,cle})=>morceaux(geo,cle));
 
@@ -241,7 +247,7 @@ const morceauxDe=(L)=>L.flatMap(({geo,cle})=>morceaux(geo,cle));
 const SECTEURS=new Set(['industrie','agricole','energie','dessalement','epuration']);
 function reglage(id){
   const f=id.split('_')[0];
-  if(!/_n\d$/.test(id)) return {vedette:true,...(id==='agricole_irrigation'&&{bassin:true}),...(f==='residentiel'&&{ordinaires:9}),...(/ecoquartier|agricole_bio/.test(id)&&{panneaux:true,gazon:true}),...(id==='energie_solaire'&&{seul:true})};
+  if(!/_n\d$/.test(id)) return {vedette:true,...(id==='agricole_irrigation'&&{bassin:true}),...(f==='residentiel'&&{ordinaires:9}),...(id==='residentiel_social'&&{rayon:0.26,max:0.9,min:0.5}),...(/ecoquartier|agricole_bio/.test(id)&&{panneaux:true,gazon:true}),...(id==='energie_solaire'&&{seul:true})};
   if(f==='aqueduc') return {mode:'secteurs',coeur:true};
   if(f==='residentiel') return {mode:'secteurs',friches:true,arbres:14};
   if(f==='commerce') return {mode:'secteurs'};
@@ -284,11 +290,12 @@ export function aligner(L){
   return L;
 }
 export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,deux=false}){
-  const cfg=reglage(id),cote=CATALOG[type].rule==='coast'; FACES=cote?EAU:TERRE; if(deux)cfg.secteursE=[90,30,-30,-90,-150,150];
-  const brut=duModele(creer(id)),LE=memo(`${type}:${variant}:${details}:${!!cfg.souder}`,()=>{const D=duMoteur(type,variant,details),L=lire(D,!!cfg.souder,0.5);L.fumees=D.fumees;return cote?aligner(L):L;}); let r=null,A=new THREE.Matrix4(),tour=0;
+  const cfg=reglage(id.split('+')[0]),cote=CATALOG[type].rule==='coast'; FACES=cote?EAU:TERRE; if(deux)cfg.secteursE=[90,30,-30,-90,-150,150];
+  const [id1,suite]=id.split('+'),id2=suite&&id1.split('_')[0]+'_'+suite; // (« industrie_electronique+robotique » : les pièces maîtresses des deux modèles, côte à côte)
+  const brut=duModele(creer(id1)),LE=memo(`${type}:${variant}:${details}:${!!cfg.souder}`,()=>{const D=duMoteur(type,variant,details),L=lire(D,!!cfg.souder,0.5);L.fumees=D.fumees;return cote?aligner(L):L;}); let r=null,A=new THREE.Matrix4(),tour=0;
   if(cfg.vedette){
-    const base=id.split('_')[0];
-    r=vedette(LE,lire(brut,true,0.25),memo('base:'+base,()=>morceauxDe([1,2,3].map(n=>`${base}_n${n}`).filter(existe).flatMap(x=>duModele(creer(x)))).map(({x0,x1,z0,z1})=>({x0,x1,z0,z1}))),cfg);
+    const base=id.split('_')[0],bases=memo('base:'+base,()=>morceauxDe([1,2,3].map(n=>`${base}_n${n}`).filter(existe).flatMap(x=>duModele(creer(x)))).map(({x0,x1,z0,z1})=>({x0,x1,z0,z1})));
+    r=vedette(LE,lire(brut,true,0.25),bases,id2?{...cfg,centre:[-0.33,0.08],rayon:0.34,max:1.15,min:0.45,ordinaires:4}:cfg,id2&&{M:lire(duModele(creer(id2)),true,0.25),bases,cfg:{...reglage(id2),min:0.45},centre:[0.33,-0.08]});
   } else {
     const couper=cfg.mode==='secteurs'?0.25:9,tourner=(t,s)=>new THREE.Matrix4().makeRotationY(t*Math.PI/3).multiply(new THREE.Matrix4().makeScale(s,s,s));
     const lireM=m=>lire(m?brut.map(x=>({...x,geo:Object.assign(x.geo.clone().applyMatrix4(m),{commun:x.geo.commun,rotor:x.geo.rotor,groupes:x.geo.groupes})})):brut,true,couper);

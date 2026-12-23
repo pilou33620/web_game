@@ -141,6 +141,8 @@ export const genre = (type) => (CATALOG[type]?.cat === 'quartiers' ? 'quartier' 
 export const CONTENUS = { quartiers: 'Quartiers seuls', batiments: 'Bâtiments seuls', tous: 'Quartiers et bâtiments' };
 export const accepte = (contenu, type) => { const g = genre(type); return g === 'unite' || !CONTENUS[contenu] || contenu === 'tous' || (contenu === 'quartiers') === (g === 'quartier'); };
 
+/** Le modèle d'un quartier que src/modeles dessine toujours à notre place : presque rien (il est escamoté) ; l'assembler pour rien prenait 0,3 s par mois en fin de partie. */
+const LEGER = () => ({ body: new Geo().box(0.01, 0.01, 0.01, 0xffffff), win: new Geo(), neon: new Geo(), parts: [], emitters: [], height: 0.5, roofs: [] });
 export class Buildings {
   constructor(engine) {
     this.e = engine;
@@ -224,7 +226,7 @@ export class Buildings {
     const arr = this.models[type], v = variant % arr.length, L = liens == null ? arr : (this.modelsL[type] ||= {}), k = liens == null ? v : `${v}:${liens}`;
     if (neuf && this.perimes.has(L[k])) L[k] = undefined; // (neuf : pas celui d'une autre saison, voir perimer)
     if (L[k]) return L[k];
-    const m = L[k] = liens == null ? MODELS[type](makeRng(type + v), v) : MODELS[type](makeRng(type + v), v, liens);
+    const m = L[k] = this.e?.modeles?.dessine?.(type, v) ? LEGER() : liens == null ? MODELS[type](makeRng(type + v), v) : MODELS[type](makeRng(type + v), v, liens);
     this.e?.modeles?.retoucher(type, v, m); return m;
   }
 
@@ -992,7 +994,27 @@ export class Roads {
 // ─────────────────────────────────────────────────────────────
 //  Rails : courbe lissée passant par les centres des cellules
 // ─────────────────────────────────────────────────────────────
+/** Dessine dans geo les poteaux d'une caténaire de longueur L et rend { P : les poteaux, v : les segments de ses fils }. lieu(d) : { d, p, nx, nz, f } sur la voie (p : où roule
+ *  la rame, (nx, nz) : le travers, f : l'écart de chacune des deux voies) ; poteau(lieu) : { x, z, sol, ... } ou null ; k : l'échelle de la rame ; centre : poteaux entre les deux voies. */
+export function catenaire(geo, { L, lieu, poteau, k = 1, deux = false, centre = false }) {
+  const FIL = HAUT_FIL * k, PORTEUR = FIL + 0.017 * k, ACIER = 0x7d848c, e = centre ? 0.7 : 1, P = [], v = [];
+  for (let d = 0.04; d < L - 0.03;) { const m = [0, 0.05, -0.05, 0.1, -0.1, 0.15].map(q => d + q > 0.03 && d + q < L - 0.03 && poteau(lieu(d + q))).find(Boolean); if (m) P.push(m); d = (m ? m.d : d) + 0.4; }
+  { const m = poteau(lieu(L - 0.04)); if (m && !(P.at(-1)?.d > L - 0.2)) P.push(m); }
+  for (const o of P) {
+    const haut = o.p.y + PORTEUR, r = centre ? 0.0016 : 0.0034; geo.cyl(r * 0.8, r, haut + 0.012 * k - o.sol, 6, ACIER, { x: o.x, y: o.sol, z: o.z });
+    for (const s of centre ? [-1, 1] : [0]) { const x = o.p.x + o.nx * s * o.f, z = o.p.z + o.nz * s * o.f; geo.seg([o.x, haut, o.z], [x, haut, z], 0.0013 * e, ACIER); geo.seg([o.x, haut - 0.03 * k, o.z], [(o.x + x * 2) / 3, haut, (o.z + z * 2) / 3], 0.0009 * e, ACIER); }
+  }
+  // les fils : le contact suit la voie, le porteur pend d'un poteau au suivant
+  const n = Math.max(2, Math.ceil(L / 0.05)), S = Array.from({ length: n + 1 }, (_, i) => lieu(L * i / n)), appuis = [0, ...P.map(o => o.d), L];
+  const creux = (d) => { let i = 1; while (i < appuis.length - 1 && appuis[i] < d) i++; const t = (d - appuis[i - 1]) / (appuis[i] - appuis[i - 1] || 1); return PORTEUR - 4 * t * (1 - t) * 0.011 * k; };
+  for (const s of deux ? [-1, 1] : [0]) { const pt = (o, h) => [o.p.x + o.nx * s * o.f, o.p.y + h, o.p.z + o.nz * s * o.f]; S.forEach((o, i) => { if (i) { const a = S[i - 1]; v.push(...pt(a, FIL), ...pt(o, FIL), ...pt(a, creux(a.d)), ...pt(o, creux(o.d))); } if (i % 2) v.push(...pt(o, FIL), ...pt(o, creux(o.d))); }); }
+  return { P, v };
+}
+/** Les fils : un trait d'un pixel, qui s'efface avec la distance (de loin, ils feraient une bande noire). */
+export const FILS = new THREE.LineBasicMaterial({ color: 0x2b2a33, transparent: true, depthWrite: false });
+FILS.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a *= 1.0 - smoothstep(3.0, 9.0, 1.0 / gl_FragCoord.w);\n#include <opaque_fragment>'); };
 const mixer = (a = 0, b = 0, t = 0) => a + (b - a) * t;
+export const HAUT_FIL = 0.154; // (le fil de contact, au ras du pantographe de la rame Kenney ; moitié pour le tram)
 export class Rails {
   /** opts.tram : la voie fine d'un tram (moins de moitié de la largeur), au ras du trottoir des routes qu'elle longe (derrière la voie ferrée
    *  quand un train longe aussi la case), dans l'axe des rues des quartiers qu'elle traverse ; ses cases portent cell.tram, pas cell.rail. */
@@ -1003,11 +1025,13 @@ export class Rails {
     engine.scene.add(this.group);
     this.lines = [];
     engine.on?.('roads', () => this.suivreRoutes());
+    engine.on?.('buildings', () => { for (const l of this.lines) if (l.fils && l.gares !== this.niveauxGares(l)) this.cabler(l); }); // (une gare agrandie : les poteaux sortent de sa verrière)
+    engine.on?.('frame', () => { const vu = !(engine.rig?.dist > 16); for (const l of this.lines) if (l.fils) l.fils.visible = vu; });
   }
   /** Retire toutes les lignes (et rend leurs cases : cell.rail = false). */
   clear() {
-    for (const o of [...this.group.children]) { this.group.remove(o); o.geometry.dispose(); }
-    for (const l of this.lines) for (const c of l.cells) c[this.drapeau] = false;
+    for (const o of [...this.group.children]) { this.group.remove(o); o.geometry?.dispose(); }
+    for (const l of this.lines) { this.decabler(l); for (const c of l.cells) c[this.drapeau] = false; }
     this.lines = [];
     this.e.emit?.('rails');
   }
@@ -1111,6 +1135,36 @@ export class Rails {
     }
     const m = line.mesh = new THREE.Mesh(mb.build(), this.mat); m.receiveShadow = true;
     this.group.add(m);
+    if (line.electrique) this.cabler(line);
+  }
+  niveauxGares(line) { return line.cells.map(c => c.building?.variant ?? '').join(); }
+  decabler(line) { if (!line.fils) return; this.group.remove(line.fils); for (const o of line.fils.children) o.geometry.dispose(); line.fils = null; }
+  /** La caténaire d'une ligne où roule une rame à pantographe (Vehicles.addTrain) : le fil de contact, juste au-dessus du pantographe, le câble porteur,
+   *  ses pendules et les poteaux : à côté de la voie du train, entre les deux voies du tram ; jamais sur une chaussée, un passage à niveau ni un bâtiment. */
+  cabler(line) {
+    this.decabler(line); line.electrique = true; line.gares = this.niveauxGares(line);
+    const { curve, ecart: F } = line, L = curve.getLength(), k = this.tram ? 0.5 : 1, R = this.e.roads, geo = new Geo();
+    const lieu = (d) => { const u = clamp(d / L, 0, 1), p = curve.getPointAt(u), t = curve.getTangentAt(u), l = Math.hypot(t.x, t.z) || 1; return { d, p, nx: -t.z / l, nz: t.x / l, f: F ? F(u) : 0 }; };
+    const surRoute = (c, x, z) => { // (le tram roule au milieu de son avenue : elle ne compte pas)
+      const T = c.road && R?.traces.get(c); if (!T) return false; if (T.niveaux?.some(N => Math.hypot(N.x - x, N.z - z) < N.d + 0.02)) return true;
+      return T.pieces.some((P, i) => { if (this.tram && T.tronçons?.[i]?.tram) return false; const D = (T.demis?.[i] ?? demiLargeurRoute() + BORDURE_ROUTE) + 0.012; return P.some((q, j) => { const a = P[Math.max(0, j - 1)], dx = q[0] - a[0], dz = q[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < D; }); });
+    };
+    const autres = this.lines.slice(0, this.lines.indexOf(line)).flatMap(l => (l.fils ? l.poteaux : [])); // (deux lignes sur la même avenue partagent leurs poteaux)
+    const poteau = (o) => { // sa place à la hauteur de la voie, ou null
+      if (autres.some(q => Math.hypot(q.p.x - o.p.x, q.p.z - o.p.z) < 0.3)) return null;
+      if (this.tram) { const c = this.e.grid.at(o.p.x, o.p.z); return o.f < TRAM * 0.65 || !c || surRoute(c, o.p.x, o.p.z) ? null : { ...o, x: o.p.x, z: o.p.z, sol: o.p.y }; }
+      const g = this.e.grid.at(o.p.x, o.p.z), it = g?.building; if (it) { // une gare : le poteau entre la voie du milieu et sa voisine, hors de la verrière et de la rue en anneau
+        if (!this.e.modeles?.gare?.(it)) return null; const co = Math.cos(it.rot || 0), si = Math.sin(it.rot || 0), dx = o.p.x - g.x, dz = o.p.z - g.z, X = Math.abs(dx * co - dz * si), s = o.nx * si + o.nz * co > 0 ? 0.05 : -0.05;
+        return Math.abs(dx * si + dz * co) > 0.01 || (X > 0.54 && X < 0.7) || X < [0, 0.34, 0.54][it.variant] ? null : { ...o, x: o.p.x + o.nx * s, z: o.p.z + o.nz * s, sol: g.h };
+      }
+      for (const s of [1, -1]) { const x = o.p.x + o.nx * s * 0.085, z = o.p.z + o.nz * s * 0.085, c = this.e.grid.at(x, z); if (c && !c.building && c.h < o.p.y + 0.01 && !surRoute(c, x, z)) return { ...o, x, z, sol: Math.min(c.h, o.p.y) }; }
+      return null;
+    };
+    const { P, v } = catenaire(geo, { L, lieu, poteau, k, deux: !!F, centre: this.tram });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    line.poteaux = P; line.fils = new THREE.Group(); line.fils.name = 'catenaire'; line.fils.add(new THREE.LineSegments(g, FILS));
+    if (!geo.empty) { const m = new THREE.Mesh(geo.build(), this.mat); m.castShadow = m.receiveShadow = true; line.fils.add(m); }
+    this.group.add(line.fils);
   }
 }
 

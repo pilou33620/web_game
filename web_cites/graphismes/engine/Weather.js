@@ -304,8 +304,8 @@ export class Weather {
     this.rainbowT = Math.max(0, this.rainbowT - dt);
     const rbT = this.rainbowT > 0 && night < 0.35 && s.cloud < 0.65 ? 1 : 0;
     s.rainbow += (rbT - s.rainbow) * (1 - Math.exp(-dt * 0.5));
-    this.rbU.uAlpha.value = s.rainbow;
-    this.rainbowMesh.visible = s.rainbow > 0.01;
+    this.rbU.uAlpha.value = s.rainbow * THREE.MathUtils.smoothstep(rig.dist, 16, 28); // (de près, il se dessinerait sur la ville)
+    this.rainbowMesh.visible = this.rbU.uAlpha.value > 0.01;
     // ── Aurores : nuits claires
     const auT = this.aurora && night > 0.55 && s.cloud < 0.45 && s.dust < 0.3 ? 1 : 0;
     s.aurora += (auT - s.aurora) * (1 - Math.exp(-dt * 0.4));

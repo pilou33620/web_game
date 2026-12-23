@@ -89,7 +89,7 @@ export function notesCases(m, ile, type) {
   const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c], cle = cleDe(m, ile), G = genes(m, ile), gout = GOUT[cle] || GOUT.batisseuse;
   const libre = (i) => C[i].ile === ile.id && C[i].sol && !occ.has(i);
   const ville = (i) => occ.get(i)?.ile === ile && !occ.get(i).defense;
-  const avenue = new Set(ile.plan?.avenue?.flat()), cases = m.carte.iles[ile.id].cases, tout = cases.filter(i => libre(i) && C[i].v.some(ville)), hors = tout.filter(i => !avenue.has(i)), front = hors.length ? hors : tout; // (l'avenue du plan reste libre pour la route)
+  const avenue = new Set(ile.plan?.avenue?.flat()), cases = m.carte.iles[ile.id].cases, tout = cases.filter(i => libre(i) && C[i].v.some(ville)), voie = new Set(ile.plan?.voie), hors = tout.filter(i => !avenue.has(i) && !voie.has(i)), front = hors.length ? hors : tout; // (l'avenue du plan reste libre pour la route, la voie prévue entre deux gares en chantier pour le train)
   const plan = ile.plan || dessinerPlan(m, ile), zone = ZONE(type), gene = polluant(type), sensible = ['habitat', 'soin', 'savoir'].includes(T.genre);
   const de = (f) => ile.quartiers.filter(q => q.etat !== 'ruine' && f(q)).map(q => C[q.c]);
   const habitat = de(q => TYPES[q.type].genre === 'habitat'), pollueurs = gene || sensible ? de(q => polluant(q.type)) : [], ports = de(q => q.type === 'port'), gares = de(q => q.type === 'gare' && q.etat === 'actif');

@@ -264,8 +264,8 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${tx ? TEX_RUGO : ''}
         ${soil || tex ? 'roughnessFactor *= 0.9 + 0.2 * vnoise(vWP.xz * 40.0);' : ''}
-        roughnessFactor = mix(roughnessFactor, 0.32, uWet * upF * 0.8);
-        roughnessFactor = mix(roughnessFactor, 0.06, puddle);
+        roughnessFactor = mix(roughnessFactor, 0.45, uWet * upF * 0.8);
+        roughnessFactor = mix(roughnessFactor, 0.26, puddle); // (plus lisse, le soleil y faisait une grande tache blanche)
         ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.35, frostM * 0.6);' : ''}`)
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
   };

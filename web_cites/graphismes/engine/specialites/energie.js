@@ -30,7 +30,7 @@ const dalle = (t, w, d, c, x = 0, z = 0) => t.body.box(w, 0.004, d, c, { x, y: 0
 /** Tour de refroidissement : hyperboloïde blanche, bassin au pied, panache de vapeur. */
 function tourRefroid(t, x, z, s) {
   t.body.cyl(0.19 * s, 0.19 * s, 0.012, 20, 0x5f9fc8, { x, y: 0, z });
-  t.body.lathe([[0.17, 0], [0.13, 0.22], [0.1, 0.4], [0.11, 0.52], [0.112, 0.53]].map(([a, b]) => [a * s, b * s]), 20, (xx, yy) => (yy > 0.49 * s ? 0xcfc9bf : PAL.white), { x, y: 0, z });
+  t.body.lathe([[0.17, 0], [0.13, 0.22], [0.1, 0.4], [0.11, 0.52], [0.112, 0.53], [0.105, 0.53], [0.094, 0.4], [0, 0.39]] /* (et l'intérieur, vu d'en haut) */.map(([a, b]) => [a * s, b * s]), 20, (xx, yy) => (yy > 0.49 * s ? 0xcfc9bf : PAL.white), { x, y: 0, z });
   for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; t.body.seg([x + Math.cos(a) * 0.17 * s, 0, z + Math.sin(a) * 0.17 * s], [x + Math.cos(a + 0.3) * 0.17 * s, 0.03 * s, z + Math.sin(a + 0.3) * 0.17 * s], 0.005, 0xc9c3b8); }
   t.neon.box(0.014, 0.014, 0.014, ROUGE, { x: x + 0.11 * s, y: 0.52 * s, z });
   t.emitters.push({ x, y: 0.56 * s, z, type: 'steam', rate: 14 });

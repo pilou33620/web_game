@@ -177,8 +177,12 @@ function moisSuivant() {
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le découvert de ${esc(j.nom)} a dépassé le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
 }
 /** Les catastrophes du mois à l'image (m.evenements : la zone de chacune, les quartiers noyés ou secoués). */
-// un train a pris une voiture sur un passage à niveau (Vehicles.heurter) : rare, et sans effet sur la ville
-e.on('accident', ({ cell }) => { const i = m?.iles[carte.cases[cell.i]?.ile]; if (i && (i === j || !j)) message(`💥 Accident au passage à niveau${j ? '' : ` de ${i.nom}`} : une voiture percutée, le train s’est arrêté`, 'mal'); });
+// un train a pris une voiture sur un passage à niveau (Vehicles.heurter) : rare, et sans effet sur la ville ; l'hôpital et la caserne de l'île envoient leurs secours
+e.on('accident', ({ cell, secours }) => {
+  const i = m?.iles[carte.cases[cell.i]?.ile]; if (!i || (i !== j && j)) return;
+  const qui = [secours.includes('ambulance') && 'l’ambulance', secours.includes('pompiers') && 'les pompiers'].filter(Boolean).join(' et ');
+  message(`💥 Accident au passage à niveau${j ? '' : ` de ${i.nom}`} : ${qui ? `${qui} ${qui === 'l’ambulance' ? 'arrive' : 'arrivent'}` : 'ni hôpital ni caserne pour envoyer des secours'}`, 'mal');
+});
 function jouerCatastrophes() {
   const K = e.catastrophes, cell = (c) => grid.cells[c], noyes = m.evenements.filter(x => x.type === 'inondation').map(x => cell(x.c));
   for (const x of m.evenements) {

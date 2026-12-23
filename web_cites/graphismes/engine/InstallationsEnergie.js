@@ -26,7 +26,7 @@ function cheminee(m, x, z, y, h, r, c1, c2 = c1, type = 'smoke', rate = 4, seg =
 }
 /** Tour de refroidissement (hyperboloïde) sur ses béquilles, panache de vapeur. */
 function tourRefroid(m, x, z, y, s = 1, rate = 7) {
-  m.body.lathe([[0.3, 0.04], [0.24, 0.3], [0.18, 0.62], [0.2, 0.9], [0.205, 0.92]].map(([a, b]) => [a * s, b * s]), 18, (xx, yy) => (yy - y > 0.86 * s ? 0xd9d4cc : PAL.white), { x, y, z });
+  m.body.lathe([[0.3, 0.04], [0.24, 0.3], [0.18, 0.62], [0.2, 0.9], [0.205, 0.92], [0.193, 0.92], [0.172, 0.64], [0, 0.62]] /* (et l'intérieur, vu d'en haut) */.map(([a, b]) => [a * s, b * s]), 18, (xx, yy) => (yy - y > 0.86 * s ? 0xd9d4cc : PAL.white), { x, y, z });
   m.body.cyl(0.31 * s, 0.31 * s, 0.012, 18, 0xc9c3b8, { x, y, z });
   for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; m.body.seg([x + Math.cos(a) * 0.3 * s, y, z + Math.sin(a) * 0.3 * s], [x + Math.cos(a + 0.26) * 0.3 * s, y + 0.045 * s, z + Math.sin(a + 0.26) * 0.3 * s], 0.006, 0xc9c3b8); }
   m.neon.box(0.018, 0.018, 0.018, ROUGE, { x: x + 0.2 * s, y: y + 0.92 * s, z });

@@ -45,7 +45,7 @@ export class Rivers {
     this.u = { uIceR: { value: 0 } };
     this.bankMat = surfaceMaterial({ snow: true, roughness: 0.95 }); // (sable dans les sommets ; la couleur du matériau, un jeu la règle : crue, vues)
     this.bankMat.polygonOffset = true; this.bankMat.polygonOffsetFactor = -1; this.bankMat.polygonOffsetUnits = -1;
-    const m = this.waterMat = new THREE.MeshStandardMaterial({ color: EAU, roughness: 0.18, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = this.waterMat = new THREE.MeshStandardMaterial({ color: EAU, roughness: 0.42, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.eau = m.defines.EAU = 0; // niveau de l'eau (engine.q.eau) : 1 et 2, vaguelettes, ciel reflété et reflet du soleil, comme la mer
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U, this.u, { uSunCol: this.e.terrain?.waterUniforms.uSunCol ?? { value: new THREE.Color(0) } });
@@ -73,7 +73,7 @@ export class Rivers {
             vec3 nW = (vec4(normal, 0.0) * viewMatrix).xyz;
             gl_FragColor.rgb = mix(gl_FragColor.rgb, cielReflet(reflect(normalize(vWPr - cameraPosition), nW), vWPr.xz, uCloudOff, uCloudShadow), (0.08 + 0.92 * fres) * 0.7 * (1.0 - uIceR));
             vec3 Lv = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
-            gl_FragColor.rgb += uSunCol * pow(max(dot(reflect(-normalize(vViewPosition), normal), Lv), 0.0), 140.0) * 1.2 * (1.0 - uIceR);
+            gl_FragColor.rgb += uSunCol * pow(max(dot(reflect(-normalize(vViewPosition), normal), Lv), 0.0), 140.0) * (0.12 + 0.5 * smoothstep(0.5, 0.9, vnoise(vWPr.xz * 7.0 + uTime * 0.9))) * (1.0 - uIceR); // (des paillettes : une tache pleine blanchissait l'eau et la rive)
           #endif`)
         .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWPr'));
     };

@@ -315,5 +315,6 @@ export class Ambiance {
     U.uHFog.value = clamp(0.22 + dawnMist * 0.18 + s.night * 0.12 + (W.fog || 0) * 0.55 + (W.rain || 0) * 0.12 - (W.heat || 0) * 0.15 - (W.dust || 0) * 0.1, 0, 1);
     U.uHFogTop.value = 1.0 + (W.fog || 0) * 0.9 + dawnMist * 0.8; // à l'aube, la brume monte jusqu'aux plateaux
     U.uHFog.value *= 1 - (this.low || 0) * 0.75 * (1 - (W.fog || 0));
+    U.uHFog.value *= 1 - 0.9 * (1 - THREE.MathUtils.smoothstep(e.rig?.dist ?? 99, 8, 30)) * (1 - (W.fog || 0)); // (vue de près, par temps clair, elle ternissait toute la ville)
   }
 }

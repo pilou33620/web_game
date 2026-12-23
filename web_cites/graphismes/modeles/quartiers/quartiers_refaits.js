@@ -26,7 +26,7 @@ const caisse = (T, l, col, { w = 0.034, h = 0.036, toitCol = BLANC, nez = 0, bas
 };
 /** Deux rails sur leur ballast, le long de x, de x0 à x1. */
 const voie = (T, x0, x1, z, { ballast = 0x9a8f84, w = 0.07, y = 0 } = {}) => {
-  const l = x1 - x0, x = (x0 + x1) / 2; if (ballast) T.box(l, 0.004, w, ballast, { x, y, z }); for (let u = x0 + 0.012; u < x1; u += 0.026) T.box(0.008, 0.0055, w * 0.76, 0x6a4a36, { x: u, y, z }); for (const s of [-1, 1]) T.box(l, 0.009, 0.004, 0xd8dce4, { x, y, z: z + s * w * 0.27 }, 'metal');
+  const l = x1 - x0, x = (x0 + x1) / 2; if (ballast) T.box(l, 0.004, w, ballast, { x, y, z }); for (let u = x0 + 0.012; u < x1; u += 0.026) T.box(0.008, 0.0055, w * 0.76, 0x6a4a36, { x: u, y, z }); for (const s of [-1, 1]) T.box(l, 0.009, 0.004, 0xaeb4be, { x, y, z: z + s * w * 0.27 }); // (mat : en métal, au soleil, tout le faisceau éblouissait)
 };
 const quai = (T, x0, x1, z, w, col = 0xd8d2c4) => { const l = x1 - x0, x = (x0 + x1) / 2; T.box(l, 0.018, w, col, { x, z }); for (const s of [-1, 1]) T.box(l, 0.0005, 0.006, 0xf2c94c, { x, y: 0.018, z: z + s * (w / 2 - 0.006) }); };
 /** Un auvent plat sur ses poteaux. */
@@ -35,7 +35,7 @@ const auvent = (T, w, d, h, col, { x = 0, z = 0, n = 4, pied = GRIS, ep = 0.007 
 const verriere = (T, l, r, h, { x = 0, z = 0, y = 0, n = 6, col = BLANC } = {}) => {
   const seg = 12, P = (i) => { const a = (i / seg) * PI; return [Math.sin(a) * h + y, z + Math.cos(a) * r]; };
   for (let k = 0; k <= n; k++) { const u = x - l / 2 + (k / n) * l; for (let i = 0; i < seg; i++) { const [y0, z0] = P(i), [y1, z1] = P(i + 1); T.rod(u, y0, z0, u, y1, z1, 0.005, 0.005, col); } }
-  for (let i = 0; i < seg; i++) { const [y0, z0] = P(i), [y1, z1] = P(i + 1), d = Math.hypot(y1 - y0, z1 - z0); T.box(l, 0.002, d, 0xb8dcf0, { x, y: (y0 + y1) / 2, z: (z0 + z1) / 2, rx: -Math.atan2(y1 - y0, z1 - z0), centerY: true }, 'glass'); }
+  for (let i = 0; i < seg; i++) { const [y0, z0] = P(i), [y1, z1] = P(i + 1), d = Math.hypot(y1 - y0, z1 - z0); T.box(l, 0.002, d, 0xb8dcf0, { x, y: (y0 + y1) / 2, z: (z0 + z1) / 2, rx: -Math.atan2(y1 - y0, z1 - z0), centerY: true }, 'verriere'); }
 };
 const horloge = (T, x, y, z, r = 0.014) => { T.cyl(r, r, 0.006, 14, SOMBRE, { x, y, z, rx: Q, centerY: true }); T.cyl(r * 0.86, r * 0.86, 0.008, 14, 0xfdfaf0, { x, y, z, rx: Q, centerY: true }, 'winWarm'); T.box(0.002, r * 0.6, 0.01, SOMBRE, { x, y, z }); T.box(r * 0.5, 0.002, 0.01, SOMBRE, { x: x + r * 0.22, y, z }); };
 const lampe = (T, x, z, h = 0.07) => { T.cyl(0.002, 0.003, h, 5, SOMBRE, { x, z }); T.ball(0.007, 0xffe9a8, { x, y: h, z, detail: 0 }, 'neonGold'); };
@@ -82,6 +82,7 @@ const DESCRIPTIONS = {
   securite_n2: "Police et pompiers agrandis, antenne plus haute, tour d’exercice, cible et cônes.",
   securite_n3: "Hôtel de police avec héliport, grande caserne, centre d’appel avec antenne et parabole, terrain d’entraînement.",
   securite_commissariat: "Le quartier de la sécurité où la police domine : grand hôtel de police et ses garages.",
+  "securite_pompiers+commissariat": "Police et pompiers à égalité, un héliport chacun, un poste de commandement commun entre les deux.",
   securite_pompiers: "Le quartier de la sécurité où les pompiers dominent : grande caserne, camions et terrain d’entraînement.",
   hopital_n1: "Clinique au centre, entrée des ambulances, jardin et trois petits bâtiments.",
   hopital_n2: "Hôpital à trois ailes, urgences et héliport, cinq petits bâtiments autour.",
@@ -125,7 +126,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
         T.box(0.15, 0.15, 0.13, PIERRE); T.cyl(0.05, 0.05, 0.134, 16, VITRE, { y: 0.075, rx: Q, centerY: true }, 'winWarm'); T.box(0.104, 0.075, 0.134, VITRE, {}, 'winWarm'); T.gable(0.16, 0.04, 0.134, 0xf2e8d0, { y: 0.15 });
         T.box(0.05, 0.27, 0.05, PIERRE, { x: 0.105 }); horloge(T, 0.105, 0.235, 0.027, 0.018); T.box(0.058, 0.008, 0.058, BLANC, { x: 0.105, y: 0.27 }); T.cone(0.038, 0.06, 4, ARDOISE, { x: 0.105, y: 0.278, ry: PI / 4 }); T.box(0.26, 0.006, 0.05, 0x7f98a8, { y: 0.055, z: 0.09 }, 'glass');
       }, 0, -0.31, PI, 1, 0.52, 0.15);
-      verriere(t, 0.6, 0.215, 0.17, { n: 7 }); v.rue([[-0.5, -0.47], [0.5, -0.47]], 0.05); v.rue([[0, -0.5], [0, -0.9]], 0.05);
+      verriere(t, 0.6, 0.215, 0.185, { n: 7 }); v.rue([[-0.5, -0.47], [0.5, -0.47]], 0.05); v.rue([[0, -0.5], [0, -0.9]], 0.05);
       for (const [x, c] of [[-0.28, 0xf2c94c], [-0.2, 0xf2c94c], [-0.12, 0xf2c94c]]) auto(t, x, -0.44, Q, c, 0.006); camion(t, 0.24, -0.44, Q, 0xf08a3a, 0xf08a3a, 0.1);
       v.lieu('Place', (T) => { T.cyl(0.1, 0.1, 0.004, 18, 0xe4dcc8); statue(T, 0, 0, 0.07); for (let k = 0; k < 6; k++) T.miniTree(Math.cos(k * 1.05) * 0.08, Math.sin(k * 1.05) * 0.08, 0.55); }, 0, 0.42, 0, 1, 0.1);
       for (const s of [-1, 1]) v.lieu('Hôtel', (T) => { STYLES.haussmann.f(T, 0.14, 0.1, 0.12, v.rng); }, s * 0.3, 0.38, 0, 1, 0.14, 0.1);
@@ -368,7 +369,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
   const mat = (T, h) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) T.rod(a * 0.018, 0, b * 0.018, a * 0.004, h, b * 0.004, 0.003, 0.002, ROUGE); for (let k = 1; k < 6; k++) { const u = k / 6, w = 0.036 * (1 - u * 0.78); T.box(w, 0.003, w, k % 2 ? BLANC : ROUGE, { y: h * u }); } T.cyl(0.002, 0.002, h * 0.16, 4, BLANC, { y: h }); T.ball(0.006, 0xff4a3a, { y: h * 1.16, detail: 0 }, 'neonRed'); };
   const parabole = (T, x, y, z, r, ry = 0.5) => { T.cyl(0.005, 0.007, r * 0.9, 6, GRIS, { x, y, z }); T.cyl(r, r * 0.25, r * 0.36, 14, BLANC, { x, y: y + r * 1.1, z, rx: 0.9, ry, centerY: true }, 'doubleSide'); };
   function securite(v, n, spe) {
-    const t = v.T(0, 0), gp = spe === 'commissariat' ? 1.3 : spe === 'pompiers' ? 0.78 : 1, gf = spe === 'pompiers' ? 1.3 : spe === 'commissariat' ? 0.78 : 1, axe = spe === 'commissariat' ? 0.1 : spe === 'pompiers' ? -0.14 : -0.02;
+    const t = v.T(0, 0), gp = spe === 'deux' ? 1.12 : spe === 'commissariat' ? 1.3 : spe === 'pompiers' ? 0.78 : 1, gf = spe === 'deux' ? 1.12 : spe === 'pompiers' ? 1.3 : spe === 'commissariat' ? 0.78 : 1, axe = spe === 'commissariat' ? 0.1 : spe === 'pompiers' ? -0.14 : -0.02;
     const nP = Math.max(1, Math.round((n + 1) * gp)), nF = Math.max(1, Math.round((n + 1) * gf)), hP = [0.11, 0.16, 0.225][n - 1] * (0.6 + gp * 0.4), hF = [0.1, 0.125, 0.15][n - 1] * (0.6 + gf * 0.4);
     // la police
     const wP = [0.25, 0.29, 0.32][n - 1] * gp, xP = axe - 0.09 - wP / 2, gwP = nP * 0.066 + 0.02; v.sol(rect(0, -0.15, 1.16, 0.64), 0xd6d8dc, { h: 0.001, garde: false });
@@ -380,11 +381,11 @@ export function createQuartiersRefaits(kit, makeLocal) {
     for (let i = 0; i < nP; i++) if (i % 2 === 0 || n === 3) patrouille(t, xP + (i - (nP - 1) / 2) * 0.066, -0.035, 0); v.reserver(rect(xP, -0.02, gwP, 0.1));
     v.lieu('Parking de la police', (T) => { T.box(0.24, 0.003, 0.1, 0x5b5d66); for (let i = 0; i < 5; i++) T.box(0.002, 0.001, 0.08, BLANC, { x: (i - 2) * 0.046, y: 0.003 }); for (let i = 0; i < 2 + n; i++) if (i < 4) patrouille(T, (i - 1.5) * 0.046, 0, PI); }, xP, 0.15, 0, 1, 0.24, 0.1); drapeau(t, xP - 0.03, 0.26, 0.13, TRICOLORE); v.reserver(disque(xP - 0.01, 0.26, 0.04));
     // le centre d'appel
-    const ha = [0.2, 0.32, 0.38][n - 1]; v.lieu('Centre d’appel', (T) => { T.box(0.12, 0.05, 0.11, 0xe8ecf0); T.box(0.122, 0.018, 0.112, 0x35404e, { y: 0.02 }, 'winWarm'); T.box(0.13, 0.01, 0.12, 0xf2b23c, { y: 0.05 }); T.box(0.05, 0.014, 0.004, 0xf2b23c, { y: 0.036, z: 0.058 }, 'neonGold'); mat(v.T(axe, -0.45, 0, 1.25, Y + 0.068), ha); if (n === 3) parabole(T, 0.038, 0.06, 0.02, 0.03); }, axe, -0.45, 0, 1.15, 0.13, 0.12);
+    const ha = [0.2, 0.32, 0.38][n - 1]; v.lieu('Centre d’appel', (T) => { T.box(0.12, 0.05, 0.11, 0xe8ecf0); T.box(0.122, 0.018, 0.112, 0x35404e, { y: 0.02 }, 'winWarm'); T.box(0.13, 0.01, 0.12, 0xf2b23c, { y: 0.05 }); T.box(0.05, 0.014, 0.004, 0xf2b23c, { y: 0.036, z: 0.058 }, 'neonGold'); mat(v.T(axe, -0.45, 0, 1.25, Y + 0.068), ha); if (n === 3) parabole(T, 0.038, 0.06, 0.02, 0.03); if (spe === 'deux') for (const s of [-1, 1]) { T.cyl(0.012, 0.014, 0.16, 8, s < 0 ? BLEU : ROUGE, { x: s * 0.05, z: 0.045 }); T.ball(0.015, s < 0 ? 0x3a7ae8 : 0xff4a3a, { x: s * 0.05, y: 0.172, z: 0.045, detail: 1 }, s < 0 ? 'neonCyan' : 'neonRed'); } }, axe, -0.45, 0, 1.15, 0.13, 0.12); // (deux : le poste de commandement commun, une balise bleue et une rouge)
     // les pompiers
     const pF = 0.088, wF = nF * pF + 0.03, xF = Math.min(axe + 0.1 + wF / 2 + 0.05, 0.6 - wF / 2); v.lieu('Caserne', (T) => {
       T.box(wF, hF, 0.16, 0xf4ede2); T.box(wF + 0.02, 0.018, 0.18, ROUGE, { y: hF }); for (let i = 0; i < nF; i++) { const x = (i - (nF - 1) / 2) * pF; T.box(0.068, 0.066, 0.004, ROUGE, { x, z: 0.081 }); for (const y of [0.022, 0.038]) T.box(0.06, 0.005, 0.006, 0xf8e8e0, { x, y, z: 0.081 }); } if (hF > 0.09) for (let i = 0; i < nF * 2; i++) T.box(0.02, 0.018, 0.003, 0x7fa8cc, { x: (i - (nF * 2 - 1) / 2) * pF / 2, y: hF - 0.03, z: 0.081 }, 'winWarm');
-      const h = hF + [0.06, 0.12, 0.17][n - 1]; T.box(0.05, h, 0.05, ROUGE, { x: -wF / 2 - 0.028, z: -0.03 }); for (const y of [0.7, 0.85]) T.box(0.052, 0.012, 0.03, 0x35404e, { x: -wF / 2 - 0.028, y: h * y, z: -0.03 }, 'winWarm'); T.box(0.06, 0.01, 0.06, BLANC, { x: -wF / 2 - 0.028, y: h, z: -0.03 }); technique(T, wF, 0.16, hF + 0.018);
+      const h = hF + [0.06, 0.12, 0.17][n - 1]; T.box(0.05, h, 0.05, ROUGE, { x: -wF / 2 - 0.028, z: -0.03 }); for (const y of [0.7, 0.85]) T.box(0.052, 0.012, 0.03, 0x35404e, { x: -wF / 2 - 0.028, y: h * y, z: -0.03 }, 'winWarm'); T.box(0.06, 0.01, 0.06, BLANC, { x: -wF / 2 - 0.028, y: h, z: -0.03 }); if (spe === 'deux') heliport(v.T(xF + 0.04, -0.22, 0, 1, Y + hF + 0.018), 0.062); else technique(T, wF, 0.16, hF + 0.018);
     }, xF, -0.22, 0, 1, wF + 0.02 + 0.1, 0.18);
     t.box(wF, 0.003, 0.13, 0x5b5d66, { x: xF, z: -0.065 }); v.reserver(rect(xF, -0.065, wF, 0.13)); for (let i = 0; i < nF; i++) if (i % 2 === 0) pompe(v.T(xF + (i - (nF - 1) / 2) * pF, -0.055, 0, 1.2), 0, 0, 0, i === 0 && n > 1);
     // leur terrain d'entraînement : la tour d'exercice, la cible et les cônes
@@ -397,6 +398,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
   }
   niveaux('securite', (v, n) => securite(v, n), { rue: true, sol: 0x9cc068 });
   for (const spe of ['commissariat', 'pompiers']) poser('securite_' + spe, (v, n) => securite(v, n, spe), { rue: true, sol: 0x9cc068 });
+  poser('securite_pompiers+commissariat', (v, n) => securite(v, n, 'deux'), { rue: true, sol: 0x9cc068 });
 
   // ═══════════════════════════════════════════════════════════════════════════
   //  HÔPITAL (niveaux 1 et 2) : l'hôpital au centre, quelques petits bâtiments autour

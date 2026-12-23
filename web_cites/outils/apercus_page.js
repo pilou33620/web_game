@@ -31,11 +31,13 @@ installerModeles(e, ILES, { graine: 'apercus' });
 for (const c of autour) c.reserve = false;
 const image = () => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
 let pose = null;
+const duMoteur = (c) => { const it = c.building, g = e.buildings.model(it.type, it.variant, it.liens)._geo?.body; if (!g) return 0; g.computeBoundingBox(); return g.boundingBox.max.y; }; // (un quartier dessiné par le moteur)
 window.photo = async (nom) => {
   const { type, niveau, specs, cell, cote } = quoi.get(nom), c = cell || (cote ? COTE : PRE);
   for (const x of e.particles.systems) x.age.fill(99); // (les fumées du quartier d'avant)
   if (pose) e.ville.retirer(pose); e.ville.poser(c, type, { etat: 'niveau' + niveau, specialites: specs, animer: false }); pose = c;
-  e.rig.goalYaw = e.rig.yaw = 0.35; e.rig.tilt = e.rig.goalTilt = 0.38; e.rig.focus(c.x, c.z + 0.05, 2.75, c.h + 0.12);
+  await image(); const H = Math.max(0, (e.modeles.hauteur(c) || duMoteur(c)) - 0.62); // (un quartier haut : on recule et on vise plus haut, pour garder le sommet dans l'image)
+  e.rig.goalYaw = e.rig.yaw = 0.35; e.rig.tilt = e.rig.goalTilt = 0.38; e.rig.focus(c.x, c.z + 0.05, 2.75 + H * 1.7, c.h + 0.12 + H * 0.36);
   for (let k = 0; k < 6; k++) await image(); await new Promise(ok => setTimeout(ok, 250));
   return new Promise(ok => e.on('frame', function une() { if (une.fait) return; une.fait = true; requestAnimationFrame(() => {
     const s = e.renderer.domElement, v = document.createElement('canvas'); v.width = 480; v.height = 270; U.uCloudShadow.value = U.uHFog.value = 0; e.post.render(0, e.time); const x = v.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, 480, 270); ok(v.toDataURL('image/webp', 0.86));

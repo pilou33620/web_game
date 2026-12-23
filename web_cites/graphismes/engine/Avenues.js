@@ -157,7 +157,7 @@ export function tracerAvenues(roads) {
   function station(S) {
     const L = S.pl.L; let m = null; for (let s = 0.3; s < L - 0.3; s += 0.05) { const p = S.pl.at(s), q = [p.x, p.z], note = Math.min(0.4, ...S.tronçons.filter(o => o !== S.main).map(o => long(o.P.at(-1), q)), ...S.niveaux.map(N => Math.hypot(N.x - q[0], N.z - q[1]) - N.d)) - Math.abs(p.y - S.c.h) * 9 - Math.abs(s - L / 2) * 0.1; if (note > 0.2 && (!m || note > m.note)) m = { note, p }; }
     if (!m || ![...S.att.keys()].some(k => !S.c.n[k].road)) return; // (une station dessert un quartier)
-    const { x, z, tx, tz, y } = m.p; S.station = [x, z];
+    const { x, z, tx, tz, y } = m.p; S.station = [x, z]; S.quais = [-1, 1].flatMap(s => [-0.12, -0.075, -0.03, 0.02, 0.07, 0.115].map(u => [x + tx * u - tz * s * (PLAT + 0.005), z + tz * u + tx * s * (PLAT + 0.005), y + Y2 + 0.006, Math.atan2(tz * s, -tx * s)])); // (où attendre le tram : [x, z, y, l'angle, face aux voies])
     for (const s of [-1, 1]) {
       const nx = -tz * s, nz = tx * s, ry = Math.atan2(-tz, tx), px = x + nx * (PLAT + 0.003), pz = z + nz * (PLAT + 0.003), h = y + Y2 - 0.002; geo.box(0.3, 0.008, 0.018, 0xf2ede2, { x: px, y: h, z: pz, ry }); geo.box(0.3, 0.0085, 0.003, LIGNE, { x: px - nx * 0.0075, y: h, z: pz - nz * 0.0075, ry });
       for (const u of [-0.05, 0.05]) geo.box(0.003, 0.045, 0.003, SOMBRE, { x: px + tx * u + nx * 0.006, y: h + 0.008, z: pz + tz * u + nz * 0.006, ry });
@@ -180,6 +180,23 @@ export function tracerAvenues(roads) {
   if (!geo.empty) { const m = new THREE.Mesh(geo.build(), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(m); }
   if (!lum.empty) roads.group.add(new THREE.Mesh(lum.build(), roads.winMat));
   (roads.passages ||= new Passages(e, roads.decorMat)).refaire(passages);
+}
+
+/** Les trottoirs, pour les passants (src/modeles/gens.js) : [{ c, tram, P : [x, z, y]… }], deux par case traversée, prolongés sur les deux cases suivantes ; ils s'arrêtent
+ *  avant un passage à niveau, un rond-point et la rue étroite qui entre dans un quartier. */
+export function trottoirs(roads) {
+  const W = demiLargeurRoute(), K = BORDURE_ROUTE, out = [];
+  for (const [c0, S0] of roads.traces) if (S0.main) for (const s of [-1, 1]) {
+    const P = []; let c = c0, S = S0, a = S0.axe[0], b = S0.axe[1];
+    for (let n = 0; n < 3; n++) {
+      const o = S.main, axe = decale(S.axe[0] === a ? o.P : retour(o.P), o.tram ? (f) => s * mix(W + K * 0.5, o.demi + o.trot * 0.45, f) : s * (o.demi + o.trot * 0.5)); let fini = false;
+      for (let i = 0; i < axe.length; i += i + 3 < axe.length || i === axe.length - 1 ? 3 : axe.length - 1 - i) { const p = axe[i]; if ((o.tram && p[4] < 0.5) || S.niveaux.some(N => Math.hypot(N.x - p[0], N.z - p[1]) < N.d + 0.05)) { if (P.length > 2) { fini = true; break; } P.length = 0; continue; } P.push([p[0], p[1], p[2] + Y0 + 0.001]); }
+      const v = c.n[b], T = v?.road && roads.traces.get(v), k = T ? v.n.indexOf(c) : -1; if (fini || !T?.main || !T.axe.includes(k) || T.main.tram !== o.tram) break;
+      c = v; S = T; a = k; b = T.axe[0] === k ? T.axe[1] : T.axe[0];
+    }
+    if (P.length > 2) out.push({ c: c0, tram: S0.main.tram, P });
+  }
+  return out;
 }
 
 /** Le chemin d'une voiture dans la case de route c, de sa voisine a (null : elle part de là) à sa voisine b, dans la file de droite : { P : [x, z, y]…, s, L }. */

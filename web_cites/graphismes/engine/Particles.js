@@ -46,7 +46,8 @@ function makeSystem(n, additive) {
       varying float vAlpha, vSeed; varying vec3 vColor;
       #include <fog_pars_vertex>
       void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = min(aSize * uScale / -mvPosition.z, 480.0); vAlpha = aAlpha; vColor = aColor; vSeed = aSeed;
+        gl_PointSize = min(aSize * uScale / -mvPosition.z, 480.0); vAlpha = aAlpha * smoothstep(0.8, 2.6, -mvPosition.z / aSize); vColor = aColor; // (une bouffée contre la caméra ne blanchit pas l'image)
+        vSeed = aSeed;
         #include <fog_vertex>
       }`,
     fragmentShader: `varying float vAlpha, vSeed; varying vec3 vColor;
@@ -62,7 +63,7 @@ function makeSystem(n, additive) {
         float m = smoothstep(lump, lump - 0.22, d);
         vec2 q = p / 0.45; float z = sqrt(max(0.0, 1.0 - dot(q, q)));
         float lit = clamp(dot(normalize(vec3(q.x, -q.y, z)), normalize(vec3(-0.35, 0.75, 0.55))), 0.0, 1.0);
-        vec3 c = vColor * (0.62 + 0.55 * lit);`}
+        vec3 c = min(vColor * (0.62 + 0.55 * lit), vec3(0.88));`} // (sous le seuil de l'éblouissement)
         if (m * vAlpha < 0.004) discard;
         gl_FragColor = vec4(c, m * vAlpha);
         #include <fog_fragment>

@@ -16,4 +16,9 @@ const FUSION = `aerodrome_n2 aerodrome_n3 agricole_n1 agricole_n2 agricole_n3 ag
 // (le modèle, redessiné après discussion : les 13 centres-villes, et ceux de quartiers/quartiers_refaits.js : gare, transports, tourisme, parc,
 //  théâtre, militaire, sécurité, hôpital n1 et n2, dessalement n2, décharge, école, électronique, robotique)
 const mots = (t) => t.trim().split(/\s+/);
-export const CHOIX = Object.fromEntries([...mots(MOTEUR).map(id => [id, 'moteur']), ...mots(FUSION).map(id => [id, 'fusion'])]);
+/** Les paires de spécialités dont le dessin d'une seule ne montrait pas l'autre : les deux pièces maîtresses côte à côte (fusion.js). */
+export const DUOS = ['industrie_electronique+chimie', 'industrie_electronique+robotique', 'industrie_robotique+chimie', 'energie_solaire+nucleaire',
+  'energie_thermique+eolien', 'energie_thermique+fusion', 'energie_thermique+nucleaire', 'energie_thermique+solaire', 'energie_eolien+solaire', 'energie_nucleaire+fusion',
+  'residentiel_social+pavillons', 'residentiel_social+luxe', 'dechets_methanisation+decharge', 'dechets_recyclage+methanisation',
+  'dechets_recyclage+decharge', 'dechets_incinerateur+decharge', 'dechets_incinerateur+methanisation', 'dechets_incinerateur+recyclage', 'residentiel_luxe+ecole'];
+export const CHOIX = Object.fromEntries([...mots(MOTEUR).map(id => [id, 'moteur']), ...mots(FUSION).map(id => [id, 'fusion']), ...DUOS.map(id => [id, 'fusion'])]);

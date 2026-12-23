@@ -1724,6 +1724,13 @@ export function vehicleGeo(kind, rng = makeRng(kind)) {
     g.box(0.094, 0.01, 0.006, 0x8a8f99, { y: 0.02, z: 0.088 }); g.box(0.094, 0.01, 0.006, 0x8a8f99, { y: 0.02, z: -0.088 }); // pare-chocs
     win.box(0.018, 0.01, 0.004, HEAD, { x: -0.03, y: 0.035, z: 0.089 }); win.box(0.018, 0.01, 0.004, HEAD, { x: 0.03, y: 0.035, z: 0.089 });
     win.box(0.018, 0.01, 0.004, TAIL, { x: -0.03, y: 0.035, z: -0.089 }); win.box(0.018, 0.01, 0.004, TAIL, { x: 0.03, y: 0.035, z: -0.089 });
+  } else if (kind === 'ambulance' || kind === 'pompiers') { // les secours : une ambulance blanche à croix rouge, un camion de pompiers et son échelle
+    const feu = kind === 'pompiers', L = feu ? 0.25 : 0.19, z1 = L / 2, col = feu ? 0xd8302a : 0xf8f8f5;
+    for (const x of [-0.046, 0.046]) for (const z of [-z1 + 0.035, z1 - 0.035]) { g.cyl(0.018, 0.018, 0.014, 8, DK, { x, y: 0.018, z, rz: Math.PI / 2 }); g.cyl(0.008, 0.008, 0.016, 6, SILVER, { x, y: 0.018, z, rz: Math.PI / 2 }); }
+    g.box(0.092, feu ? 0.07 : 0.085, L, col, { y: 0.018 }); g.box(0.094, 0.012, L * 0.98, feu ? 0xf4f4f0 : 0xd8302a, { y: 0.045 }); win.box(0.08, 0.03, 0.004, GLASS, { y: 0.062, z: z1 + 0.001 }); win.box(0.094, 0.022, 0.035, GLASS, { y: 0.064, z: z1 - 0.03 });
+    if (feu) { for (const x of [-0.016, 0.016]) g.box(0.005, 0.006, 0.2, 0xd8dce2, { x, y: 0.1, z: -0.02 }); for (let i = 0; i < 7; i++) g.box(0.03, 0.005, 0.005, 0xd8dce2, { y: 0.1, z: -0.11 + i * 0.03 }); }
+    else { g.box(0.014, 0.002, 0.044, 0xd8302a, { y: 0.103, z: -0.03 }); g.box(0.044, 0.002, 0.014, 0xd8302a, { y: 0.1032, z: -0.03 }); }
+    for (const x of [-0.03, 0.03]) { win.box(0.018, 0.01, 0.004, HEAD, { x, y: 0.032, z: z1 + 0.001 }); win.box(0.018, 0.01, 0.004, TAIL, { x, y: 0.032, z: -z1 - 0.001 }); }
   } else if (kind === 'bus') { // autobus : caisse longue, bandeau vitré tout du long, toit clair
     const col = rng.pick([0x3a6fd8, 0xe0503a, 0x3fa86b, 0xf2b033]);
     for (const x of [-0.046, 0.046]) for (const z of [-0.11, 0.11]) { g.cyl(0.018, 0.018, 0.014, 8, DK, { x, y: 0.018, z, rz: Math.PI / 2 }); g.cyl(0.008, 0.008, 0.016, 6, SILVER, { x, y: 0.018, z, rz: Math.PI / 2 }); }

@@ -119,10 +119,10 @@ class EdgePass extends Pass {
  *  les zones très claires de l'image non floutée (uStrength 0 : coupés). */
 const FxShader = {
   uniforms: { tDiffuse: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() },
-    uFocus: { value: 40 }, uPlaneY: { value: 0.3 }, uAmt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+    uFocus: { value: 40 }, uPlaneY: { value: 0.3 }, uAmt: { value: 0 }, uPoints: { value: 24 }, uRes: { value: new THREE.Vector2(1, 1) },
     uSun: { value: new THREE.Vector2(0.5, 1.5) }, uStrength: { value: 0 }, uColor: { value: new THREE.Color(1, 0.9, 0.7) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform mat4 uInvProj, uCamWorld; uniform vec3 uCamPos, uColor; uniform float uFocus, uPlaneY, uAmt, uStrength;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform mat4 uInvProj, uCamWorld; uniform vec3 uCamPos, uColor; uniform float uFocus, uPlaneY, uAmt, uStrength, uPoints;
     uniform vec2 uRes, uSun; varying vec2 vUv;
     void main(){
       vec4 base = texture2D(tDiffuse, vUv);
@@ -134,11 +134,11 @@ const FxShader = {
         float r = uAmt * smoothstep(0.06, 0.8, abs(1.0 - uFocus / t)) * uRes.y * 0.017; // rayon du flou, en pixels
         if (r >= 0.6) {
           vec3 acc = col; vec2 px = r / uRes;
-          for (int i = 1; i < 24; i++) { // disque en spirale (angle d'or)
-            float a = float(i) * 2.39996, k = sqrt(float(i) / 23.0);
+          for (int i = 1; i < 160; i++) { // disque en spirale (angle d'or) ; uPoints : 24 en jeu, plus pour un film (un grand flou à 24 points ondule)
+            if (float(i) >= uPoints) break; float a = float(i) * 2.39996, k = sqrt(float(i) / (uPoints - 1.0));
             acc += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * k * px).rgb;
           }
-          col = acc / 24.0;
+          col = acc / uPoints;
         }
       }
       if (uStrength >= 0.005) {

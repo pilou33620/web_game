@@ -6,7 +6,7 @@ import { TYPES, PROFILS, ROUTE, ARRETS } from '../donnees.js';
 import * as G from '../gestion.js';
 import * as Mil from '../militaire.js';
 import * as T from './tresorier.js';
-import { dist, clamp, demandeRCI, coutAmelioration, construire, ameliorer, poserRoute, poserArret, raisonTech, raisonNiveau3, quartierEn } from '../simulation.js';
+import { dist, clamp, demandeRCI, coutAmelioration, construire, ameliorer, poserRoute, poserArret, voieTrain, coutTrain, ouvrirTrain, desservis, occupation, raisonTech, raisonNiveau3, quartierEn } from '../simulation.js';
 import { dirigeantDe, priorites, actions, bruit, peutDepenser, penser, revenuNet } from './dirigeants.js';
 
 // les tags de chaque quartier (priorités du Stratège qu'il sert)
@@ -95,7 +95,7 @@ function propositions(m, ile) {
   const out = [];
   // bâtir : chaque type à sa meilleure case
   for (const [type, Ty] of Object.entries(TYPES)) {
-    if (type === 'centre' || type === 'gare' || Ty.militaire || (Ty.unique && a(type)) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type)) continue; // (gare : l'IA n'ouvre pas de lignes)
+    if (type === 'centre' || type === 'gare' || Ty.militaire || (Ty.unique && a(type)) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type)) continue; // (gare : amenagerTrain s'en occupe)
     if (Ty.genre === 'loisir' && type !== 'tourisme' && !loisirsOk) continue;
     const p = { action: 'construire', type, cout: Ty.cout, gain: (GAIN[type] || 0) - Ty.entretien, tags: TAGS[type] || ['economie'], ...urg(type, 1) };
     if ((crise && Ty.croit && p.besoin < 0.7) || Ty.cout > ile.tresor + 12 * Math.max(0, revenuNet(ile)) + (p.urgence > 0.5 ? 50000 : 0)) continue; // (hors de portée même en épargnant un an : on ne le note pas)
@@ -165,9 +165,28 @@ function amenager(m, ile) {
   penser(m, ile, 'Urbaniste', l.length > 1 ? 'Le tram arrive : une première ligne au milieu de l’avenue' : 'La ligne de tram s’allonge jusqu’au bout de l’avenue');
 }
 
+/** Le chemin de fer d'une grande ville : une gare près du centre, une autre à l'autre bout (de préférence près de l'industrie, du port ou du tourisme), puis la ligne quand
+ *  les deux sont en service. Une seule ligne par ville : la voie prend de la terre à bâtir. En plus des actions du mois, seulement avec un trésor à l'aise. */
+function amenagerTrain(m, ile) {
+  const G = ile.quartiers.filter(q => q.type === 'gare'), C = m.carte.cases, centre = C[ile.quartiers[0].c];
+  if (ile.trains.length || ile.plan?.sansTrain > m.mois) return;
+  if (G.length >= 2) { const [a, b] = G; if (a.etat !== 'actif' || b.etat !== 'actif') return; const v = voieTrain(m, ile, a.c, b.c); if (!v || v.length > 14) { ile.plan.sansTrain = m.mois + 24; delete ile.plan.voie; return; }
+    if (ile.tresor > coutTrain(m, v) + 3000 && !ouvrirTrain(m, ile, a.c, b.c)) { delete ile.plan.voie; penser(m, ile, 'Urbaniste', 'La première ligne de train est ouverte'); } return; }
+  if (G.length || ile.pop < 12000 || revenuNet(ile) < 500 || ile.etatMajor?.epargne || (ile.armee && Mil.guerriere(m, ile))) return; // (militaire : l'armée d'abord)
+  const cout = TYPES.gare.cout * 2; if (ile.tresor < cout + (dirigeantDe(m, ile).cle === 'savante' ? 50000 : 14000)) return; // (la Savante : la recherche d'abord)
+  const serv = desservis(m, ile), occ = occupation(m), avenue = new Set(ile.plan?.avenue?.flat()), but = (c) => c.v.filter(n => ['industrie', 'port', 'tourisme', 'aerodrome'].includes(occ.get(n)?.q?.type)).length;
+  const libres = notesCases(m, ile, 'gare').map(x => x.c).filter(c => !avenue.has(c) && C[c].v.some(n => serv.has(n))), pres = libres.filter(c => dist(C[c], centre) <= 4), loin = [...libres].sort((a, b) => but(C[b]) - but(C[a]) || dist(C[b], centre) - dist(C[a], centre) || a - b);
+  let mieux = null; // (la meilleure paire : une voie de 5 à 10 cases, le moins chère possible)
+  for (const a of pres.slice(0, 6)) for (const b of loin.slice(0, 12)) if (dist(C[a], C[b]) >= 4) { const v = voieTrain(m, ile, a, b); if (!v || v.length < 5 || v.length > 11) continue; const note = but(C[b]) * 2 - coutTrain(m, v) / 1000 + Math.min(v.length, 8) * 0.5; if (!mieux || note > mieux.note) mieux = { a, b, v, note }; }
+  if (!mieux) { ile.plan.sansTrain = m.mois + 12; return; } // (pas de place : on regarde de nouveau dans un an)
+  if (ile.tresor < cout + coutTrain(m, mieux.v) + 6000) return;
+  if (construire(m, ile, 'gare', mieux.a)) return; if (construire(m, ile, 'gare', mieux.b)) return; ile.plan.voie = mieux.v.slice(1, -1);
+  penser(m, ile, 'Urbaniste', 'Deux gares en chantier : bientôt le train');
+}
+
 /** Le mois du Bâtisseur : les meilleures actions que le trésor et la prévision permettent. */
 export function batisseur(m, ile) {
-  amenager(m, ile);
+  amenager(m, ile); amenagerTrain(m, ile);
   const n = actions(m, ile), liste = propositions(m, ile);
   let faits = 0, epargne = (revenuNet(ile) > 0 && ile.etatMajor?.epargne) || null; // (militaire : l'état-major épargne pour sa première unité de frappe)
   for (const p of liste) {
