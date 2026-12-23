@@ -460,7 +460,7 @@ export function rue(m, ep, x0, z0, x1, z1, w = 2 * demiLargeurRoute()) { // (la 
 }
 export const taille = (geo, s) => geo.scale(s, s, s);
 /** Un passant de l'époque (k : le choix des habits). */
-function gens(ep, k) {
+export function gens(ep, k) {
   const c = (l) => l[k % l.length];
   let g;
   if (ep === 'moderne') g = passant(c([0xe0503a, 0x3a6fd8, 0xf2c94c, 0x6bbf59, 0xb48ce0, 0x2f3446]));
@@ -1170,13 +1170,15 @@ const traversable = s => s.rues !== false && !!(s.c || s.r?.length);
 function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s) || (s.rues !== false && s.rues !== 'acces' && !!s.p?.length && c.rule !== 'coast'); if (c.rule === 'coast' && s.g) c.traverse = false; c.liens = c.traverse; } // (liens : ses rues ne vont qu'aux côtés reliés, Buildings.relier) (au bord de l'eau : pas traversable, tourné vers la mer ses côtés ne tombent pas sur ceux de la grille)
 CATEGORIES.quartiers = 'Quartiers';
 Object.assign(DECOR, DECORS_PASSE);
+/** Les époques passées ont une cheminée ou un foyer par maison : à plein débit, leurs fumées cachent le quartier. */
+const moinsDeFumee = (m, ep) => { if (ep !== 'moderne') for (const f of m.emitters) f.rate *= ep === 'industrie' ? 0.35 : 0.5; return m; };
 for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUARTIERS) {
   const s = specDe(q, ep);
   if (!s) continue;
   const id = `${ep}_q_${q.id}`;
   CATALOG[id] = { name: s.n || q.nom, cat: 'quartiers', epoque: ep, energy: 0, lien: null, quartier: q.id, variants: ETATS.length, ...(q.cote && { rule: 'coast', quai: 0 }) };
   traverser(id, s);
-  const ere = ep === 'ancien' ? 'lumieres' : ep, dessiner = s => (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, ere, rng) : abime(construire(q, s, ere, rng, v < 3 ? v + 1 : 3, liens), ETATS[v], rng); // (1700 et 1750 : un seul XVIIIe siècle, un seul dessin)
+  const ere = ep === 'ancien' ? 'lumieres' : ep, dessiner = s => (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, ere, rng) : abime(moinsDeFumee(construire(q, s, ere, rng, v < 3 ? v + 1 : 3, liens), ere), ETATS[v], rng); // (1700 et 1750 : un seul XVIIIe siècle, un seul dessin)
   MODELS[id] = dessiner(s);
   if (s.eau) { // la variante au bord d'une rivière : `<id>_eau` (même quartier, même catalogue, son dessin à elle)
     const e = { ...s.eau, eau: undefined };

@@ -332,7 +332,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     r.position.set(x, y + 0.004, z); monde.add(f, r);
     sauts.push({ o: f, r, rm, x, y, z, ph: k * 1.41, a: rng() * 6.28 });
   });
-  const large = g.cells.filter(c => c.biome === 'shallow' && !c.estuaire);
+  const large = g.cells.filter(c => c.biome === 'shallow' && !c.estuaire && !c.reserve);
   for (let k = 0; k < 90 && large.length; k++) {
     const c = large[Math.floor(rng() * large.length)];
     if (k < 25) objet('corail', null, c.x, EAU - 0.1, c.z);
