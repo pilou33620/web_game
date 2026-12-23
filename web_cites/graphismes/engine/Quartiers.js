@@ -13,9 +13,10 @@ import './Epoques.js'; // (les bâtiments des époques passées doivent être in
 import { feuillage } from './shared.js';
 import { dessinAgricole, solAgricole } from './Agricole.js';
 import { dessinBase } from './ModelesMilitaires.js';
+import { construirePasse, solPasse, DECORS_PASSE } from './QuartiersPasse.js';
 
 const XVIII = ['ancien', 'lumieres', 'empire', 'industrie'];
-const Y0 = 0.022; // le dessus du sol du quartier
+export const Y0 = 0.022; // le dessus du sol du quartier
 /** L'échelle des gens, véhicules et trains autour des bâtiments, qui sont posés en miniature (≈ 0,35 de leur taille) dans la case. */
 export const MOB = 0.4;
 const PALS = {
@@ -64,7 +65,7 @@ export function incruster(m, src, x, z, s, ry = 0, y = Y0) {
 }
 
 /** Le modèle d'une clé : 'forge' (de l'époque), 'industrie:cathedrale' (d'une autre époque), 'm:usine' (moderne), 'e:barrage' (énergie), 'w:chateau' (eau). */
-function modeleDe(cle, ep, rng, k, couleur) {
+export function modeleDe(cle, ep, rng, k, couleur) {
   const [pre, nom] = cle.includes(':') ? cle.split(':') : [ep, cle];
   if (pre === 'e') return ENERGIE[nom](rng);
   if (pre === 'w') return EAU[nom](rng);
@@ -86,7 +87,7 @@ function natif(m, nom, x, z, ry, rng, k, grand) {
 
 /** Un petit bâtiment de remplissage, à l'échelle des miniatures : maison de l'époque (hutte ronde en Gaule, toit plat au moderne)
  *  ou entrepôt (zones industrielles, camps), une bande de fenêtres éclairées la nuit. */
-function maisonnette(m, ep, x, z, ry, rng, entrepot, look = {}) { // look : { toit, h } d'un quartier de 1700 à 1816 (LOOKS_XVIII)
+function maisonnette(m, ep, x, z, ry, rng, entrepot, look = {}) { // look : { toit, h }
   const P = palDe(ep), w = 0.056 + rng() * 0.008, d = 0.045 + rng() * 0.006, h = (0.032 + rng() * 0.03) * (look.h || 1), t = { x, y: Y0, z, ry };
   if (entrepot) {
     m.body.box(w * 1.5, h * 0.8, d * 1.3, rng() < 0.5 ? P.mur : 0xa8a49c, t);
@@ -129,7 +130,7 @@ function maisonnette(m, ep, x, z, ry, rng, entrepot, look = {}) { // look : { to
 const hexN = (x, z) => Math.max(Math.abs(x), Math.abs(0.5 * x + 0.866 * z), Math.abs(0.5 * x - 0.866 * z));
 /** Distance d'un point à un segment. */
 const dSeg = (x, z, [[x0, z0], [x1, z1]]) => { const dx = x1 - x0, dz = z1 - z0, k = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - x0 - dx * k, z - z0 - dz * k); };
-const REMPLIT = ['riviere', 'bief', 'amenee', 'fourTuiles', 'drapeaux', 'mats', 'gardes', 'palissade']; // les décors qui laissent la place à des petits bâtiments autour
+const REMPLIT = ['bief', 'amenee', 'fourTuiles', 'drapeaux', 'mats', 'gardes']; // les décors qui laissent la place à des petits bâtiments autour
 const pres = (...c) => (x, z) => c.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 /** Les décors qui gardent une zone pour eux (x, z → réservé) : on remplit autour. */
 const ZONES = {
@@ -145,7 +146,7 @@ const ZONES = {
 // ── Petits décors dessinés ici ───────────────────────────────
 const box = (m, w, h, d, c, x, z, y = Y0, ry = 0) => m.body.box(w, h, d, c, { x, y, z, ry });
 const arc = (m, rt, rb, h, a0, da, c, t) => m.body.add(new THREE.CylinderGeometry(rt, rb, h, 16, 1, false, a0, da).translate(0, h / 2, 0), c, t);
-function arbre(m, x, z, ep, rng, s = 1) {
+export function arbre(m, x, z, ep, rng, s = 1) {
   s *= 0.55; // (à l'échelle des bâtiments en miniature)
   const P = palDe(ep);
   if (ep === 'romain' && rng() < 0.6) { m.body.cyl(0.006, 0.008, 0.03 * s, 4, 0x6a4a2e, { x, y: Y0, z }); m.body.cone(0.03 * s, 0.17 * s, 6, 0x3e5e30, { x, y: Y0 + 0.02 * s, z }); return; } // cyprès
@@ -154,7 +155,7 @@ function arbre(m, x, z, ep, rng, s = 1) {
   m.body.ball(0.055 * s * k, c, { x, y: Y0 + 0.09 * s, z });
 }
 /** Le long d'une rue : une lumière de l'époque et un arbre. */
-function garnirRue(m, ep, x, z) {
+export function garnirRue(m, ep, x, z) {
   if (ep === 'moderne') lamp(m, x, z, Y0, 0.08);
   else { kitStyle(ep); if (ep === 'gaulois' || ep === 'romain') KIT.torche(m, x, z, 0.045); else KIT.lanterne(m, x, z, 0.06); }
 }
@@ -166,47 +167,6 @@ function garnir(m, x, z, ep, rng) {
   if (ep === 'gaulois' || ep === 'romain') KIT.torche(m, x + 0.07, z + 0.03, 0.05); else KIT.lanterne(m, x + 0.07, z + 0.03, 0.065);
   m.body.box(0.04, 0.003, 0.04, palDe(ep).pave, { x: x + 0.07, y: Y0, z: z + 0.03 });
 }
-// ── 1700 à 1816 : un sol et un remplissage propres à chaque quartier (comme les îlots des quartiers modernes), pour les reconnaître d'un coup d'œil
-const SOLS_XVIII = { centre: 0xb3a892, residentiel: 0x9fae72, commerce: 0xc8a86c, industrie: 0x7a6856, port: 0x98a0a6, camp: 0xc4b088, fort: 0x8fa868,
-  culte: 0xb4c08a, campus: 0x8db45e, theatre: 0xd8c2b0, divertissement: 0x8fbf5a, gouvernement: 0xdcd4c0, diplomatique: 0xb2c486 };
-const lp = (x, z, ry, lx, lz) => [x + Math.cos(ry) * lx + Math.sin(ry) * lz, z - Math.sin(ry) * lx + Math.cos(ry) * lz]; // (lx, lz) dans le repère du lot
-/** Un potager clos : planches de légumes et une cabane. */
-function potager(m, ep, x, z, ry, rng) {
-  box(m, 0.07, 0.003, 0.05, 0x6a5238, x, z, Y0, ry);
-  for (const k of [-1, 0, 1]) box(m, 0.016, 0.008, 0.042, [0x5e8a32, 0x7fa83c, 0x9a7a3a][(k + 1 + Math.floor(rng() * 3)) % 3], ...lp(x, z, ry, k * 0.022, 0), Y0, ry);
-  if (rng() < 0.5) box(m, 0.02, 0.022, 0.018, palDe(ep).bois, ...lp(x, z, ry, 0.03, -0.03), Y0, ry);
-}
-/** Des marchandises : tonneaux, caisses, ballots. */
-function marchandises(m, ep, x, z, ry, rng) {
-  for (let k = 0; k < 4; k++) { const [X, Z] = lp(x, z, ry, (k % 2 - 0.5) * 0.034, (k >> 1) * 0.03 - 0.015);
-    if ((k + Math.floor(rng() * 2)) % 2) m.body.cyl(0.011, 0.011, 0.03, 7, 0x8a5a32, { x: X, y: Y0, z: Z }); else box(m, 0.026, 0.024, 0.026, [0xb08a5a, 0xd8c9a0][k % 2], X, Z, Y0, ry); }
-}
-/** Un tas de charbon ou une pile de bois. */
-function tas(m, ep, x, z, ry, rng) {
-  if (rng() < 0.5) m.body.cone(0.04, 0.035, 7, 0x2e2a28, { x, y: Y0, z });
-  else for (let k = 0; k < 3; k++) box(m, 0.07, 0.012, 0.03, 0x9a6a3e, x, z, Y0 + k * 0.012, ry + k * 0.08);
-}
-/** Deux tentes de toile en rang. */
-function tentes(m, ep, x, z, ry) { for (const k of [-1, 1]) { const [X, Z] = lp(x, z, ry, k * 0.03, 0); m.body.cone(0.024, 0.04, 4, 0xeee6d2, { x: X, y: Y0, z: Z, ry: ry + Math.PI / 4 }); } }
-/** Un coin de cimetière (dalles et croix) ou un cyprès. */
-function enclos(m, ep, x, z, ry, rng) {
-  if (rng() < 0.45) { m.body.cyl(0.004, 0.006, 0.02, 4, 0x5a4a32, { x, y: Y0, z }); m.body.cone(0.014, 0.1, 6, 0x2f5a32, { x, y: Y0 + 0.012, z }); return; }
-  box(m, 0.07, 0.002, 0.05, 0x8a9a60, x, z, Y0, ry);
-  for (let k = 0; k < 4; k++) { const [X, Z] = lp(x, z, ry, (k % 2 - 0.5) * 0.03, (k >> 1) * 0.022 - 0.011); box(m, 0.008, 0.016, 0.004, 0xc8c4bc, X, Z, Y0, ry); }
-}
-/** Un parterre à la française : buis taillés et ifs en cône. */
-function parterre(m, ep, x, z, ry, rng) {
-  box(m, 0.07, 0.002, 0.06, 0xe4dcc8, x, z, Y0, ry);
-  for (const k of [-1, 1]) box(m, 0.026, 0.008, 0.04, 0x4f7a32, ...lp(x, z, ry, k * 0.018, 0), Y0, ry);
-  if (rng() < 0.6) for (const k of [-1, 1]) m.body.cone(0.008, 0.035, 6, 0x2f5a32, { x: lp(x, z, ry, k * 0.034, 0.026)[0], y: Y0, z: lp(x, z, ry, k * 0.034, 0.026)[1] });
-}
-const ou = (p, f, g = maisonnette) => (m, ep, x, z, ry, rng, ...l) => (rng() < p ? f : g)(m, ep, x, z, ry, rng, ...l);
-/** Les maisons de chaque quartier : ardoise et hautes au centre et sur les places, tuiles et basses aux faubourgs, brique aux manufactures. */
-const LOOKS_XVIII = { centre: { toit: 0x56606e, h: 1.5 }, gouvernement: { toit: 0x56606e, h: 1.3 }, theatre: { toit: 0x56606e, h: 1.3 }, diplomatique: { toit: 0x56606e, h: 1.2 },
-  residentiel: { toit: 0xb5523a, h: 0.8 }, commerce: { toit: 0xc8803e, h: 1.1 }, port: { toit: 0x8a5a4a }, industrie: { toit: 0x6a4a3a }, culte: { toit: 0x6a6a72 } };
-/** Le remplissage le long des rues de chaque quartier (sinon des maisons). */
-const REMPLIS_XVIII = { residentiel: ou(0.4, potager), commerce: ou(0.5, marchandises), industrie: ou(0.5, tas), port: ou(0.6, marchandises), camp: tentes,
-  culte: ou(0.7, enclos), campus: ou(0.6, parterre), gouvernement: ou(0.7, parterre), diplomatique: ou(0.6, parterre), theatre: ou(0.3, parterre) };
 function eau(m, w, d, x, z, ep, y = Y0 - 0.006, ry = 0) { m.body.box(w, 0.01, d, palDe(ep).eau, { x, y, z, ry }); }
 function menhirs(m, ep, cx = 0, cz = 0, r = 0.2, n = 7) { for (let k = 0; k < n; k++) { const a = k / n * 6.283; box(m, 0.03, 0.09 + (k % 3) * 0.02, 0.022, 0x8f8a80, cx + Math.sin(a) * r, cz + Math.cos(a) * r, Y0, a); } }
 /** Gradins en demi-cercle, ouverts vers +z (théâtre, lieu d'assemblée). */
@@ -228,20 +188,7 @@ function arcades(m, ep, z, n = 7, h = 0.24, c = palDe(ep).pierre, bois = false) 
   if (!bois) for (let k = 0; k < n; k++) arc(m, dx / 2 - 0.02, dx / 2 - 0.02, 0.06, 0, Math.PI, c, { x: -L / 2 + (k + 0.5) * dx, y: Y0 + h - 0.06, z, rx: Math.PI / 2 });
   box(m, L + 0.04, 0.03, 0.07, c, 0, z, Y0 + h); eau(m, L, 0.03, 0, z, ep, Y0 + h + 0.026);
 }
-/** Une bande droite de (x0, z0) à (x1, z1), de largeur w et de hauteur h. */
-const bande = (m, x0, z0, x1, z1, w, h, c, y) => m.body.box(Math.hypot(x1 - x0, z1 - z0), h, w, c, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry: Math.atan2(-(z1 - z0), x1 - x0) });
-const XR = -0.45; // l'axe de la rivière des quartiers à moulins (droite entre z = ±0.35, où se posent les biefs)
-/** Une rivière qui traverse la case du nord au sud, à berges de pierre (ou de terre en Gaule), roseaux et canards. */
-function riviere(m, ep) {
-  const P = palDe(ep), berge = ep === 'gaulois' ? 0x8a7a52 : P.pierre, pts = [[XR + 0.06, -0.64], [XR, -0.35], [XR, 0.35], [XR - 0.05, 0.63]];
-  for (let i = 1; i < pts.length; i++) {
-    const [[x0, z0], [x1, z1]] = [pts[i - 1], pts[i]];
-    bande(m, x0, z0, x1, z1, 0.16, 0.01, P.eau, Y0 - 0.008);
-    for (const d of [-0.095, 0.095]) bande(m, x0 + d, z0, x1 + d, z1, 0.03, 0.02, berge, Y0 - 0.006);
-  }
-  for (const [x, z] of [[XR - 0.07, -0.5], [XR + 0.08, 0.5], [XR - 0.07, 0.45]]) for (let k = 0; k < 4; k++) m.body.box(0.004, 0.04 + k * 0.006, 0.004, 0x6a8a3a, { x: x + k * 0.008, y: Y0, z: z + (k % 2) * 0.01 });
-  anime(m, geoDe(g => { for (let k = 0; k < 3; k++) { g.box(0.012, 0.01, 0.02, k ? 0x8a6a4a : 0xf4f1ea, { z: -k * 0.035 }); g.box(0.007, 0.008, 0.007, 0x3a6a4a, { y: 0.008, z: -k * 0.035 + 0.012 }); } }), [[XR - 0.02, 0.6], [XR - 0.02, -0.6]], 0.02, {}, 0, Y0 - 0.002);
-}
+const XR = -0.45; // l'axe du bief des quartiers à moulins
 /** Un bief de moulin fermé dans la case (1700 à 1816) : bassin à quais de pierre, vanne à chaque bout, roseaux et canards ; l'eau ne sort pas du quartier. */
 function bief(m, ep, ouvert = false) {
   const P = palDe(ep), L = 0.96;
@@ -414,8 +361,8 @@ function gare(m, rng, n = 3) {
   }
   m.height = Math.max(m.height, Y0 + H + 0.06);
 }
-const DECOR = {
-  riviere, bief, amenee,
+export const DECOR = {
+  bief, amenee,
   menhirs: (m, ep) => menhirs(m, ep, 0, 0.5, 0.14, 6),
   autel: (m, ep) => { box(m, 0.08, 0.04, 0.05, palDe(ep).pierre, 0, 0.5); KIT.feu?.(m, 0, 0.5); },
   bibliotheque: (m, ep) => portique(m, ep, 0, 0, 0.42, 0.3, 0.13),
@@ -437,8 +384,6 @@ const DECOR = {
   gare: (m, ep, rng, n) => gare(m, rng, n),
   degage: () => {}, // (ne dessine rien : un quartier sans les petits bâtiments de remplissage le long des rues)
   stade: (m) => { stade(m); for (let k = 0; k < 6; k++) anime(m, taille(passant(k % 2 ? 0xd8433a : 0x3a6fd8), MOB), [[-0.25 + (k % 3) * 0.1, -0.14 + (k >> 1) * 0.05], [0.25 - (k % 3) * 0.1, 0.14 - (k >> 1) * 0.05]], 0.06 + k * 0.01, {}, k * 3, Y0 + 0.008); }, // les joueurs
-  quaiRomain: (m, ep) => { const P = palDe(ep); box(m, 1.5, 0.04, 0.12, P.pierre, 0, 0.5); eau(m, 1.5, 0.3, 0, 0.72, ep); incruster(m, { body: (kitStyle(ep), KIT.navire('galere')) }, 0.1, 0.72, 0.8, Math.PI / 2); portique(m, ep, 0, 0.12, 0.4, 0.22, 0.1); },
-  palissade: (m, ep) => { patrouille(m, ep, 0.7); const P = palDe(ep); for (let k = 0; k < 30; k++) { const a = k / 30 * 6.283; m.body.cyl(0.009, 0.011, 0.08, 4, P.bois, { x: Math.sin(a) * 0.8, y: Y0, z: Math.cos(a) * 0.8 }); } },
   baseModerne: (m, ep) => { patrouille(m, ep, 0.68);
     box(m, 0.26, 0.006, 0.26, 0x5a5e58, 0.45, 0.28); for (const [w, d, x, z] of [[0.012, 0.12, 0.41, 0.28], [0.012, 0.12, 0.49, 0.28], [0.08, 0.012, 0.45, 0.28]]) box(m, w, 0.002, d, 0xf0ece4, x, z, Y0 + 0.006); // héliport
     hangar(m, 0, -0.55, 0.26, 0.3, 0x7a8a6a); hangar(m, -0.45, 0.28, 0.2, 0.24, 0x7a8a6a);
@@ -476,10 +421,6 @@ const DECOR = {
   },
   bassinThermes: (m, ep) => { bassin(m, ep, 0, 0.42, 0.5, 0.22); for (const x of [-0.3, 0.3]) arbre(m, x, 0.68, ep, () => 0.3); nageurs(m, [[0, 0.42, 0.22, 0.09]], 5); },
   bains: (m, ep) => { bassin(m, ep, 0, 0.25, 0.6, 0.3); const P = palDe(ep); for (let k = 0; k < 5; k++) { box(m, 0.06, 0.07, 0.05, k % 2 ? 0xf0ece4 : 0x3a6fd8, -0.24 + k * 0.12, 0.5); m.body.roof(0.07, 0.06, 0.03, P.toit, { x: -0.24 + k * 0.12, y: Y0 + 0.07, z: 0.5 }); } nageurs(m, [[0, 0.25, 0.26, 0.12]], 5); },
-  vignes: (m, ep, rng) => { // des rangs de ceps sur des piquets, le chai et ses barriques
-    for (let r = 0; r < 9; r++) { const z = -0.15 + r * 0.09, L = 1.25 - Math.abs(z + 0.05) * 1.1; for (let x = -L / 2; x < L / 2; x += 0.07) m.body.ball(0.022 + rng() * 0.006, r % 2 ? 0x4e7a2e : 0x5e8a34, { x: x + 0.12, y: Y0 + 0.012, z }); box(m, L, 0.004, 0.006, 0x6a5a4a, 0.12, z, Y0 + 0.03); }
-    kitStyle('industrie'); KIT.tonneaux?.(m, -0.1, -0.5, 4);
-  },
   plage: (m, ep, rng) => { // le sable devant la mer, parasols, transats et baigneurs
     box(m, 1.5, 0.006, 0.36, 0xe8d29a, 0, 0.38, Y0 - 0.003); eau(m, 1.5, 0.24, 0, 0.72, ep);
     for (let k = 0; k < 8; k++) { const x = -0.6 + k * 0.17 + (rng() - 0.5) * 0.05, z = 0.3 + (k % 2) * 0.12; m.body.cyl(0.003, 0.003, 0.07, 4, 0xe8e4ec, { x, y: Y0, z }); m.body.cone(0.045, 0.022, 8, [0xd8433a, 0xf2c94c, 0x3a6fd8, 0xf0ece4][k % 4], { x, y: Y0 + 0.06, z }); box(m, 0.05, 0.006, 0.02, 0xf0ece4, x + 0.04, z + 0.03); }
@@ -505,10 +446,10 @@ const DECOR = {
 };
 
 // ── Rues, gens et véhicules ──────────────────────────────────
-const RUES = { gaulois: { c: 0xa48c5e }, romain: { c: 0xd9cfb6, b: 0xa89e88 }, xviii: { c: 0x9c968c, b: 0x6f6a62, p: 1 }, industrie: { c: 0x8c8882, b: 0xc4beb2, p: 1 }, moderne: { c: 0x807b76, b: 0xe9e4d8, l: 0xf2c84a } /* (de la couleur des routes) */ };
+const RUES = { gaulois: { c: 0xa48c5e }, romain: { c: 0xd9cfb6, b: 0xa89e88 }, xviii: { c: 0x9c968c, b: 0x857f75, p: 1 }, industrie: { c: 0x8c8882, b: 0x9c978f, p: 1 }, moderne: { c: 0x807b76, b: 0xe9e4d8, l: 0xf2c84a } /* (de la couleur des routes) */ };
 export const rueDe = ep => RUES[ep] || RUES.xviii;
 /** Une rue de (x0, z0) à (x1, z1) : chemin de terre, dalles, pavés (joints), ou chaussée et trottoirs à ligne pointillée. */
-function rue(m, ep, x0, z0, x1, z1, w = 2 * demiLargeurRoute()) { // (la largeur des routes : une seule taille de voie partout)
+export function rue(m, ep, x0, z0, x1, z1, w = 2 * demiLargeurRoute()) { // (la largeur des routes : une seule taille de voie partout)
   const R = rueDe(ep), dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz);
   if (L < 0.02) return;
   const ry = Math.atan2(-dz, dx), at = (k, y) => ({ x: x0 + dx * k, y, z: z0 + dz * k, ry });
@@ -517,7 +458,7 @@ function rue(m, ep, x0, z0, x1, z1, w = 2 * demiLargeurRoute()) { // (la largeur
   if (R.l) for (let d = 0.04; d < L - 0.03; d += 0.07) m.body.box(0.035, 0.002, 0.005, R.l, at(d / L, Y0 + 0.005));
   if (R.p) for (let d = 0.02; d < L; d += 0.035) m.body.box(0.004, 0.002, w * 0.9, R.b, at(d / L, Y0 + 0.005));
 }
-const taille = (geo, s) => geo.scale(s, s, s);
+export const taille = (geo, s) => geo.scale(s, s, s);
 /** Un passant de l'époque (k : le choix des habits). */
 function gens(ep, k) {
   const c = (l) => l[k % l.length];
@@ -531,7 +472,7 @@ function gens(ep, k) {
   return taille(g, MOB);
 }
 /** Un soldat de l'époque. */
-function soldatDe(ep) {
+export function soldatDe(ep) {
   const g = ep === 'moderne' ? passant(0x5a6a4a) : ep === 'romain' ? KIT.legionnaire() : ep === 'gaulois' ? KIT.perso(0x6a5a3a, 0xc8742e, 0x5a4a3a) : KIT.soldat();
   return taille(g, MOB);
 }
@@ -542,7 +483,7 @@ export function vehicule(ep, k) {
   return taille(ep !== 'gaulois' && ep !== 'romain' && ep !== 'ancien' && k % 2 ? KIT.carrosse(ep === 'industrie' ? 0x3a2a2a : 0x2a2a2a) : KIT.charrette(0xd8c9a0), MOB);
 }
 /** Une pièce animée qui suit un trajet (décalé de dt secondes, pour que deux passants du même trajet ne marchent pas ensemble). */
-function anime(m, geo, pts, v, opt = {}, dt = 0, y = Y0 + 0.003, parapluie, foule) {
+export function anime(m, geo, pts, v, opt = {}, dt = 0, y = Y0 + 0.003, parapluie, foule) {
   const f = trajet(pts, v, y, opt);
   m.parts.push({ id: 'a' + m.parts.length, geo, pivot: [0, 0, 0], axis: 'y', speed: 0, parapluie, foule, move: (t, o) => f(t + dt, o) }); // foule : seuil d'affluence (heures de pointe, voir Buildings.update)
 }
@@ -558,7 +499,7 @@ function PARAPLUIE(g, k, ep) {
   }
   return geoDe(p => { p.cyl(h * 0.025, h * 0.025, h * 0.6, 4, 0x2a2a2a, { x, y: h * 0.55 }); p.cone(h * 0.55, h * 0.22, 8, c, { x, y: h * 1.1 }); });
 }
-function circulation(m, ep, voies, rng, nGens, nVeh) {
+export function circulation(m, ep, voies, rng, nGens, nVeh) {
   if (!voies.length) return;
   const voie = (k, d) => { const [[x0, z0], [x1, z1]] = voies[k % voies.length], L = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / L * d, nz = (x1 - x0) / L * d; return [[x0 + nx, z0 + nz], [x1 + nx, z1 + nz]]; };
   for (let k = 0; k < nGens; k++) {
@@ -577,87 +518,90 @@ const NAGEUR = (c) => geoDe(g => { g.ball(0.008, 0xf0c8a0); g.box(0.02, 0.004, 0
 //   c : bâtiment du centre ('-' : rien), r : les six places autour (null : arbre et lumière, '-' : rien), p : [clé, x, z, échelle, rot] à la main,
 //   d : décor (DECOR), v : rues en plus [[x0, z0], [x1, z1]], vert : des arbres au lieu de maisons, n : nom d'époque, cs / rs / R : échelles du centre, de la couronne, rayon de la couronne.
 //   Une place peut être { k, v, col } : variante, couleurs d'un royaume.
+//   Les époques passées dont la ligne a un `g` (genre d'îlots) sont dessinées par QuartiersPasse.js, sur le modèle des modernes ; les autres
+//   (centre de 1789, canal, barrage, embarcadère, eau et place du chef des Antiques) gardent leur dessin d'origine.
 const QUAIS = [[[-0.8, -0.3], [0.8, -0.3]], [[-0.8, 0.3], [0.8, 0.3]]]; // les deux rues de quai le long du canal
 export const QUARTIERS = [
   { id: 'centre', nom: 'Centre-ville', couleur: 0xd8b04a, par: {
-    gaulois: { n: 'Cœur de l’oppidum', c: { k: 'chef', v: 4 }, r: ['hutte', 'longue', 'grenier', 'marcheG', 'hutte', 'taverne'] },
-    romain: { n: 'Forum de la cité', c: { k: 'forum', v: 4 }, cs: 0.46, r: ['domus', 'insula', 'macellum', 'domus', 'pistrinum', 'insula'] },
-    xviii: { c: { k: 'hotel', v: 4 }, r: ['maison_pierre', 'maison', 'marche', 'fontaine', 'maison_pierre', 'puits'] },
-    industrie: { c: { k: 'hotel', v: 4 }, r: ['immeuble', 'maison_pierre', 'marche', 'fontaine', 'immeuble', 'banque'] },
+    gaulois: { n: 'Cœur de l’oppidum', c: { k: 'chef', v: 4 }, rc: 0.27, mur: true, g: 'ville', sol: 'terre', coins: ['marcheG', 'sanctuaire', 'taverne', 'longue', 'grenier', 'forge'], vif: [9, 3] },
+    romain: { n: 'Forum de la cité', c: { k: 'forum', v: 4 }, rc: 0.29, mur: true, g: 'ville', coins: ['temple', 'theatre', 'macellum', 'thermes'], vif: [10, 3] },
+    xviii: { c: { k: 'cathedrale', v: 1 }, rc: 0.28, mur: true, g: 'ville', coins: [{ k: 'hotel', v: 4 }, 'marche', 'fontaine', 'hotel_particulier'], vif: [10, 3] },
+    empire: { c: { k: 'hotel', v: 4 }, r: ['maison_pierre', 'maison', 'marche', 'fontaine', 'maison_pierre', 'puits'] },
+    industrie: { c: { k: 'hotel', v: 4 }, rc: 0.29, mur: true, g: 'ville', coins: ['cathedrale', 'marche', 'banque', 'theatre'], vif: [10, 4] },
     moderne: { r: ['n:gratteciel', 'n:gratteciel', 'n:gratteciel', 'n:gratteciel', 'n:gratteciel', 'n:gratteciel'], R: 0.4 } } }, // (moderne : les tours serrées autour du carrefour, la ville plus basse vers le bord)
   { id: 'campus', nom: 'Campus', couleur: 0x4a8fd8, par: {
-    gaulois: { n: 'École des druides', c: 'sanctuaire', r: ['-', 'hutte', null, 'longue', null, 'hutte'], d: 'menhirs' },
-    romain: { n: 'Bibliothèque et écoles', c: '-', d: 'bibliotheque', r: ['-', 'domus', null, 'insula', null, 'domus'] },
-    xviii: { n: 'Quartier universitaire', c: 'universite', r: ['academie', 'ecole', null, 'jardin', 'ecole', null] },
+    gaulois: { n: 'École des druides', c: { k: 'longue', v: 1 }, g: 'noble', sol: 'herbe', coins: ['d:menhirs', 'hutte', 'longue', 'grenier'] },
+    romain: { n: 'Bibliothèque et écoles', c: 'd:bibliotheque', g: 'noble', sol: 'herbe', coins: ['domus', 'villa', 'domus', 'temple'] },
+    xviii: { n: 'Quartier universitaire', c: 'universite', g: 'noble', sol: 'herbe', coins: ['academie', 'jardin', 'ecole', 'eglise'] },
     moderne: { c: 'm:labo', r: ['m:dome', 'm:antennes', 'm:labo', 'm:meteo', null, 'm:dome'] } } },
   { id: 'culte', nom: 'Site de culte', couleur: 0xe0dcf0, par: {
-    gaulois: { n: 'Nemeton (sanctuaire)', c: 'sanctuaire', r: ['-', null, 'hutte', null, 'hutte', null], d: 'menhirs' },
-    romain: { n: 'Quartier des temples', c: 'temple', r: ['-', 'domus', null, 'temple', null, 'domus'], d: 'autel' },
-    xviii: { n: 'Quartier de la cathédrale', c: 'cathedrale', r: ['eglise', null, 'seminaire', null, 'fontaine', null] },
+    gaulois: { n: 'Nemeton (sanctuaire)', c: 'sanctuaire', g: 'res', sol: 'herbe', coins: ['d:menhirs', 'longue', 'd:menhirs', 'chef'] },
+    romain: { n: 'Quartier des temples', c: 'temple', g: 'res', coins: [{ k: 'temple', v: 1 }, 'thermes', { k: 'temple', v: 2 }, 'domus'] },
+    xviii: { n: 'Quartier de la cathédrale', c: 'cathedrale', rc: 0.32, g: 'res', sol: 'herbe', coins: ['seminaire', 'eglise', 'jardin', 'fontaine'] },
     moderne: { c: 'industrie:cathedrale', r: ['industrie:eglise', null, 'n:immeuble', null, 'n:maison', null] } } },
   { id: 'theatre', nom: 'Place du théâtre', couleur: 0x9a5ad0, par: {
-    gaulois: { n: 'Place des bardes', c: '-', d: 'gradinsBois', r: ['-', null, 'hutte', 'longue', 'hutte', null] },
-    romain: { n: 'Théâtre romain', c: 'theatre', cs: 0.46, r: ['domus', null, 'insula', null, 'domus', null] },
-    xviii: { c: 'theatre', r: ['academie', 'statue', 'hotel_particulier', 'jardin', 'fontaine', null] },
+    gaulois: { n: 'Place des bardes', c: 'd:gradinsBois', g: 'loisir', sol: 'herbe', coins: ['taverne', 'longue', 'taverne', 'chef'] },
+    romain: { n: 'Théâtre romain', c: 'theatre', rc: 0.33, g: 'ville', coins: ['temple', 'domus', 'thermes', 'insula'] },
+    xviii: { c: 'theatre', rc: 0.32, g: 'noble', coins: ['academie', 'jardin', 'hotel_particulier', 'fontaine'] },
     moderne: { n: 'Quartier culturel', c: 'industrie:theatre', r: ['n:immeuble', 'industrie:statue', 'n:gratteciel', null, 'm:antennes', null] } } },
   { id: 'commerce', nom: 'Zone commerciale', couleur: 0xe8c53a, par: {
-    gaulois: { n: 'Marché de l’oppidum', etals: true, c: 'marcheG', r: ['grenier', 'potier', 'taverne', 'hutte', 'grenier', null] },
-    romain: { n: 'Quartier marchand', etals: true, c: 'macellum', r: ['pistrinum', 'insula', 'domus', 'insula', null, 'pistrinum'] },
-    xviii: { n: 'Quartier de la bourse', etals: true, c: 'banque', r: ['marche', 'comptoir', 'entrepot', 'douane', 'grenier', null] },
+    gaulois: { n: 'Marché de l’oppidum', c: 'marcheG', g: 'com', sol: 'terre', coins: ['grenier', 'potier', 'taverne', 'grenier'], vif: [10, 3] },
+    romain: { n: 'Quartier marchand', c: 'macellum', g: 'com', coins: ['pistrinum', 'insula', 'domus', 'pistrinum'], vif: [10, 3] },
+    xviii: { n: 'Quartier de la bourse', c: 'banque', g: 'com', coins: ['marche', 'comptoir', 'entrepot', 'fontaine'], vif: [10, 3] },
     moderne: { c: 'n:gratteciel', r: ['-', 'n:gratteciel', 'n:immeuble', '-', 'n:immeuble', 'n:gratteciel'], d: 'parking' } } },
   { id: 'industrie', nom: 'Zone industrielle', couleur: 0xe0842e, par: {
-    gaulois: { n: 'Quartier des artisans', c: 'forge', r: ['potier', 'grenier', 'forge', 'longue', null, 'potier'] },
-    romain: { n: 'Quartier des ateliers', d: ['riviere', 'fourTuiles'], p: [['moulin', XR + 0.151, -0.1, 0.42], ['pistrinum', 0.12, -0.52, 0.3, 0.3], ['pistrinum', 0.3, -0.05, 0.28, -0.4], ['insula', 0.1, 0.45, 0.32, Math.PI]] }, // le moulin à eau sur la rivière (son bief dans le lit)
-    // loin de l'eau : un grand moulin à vent ; au bord d'une rivière (eau : le type `<époque>_q_industrie_eau`, à tourner vers elle, voir ROT_EAU) : la scierie à roue sur son bief, que le canal d'amenée relie à la rivière voisine
-    xviii: { n: 'Quartier des manufactures', p: [['moulin', XR + 0.04, 0.02, 0.4, 0.3], ['entrepot', 0.12, 0.6, 0.26, 0.4], ['forge', 0.5, 0.3, 0.28, -0.5], ['fonderie', 0.48, -0.38, 0.28, 0.3], ['manufacture', 0.08, -0.08, 0.42, 0.15], ['tisserand', -0.18, -0.52, 0.28, -0.2]],
-      eau: { n: 'Manufactures au fil de l’eau', d: 'amenee', p: [['scierie', XR + 0.16, 0.3, 0.32], ['moulin', 0.12, 0.6, 0.26, 0.4], ['forge', 0.5, 0.3, 0.28, -0.5], ['fonderie', 0.48, -0.38, 0.28, 0.3], ['manufacture', 0.08, -0.08, 0.42, 0.15], ['tisserand', -0.18, -0.52, 0.28, -0.2]] } },
-    empire: { n: 'Quartier des manufactures', p: [['moulin', XR + 0.04, 0.02, 0.4, 0.3], ['forge', 0.15, 0.58, 0.28, 0.4], ['fonderie', 0.5, 0.25, 0.28, -0.5], ['manufacture', 0.45, -0.4, 0.3, 0.3], ['armurerie', 0.06, -0.06, 0.4, -0.15], ['tisserand', -0.2, -0.52, 0.28, -0.2]],
-      eau: { n: 'Manufactures au fil de l’eau', d: 'amenee', p: [['scierie', XR + 0.16, 0.3, 0.32], ['forge', 0.15, 0.58, 0.28, 0.4], ['fonderie', 0.5, 0.25, 0.28, -0.5], ['manufacture', 0.45, -0.4, 0.3, 0.3], ['armurerie', 0.06, -0.06, 0.4, -0.15], ['tisserand', -0.2, -0.52, 0.28, -0.2]] } },
-    industrie: { c: 'usine', r: ['haut_fourneau', 'filature', 'fonderie', 'mine_charbon', 'usine', null] },
+    gaulois: { n: 'Quartier des artisans', c: 'forge', g: 'ind', sol: 'terre', coins: ['potier', 'grenier', 'forge', 'longue'], vif: [5, 4] },
+    romain: { n: 'Quartier des ateliers', c: 'pistrinum', g: 'ind', sol: 'terre', coins: ['pistrinum', 'insula', 'pistrinum', 'domus'], vif: [5, 4],
+      eau: { n: 'Ateliers au fil de l’eau', d: 'amenee', g: 'ind', sol: 'terre', j: [0.04, 0], p: [['moulin', XR + 0.151, -0.16, 0.36], ['pistrinum', 0.5, 0.29, 0.36, -1.05], ['pistrinum', 0.5, -0.29, 0.34, -2.09], ['insula', 0.02, 0.58, 0.28, Math.PI]], vif: [5, 4] } },
+    xviii: { n: 'Quartier des manufactures', c: 'manufacture', rc: 0.31, g: 'ind', sol: 'terre', coins: ['moulin', 'fonderie', 'forge', 'tisserand'], vif: [5, 4], // loin de l'eau : un grand moulin à vent ; au bord d'une rivière (eau : le type `<époque>_q_industrie_eau`, à tourner vers elle, voir ROT_EAU) : la scierie à roue sur son bief, que le canal d'amenée relie à la rivière voisine
+      eau: { n: 'Manufactures au fil de l’eau', d: 'amenee', g: 'ind', sol: 'terre', j: [0.04, 0], p: [['scierie', XR + 0.151, 0.16, 0.28], ['manufacture', 0.5, 0.29, 0.34, -1.05], ['fonderie', 0.5, -0.29, 0.3, -2.09], ['forge', 0, 0.56, 0.28, Math.PI], ['tisserand', -0.02, -0.56, 0.28]], vif: [5, 4] } },
+    empire: { n: 'Quartier des manufactures', c: 'armurerie', rc: 0.31, g: 'ind', sol: 'terre', coins: ['moulin', 'manufacture', 'fonderie', 'tisserand'], vif: [5, 4],
+      eau: { n: 'Manufactures au fil de l’eau', d: 'amenee', g: 'ind', sol: 'terre', j: [0.04, 0], p: [['scierie', XR + 0.151, 0.16, 0.28], ['armurerie', 0.5, 0.29, 0.34, -1.05], ['manufacture', 0.5, -0.29, 0.34, -2.09], ['fonderie', 0, 0.56, 0.28, Math.PI], ['tisserand', -0.02, -0.56, 0.28]], vif: [5, 4] } },
+    industrie: { c: 'usine', rc: 0.32, g: 'ind', sol: 'terre', coins: ['haut_fourneau', 'mine_charbon', 'filature', 'fonderie'], vif: [6, 5] },
     moderne: { c: 'm:usine', r: ['m:chimie', 'm:composants', 'm:cartes', 'm:raffinerie', null, 'm:usine'] } } },
   { id: 'divertissement', nom: 'Complexe de divertissement', couleur: 0x5ab84a, par: {
-    gaulois: { n: 'Arène des jeux', c: '-', d: 'arene', r: ['taverne', null, 'marcheG', null, 'taverne', null], R: 0.6 },
-    romain: { n: 'Amphithéâtre', c: 'amphi', cs: 0.5, R: 0.66, rs: 0.26, r: [null, 'insula', null, 'pistrinum', null, 'insula'] },
-    xviii: { n: 'Jardins et guinguettes', vert: true, c: 'jardin', r: ['taverne', 'statue', 'fontaine', '-', 'taverne', null], d: 'manege' },
+    gaulois: { n: 'Arène des jeux', c: 'd:arene', g: 'loisir', sol: 'herbe', coins: ['taverne', 'marcheG', 'taverne', 'longue'] },
+    romain: { n: 'Amphithéâtre', c: 'amphi', rc: 0.37, g: 'ville', coins: ['thermes', 'pistrinum', 'temple', 'insula'] },
+    xviii: { n: 'Jardins et guinguettes', c: 'jardin', g: 'loisir', sol: 'herbe', coins: ['taverne', { k: 'd:manege', s: 0.6 }, 'fontaine', 'theatre'] },
     moderne: { n: 'Complexe sportif (stade de rugby)', c: '-', d: 'stade', r: [], rues: false } } },
   { id: 'port', nom: 'Port', couleur: 0x3a7fd8, cote: true, par: {
-    gaulois: { n: 'Port de pêche', p: [['pecheurs', 0, 0.28, 0.5], ['hutte', -0.45, -0.3, 0.32], ['grenier', 0.45, -0.3, 0.32], ['hutte', 0, -0.6, 0.3]] },
-    romain: { n: 'Port fluvial', d: 'quaiRomain', p: [['macellum', -0.42, -0.4, 0.32], ['insula', 0.42, -0.4, 0.32]] },
-    xviii: { p: [['port', 0, 0.28, 0.5], ['entrepot', -0.45, -0.3, 0.32], ['comptoir', 0.45, -0.3, 0.32], ['douane', 0, -0.6, 0.3]] },
+    gaulois: { n: 'Port de pêche', c: 'pecheurs', rc: 0.23, g: 'port', sol: 'terre', coins: ['grenier', 'longue', 'grenier', 'pecheurs'] },
+    romain: { n: 'Port fluvial', c: 'macellum', rc: 0.23, g: 'port', coins: ['insula', 'temple', 'pistrinum', 'domus'] },
+    xviii: { c: 'douane', rc: 0.23, g: 'port', coins: ['entrepot', 'comptoir', 'phare', 'entrepot'] },
     moderne: { p: [['m:port', 0, 0.28, 0.5], ['m:phare', 0.55, 0.35, 0.28], ['m:usine', -0.45, -0.3, 0.32], ['n:immeuble', 0.45, -0.3]] } } },
   { id: 'camp', nom: 'Camp militaire', couleur: 0xc83a3a, par: {
-    gaulois: { n: 'Camp des guerriers', c: 'tour', r: ['bivouacG', 'archersG', 'phalange', 'cavalerieG', null, 'retranchementG'], R: 0.52, rs: 0.3, d: 'palissade' },
-    romain: { n: 'Castrum', c: 'castrum', cs: 0.5, R: 0.66, rs: 0.26, r: ['legion', null, 'onagre', null, 'bivouacR', null] },
-    xviii: { n: 'Quartier militaire', c: 'caserne', r: ['arsenal', 'haras', 'tour', 'armee', null, 'armee_garde_pied'] },
-    empire: { n: 'Quartier militaire', c: 'ecole_militaire', r: ['caserne', 'arsenal', 'haras', 'armee', 'armee_garde_cheval', null] },
+    gaulois: { n: 'Camp des guerriers', c: 'tour', g: 'camp', sol: 'terre', coins: ['bivouacG', 'cavalerieG', 'archersG', 'phalange'] },
+    romain: { n: 'Castrum', c: 'castrum', rc: 0.35, g: 'camp', sol: 'terre', coins: ['legion', 'onagre', 'bivouacR', 'legion'] },
+    xviii: { n: 'Quartier militaire', c: 'caserne', g: 'camp', sol: 'terre', coins: ['arsenal', 'armee', 'haras', 'tour'] },
+    empire: { n: 'Quartier militaire', c: 'ecole_militaire', rc: 0.32, g: 'camp', sol: 'terre', coins: ['caserne', 'armee', 'arsenal', 'armee_garde_cheval'] },
     moderne: { n: 'Base militaire', c: 'industrie:caserne', cs: 0.36, r: ['m:antennes', '-', null, '-', null, '-'], d: 'baseModerne' } } },
   { id: 'aerodrome', nom: 'Aérodrome', couleur: 0x8a9aa8, par: {
-    empire: { n: 'Parc d’aérostation', d: 'aerostation', p: [['caserne', 0, -0.58, 0.3]] }, // (les aérostiers de 1794)
-    industrie: { n: 'Parc d’aérostation', d: 'aerostation', p: [['caserne', 0, -0.58, 0.3]] },
+    empire: { n: 'Parc d’aérostation', c: 'd:aerostation', rc: 0.38, g: 'camp', sol: 'herbe', coins: ['caserne', 'tisserand', 'entrepot', 'academie'] },
+    industrie: { n: 'Parc d’aérostation', c: 'd:aerostation', rc: 0.38, g: 'ind', sol: 'herbe', coins: ['entrepot', 'filature', 'caserne', 'academie'] },
     moderne: { rues: 'acces', d: 'aeroport', p: [['n:immeuble', 0.5, -0.45]] } } },
   { id: 'spatioport', nom: 'Spatioport', couleur: 0x3a3a5a, par: {
     moderne: { rues: 'acces', d: 'fuseeSurPas', p: [['m:fusee', 0, 0.15, 0.36], ['m:dome', -0.5, -0.42, 0.28], ['m:antennes', 0.5, -0.42, 0.28]] } } },
   { id: 'aqueduc', nom: 'Aqueduc', couleur: 0x3ac0c8, par: {
     gaulois: { n: 'Conduite d’eau', d: 'conduiteBois', p: [['hutte', -0.45, 0.42, 0.3], ['grenier', 0.45, 0.42, 0.3]] },
     romain: { d: 'fontaineRomaine', p: [['aqueduc', 0, -0.08, 0.62], ['domus', -0.58, 0.4, 0.28, 0.4], ['insula', 0.58, 0.4, 0.28, -0.4]] },
-    xviii: { n: 'Aqueduc et fontaines', d: 'arcadesPierre', p: [['fontaine', 0, 0.42, 0.32], ['puits', -0.5, 0.32, 0.26], ['maison_pierre', 0.5, 0.32, 0.28]] },
+    xviii: { n: 'Aqueduc et fontaines', d: 'arcadesPierre', g: 'eau', j: [0, 0], p: [['fontaine', 0, 0.36, 0.42], ['puits', -0.42, 0.3, 0.3], ['jardin', 0.45, 0.3, 0.34]] },
     moderne: { n: 'Château d’eau et réseau', p: [['w:chateau', 0, 0, 0.5], ['w:pompage', -0.48, 0.3, 0.32], ['w:potab', 0.48, -0.3, 0.34], ['w:reservoir', 0.42, 0.42, 0.3], ['n:immeuble', -0.42, -0.45]] } } },
   { id: 'residentiel', nom: 'Quartier résidentiel', couleur: 0x9ad06a, par: {
-    gaulois: { n: 'Village', c: 'longue', r: ['hutte', 'hutte', 'hutte', 'hutte', 'hutte', 'hutte'] },
-    romain: { n: 'Quartier d’insulae', c: 'insula', r: ['domus', 'domus', 'insula', 'villa', 'domus', 'insula'] },
-    xviii: { c: 'hotel_particulier', r: ['maison_pierre', 'maison', 'cabane', 'maison', 'maison_pierre', 'maison'] },
-    industrie: { c: 'immeuble', r: ['immeuble', 'maison_pierre', 'immeuble', 'maison', 'immeuble', 'maison_pierre'] },
+    gaulois: { n: 'Village', c: 'longue', rc: 0.24, g: 'res', sol: 'herbe', coins: ['grenier', null, 'ferme'] },
+    romain: { n: 'Quartier d’insulae', c: 'insula', rc: 0.24, g: 'res', coins: ['villa', null, 'thermes'] },
+    xviii: { c: 'hotel_particulier', rc: 0.24, g: 'res', coins: ['eglise', null, 'jardin'] },
+    industrie: { c: 'jardin', rc: 0.24, g: 'res', coins: ['eglise', null, 'ecole'] },
     moderne: { c: 'n:immeuble', r: ['n:immeuble', 'n:maison', 'n:immeuble', 'n:immeuble', 'n:maison', 'n:immeuble'] } } },
   { id: 'gouvernement', nom: 'Place du gouvernement', couleur: 0xb07a3a, par: {
     gaulois: { n: 'Place du chef', c: { k: 'chef', v: 4 }, r: ['-', 'tour', null, 'sanctuaire', null, 'longue'], d: 'drapeaux' },
-    romain: { n: 'Forum du gouverneur', c: { k: 'forum', v: 4 }, cs: 0.46, R: 0.62, rs: 0.28, r: ['-', 'temple', null, 'domus', null, 'domus'] },
-    xviii: { n: 'Place royale', c: 'palais', r: ['-', 'statue', 'jardin', 'fontaine', 'hotel_particulier', 'hotel'], d: 'gardes' },
-    empire: { c: 'palais', r: ['-', 'statue', 'jardin', 'fontaine', 'hotel_particulier', 'hotel'], d: 'gardes' },
+    romain: { n: 'Forum du gouverneur', c: { k: 'forum', v: 4 }, rc: 0.33, g: 'noble', coins: ['temple', 'villa', 'domus', 'temple'] },
+    xviii: { n: 'Place royale', c: 'palais', rc: 0.34, d: 'gardes', g: 'noble', coins: ['statue', 'jardin', 'hotel_particulier', 'fontaine'] },
+    empire: { c: 'palais', rc: 0.34, d: 'gardes', g: 'noble', coins: ['statue', 'jardin', 'hotel', 'fontaine'] },
     moderne: { c: 'industrie:palais', r: ['-', 'industrie:hotel', 'n:immeuble', 'industrie:jardin', 'n:gratteciel', null], d: 'drapeaux' } } },
   { id: 'diplomatique', nom: 'Quartier diplomatique', couleur: 0x4ab0a0, par: {
-    gaulois: { n: 'Assemblée des tribus', c: '-', d: 'assemblee', r: ['-', null, 'chef', '-', 'hutte', null] },
-    romain: { n: 'Basilique des ambassades', c: '-', d: 'basilique', r: ['-', null, 'domus', null, 'villa', null] },
-    xviii: { n: 'Quartier des ambassades', c: 'jardin', r: [{ k: 'hotel_particulier', col: '#c0392b' }, 'fontaine', { k: 'hotel_particulier', col: '#2a8a4a' }, null, { k: 'hotel_particulier', col: '#e0b020' }, null] },
+    gaulois: { n: 'Assemblée des tribus', c: 'd:assemblee', g: 'noble', sol: 'herbe', coins: ['chef', 'longue', 'chef', 'sanctuaire'] },
+    romain: { n: 'Basilique des ambassades', c: 'd:basilique', g: 'noble', coins: ['villa', 'domus', 'villa', 'temple'] },
+    xviii: { n: 'Quartier des ambassades', c: 'jardin', g: 'noble', sol: 'herbe', coins: [{ k: 'hotel_particulier', col: '#c0392b' }, { k: 'hotel_particulier', col: '#2a8a4a' }, { k: 'hotel_particulier', col: '#e0b020' }, 'fontaine'] },
     moderne: { c: 'n:gratteciel', r: ['n:immeuble', null, 'n:immeuble', null, 'n:immeuble', null], d: 'mats' } } },
   { id: 'canal', nom: 'Canal', couleur: 0x3a9ad0, par: {
     romain: { n: 'Fossa (canal romain)', rues: 'acces', d: 'canal', v: QUAIS, p: [['domus', -0.45, -0.45, 0.3], ['insula', 0.45, 0.45, 0.3], ['macellum', 0.45, -0.45, 0.3]] },
@@ -668,29 +612,54 @@ export const QUARTIERS = [
     xviii: { n: 'Barrage et moulins', rues: 'acces', d: 'barrage', p: [['scierie', 0.48, 0.4, 0.3], ['forge', -0.48, 0.4, 0.3], ['maison_pierre', 0.52, -0.38, 0.28], ['entrepot', -0.52, -0.38, 0.3]] },
     moderne: { n: 'Barrage hydroélectrique', p: [['e:barrage', 0, 0, 0.72]] } } },
   { id: 'reserve', nom: 'Réserve naturelle', couleur: 0x3a8a3a, par: {
-    gaulois: { n: 'Forêt sacrée', d: 'foret', p: [] },
-    romain: { n: 'Bois sacré (lucus)', d: 'foret', p: [] },
-    xviii: { n: 'Forêt royale', d: 'foret', p: [['forestier', -0.4, 0.3, 0.3], ['chasseur', 0.0, -0.1, 0.32]] },
+    gaulois: { n: 'Forêt sacrée', d: 'grandeForet', rues: false, g: 'foret', sol: 'herbe' },
+    romain: { n: 'Bois sacré (lucus)', d: 'grandeForet', rues: false, g: 'foret', sol: 'herbe', p: [['temple', -0.36, 0.14, 0.32, 0.6]] },
+    xviii: { n: 'Forêt royale', d: 'grandeForet', rues: false, g: 'foret', sol: 'herbe', p: [['chasseur', -0.36, 0.14, 0.38, 0.6], ['forestier', 0.3, 0.42, 0.3, Math.PI]] },
     moderne: { d: 'foret', p: [] } } },
   { id: 'parc', nom: 'Parc aquatique', couleur: 0x3ad0e0, par: {
-    romain: { n: 'Thermes et bassins', d: 'bassinThermes', p: [['thermes', 0, -0.25, 0.48]] },
-    xviii: { n: 'Bains publics', d: 'bains', p: [['taverne', -0.45, -0.4, 0.3], ['fontaine', 0.45, -0.4, 0.28]] },
+    romain: { n: 'Thermes et bassins', d: 'bassinThermes', g: 'loisir', sol: 'herbe', j: [0, 0.08], p: [['thermes', 0, -0.36, 0.48]] },
+    xviii: { n: 'Bains publics', d: 'bains', g: 'loisir', sol: 'herbe', j: [0, -0.06], p: [['fontaine', 0, -0.38, 0.36], ['taverne', -0.42, -0.34, 0.3, 0.6], ['jardin', 0.42, -0.34, 0.32]] },
     moderne: { d: 'aquapark', p: [['n:immeuble', -0.55, -0.5]] } } },
   // ── Quartiers modernes des jeux de gestion (web_cites) : énergie, eau, déchets, services, tourisme (leurs spécialités : Specialites.js)
-  { id: 'energie', nom: 'Zone énergétique', couleur: 0x8a6a5a, par: { moderne: { c: 'e:poste', cs: 0.32, r: ['e:tac', null, null, null, null, null] } } }, // (ses spécialités : centrales, éolien, solaire… voir specialites/)
+  { id: 'energie', nom: 'Zone énergétique', couleur: 0x8a6a5a, par: {
+    romain: { n: 'Moulins de Barbegal', c: 'd:barbegal', rc: 0.36, g: 'ind', sol: 'terre', coins: ['pistrinum', 'pistrinum', 'domus', 'pistrinum'],
+      eau: { n: 'Moulins au fil de l’eau', d: 'amenee', g: 'ind', sol: 'terre', j: [0.04, 0], p: [['moulin', XR + 0.151, -0.16, 0.36], ['d:barbegal', 0.5, -0.29, 0.5, -2.09], ['pistrinum', 0.5, 0.29, 0.34, -1.05]] } },
+    xviii: { n: 'Moulins et chantier de bois', c: 'moulin', rc: 0.27, g: 'bois', sol: 'terre', coins: ['bucheron', 'moulin', 'entrepot', 'moulin'],
+      eau: { n: 'Moulins au fil de l’eau', d: 'amenee', g: 'bois', sol: 'terre', j: [0.04, 0], p: [['scierie', XR + 0.151, 0.16, 0.28], ['moulin', 0.5, 0.29, 0.36, -1.05], ['bucheron', 0.5, -0.29, 0.32, -2.09]] } },
+    empire: null, industrie: null,
+    moderne: { c: 'e:poste', cs: 0.32, r: ['e:tac', null, null, null, null, null] } } }, // (ses spécialités : centrales, éolien, solaire… voir specialites/)
   { id: 'dechets', nom: 'Pôle déchets', couleur: 0x7a8a4a, par: { moderne: { p: [['w:incin', -0.15, 0.2, 0.42], ['w:tri', 0.45, -0.25, 0.32], ['w:decheterie', -0.45, -0.4, 0.3], ['w:compost', 0.45, 0.4, 0.28]] } } },
   { id: 'dessalement', nom: 'Usine de dessalement', couleur: 0x5ab8d8, cote: true, par: { moderne: { p: [['w:dessal', 0, 0.2, 0.55, -Math.PI / 2], ['w:reservoir', -0.45, -0.4, 0.3], ['w:pompage', 0.45, -0.4, 0.3]] } } },
   { id: 'epuration', nom: 'Station d’épuration', couleur: 0x6a9a7a, par: { moderne: { p: [['w:step', 0, 0.05, 0.6], ['w:lagunage', 0.45, -0.45, 0.3], ['n:immeuble', -0.5, -0.45]] } } },
-  { id: 'hopital', nom: 'Centre hospitalier', couleur: 0xe85a6a, par: { moderne: { c: 'e:hopital', cs: 0.5, r: ['n:immeuble', null, 'n:immeuble', '-', 'n:immeuble', null], d: 'parking' } } },
-  { id: 'securite', nom: 'Police et pompiers', couleur: 0x3a4ab8, par: { moderne: { c: 'industrie:caserne', cs: 0.4, r: ['w:garage', 'n:immeuble', null, 'n:immeuble', 'w:garage', null] } } },
+  { id: 'hopital', nom: 'Centre hospitalier', couleur: 0xe85a6a, par: {
+    xviii: { n: 'Hôtel-Dieu', c: 'hopital', rc: 0.31, g: 'sante', sol: 'herbe', coins: ['eglise', 'jardin', 'seminaire', 'jardin'] },
+    empire: { n: 'Hôpital militaire', c: 'hopital', rc: 0.31, g: 'sante', sol: 'herbe', coins: ['caserne', 'jardin', 'haras', 'eglise'] },
+    industrie: { n: 'Hôpital à pavillons', c: 'hopital', rc: 0.31, g: 'sante', sol: 'herbe', coins: ['academie', 'jardin', 'eglise', 'jardin'] },
+    moderne: { c: 'e:hopital', cs: 0.5, r: ['n:immeuble', null, 'n:immeuble', '-', 'n:immeuble', null], d: 'parking' } } },
+  { id: 'securite', nom: 'Police et pompiers', couleur: 0x3a4ab8, par: {
+    gaulois: { n: 'Tour de guet', c: 'tour', rc: 0.27, g: 'guet', sol: 'terre', coins: ['longue', null, 'grenier'] },
+    xviii: { n: 'Guet et gardes-pompes', c: 'tour', rc: 0.27, g: 'guet', coins: ['caserne', 'fontaine', 'puits'] },
+    empire: { n: 'Sapeurs-pompiers et gendarmerie', c: 'caserne', rc: 0.29, g: 'guet', coins: ['haras', 'fontaine', 'tour'] },
+    industrie: { n: 'Pompiers et gendarmerie', c: 'caserne', rc: 0.29, g: 'guet', coins: ['haras', 'fontaine', 'tour'] },
+    moderne: { c: 'industrie:caserne', cs: 0.4, r: ['w:garage', 'n:immeuble', null, 'n:immeuble', 'w:garage', null] } } },
   { id: 'tourisme', nom: 'Station balnéaire', couleur: 0xf0c878, cote: true, par: { moderne: { d: 'plage', p: [['n:gratteciel', -0.45, -0.35], ['n:gratteciel', 0.1, -0.5], ['n:immeuble', 0.55, -0.2]] } } },
   { id: 'transports', nom: 'Pôle de transports', couleur: 0x2f8fd0, par: { moderne: { c: 'd:gareRoutiere', cs: 0.4, r: [null, 'm:immeubles', 'd:parcRelais', 'm:immeubles', null, 'm:immeubles'], rs: 0.42, d: 'degage' } } }, // (rs : l'échelle des décors de la couronne : le parc relais, ceux des spécialités, voir specialites/mobilite.js)
-  { id: 'gare', nom: 'Gare', couleur: 0x2f5f9f, par: { industrie: { n: 'Embarcadère du chemin de fer', p: [['gare', 0, -0.05, 0.5], ['entrepot', -0.45, -0.5, 0.28], ['taverne', 0.45, -0.5, 0.26]] }, moderne: { rues: false, d: 'gare' } } }, // (1816 : la gare des débuts, sa locomotive à vapeur) // (pas de rues : la voie ferrée du jeu arrive par le milieu d'un côté, voir DECOR.gare)
-  { id: 'agricole', nom: 'Quartier agricole', couleur: 0xb8862e, par: { moderne: { c: '-', r: ['-', '-', '-', '-', '-', '-'], get sol() { return solAgricole(); }, dessin: dessinAgricole } } }, // (ses six secteurs : champs, fermes, serres, tours selon le niveau, voir Agricole.js ; sol : l'herbe de la saison)
-  { id: 'fort', nom: 'Fort', couleur: 0x6a5a4a, par: { // (le fort d'une ville : un quartier ; d'abord pour web_conquete)
-    gaulois: { n: 'Oppidum fortifié', rues: false, p: [['oppidum', 0, 0, 0.9]] },
-    romain: { n: 'Castellum', rues: false, p: [['castrum', 0, 0, 0.9]] },
-    xviii: { n: 'Fort bastionné', rues: false, d: 'fort' } } },
+  { id: 'gare', nom: 'Gare', couleur: 0x2f5f9f, par: {
+    xviii: { n: 'Relais de poste', c: 'haras', rc: 0.3, g: 'ecurie', sol: 'terre', coins: ['taverne', 'puits', 'hotel_particulier', 'grenier'], vif: [6, 7] },
+    empire: { n: 'Poste et télégraphe Chappe', c: 'd:telegraphe', rc: 0.2, cs: 0.68, g: 'ecurie', sol: 'terre', coins: ['haras', 'taverne', 'comptoir', 'haras'], vif: [6, 7] },
+    industrie: { n: 'Embarcadère du chemin de fer', p: [['gare', 0, -0.05, 0.5], ['entrepot', -0.45, -0.5, 0.28], ['taverne', 0.45, -0.5, 0.26]] }, moderne: { rues: false, d: 'gare' } } }, // (1816 : la gare des débuts, sa locomotive à vapeur) // (pas de rues : la voie ferrée du jeu arrive par le milieu d'un côté, voir DECOR.gare)
+  { id: 'agricole', nom: 'Quartier agricole', couleur: 0xb8862e, par: {
+    gaulois: { n: 'Champs et greniers', c: 'ferme', rc: 0.26, g: 'agri', sol: 'herbe', coins: ['grenier', null, 'longue', null, 'grenier'], vif: [4, 4] },
+    romain: { n: 'Domaine de la villa', c: 'villa', rc: 0.29, g: 'agri', sol: 'herbe', coins: ['pistrinum', null, 'domus'], vif: [4, 4] },
+    xviii: { n: 'Terroir et moulin', c: 'ferme', rc: 0.27, g: 'agri', sol: 'herbe', coins: ['moulin', 'vignoble', 'bergerie'], vif: [4, 4] },
+    empire: { n: 'Grande ferme', c: 'ferme', rc: 0.29, g: 'agri', sol: 'herbe', coins: ['champ_patates', 'moulin', 'bergerie'], vif: [4, 4] },
+    industrie: { n: 'Ferme modèle', c: 'ferme', rc: 0.29, g: 'agri', sol: 'herbe', coins: ['grenier', 'moulin', 'bergerie'], vif: [4, 5] },
+    moderne: { c: '-', r: ['-', '-', '-', '-', '-', '-'], get sol() { return solAgricole(); }, dessin: dessinAgricole } } }, // (ses six secteurs : champs, fermes, serres, tours selon le niveau, voir Agricole.js ; sol : l'herbe de la saison)
+  { id: 'fort', nom: 'Fort', couleur: 0x6a5a4a, par: {
+    gaulois: { n: 'Oppidum fortifié', rues: false, mur: true, c: 'tour', g: 'camp', sol: 'terre', coins: ['grenier', 'longue', 'forge', 'cavalerieG'] },
+    romain: { n: 'Castellum', rues: false, c: 'castrum', rc: 0.52, g: 'camp', sol: 'terre' },
+    xviii: { n: 'Fort bastionné', rues: false, c: 'd:fort', rc: 0.56, g: 'camp', sol: 'herbe' },
+  } },
   { id: 'militaire', nom: 'Base militaire', couleur: 0x5a6b3a, par: { moderne: { rues: false, d: 'baseMilitaire', sol: 0x9a9a84 } } }, // (mode militaire : caserne, blindés, aérodrome selon le niveau ; ses unités et extras : Militaire.js)
 ];
 
@@ -713,7 +682,7 @@ const choix = (rng, l) => l[Math.floor(rng() * l.length)];
 const MURS_RES = [0xf2e6d0, 0xe0a888, 0xe8c690, 0xbcd2e2, 0xf4efe6, 0xeec2b8, 0xd8e4c8, 0xc9a48a], TUILES = [0xc0573e, 0xb8653e, 0x8a5a4a, 0x6a6e7a];
 const VIFS = [0xd8433a, 0xf2c94c, 0x3a6fd8, 0x3fa86b, 0xe2607e, 0xff8a3d], NEONS = [0xff4a7a, 0x3fd8ff, 0xffd24a, 0x7aff8a];
 /** Le repère d'un îlot posé en (x, z), tourné de ry : (lx, lz, y) → { x, y, z, ry } (+z local : la façade). */
-const repere = (x, z, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx = 0, lz = 0, y = 0) => ({ x: x + lx * c + lz * s, y: Y0 + y, z: z - lx * s + lz * c, ry }); };
+export const repere = (x, z, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx = 0, lz = 0, y = 0) => ({ x: x + lx * c + lz * s, y: Y0 + y, z: z - lx * s + lz * c, ry }); };
 /** Le même point, incliné de rx autour de l'axe x local (toits en sheds, stores, panneaux). */
 const penche = (T, lx, lz, y, rx) => { const p = T(lx, lz, y); return { x: p.x, y: p.y, z: p.z, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, p.ry, 0, 'YXZ')) }; };
 /** Une bande de fenêtres par étage sur les quatre faces (allumées la nuit). */
@@ -930,7 +899,7 @@ function chaussees(m, p, rng, liens = 63) {
   return voies;
 }
 /** Le rayon au sol d'un modèle (au-dessus de sa parcelle). */
-const emprise = src => { let r = 0; const p = src.body.pos; for (let i = 0; i < p.length; i += 3) if (p[i + 1] > 0.036) r = Math.max(r, Math.hypot(p[i], p[i + 2])); return r || 0.3; };
+export const emprise = src => { let r = 0; const p = src.body.pos; for (let i = 0; i < p.length; i += 3) if (p[i + 1] > 0.036) r = Math.max(r, Math.hypot(p[i], p[i + 2])); return r || 0.3; };
 /** Mode dense à chaussées : la place (x, z) d'un bâtiment de rayon r, hors des chaussées ; s'il y mord, il glisse au milieu de son coin entre
  *  deux chaussées, assez loin du carrefour, sans passer l'apothème des lots ; rend [x, z, f] (f < 1 : il rapetisse pour tenir). */
 function degager(x, z, r, liens = 63) {
@@ -942,22 +911,22 @@ function degager(x, z, r, liens = 63) {
   return [Math.sin(b) * d, Math.cos(b) * d, f];
 }
 /** Remplit la case d'îlots, autour de ce qui est déjà posé (pris : [x, z, rayon]) et des zones de ses décors. */
-function densifier(m, q, decors, rng, n, pris, voies) {
-  const g = GENRE[q.id], F = FACADES[g], large = LARGES.includes(g) ? 1.3 : 1;
+export function densifier(m, q, decors, rng, n, pris, voies, o = {}) { // (o : les époques passées, QuartiersPasse.js : { F, large, hd, place, apo, remplir, pave, jardin, hauteur, zone })
+  const g = GENRE[q.id], F = o.F || FACADES[g], large = o.large || (LARGES.includes(g) ? 1.3 : 1), apo = o.apo ?? APO, pave = o.pave === undefined ? PAVE_DENSE : o.pave;
   if (!F) return;
-  const w0 = (0.1 + n * 0.012) * large, hd = 0.047 + n * 0.006, place = PLACE[q.id] ?? 0.15, remplir = [0.72, 0.9, 1][n - 1];
-  const zone = (x, z) => decors.some(d => (ZONES_DENSES[d] || ZONES[d])?.(x, z)) || (q.cote && z > 0.42) || (decors.includes('riviere') && Math.abs(x - XR) < 0.2);
+  const w0 = (0.1 + n * 0.012) * large, hd = o.hd ?? 0.047 + n * 0.006, place = o.place ?? PLACE[q.id] ?? 0.15, remplir = o.remplir ?? [0.72, 0.9, 1][n - 1];
+  const zone = (x, z) => decors.some(d => (ZONES_DENSES[d] || ZONES[d])?.(x, z)) || (o.zone ? o.zone(x, z) : q.cote && z > 0.42);
   const faits = []; // les coins des lots déjà posés (ou laissés en jardin)
   /** Un lot de w × dd centré en (x, z), façade vers ry (le +z local) ; rend s'il a trouvé sa place (ni bâtiment, ni zone, ni voie, ni autre lot, ni hors de la case). */
   const lot = (x, z, ry, w, dd, jardin) => {
     const ux = Math.cos(ry), uz = -Math.sin(ry), vx = Math.sin(ry), vz = Math.cos(ry), rl = Math.hypot(w, dd) * 0.4;
     const coins = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (ux * a * w + vx * b * dd) / 2, z + (uz * a * w + vz * b * dd) / 2]);
-    if (coins.some(([u, v]) => DEDANS.some(([nx, nz]) => u * nx + v * nz > APO + 0.002)) || pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + rl)) return false;
-    if ([...coins, [x, z]].some(([u, v]) => zone(u, v) || voies.some(s => dSeg(u, v, s) < (s.w ?? ALLEE / 2) + 0.004)) || faits.some(f => chevauche(f, coins))) return false;
+    if (coins.some(([u, v]) => DEDANS.some(([nx, nz]) => u * nx + v * nz > apo + 0.002)) || pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + rl)) return false;
+    if ([...coins, [x, z]].some(([u, v]) => zone(u, v) || voies.some(s => dSeg(u, v, s) < (s.w ?? s.l ?? ALLEE / 2) + 0.004)) || faits.some(f => chevauche(f, coins))) return false;
     faits.push(coins);
-    if (jardin || rng() > remplir) { jardinDense(m, x, z, ry, w, dd, g, rng); return true; } // (un lot libre : jardin ou parking, jamais un trou)
-    m.body.box(w + 0.012, 0.005, dd + 0.012, PAVE_DENSE, { x, y: Y0, z, ry }); // le trottoir
-    const h = hauteurDense(g, n, Math.hypot(x, z), rng); F(m, repere(x, z, ry), w, dd, h, rng); m.height = Math.max(m.height, Y0 + h + 0.1);
+    if (jardin || rng() > remplir) { (o.jardin || jardinDense)(m, x, z, ry, w, dd, g, rng); return true; } // (un lot libre : jardin ou parking, jamais un trou)
+    if (pave) m.body.box(w + 0.012, 0.005, dd + 0.012, pave, { x, y: Y0, z, ry }); // le trottoir
+    const h = o.hauteur ? o.hauteur() : hauteurDense(g, n, Math.hypot(x, z), rng); F(m, repere(x, z, ry), w, dd, h, rng); m.height = Math.max(m.height, Y0 + h + 0.1);
     return true;
   };
   // d'abord le long des chaussées (w : leur demi-largeur libre), de part et d'autre, façades sur la rue ; puis les rangs parallèles aux bords
@@ -972,7 +941,7 @@ function densifier(m, q, decors, rng, n, pris, voies) {
     }
   }
   // les rangs : profondeur du milieu du lot, et s'il tourne le dos au bord (deux rangs dos à dos, une desserte, deux autres)
-  const rangs = []; for (let i = 0, d = APO - hd; i < 4; i++) { rangs.push([d, i % 2, i > n + 1]); d -= 2 * hd + (i % 2 ? 0.05 : 0.012); } // (au-delà du niveau : des jardins)
+  const rangs = []; for (let i = 0, d = apo - hd; i < 4; i++) { rangs.push([d, i % 2, i > n + 1]); d -= 2 * hd + (i % 2 ? 0.05 : 0.012); } // (au-delà du niveau : des jardins)
   for (let e = 0; e < 6; e++) {
     const a = (e + 0.5) * Math.PI / 3, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
     for (const [d, dos, jardin] of rangs) {
@@ -986,6 +955,11 @@ function densifier(m, q, decors, rng, n, pris, voies) {
         lot(nx * d + tx * c, nz * d + tz * c, a + (dos ? Math.PI : 0), w, 2 * hd, jardin);
       }
     }
+  }
+  // les époques passées : de petites maisons seules dans les trous qui restent (autour des monuments), façade vers le milieu ou vers le bord
+  if (o.petits) for (let e = 0; e < 6; e++) {
+    const a = (e + 0.5) * Math.PI / 3, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a), [w, dd] = o.petits;
+    for (let d = apo - dd / 2; d > place + dd / 2; d -= 0.022) for (let u = -d * T30; u < d * T30; u += 0.022) lot(nx * d + tx * u, nz * d + tz * u, a + (d < 0.55 ? Math.PI : 0), w * (0.9 + rng() * 0.2), dd);
   }
 }
 const ACTIVITES = ['com', 'ind', 'nrj', 'dechets', 'eau', 'port', 'transport', 'tour', 'sante', 'secu'];
@@ -1020,17 +994,17 @@ const chevauche = (A, B) => ![A, B].some(P => P.some(([px, pz], i) => {
   return Math.max(...a) <= Math.min(...b) + l || Math.max(...b) <= Math.min(...a) + l;
 }));
 
-/** Le liseré de la case : la couleur du quartier ; à l'époque moderne, un trottoir neutre, le même partout. */
-const bordure = (q, ep) => (ep === 'moderne' ? 0xa3a29c : q.couleur);
+const TROTTOIR = 0xa3a29c; // le liseré des cases modernes, le même partout (les époques passées n'en ont pas)
 /** Assemble le quartier q (une ligne de QUARTIERS) à l'époque ep. */
 function construire(q, s, ep, rng, niveau = 3, liens = 63) {
+  if (s.g) return construirePasse(q, s, ep, rng, niveau, liens); // (les époques passées, sauf les dessins gardés)
   const m = M(), P = palDe(ep), dense = ep === 'moderne' && STYLE.quartiers === 'dense';
-  const xviii = XVIII.includes(ep);
-  m.body.hexp(0.9, Y0, s.sol ?? (dense ? SOLS_DENSES[GENRE[q.id]] ?? SOL_DENSE : xviii ? SOLS_XVIII[q.id] ?? P.sol : P.sol)); m.body.hexRing(0.9, xviii ? 0.78 : 0.82, Y0 + 0.001, bordure(q, ep)); // (1700-1816 : un liseré plus large)
+  if (ep !== 'moderne') solPasse(m, P.sol, false, q.id.length); // (sans contour : il se fond dans la carte)
+  else { m.body.hexp(0.9, Y0, s.sol ?? (dense ? SOLS_DENSES[GENRE[q.id]] ?? SOL_DENSE : P.sol)); m.body.hexRing(0.9, 0.82, Y0 + 0.001, TROTTOIR); }
   m.height = 0.2;
   if (q.cote) { // l'eau devant le quai (+z : côté de la mer), et une barque qui y croise
-    if (s.d !== 'quaiRomain') { eau(m, 1.5, 0.22, 0, 0.72, ep); box(m, 1.5, 0.03, 0.05, P.pierre, 0, 0.6, Y0 - 0.005); }
-    const b = ep === 'moderne' ? geoDe(g => { g.box(0.06, 0.03, 0.2, 0xf0ece4); g.box(0.05, 0.04, 0.06, 0x3a6fd8, { y: 0.03, z: -0.04 }); }) : (kitStyle(ep), taille(KIT.navire('chaloupe'), 1.2));
+    eau(m, 1.5, 0.22, 0, 0.72, ep); box(m, 1.5, 0.03, 0.05, P.pierre, 0, 0.6, Y0 - 0.005);
+    const b = geoDe(g => { g.box(0.06, 0.03, 0.2, 0xf0ece4); g.box(0.05, 0.04, 0.06, 0x3a6fd8, { y: 0.03, z: -0.04 }); });
     if (!s._dessins) anime(m, b, [[-0.65, 0.76], [0.65, 0.76]], 0.03, {}, 5, Y0 - 0.006); // (pas avec des spécialités : elle traverserait leurs navires et leurs pontons)
   }
   const centre = s.c === '-' && s.r?.length ? [].concat(s.d || []).find(d => CENTRAUX.includes(d)) : null; // un monument du milieu de la place : posé dans un secteur, comme les autres
@@ -1106,7 +1080,7 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
   else if (voies.length && !s.dessin && decors.every(d => REMPLIT.includes(d) || CENTRAUX.includes(d) || ZONES[d])) { // (pas chez un quartier qui dessine ses secteurs)
     const entrepot = q.id === 'industrie' || q.id === 'camp', grand = entrepot || ep === 'moderne', pas = grand ? 0.12 : 0.075, ray = grand ? 0.055 : 0.034;
     const dense = (q.id === 'centre' || q.id === 'residentiel') && niveau === 3; // ailleurs : un seul rang, des trous et des arbres, pour laisser voir le monument
-    const libre = (x, z, off) => hexN(x, z) < 0.71 && !(q.cote && z > 0.42) && !(decors.includes('riviere') && Math.abs(x - XR) < 0.2) && !decors.some(d => ZONES[d]?.(x, z))
+    const libre = (x, z, off) => hexN(x, z) < 0.71 && !(q.cote && z > 0.42) && !decors.some(d => ZONES[d]?.(x, z))
       && voies.every(v => dSeg(x, z, v) > off - 0.006) && !pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + ray);
     // des rangées le long de chaque rue, des deux côtés, façade sur la rue ; une seconde rangée derrière dans les quartiers denses
     const dw = demiLargeurRoute() - 0.025; // (les rangs étaient réglés pour des rues de 0,05 : ils s'écartent avec la largeur des routes)
@@ -1115,14 +1089,13 @@ function construire(q, s, ep, rng, niveau = 3, liens = 63) {
       for (const c of [-1, 1]) for (let d = pas * 0.6; d < L - pas * 0.4; d += pas) {
         const x = x0 + ux * d - uz * off * c, z = z0 + uz * d + ux * off * c;
         if (!libre(x, z, off)) continue;
-        const h = rng(), verdure = s.vert ? h < 0.75 : ep === 'lumieres' ? (off - dw > 0.1 ? h < 0.5 : h < 0.12) : !dense && !grand && h < 0.16; // 1750 : des rues plantées, des cours derrière
-        if ((!dense && !grand && !s.vert && h > 0.8) || (niveau === 1 && h > 0.45) || (niveau === 2 && h > 0.85)) continue; // (un trou dans le rang ; peu de maisons aux premiers niveaux)
-        if (verdure) arbre(m, x, z, ep, rng, 1 + rng() * 0.5); else ((xviii && REMPLIS_XVIII[q.id]) || maisonnette)(m, ep, x, z, ry, rng, entrepot, xviii ? LOOKS_XVIII[q.id] : undefined);
+        const h = rng(), verdure = !dense && !grand && h < 0.16;
+        if ((!dense && !grand && h > 0.8) || (niveau === 1 && h > 0.45) || (niveau === 2 && h > 0.85)) continue; // (un trou dans le rang ; peu de maisons aux premiers niveaux)
+        if (verdure) arbre(m, x, z, ep, rng, 1 + rng() * 0.5); else maisonnette(m, ep, x, z, ry, rng, entrepot, q.id === 'centre' ? { toit: 0x56606e, h: 1.5 } : undefined); // (au centre : ardoise, plus hautes)
         pris.push([x, z, ray]);
       }
     }
   }
-  if (s.etals && ep !== 'moderne') { kitStyle(ep); for (let k = 1; k < 6; k += 2) { const a = (k + 0.5) * Math.PI / 3; KIT.etal(m, Math.sin(a) * 0.45 + Math.cos(a) * 0.08, Math.cos(a) * 0.45 - Math.sin(a) * 0.08, -a, [0xd8433a, 0xf2c94c, 0x3a6fd8][k % 3]); } } // jour de marché
   const vif = { centre: [7, 2], residentiel: [6, 2], commerce: [8, 1], gouvernement: [4, 1], industrie: [3, 2], port: [4, 1] }[q.id] || [4, 1];
   circulation(m, ep, voies, rng, ...vif.map(n => Math.max(1, Math.round(n * niveau / 3))));
   for (const [sp, k] of s._dessins || []) sp.dessin?.(m, rng, k, niveau, OUTILS); // les spécialités qui dessinent elles-mêmes (Specialites.js)
@@ -1151,8 +1124,9 @@ export function liaison(ep, segs, rng) {
 export const ETATS = ['niveau1', 'niveau2', 'niveau3', 'chantier', 'ruine', 'friche'];
 /** Un quartier en chantier : sol de terre, grues dont la flèche tourne, carcasses d'immeubles dans leurs échafaudages, tas de matériaux, camions. */
 function chantier(q, ep, rng) {
-  const m = M(), P = palDe(ep), bois = ep === 'gaulois' || ep === 'romain';
-  m.body.hexp(0.9, Y0, 0x9a8466); m.body.hexRing(0.9, 0.82, Y0 + 0.001, bordure(q, ep)); m.height = 0.5;
+  const m = M(), P = palDe(ep), bois = ep !== 'moderne';
+  if (ep === 'moderne') { m.body.hexp(0.9, Y0, 0x9a8466); m.body.hexRing(0.9, 0.82, Y0 + 0.001, TROTTOIR); } else solPasse(m, 0x9a8466);
+  m.height = 0.5;
   for (const [x, z, w, d, n] of [[-0.3, -0.25, 0.22, 0.18, 3], [0.3, 0.1, 0.18, 0.2, 2], [-0.1, 0.38, 0.16, 0.14, 1]]) {
     for (let k = 0; k < n; k++) m.body.box(w, 0.008, d, bois ? P.bois : 0xc8c6c0, { x, y: Y0 + k * 0.06 + 0.05, z }); // dalles
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.body.box(0.008, n * 0.06 + 0.05, 0.008, bois ? P.bois : 0xb8b4ac, { x: x + a * w / 2, y: Y0, z: z + b * d / 2 }); // poteaux
@@ -1185,26 +1159,28 @@ function abime(m, etat, rng) {
 }
 
 /** La spécification d'un quartier à une époque, ou rien s'il n'existe pas encore. */
-export const specDe = (q, ep) => q.par[ep] || (XVIII.includes(ep) ? q.par.xviii : null);
+export const specDe = (q, ep) => (ep in q.par ? q.par[ep] : XVIII.includes(ep) ? q.par.xviii : null); // (null : ce quartier n'existe plus à cette époque)
 /** Les types du catalogue des quartiers d'une époque, dans l'ordre de QUARTIERS. */
 export const quartiersDe = ep => QUARTIERS.filter(q => specDe(q, ep)).map(q => `${ep}_q_${q.id}`);
 
 /** Un quartier traversable a des rues de bord à bord (en étoile ; en mode dense, ses chaussées vers les côtés reliés : CATALOG.liens, voir
  *  Buildings.relier) ; à refaire quand sa spécification change (baseModerne), sinon ses chaussées partent vers les six côtés. */
 const traversable = s => s.rues !== false && !!(s.c || s.r?.length);
-function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s) || (s.rues !== false && s.rues !== 'acces' && !!s.p?.length && !(c.epoque === 'moderne' && c.rule === 'coast')); c.liens = c.traverse; } // (liens : ses rues ne vont qu'aux côtés reliés, Buildings.relier) (moderne au bord de l'eau : pas traversable, tourné vers la mer ses côtés ne tombent pas sur ceux de la grille)
+function traverser(id, s) { const c = CATALOG[id]; c.traverse = traversable(s) || (s.rues !== false && s.rues !== 'acces' && !!s.p?.length && c.rule !== 'coast'); if (c.rule === 'coast' && s.g) c.traverse = false; c.liens = c.traverse; } // (liens : ses rues ne vont qu'aux côtés reliés, Buildings.relier) (au bord de l'eau : pas traversable, tourné vers la mer ses côtés ne tombent pas sur ceux de la grille)
 CATEGORIES.quartiers = 'Quartiers';
+Object.assign(DECOR, DECORS_PASSE);
 for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUARTIERS) {
   const s = specDe(q, ep);
   if (!s) continue;
   const id = `${ep}_q_${q.id}`;
   CATALOG[id] = { name: s.n || q.nom, cat: 'quartiers', epoque: ep, energy: 0, lien: null, quartier: q.id, variants: ETATS.length, ...(q.cote && { rule: 'coast', quai: 0 }) };
   traverser(id, s);
-  MODELS[id] = (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, ep, rng) : abime(construire(q, s, ep, rng, v < 3 ? v + 1 : 3, liens), ETATS[v], rng);
+  const ere = ep === 'ancien' ? 'lumieres' : ep, dessiner = s => (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, ere, rng) : abime(construire(q, s, ere, rng, v < 3 ? v + 1 : 3, liens), ETATS[v], rng); // (1700 et 1750 : un seul XVIIIe siècle, un seul dessin)
+  MODELS[id] = dessiner(s);
   if (s.eau) { // la variante au bord d'une rivière : `<id>_eau` (même quartier, même catalogue, son dessin à elle)
     const e = { ...s.eau, eau: undefined };
     CATALOG[id + '_eau'] = { ...CATALOG[id], name: e.n, eau: true }; traverser(id + '_eau', e);
-    MODELS[id + '_eau'] = (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, ep, rng) : abime(construire(q, e, ep, rng, v < 3 ? v + 1 : 3, liens), ETATS[v], rng);
+    MODELS[id + '_eau'] = dessiner(e);
   }
 }
 

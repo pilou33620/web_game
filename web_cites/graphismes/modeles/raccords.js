@@ -10,6 +10,7 @@
 import * as THREE from '../three/three.module.js';
 import { CATALOG, demiLargeurRoute, BORDURE_ROUTE, voie } from '../engine/Buildings.js';
 import { surfaceMaterial } from '../engine/shared.js';
+import { rueDe } from '../engine/Quartiers.js';
 import { TROTTOIR as BORDURE } from './quartiers/commun.js';
 import { ruesTraversee } from './quartiers/villes_plan.js';
 
@@ -69,7 +70,9 @@ export function creerRaccords(e, monde) {
   const W = demiLargeurRoute(), K = BORDURE_ROUTE, neuf = (nom, mat) => { const o = new THREE.Mesh(new THREE.BufferGeometry(), mat); o.name = nom; o.receiveShadow = true; o.frustumCulled = false; monde.add(o); return o; };
   const mesh = neuf('raccords', e.roads.decorMat), sols = neuf('sols', e.buildings.bodyMat), lisiere = neuf('lisiere', matLisiere()), lus = new WeakMap(), places = new Map();
   const pre = new THREE.Color(0x9dbb6a), PRE = [pre.r, pre.g, pre.b]; // (autour des champs : de l'herbe, pas la terre des labours)
-  const cols = [TROTTOIR, CHAUSSEE, TIRETS, ALLEE].map(h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }), [BORDS, ASPH, TIRET, DALLES] = cols;
+  const cols = [TROTTOIR, CHAUSSEE, TIRETS, ALLEE].map(h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }), [, , , DALLES] = cols, teintes = new Map();
+  /** Le bord, la chaussée et les tirets des accès d'une époque : ceux des routes au moderne, la rue du quartier avant (sans tirets). */
+  const rueDeLEpoque = (ep) => { if (ep === 'moderne') return cols; if (!teintes.has(ep)) { const R = rueDe(ep), c = [R.b ?? R.c, R.c, R.c].map(h => { const k = new THREE.Color(h); return [k.r, k.g, k.b]; }); teintes.set(ep, c); } return teintes.get(ep); };
   lisiere.userData.ao = true; lisiere.renderOrder = -3; // (l'ombre de contact la voit : sinon elle dessine la dalle dessous ; sous les berges des rivières)
   e.on('frame', () => { mesh.visible = sols.visible = lisiere.visible = !(e.rig?.dist > 150); });
   /** Le sol d'un quartier posé : lu une fois par type (null : pas encore assemblé). */
@@ -89,7 +92,7 @@ export function creerRaccords(e, monde) {
     for (const x of e.vehicles?.cars || []) if (x.ligne && !x.urgence) x.ligne.forEach((c, i) => { const a = x.ligne[i - 1], b = x.ligne[i + 1]; if (a && b && a !== b && par.has(c)) (bus.get(c) || bus.set(c, []).get(c)).push([a, b]); });
     const lie = (a, b) => par.has(b) && Math.abs(a.h - b.h) < PLAT, sorte = (c) => { const p = par.get(c); return !p ? null : !p.t ? (p.it.variant > 2 ? null : CATALOG[p.it.type].traverse ? 'rues' : 'cour') : { anneau: 'anneau', rue: 'ville' }[p.t.src.userData.entree] || 'cour'; };
     for (const { it, t } of poses) {
-      const c = it.cell, sol = solDe(it, t); if (!sol) continue; const U = t?.src.userData || {}, co = Math.cos(it.rot), si = Math.sin(it.rot), genre = sorte(c), Y = genre === 'anneau' ? Math.max(0.0212, sol.y - 0.004) : sol.y, lignes = bus.get(c) || [], anneau = genre === 'anneau' ? 0.706 : 0.765;
+      const c = it.cell, sol = solDe(it, t), [BORDS, ASPH, TIRET] = rueDeLEpoque(CATALOG[it.type].epoque || 'moderne'); if (!sol) continue; const U = t?.src.userData || {}, co = Math.cos(it.rot), si = Math.sin(it.rot), genre = sorte(c), Y = genre === 'anneau' ? Math.max(0.0212, sol.y - 0.004) : sol.y, lignes = bus.get(c) || [], anneau = genre === 'anneau' ? 0.706 : 0.765;
       const campagne = c.n.map((v) => !!v && v.h >= 0 && !(Math.abs(v.h - c.h) < PLAT && lie(c, v))), D = e.terrain?.tops && c.h >= 0 && campagne.includes(true) ? e.terrain.dessus(c) : null, [l0, l1] = LISIERE[genre] || LISIERE.cour, dalle = Math.max(Y, sol.haut + (t ? 0.004 : 0)) + 0.0009;
       const herbe = (px, pz) => { let a = 0; for (let k = 0; k < 6; k++) if (campagne[k]) a = Math.max(a, doux(l0, l1, px * TOURNE[k][0] + pz * TOURNE[k][1])); return a; }; // (elle passe le coin vers un côté pavé)
       /** Un sommet de lisière (w : −0,5 à 0,5 d'un coin à l'autre du côté k ; a : l'opacité), de la couleur qu'y aurait le terrain ; rend son rang. Un quadrilatère : quatre rangs. */

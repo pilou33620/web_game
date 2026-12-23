@@ -238,7 +238,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
-    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne').map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })));
+    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers').map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })));
     gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && it.variant <= 3).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
     // la nature et le décor quittent une case bâtie ou traversée par une route, et reviennent quand elle se libère
