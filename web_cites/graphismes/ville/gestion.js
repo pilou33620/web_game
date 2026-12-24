@@ -44,7 +44,7 @@ const CHAI_REMBOURSE = 3000; // (ce que coûtait la spécialité « Agroalimenta
 export const SERVICES = { sante: 'Santé', securite: 'Sécurité', education: 'Éducation', transports: 'Transports', dechets: 'Déchets', reseaux: 'Énergie et eau' };
 const BUDGET_DEFAUT = { sante: 1, securite: 1, education: 1, transports: 1, dechets: 1, reseaux: 1 };
 const SERVICE_DE = { hopital: 'sante', securite: 'securite', campus: 'education', port: 'transports', aerodrome: 'transports', transports: 'transports',
-  dechets: 'dechets', epuration: 'dechets', energie: 'reseaux', aqueduc: 'reseaux', dessalement: 'reseaux' };
+  dechets: 'dechets', epuration: 'dechets', energie: 'reseaux', aqueduc: 'reseaux', dessalement: 'reseaux', barrage: 'reseaux', canal: 'transports' };
 /** Le service d'un type de quartier (undefined : hors budget). Les routes relèvent des transports. */
 export const serviceDe = (type) => SERVICE_DE[type];
 export const budgetDe = (ile, service) => ile.budget?.[service] ?? 1;
@@ -211,8 +211,8 @@ export function evenements(m, A, N) {
         for (let k = 0; k < (D.force > 1.2 ? 2 : 1) && cands.length; k++) endommager(m, A, N, ile, tirer(A, cands), 'tempete');
         if (!cands.length) N('La tempête passe sans dégâts', 'info', id);
       } else { // (la grande crue, a.forte : catastrophes.js l'annonce ; plus de quartiers noyés, plus gravement, et la nature n'y suffit plus)
-        let n = 0; const F = a.forte, nom = F ? 'Grande crue' : 'Crue';
-        for (const q of ile.quartiers) if (q.etat === 'actif' && q.type !== 'centre' && C[q.c].bordFleuve && n < (F ? 6 : 3) && A() < (F ? 0.8 : 0.5)) {
+        let n = 0; const F = a.forte, nom = F ? 'Grande crue' : 'Crue', retenue = ile.quartiers.some(q => q.type === 'barrage' && q.etat === 'actif') ? 0.5 : 1; // (le barrage retient la moitié de la crue)
+        for (const q of ile.quartiers) if (q.etat === 'actif' && q.type !== 'centre' && !TYPES[q.type].fleuve && C[q.c].bordFleuve && n < (F ? 6 : 3) && A() < (F ? 0.8 : 0.5) * retenue) {
           if (protegeDigue(m, ile, q.c)) N(`${nom} : ${TYPES[q.type].nom} épargné grâce à la digue`, 'bon', id);
           else if (protegeCrue(q) && (!F || A() < 0.5)) N(`${nom} : ${TYPES[q.type].nom} épargné grâce à la nature toute proche`, 'bon', id);
           else { if (F) endommager(m, A, N, ile, q, 'inondation', 0.12, 3 + A() * 2); else endommager(m, A, N, ile, q, 'crue'); n++; }

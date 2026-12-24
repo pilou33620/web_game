@@ -36,6 +36,7 @@ window.photo = async (nom) => {
   const { type, niveau, specs, cell, cote } = quoi.get(nom), c = cell || (cote ? COTE : PRE);
   for (const x of e.particles.systems) x.age.fill(99); // (les fumées du quartier d'avant)
   if (pose) e.ville.retirer(pose); e.ville.poser(c, type, { etat: 'niveau' + niveau, specialites: specs, animer: false }); pose = c;
+  if (TYPES[type].fleuve) c.building.rot = type === 'barrage' ? -Math.PI / 3 : 0; // (sans rivière à côté, il serait tourné au hasard : l'aval du barrage face à la caméra)
   await image(); const H = Math.max(0, (e.modeles.hauteur(c) || duMoteur(c)) - 0.62); // (un quartier haut : on recule et on vise plus haut, pour garder le sommet dans l'image)
   e.rig.goalYaw = e.rig.yaw = 0.35; e.rig.tilt = e.rig.goalTilt = 0.38; e.rig.focus(c.x, c.z + 0.05, 2.75 + H * 1.7, c.h + 0.12 + H * 0.36);
   for (let k = 0; k < 6; k++) await image(); await new Promise(ok => setTimeout(ok, 250));

@@ -384,10 +384,13 @@ function majPalette() {
       if (outil.type === k) { desc = titreB; vue = imgApercu(apercu(k, 1, [], j.nom), 'apercu', T.nom); }
     }
   }
-  if (m.militaire) { // militaire : la base et les défenses
-    const T = TYPES.militaire, fait = !!S.baseDe(j);
-    h += `<h3>⚔️ Défense</h3><button class="outil ${outil.type === 'militaire' ? 'on' : ''}" data-type="militaire" ${fait ? 'disabled' : ''} title="${esc(T.desc)}${fait ? ' Déjà bâtie.' : ''}"><i>⚔️</i><span>${esc(T.nom)}</span><b class="${j.tresor < T.cout ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
-    if (outil.type === 'militaire') desc = T.desc;
+  if (m.militaire) { // militaire : la base, le camp et les défenses
+    const fait = !!S.baseDe(j); h += '<h3>⚔️ Défense</h3>';
+    for (const [k, T] of Object.entries(TYPES)) if (T.militaire) {
+      const bati = j.quartiers.some(q => q.type === k), titre = `${T.desc}${bati ? ' Déjà bâti.' : ''}`;
+      h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${bati || (k === 'camp' && !fait) ? 'disabled' : ''} title="${esc(titre)}"><i>${icone(k)}</i><span>${esc(T.nom)}</span><b class="${j.tresor < T.cout ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
+      if (outil.type === k) { desc = titre; vue = imgApercu(apercu(k, 1, [], j.nom), 'apercu', T.nom); }
+    }
     for (const [k, D] of Object.entries(S.DEFENSES)) {
       const verrou = D.tech && !j.techs.includes(D.tech), titre = `${D.desc} Portée ${S.porteeDefense(j)} case(s) ; entretien ${D.entretien} €/mois par niveau.${D.cote ? ' Sur la côte.' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === D.tech).nom}.` : ''}${fait ? '' : ' Il faut d’abord la base.'}`;
       h += `<button class="outil ${outil.mode === 'defense' && outil.type === k ? 'on' : ''}" data-def="${k}" ${verrou || !fait ? 'disabled' : ''} title="${esc(titre)}"><i>${verrou ? '🔒' : D.icone}</i><span>${esc(D.nom)}</span><b class="${j.tresor < D.cout ? 'mal' : ''}">${fmt(D.cout)}</b></button>`;

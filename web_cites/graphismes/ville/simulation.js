@@ -273,6 +273,7 @@ export function peutConstruire(m, ile, type, c) {
   if (T.fleuve && !C.bordFleuve) return 'Doit être au bord d’un fleuve';
   if (T.fertile && !C.fertile) return 'Terre non fertile : un quartier agricole se pose sur la prairie, l’herbe ou la savane (calque « Fertilité »)';
   if (T.unique && ile.quartiers.some(q => q.type === type)) return 'Un seul par île';
+  if (type === 'camp' && !Mil.baseDe(ile)) return 'Il faut d’abord une base militaire'; // militaire
   if (!aDesTechs(ile, T.tech)) return `Recherche nécessaire : ${TECHS.find(x => x.id === T.tech)?.nom}`;
   if (ile.tresor < T.cout) return 'Pas assez d’argent';
   return '';

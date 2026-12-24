@@ -605,11 +605,11 @@ export const QUARTIERS = [
     romain: { n: 'Basilique des ambassades', c: 'd:basilique', g: 'noble', coins: ['villa', 'domus', 'villa', 'temple'] },
     xviii: { n: 'Quartier des ambassades', c: 'jardin', g: 'noble', sol: 'herbe', coins: [{ k: 'hotel_particulier', col: '#c0392b' }, { k: 'hotel_particulier', col: '#2a8a4a' }, { k: 'hotel_particulier', col: '#e0b020' }, 'fontaine'] },
     moderne: { c: 'n:gratteciel', r: ['n:immeuble', null, 'n:immeuble', null, 'n:immeuble', null], d: 'mats' } } },
-  { id: 'canal', nom: 'Canal', couleur: 0x3a9ad0, par: {
+  { id: 'canal', nom: 'Canal', couleur: 0x3a9ad0, fleuve: ROT_EAU, par: { // (fleuve : l'angle, dans le modèle, du côté tourné vers la rivière ; le barrage : son aval)
     romain: { n: 'Fossa (canal romain)', rues: 'acces', d: 'canal', v: QUAIS, g: 'com', p: [['macellum', 0, -0.52, 0.34], ['temple', 0, 0.52, 0.3, Math.PI]] },
     xviii: { n: 'Canal à écluse', rues: 'acces', d: 'canal', v: QUAIS, g: 'com', p: [['entrepot', 0, -0.52, 0.34], ['taverne', 0, 0.52, 0.32, Math.PI]] },
     moderne: { rues: 'acces', d: 'canal', v: QUAIS, p: [['n:immeuble', -0.45, -0.45], ['m:usine', 0.45, -0.45, 0.3], ['n:immeuble', 0.45, 0.45]] } } },
-  { id: 'barrage', nom: 'Barrage', couleur: 0x6a8aa0, par: {
+  { id: 'barrage', nom: 'Barrage', couleur: 0x6a8aa0, fleuve: Math.PI / 2, par: {
     romain: { n: 'Barrage romain', rues: 'acces', d: 'barrage', v: RIVES, g: 'ind', sol: 'terre', p: [['pistrinum', 0.5, 0.16, 0.32, -Math.PI / 2], ['thermes', -0.5, -0.16, 0.3, Math.PI / 2]] },
     xviii: { n: 'Barrage et moulins', rues: 'acces', d: 'barrage', v: RIVES, g: 'ind', sol: 'terre', p: [['forge', 0.5, 0.16, 0.32, -Math.PI / 2], ['tisserand', -0.5, -0.16, 0.32, Math.PI / 2]] },
     moderne: { n: 'Barrage hydroélectrique', p: [['e:barrage', 0, 0, 0.72]] } } },
@@ -1177,7 +1177,7 @@ for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUA
   const s = specDe(q, ep);
   if (!s) continue;
   const id = `${ep}_q_${q.id}`;
-  CATALOG[id] = { name: s.n || q.nom, cat: 'quartiers', epoque: ep, energy: 0, lien: null, quartier: q.id, variants: ETATS.length, ...(q.cote && { rule: 'coast', quai: 0 }) };
+  CATALOG[id] = { name: s.n || q.nom, cat: 'quartiers', epoque: ep, energy: 0, lien: null, quartier: q.id, variants: ETATS.length, ...(q.cote && { rule: 'coast', quai: 0 }), ...(ep === 'moderne' && { fleuve: q.fleuve }) };
   traverser(id, s);
   const ere = ep === 'ancien' ? 'lumieres' : ep, dessiner = s => (rng, v = 2, liens) => ETATS[v] === 'chantier' ? chantier(q, ere, rng) : abime(moinsDeFumee(construire(q, s, ere, rng, v < 3 ? v + 1 : 3, liens), ere), ETATS[v], rng); // (1700 et 1750 : un seul XVIIIe siècle, un seul dessin)
   MODELS[id] = dessiner(s);

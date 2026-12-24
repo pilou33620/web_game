@@ -268,6 +268,7 @@ export class Buildings {
       const i = [0, 1, 2, 3, 4, 5].reduce((u, i) => (mer[i] && (u < 0 || marge(i) > marge(u)) ? i : u), -1);
       if (i >= 0) return Math.PI / 2 - i * Math.PI / 3 - (CATALOG[type].quai || 0); // quai : l'angle du côté de l'eau dans le modèle (0 : +z)
     }
+    if (CATALOG[type].fleuve != null) { const f = cell.n.find(n => n?.river); if (f) return Math.atan2(f.x - cell.x, f.z - cell.z) - CATALOG[type].fleuve; }
     return Math.floor(rng() * 6) * Math.PI / 3;
   }
 

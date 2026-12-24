@@ -11,7 +11,7 @@ const VUES = new Set([
   'agricole__vignoble__irrigation', 'agricole_n1', 'agricole_n2', 'agricole_n3', 'aqueduc_n1', 'aqueduc_n2', 'aqueduc_n3', 'campus__medicale',
   'campus__medicale__numerique', 'campus__medicale__observatoire', 'campus__medicale__robotique', 'campus__numerique', 'campus__numerique__robotique',
   'campus__observatoire', 'campus__observatoire__numerique', 'campus__observatoire__robotique', 'campus__robotique', 'campus_n1', 'campus_n2',
-  'campus_n3', 'centre__ville_bayonne', 'centre__ville_bordeaux', 'centre__ville_brest', 'centre__ville_clermontferrand', 'centre__ville_lille',
+  'campus_n3', 'barrage_n1', 'barrage_n2', 'barrage_n3', 'camp_n1', 'camp_n2', 'camp_n3', 'canal_n1', 'canal_n2', 'canal_n3', 'centre__ville_bayonne', 'centre__ville_bordeaux', 'centre__ville_brest', 'centre__ville_clermontferrand', 'centre__ville_lille',
   'centre__ville_lyon', 'centre__ville_marseille', 'centre__ville_montpellier', 'centre__ville_nantes', 'centre__ville_nice', 'centre__ville_paris',
   'centre__ville_strasbourg', 'centre__ville_toulouse', 'commerce__affaires', 'commerce__affaires__luxe', 'commerce__centre_commercial',
   'commerce__centre_commercial__affaires', 'commerce__centre_commercial__luxe', 'commerce__centre_commercial__marche', 'commerce__luxe',

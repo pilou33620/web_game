@@ -123,8 +123,9 @@ export function puissance(ile) {
   const b = baseActive(ile);
   return Math.round(A.unites.reduce((s, u) => s + (forceU(ile, u) + forceU(ile, u, 'def')) / 2, 0) + (b ? b.niveau * 8 : 0) + A.defenses.reduce((s, d) => s + forceDefense(ile, d) / 2, 0));
 }
-/** Le maximum d'unités : selon le niveau de la base. */
-export const maxUnites = (ile) => { const b = baseActive(ile); return b ? 3 + 2 * b.niveau : 0; };
+const campDe = (ile) => ile.quartiers.find(q => q.type === 'camp' && q.etat === 'actif');
+/** Le maximum d'unités : selon le niveau de la base, et du camp militaire. */
+export const maxUnites = (ile) => { const b = baseActive(ile); return b ? 3 + 2 * b.niveau + 2 * (campDe(ile)?.niveau || 0) : 0; };
 export const coutUnite = (ile, modele) => Math.round(UNITES[modele].cout * (UNITES[modele].type === 'infanterie' ? 1 + (effetLois(ile).coutInfanterie || 0) : 1));
 /** '' si le modèle peut être recruté, sinon la raison. */
 export function peutRecruter(m, ile, modele) {
@@ -134,7 +135,7 @@ export function peutRecruter(m, ile, modele) {
   if (b.niveau < U.niveau) return `Base de niveau ${U.niveau} nécessaire`;
   if (U.tech && !ile.techs.includes(U.tech)) return `Recherche : ${TECHS.find(t => t.id === U.tech)?.nom}`;
   if (U.port && !portDe(ile)) return 'Il faut un port en service';
-  if (ile.armee.unites.length >= maxUnites(ile)) return `Pas plus de ${maxUnites(ile)} unités (améliorez la base)`;
+  if (ile.armee.unites.length >= maxUnites(ile)) return `Pas plus de ${maxUnites(ile)} unités (améliorez la base ou le camp militaire)`;
   if (U.equipage && (ile._t?.actifsPop ?? ile.pop * 0.55) < U.equipage + 200) return 'Pas assez d’habitants pour l’équipage';
   if (ile.tresor < coutUnite(ile, modele)) return 'Pas assez d’argent';
   return '';
@@ -640,7 +641,9 @@ export function voeuxIA(m, ile) {
   const veut = besoin === 'port' ? 'port' : TECHS.some(t => t.id === besoin) ? 'campus' : null; // (un port pour les navires, un campus pour chercher : le Bâtisseur épargne au besoin)
   if (veut && !ile.quartiers.some(q => q.type === veut)) return [veut];
   const T = TYPES.militaire.niveaux[b.niveau];
-  return b.etat === 'actif' && T && (!T.tech || ile.techs.includes(T.tech)) && ile.tresor > TYPES.militaire.cout * 0.6 * b.niveau + 10000 + 8000 * (1 - envie) ? [['ameliorer', b.c]] : [];
+  if (b.etat === 'actif' && T && (!T.tech || ile.techs.includes(T.tech)) && ile.tresor > TYPES.militaire.cout * 0.6 * b.niveau + 10000 + 8000 * (1 - envie)) return [['ameliorer', b.c]];
+  const c = ile.quartiers.find(q => q.type === 'camp'), plein = maxUnites(ile) && ile.armee.unites.length >= maxUnites(ile); // (plus de place : le camp, puis ses niveaux)
+  return !plein || ile.tresor < TYPES.camp.cout * (c ? 0.6 * c.niveau : 1) + 10000 + 8000 * (1 - envie) ? [] : !c ? ['camp'] : c.etat === 'actif' && c.niveau < 3 ? [['ameliorer', c.c]] : [];
 }
 const DEFENSIVES = ['artillerie', 'radar', 'defense_cotiere', 'blindage', 'camouflage'];
 /** La technologie militaire que l'IA cherche, ou null (pour choixTechIA) : d'autant plus souvent que sa priorité « militaire » est haute ;

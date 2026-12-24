@@ -75,6 +75,15 @@ const DESCRIPTIONS = {
   theatre_n1: "Petit théâtre à colonnes et fronton, tapis rouge, cafés et maisons autour.",
   theatre_n2: "Opéra à coupole et grand escalier, place à fontaine, immeubles haussmanniens.",
   theatre_n3: "Grande salle aux voiles blanches, miroirs d’eau et écran géant.",
+  camp_n1: "Camp d’entraînement : tentes en rangs autour du drapeau, parcours d’obstacles, champ de tir.",
+  camp_n2: "Camp agrandi : cantine, sections à l’exercice, tranchées et sacs de sable, miradors.",
+  camp_n3: "Grand camp : baraquements en dur, village d’entraînement, hélicoptère, deux champs de tir.",
+  barrage_n1: "Petit barrage-voûte entre deux collines : retenue, déversoir et usine au pied.",
+  barrage_n2: "Barrage plus haut : trois déversoirs, usine agrandie, poste électrique.",
+  barrage_n3: "Grand barrage : quatre déversoirs, deux usines, tours de prise d’eau, lignes à haute tension.",
+  canal_n1: "Canal et son écluse : péniches, entrepôts de brique, quais plantés.",
+  canal_n2: "Le canal, son port de plaisance, ses cafés et ses premiers immeubles.",
+  canal_n3: "Le canal au cœur d’un quartier animé : passerelle, port de plaisance, péniches-restaurants, immeubles.",
   militaire_n1: "Camp clôturé : état-major et place d’armes, une caserne, tentes, sections d’infanterie, trois chars, camions et jeeps.",
   militaire_n2: "Camp clôturé : deux casernes, hangars, rangée de chars, artillerie, lance-missiles, radar, hélicoptère.",
   militaire_n3: "Camp clôturé : grand état-major, dix chars, artillerie, lance-missiles, piste et avions de chasse, tour de contrôle, radar, hélicoptère.",
@@ -336,18 +345,27 @@ export function createQuartiersRefaits(kit, makeLocal) {
   const lanceMissiles = (T) => { T.box(0.032, 0.012, 0.106, KAKI, { y: 0.008 }); T.box(0.032, 0.022, 0.022, KAKI2, { y: 0.02, z: 0.042 }); T.box(0.0325, 0.009, 0.014, 0x35404e, { y: 0.03, z: 0.046 }, 'winWarm'); for (const s of [-1, 1]) for (const z of [-0.036, -0.006, 0.036]) T.cyl(0.008, 0.008, 0.005, 8, 0x26282e, { x: s * 0.016, y: 0.008, z, rz: Q, centerY: true }); for (const s of [-1, 1]) for (const h of [0, 0.017]) { T.rod(s * 0.009, 0.024 + h, -0.048, s * 0.009, 0.05 + h, 0.022, 0.0078, 0.0078, 0x4a5236); T.rod(s * 0.009, 0.05 + h, 0.022, s * 0.009, 0.0545 + h, 0.034, 0.0062, 0.001, BLANC); } };
   const tente = (T) => { T.gable(0.075, 0.045, 0.09, KAKI2); T.box(0.018, 0.026, 0.002, 0x3c4230, { z: 0.046 }); };
   const TERRE = 0xd9c79a, BETON = 0x9a9ca0;
-  function militaire(v, n) {
-    const t = v.T(0, 0), c = (i, r = 0.755) => [Math.cos((i - 0.5) * PI / 3) * r, Math.sin((i - 0.5) * PI / 3) * r], RUES = [-0.29, 0.21];
-    for (let k = 0; k < 6; k++) { // la clôture, ouverte là où passent les deux rues
-      const A = c(k), B = c(k + 1), l = Math.hypot(B[0] - A[0], B[1] - A[1]), ry = Math.atan2(-(B[1] - A[1]), B[0] - A[0]), M = 12;
+  const sommet = (i, r = 0.755) => [Math.cos((i - 0.5) * PI / 3) * r, Math.sin((i - 0.5) * PI / 3) * r];
+  /** La clôture, ouverte à l'est et à l'ouest là où passent les rues (leurs z). */
+  const cloture = (v, RUES) => {
+    const t = v.T(0, 0);
+    for (let k = 0; k < 6; k++) {
+      const A = sommet(k), B = sommet(k + 1), l = Math.hypot(B[0] - A[0], B[1] - A[1]), ry = Math.atan2(-(B[1] - A[1]), B[0] - A[0]), M = 12;
       for (let i = 0; i < M; i++) { const u = (i + 0.5) / M, x = A[0] + (B[0] - A[0]) * u, z = A[1] + (B[1] - A[1]) * u; if (k % 3 === 0 && RUES.some((r) => Math.abs(z - r) < 0.05)) continue; t.box(l / M, 0.0025, 0.002, 0xc8ccc4, { x, y: 0.036, z, ry }); t.box(l / M, 0.0025, 0.002, 0xc8ccc4, { x, y: 0.02, z, ry }); t.box(0.004, 0.042, 0.004, 0x8a8e84, { x: A[0] + (B[0] - A[0]) * (i / M), z: A[1] + (B[1] - A[1]) * (i / M) }); }
     }
-    for (const z of RUES) v.rue([[-0.7, z], [0.7, z]], 0.04); for (const s of [-1, 1]) v.rue([[s * 0.2, RUES[0]], [s * 0.2, RUES[1]]], 0.034);
-    for (const i of n === 1 ? [1, 5] : [1, 3, 4, 5]) { const [x, z] = c(i, 0.69); v.lieu('Mirador ' + i, (T) => mirador(T), x * 0.965, z * 0.965, 0, 1.2, 0.032); }
-    for (const s of [-1, 1]) { v.lieu('Poste de garde', (T) => { T.box(0.034, 0.04, 0.034, BLANC); T.box(0.036, 0.012, 0.036, 0x35404e, { y: 0.018 }, 'winWarm'); T.box(0.044, 0.006, 0.044, KAKI, { y: 0.04 }); }, s * 0.62, 0.268, 0, 1, 0.044, 0.044); for (let i = 0; i < 4; i++) t.box(0.004, 0.005, 0.012, i % 2 ? BLANC : ROUGE, { x: s * 0.644, y: 0.024, z: 0.236 - i * 0.012 }); }
+  };
+  const troupes = (v) => {
     /** Des unités en rangs : f, nx × nz, tous les dx et dz, sur leur terre-plein. */
     const rangs = (nom, f, x, z, nx, nz, dx, dz, { k = 1, ry = 0, sol = TERRE } = {}) => { v.lieu(nom, (T) => T.box(nx * dx, 0.003, nz * dz, sol), x, z, 0, 1, nx * dx, nz * dz); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) f(v.T(x + (i - (nx - 1) / 2) * dx, z + (j - (nz - 1) / 2) * dz, ry, k, Y + 0.003)); };
     const section = (x, z, nx, nz) => { rangs('Section', (T) => soldat(T), x, z, nx, nz, 0.026, 0.026, { k: 1.15 }); const T = v.T(x, z + nz * 0.013 + 0.012, PI, 1.15); soldat(T, 0, 0, 0x2f4a6a); drapeau(T, 0.03, 0, 0.075, TRICOLORE); }; // (son officier et son drapeau devant)
+    return { rangs, section };
+  };
+  function militaire(v, n) {
+    const t = v.T(0, 0), RUES = [-0.29, 0.21], { rangs, section } = troupes(v);
+    cloture(v, RUES);
+    for (const z of RUES) v.rue([[-0.7, z], [0.7, z]], 0.04); for (const s of [-1, 1]) v.rue([[s * 0.2, RUES[0]], [s * 0.2, RUES[1]]], 0.034);
+    for (const i of n === 1 ? [1, 5] : [1, 3, 4, 5]) { const [x, z] = sommet(i, 0.69); v.lieu('Mirador ' + i, (T) => mirador(T), x * 0.965, z * 0.965, 0, 1.2, 0.032); }
+    for (const s of [-1, 1]) { v.lieu('Poste de garde', (T) => { T.box(0.034, 0.04, 0.034, BLANC); T.box(0.036, 0.012, 0.036, 0x35404e, { y: 0.018 }, 'winWarm'); T.box(0.044, 0.006, 0.044, KAKI, { y: 0.04 }); }, s * 0.62, 0.268, 0, 1, 0.044, 0.044); for (let i = 0; i < 4; i++) t.box(0.004, 0.005, 0.012, i % 2 ? BLANC : ROUGE, { x: s * 0.644, y: 0.024, z: 0.236 - i * 0.012 }); }
     // au milieu : l'état-major, qui grandit, et sa place d'armes
     v.lieu('État-major', (T) => {
       const h = [0.055, 0.075, 0.1][n - 1]; T.box(0.2, h, 0.07, 0xd8cfae); fen(T, 0.2, h, 0.07, 7, n === 3 ? 3 : n, 0, 0x8fa8b0); T.gable(0.084, 0.034, 0.21, KAKI, { y: h, ry: Q });
@@ -498,6 +516,9 @@ export function createQuartiersRefaits(kit, makeLocal) {
   // ═══════════════════════════════════════════════════════════════════════════
   //  ÉCOLE : l'école en L et sa grande cour, au cœur des logements ; ce sont eux qui montent avec le niveau du quartier
   // ═══════════════════════════════════════════════════════════════════════════
+  /** Des logements blancs à pan de couleur, plus hauts à chaque niveau. */
+  const ACCENTS = [0xd8805a, 0x4f8ab8, 0xe0b048, 0x6fa86a, 0xb86a9a];
+  const logis = (n) => ({ w: [0.085, 0.105], d: 0.085, h: [[0.06, 0.085], [0.09, 0.13], [0.13, 0.19]][n - 1], f(T, w, d, h, rng) { T.box(w, h, d, BLANC); T.box(w * 0.36, h * 0.99, d + 0.004, rng.pick(ACCENTS), { x: -w * 0.31 }); fen4(T, w, h, d, 3, Math.max(2, Math.round(h / 0.036)), 0, VITRE); for (let y = 0.036; y < h - 0.02; y += 0.036) T.box(w * 0.5, 0.003, d + 0.018, BLANC, { x: w * 0.2, y }); T.box(w + 0.008, 0.008, d + 0.008, BLANC, { y: h }); if (rng() < 0.55) T.box(w * 0.84, 0.004, d * 0.84, 0x8cc054, { y: h + 0.007 }); else T.box(w * 0.6, 0.004, d * 0.5, 0x2a4a9a, { y: h + 0.016, rx: 0.25 }); } });
   poser('residentiel_ecole', (v, n) => {
     const t = v.T(0, 0), BR = 0xd8805a;
     v.sol(rect(0.03, 0.05, 0.6, 0.5), 0xe8d8b8, { h: 0.002, garde: false });
@@ -511,8 +532,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
     v.lieu('Toboggan', (T) => { for (const [x, z] of [[-0.012, -0.03], [0.012, -0.03]]) T.cyl(0.002, 0.002, 0.04, 4, 0x3a6fd8, { x, z }); T.box(0.026, 0.003, 0.024, 0xf2c94c, { y: 0.04, z: -0.026 }); T.rod(0, 0.041, -0.014, 0, 0.004, 0.045, 0.007, 0.007, ROUGE); T.gable(0.03, 0.014, 0.028, 0x5ca36e, { y: 0.062, z: -0.026 }); }, -0.05, 0.235, 0.4, 1.2, 0.04, 0.1);
     v.reserver(rect(0.12, 0.02, 0.38, 0.2)); [[0.33, 0.05], [0.3, -0.08], [0.02, 0.2]].forEach(([x, z]) => t.miniTree(x, z, 0.85, 0x6f9c3c));
     for (let i = 0; i < 9; i++) { if (i === 4) continue; t.box(0.055, 0.016, 0.004, 0x3a9ab0, { x: -0.23 + i * 0.065, z: 0.31 }); } for (const s of [-1, 1]) t.box(0.012, 0.045, 0.012, BR, { x: 0.03 + s * 0.034, z: 0.31 }); t.torus(0.034, 0.004, 5, 12, 0x3a9ab0, { x: 0.03, y: 0.04, z: 0.31, arc: PI }); v.reserver(rect(0.03, 0.31, 0.6, 0.03)); v.rue([[0.03, 0.34], [0.03, 0.8]], 0.05, { facades: false });
-    const acc = [0xd8805a, 0x4f8ab8, 0xe0b048, 0x6fa86a, 0xb86a9a], logis = { w: [0.085, 0.105], d: 0.085, h: [[0.06, 0.085], [0.09, 0.13], [0.13, 0.19]][n - 1], f(T, w, d, h, rng) { T.box(w, h, d, BLANC); T.box(w * 0.36, h * 0.99, d + 0.004, rng.pick(acc), { x: -w * 0.31 }); fen4(T, w, h, d, 3, Math.max(2, Math.round(h / 0.036)), 0, VITRE); for (let y = 0.036; y < h - 0.02; y += 0.036) T.box(w * 0.5, 0.003, d + 0.018, BLANC, { x: w * 0.2, y }); T.box(w + 0.008, 0.008, d + 0.008, BLANC, { y: h }); if (rng() < 0.55) T.box(w * 0.84, 0.004, d * 0.84, 0x8cc054, { y: h + 0.007 }); else T.box(w * 0.6, 0.004, d * 0.5, 0x2a4a9a, { y: h + 0.016, rx: 0.25 }); } };
-    v.remplir((x, z) => (Math.max(Math.abs(x), Math.abs(x) * 0.5 + Math.abs(z) * 0.866) < 0.5 || (z > 0.2 && Math.abs(x) < 0.36) ? null : 'logis'), { logis }, { arbres: 60 });
+    v.remplir((x, z) => (Math.max(Math.abs(x), Math.abs(x) * 0.5 + Math.abs(z) * 0.866) < 0.5 || (z > 0.2 && Math.abs(x) < 0.36) ? null : 'logis'), { logis: logis(n) }, { arbres: 60 });
   }, { rue: true, sol: 0xb8cc94 });
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -550,6 +570,120 @@ export function createQuartiersRefaits(kit, makeLocal) {
     { const P = Array.from({ length: 18 }, (_, k) => [-0.3 + Math.cos((k / 18) * 2 * PI) * 0.084, 0.27 + Math.sin((k / 18) * 2 * PI) * 0.06]); v.mobile(chariot(OR), P, { v: 0.035 }); v.mobile(chariot(BLANC), P, { v: 0.035, retard: 0.23 }); }
     verdure(v, 50);
   }, { rue: true, sol: 0x9cc068 });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  CAMP : l'entraînement (la base militaire garde les blindés et les avions) ; des tentes, un parcours, un champ de tir
+  // ═══════════════════════════════════════════════════════════════════════════
+  niveaux('camp', (v, n) => {
+    const { rangs, section } = troupes(v), SACS = 0xcbb98a, BOIS2 = 0x8a6a44;
+    cloture(v, [0]); v.rue([[-0.7, 0], [0.7, 0]], 0.04); v.rue([[0, 0], [0, 0.46]], 0.034);
+    for (const i of [[2], [2, 5], [2, 3, 5, 6]][n - 1]) { const [x, z] = sommet(i, 0.66); v.lieu('Mirador ' + i, (T) => mirador(T), x, z, 0, 1.2, 0.032); }
+    const grande = (T) => { T.box(0.1, 0.022, 0.15, KAKI2); T.gable(0.11, 0.05, 0.16, KAKI, { y: 0.022 }); T.box(0.026, 0.038, 0.002, 0x3c4230, { z: 0.081 }); for (const s of [-1, 1]) T.rod(s * 0.052, 0.024, 0.07, s * 0.072, 0, 0.076, 0.0012, 0.0012, 0xe4dcc0); };
+    const muret = (T, l) => { for (let k = 0; k < 2; k++) for (let i = 0; i < Math.round(l / 0.02) - k; i++) T.box(0.019, 0.009, 0.014, SACS, { x: (i - (Math.round(l / 0.02) - k - 1) / 2) * 0.02, y: k * 0.0085 }); };
+    // au nord-ouest, le campement : les grandes tentes en rangs, puis des baraquements en dur
+    if (n < 3) rangs('Tentes', grande, -0.36, -0.2, n + 2, 1, 0.13, 0.2); else for (const z of [-0.12, -0.26]) v.lieu('Baraquement', (T) => caserne(T, 0.36), -0.38, z, 0, 1, 0.375, 0.12);
+    if (n < 3) rangs('Petites tentes', tente, -0.24, -0.42, n + 2, 1, 0.1, 0.11); else rangs('Petites tentes', tente, -0.17, -0.45, 3, 2, 0.1, 0.11);
+    // au nord-est, la place du drapeau et les sections à l'exercice
+    v.lieu('Drapeau', (T) => { T.cyl(0.03, 0.034, 0.012, 10, BLANC); drapeau(T, 0, 0, 0.2, TRICOLORE); }, 0.1, -0.12, 0, 1, 0.034);
+    section(0.27, -0.16, 7, 4); if (n > 1) section(0.49, -0.16, 6, 4);
+    v.mobile((T) => { for (let i = 0; i < 2; i++) for (let j = 0; j < 3 + n; j++) soldat(T, (i - 0.5) * 0.026, -j * 0.03); }, [[0.1, -0.31], [0.56, -0.31], [0.56, -0.35], [0.1, -0.35]], { v: 0.06, y: Y + 0.003 }); v.reserver(rect(0.33, -0.33, 0.54, 0.09));
+    if (n > 1) v.lieu('Cantine', (T) => { T.box(0.2, 0.003, 0.16, TERRE); T.box(0.09, 0.05, 0.09, 0xd8cfae, { x: -0.05 }); T.gable(0.1, 0.03, 0.1, KAKI, { x: -0.05, y: 0.05 }); T.cyl(0.006, 0.006, 0.04, 6, SOMBRE, { x: -0.07, y: 0.055, z: -0.02 }); for (let i = 0; i < 3; i++) { T.box(0.05, 0.004, 0.014, BOIS2, { x: 0.05, y: 0.014, z: (i - 1) * 0.045 }); for (const s of [-1, 1]) T.box(0.05, 0.003, 0.006, BOIS2, { x: 0.05, y: 0.008, z: (i - 1) * 0.045 + s * 0.014 }); } }, 0.23, -0.48, 0, 1, 0.2, 0.16);
+    // au sud-ouest, le parcours d'obstacles : mur, filet, poutre, tunnel, pneus
+    v.lieu('Parcours', (T) => {
+      T.box(0.46, 0.003, 0.24, 0xc49a66); T.box(0.42, 0.001, 0.2, 0xd2aa74, { y: 0.003 });
+      T.box(0.006, 0.05, 0.08, BOIS2, { x: -0.18, z: -0.05 }); for (const z of [-0.09, -0.01]) T.rod(-0.18, 0, z, -0.18, 0.07, z, 0.0035, 0.0035, BOIS2);
+      for (const z of [-0.09, -0.01]) for (const s of [-1, 1]) T.rod(-0.09 + s * 0.04, 0, z, -0.09, 0.08, z, 0.0035, 0.003, BOIS2); T.rod(-0.09, 0.08, -0.09, -0.09, 0.08, -0.01, 0.003, 0.003, BOIS2); for (let i = 1; i < 6; i++) for (const s of [-1, 1]) T.rod(-0.09 + s * 0.04 * (i / 6), 0.08 * (1 - i / 6), -0.09, -0.09 + s * 0.04 * (i / 6), 0.08 * (1 - i / 6), -0.01, 0.0012, 0.0012, 0xe4dcc0);
+      T.box(0.14, 0.006, 0.008, BOIS2, { x: 0.05, y: 0.026, z: -0.05 }); for (const x of [-0.01, 0.11]) T.box(0.008, 0.026, 0.016, BOIS2, { x, z: -0.05 });
+      for (let i = 0; i < 5; i++) for (const s of [-1, 1]) T.torus(0.011, 0.0042, 5, 10, 0x2c2e34, { x: -0.17 + i * 0.028, y: 0.006, z: 0.05 + s * 0.013, rx: Q });
+      T.cyl(0.02, 0.02, 0.11, 12, 0x9a9ca0, { x: 0.07, y: 0.012, z: 0.05, rz: Q, centerY: true }); T.box(0.05, 0.004, 0.06, 0x7a5a38, { x: 0.18, y: 0.003, z: 0.05 }); for (let i = 0; i < 4; i++) T.box(0.012, 0.006 + i * 0.008, 0.06, BOIS2, { x: 0.166 + i * 0.012, z: -0.05 });
+    }, -0.28, 0.19, 0, 1.05, 0.46, 0.24);
+    v.mobile((T) => { for (let j = 0; j < 3; j++) soldat(T, 0, -j * 0.05); }, [[-0.52, 0.19], [-0.08, 0.19]], { retour: true, v: 0.07, y: Y + 0.006 });
+    // au sud-est, le champ de tir : les tireurs derrière leurs sacs, les cibles devant la butte
+    const tir = (T) => {
+      T.box(0.3, 0.003, 0.36, 0xb8b27c); T.gable(0.06, 0.05, 0.3, 0x8a9a56, { z: 0.155, ry: Q });
+      for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.054; T.box(0.002, 0.03, 0.002, BOIS2, { x, z: 0.1 }); T.cyl(0.015, 0.015, 0.003, 12, BLANC, { x, y: 0.036, z: 0.1, rx: Q, centerY: true }); T.cyl(0.0095, 0.0095, 0.004, 12, ROUGE, { x, y: 0.036, z: 0.1, rx: Q, centerY: true }); T.cyl(0.004, 0.004, 0.005, 8, BLANC, { x, y: 0.036, z: 0.1, rx: Q, centerY: true }); soldat(T, x, -0.135); T.box(0.002, 0.0015, 0.2, 0xe4dcc0, { x: x + 0.027, y: 0.003, z: 0 }); }
+      const c = Math.round(0.28 / 0.02); for (let k = 0; k < 2; k++) for (let i = 0; i < c - k; i++) T.box(0.019, 0.009, 0.014, SACS, { x: (i - (c - k - 1) / 2) * 0.02, y: 0.003 + k * 0.0085, z: -0.11 });
+    };
+    v.lieu('Champ de tir', tir, 0.23, 0.25, 0, 1, 0.3, 0.36); if (n === 3) v.lieu('Second champ de tir', tir, 0.482, 0.18, 0, 0.62, 0.3, 0.36);
+    if (n === 1) v.lieu('Camions', (T) => { T.box(0.12, 0.003, 0.11, BETON); for (const s of [-1, 1]) camion(T, s * 0.028, 0, 0, KAKI, KAKI2, 0.085); }, 0.5, -0.12, 0, 1.1, 0.12, 0.11);
+    if (n > 1) v.lieu('Tranchées', (T) => { T.box(0.32, 0.004, 0.13, 0xa88458); for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.075, z = i % 2 ? 0.02 : -0.02; T.box(0.07, 0.001, 0.024, 0x4a3a28, { x, y: 0.004, z }); muret({ box: (w, h, d, c, o) => T.box(w, h, d, c, { ...o, x: x + o.x, z: z - 0.022 }) }, 0.07); for (const s of [-1, 1]) soldat(T, x + s * 0.016, z); } }, -0.2, 0.41, 0, 1, 0.32, 0.13);
+    if (n === 3) { v.lieu('Hélistation', (T) => heliport(T, 0.075), 0.42, -0.45, 0, 1, 0.075); helico(v, 0.42, -0.45, 0.6, 1.15); v.lieu('Village d’entraînement', (T) => { T.box(0.24, 0.003, 0.11, 0xc8b48a); [[-0.08, 0.05], [0, 0.07], [0.08, 0.04]].forEach(([x, h], i) => { T.box(0.06, h, 0.06, [0xd8c8a4, 0xc8b490, 0xe0d2b0][i], { x }); T.box(0.014, 0.024, 0.002, SOMBRE, { x: x - 0.01, z: 0.031 }); T.box(0.012, 0.012, 0.002, SOMBRE, { x: x + 0.014, y: 0.018, z: 0.031 }); T.box(0.064, 0.006, 0.064, 0xb8a482, { x, y: h }); }); }, 0.0, 0.555, 0, 1, 0.24, 0.11); }
+    verdure(v, [54, 44, 36][n - 1]);
+  }, { rue: true, sol: [0xaab670, 0xb4b878, 0xbcba80] });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  BARRAGE : une voûte entre deux collines, la retenue à l'ouest, l'usine et le bassin à l'est (l'aval, tourné vers la rivière)
+  // ═══════════════════════════════════════════════════════════════════════════
+  niveaux('barrage', (v, n) => {
+    const t = v.T(0, 0), H = [0.13, 0.18, 0.24][n - 1], EAUX = 0x3f93b8, BET = 0xdcd8cc, X0 = -0.02, FL = 0.07, DZ = 0.36, rng = v.rng;
+    const lisse = (u) => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); }, rayon = (x, z) => Math.max(Math.abs(x), Math.abs(x) * 0.5 + Math.abs(z) * 0.866), voute = (z) => X0 - FL * (1 - (z / DZ) ** 2);
+    /** Les collines : autour de la retenue, elles s'arrêtent peu après le barrage et avant la rue. */
+    const colline = (x, z) => Math.max(0, (H + 0.035 + 0.02 * Math.sin(x * 11 + z * 7)) * lisse((0.66 - rayon(x, z)) / 0.2) * Math.max(lisse((Math.abs(z) - 0.27) / 0.1), lisse((-x - 0.42) / 0.08)) * (1 - lisse((x - 0.03) / 0.16)));
+    const p = [], col = [], pas = 0.036;
+    for (let x = -0.684; x < 0.22; x += pas) for (let z = -0.756; z < 0.75; z += pas) {
+      const q = [[x, z], [x, z + pas], [x + pas, z + pas], [x + pas, z]].map(([a, b]) => { const h = colline(a, b); return [a, Y + (h > 0.001 ? h : -0.004), b]; }); if (q.every((k) => k[1] < Y)) continue;
+      const hs = q.map((k) => k[1]), raide = Math.max(...hs) - Math.min(...hs), roche = rayon(x, z) < 0.5 && raide > 0.034; const [A, B, C, D] = x * z > 0 ? q : [q[1], q[2], q[3], q[0]]; p.push(...A, ...B, ...C, ...A, ...C, ...D); col.push(rng.pick(roche ? [0xa09684, 0x92897a, 0xaca28e] : [0x7fae4a, 0x76a444, 0x88b652]));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); v.b.add('solid', colorize(g, (x, y, z, i, out) => out.setHex(col[Math.floor(i / 6)])));
+    const lac = (P) => { v.sol(P, 0x2c6f8f, { h: H - 0.027, garde: false }); v.sol(P, EAUX, { h: H - 0.022, mat: 'water', garde: false }); }; // (un fond opaque : l'eau est transparente)
+    lac([[X0 - FL, -0.36], [X0 - FL, 0.36], [-0.36, 0.37], [-0.5, 0.2], [-0.5, -0.2], [-0.36, -0.37]]); v.reserver(rect(-0.2, 0, 0.9, 1.5));
+    // la voûte, sa route de crête, ses déversoirs (vannes levées, l'eau blanche jusqu'au bassin)
+    const N = 13, vannes = [[6], [4, 6, 8], [3, 5, 7, 9]][n - 1];
+    for (let i = 0; i < N; i++) {
+      const z0 = (i / N * 2 - 1) * DZ, z1 = ((i + 1) / N * 2 - 1) * DZ, x0 = voute(z0), x1 = voute(z1), l = Math.hypot(x1 - x0, z1 - z0), S = v.T((x0 + x1) / 2, (z0 + z1) / 2, Math.atan2(x1 - x0, z1 - z0));
+      lac([[X0 - FL, z0], [X0 - FL, z1], [x1, z1], [x0, z0]]);
+      S.tronc(0.13, H, l + 0.003, 0.04, l + 0.003, i % 2 ? BET : 0xd2cebf); S.box(0.05, 0.007, l + 0.004, 0x7c7873, { y: H }); for (const s of [-1, 1]) S.box(0.005, 0.014, l + 0.004, BLANC, { x: s * 0.024, y: H + 0.004 });
+      if (!vannes.includes(i)) continue;
+      S.tronc(0.136, H - 0.018, l * 0.7, 0.056, l * 0.7, 0xe2f2f8, { x: 0.004 }); S.box(0.012, 0.024, l * 0.7, 0x2f6fc4, { x: 0.024, y: H - 0.016 }); for (const s of [-1, 1]) { S.box(0.04, 0.052, 0.009, BLANC, { x: 0.012, y: H, z: s * l * 0.42 }); } S.box(0.04, 0.008, l * 0.98, 0x56606c, { x: 0.012, y: H + 0.052 });
+      for (let k = 0; k < 5; k++) S.ball(0.013 + (k % 2) * 0.005, 0xf4fafc, { x: 0.078 + (k % 3) * 0.012, y: 0.012, z: (k / 4 - 0.5) * l * 0.8, detail: 1 });
+    }
+    if (n > 1) for (const s of n === 2 ? [1] : [-1, 1]) { const T = v.T(X0 - 0.12, s * 0.23, 0, 1, Y); T.cyl(0.024, 0.028, H + 0.05, 12, BET); T.cyl(0.03, 0.03, 0.02, 12, 0x35404e, { y: H + 0.05 }, 'winWarm'); T.cone(0.035, 0.024, 12, 0x2f78c8, { y: H + 0.07 }); T.box(0.09, 0.005, 0.018, GRIS, { x: 0.05, y: H + 0.012 }); } // (les tours de prise d'eau)
+    v.mobile((T) => { T.box(0.022, 0.01, 0.05, BLANC); T.box(0.016, 0.012, 0.02, 0x35404e, { y: 0.01, z: -0.004 }, 'winWarm'); T.box(0.018, 0.003, 0.024, 0xf08a3a, { y: 0.022, z: -0.004 }); }, [[-0.4, -0.12], [-0.22, -0.2], [-0.16, 0], [-0.22, 0.2], [-0.4, 0.12]], { v: 0.03, y: Y + H - 0.024 });
+    // le bassin de l'aval, entre ses murs
+    v.sol([[0.0, -0.15], [0.2, -0.15], [0.62, -0.085], [0.62, 0.085], [0.2, 0.15], [0.0, 0.15]], 0xcfc6b2, { h: 0.012 }); v.sol([[0.0, -0.138], [0.198, -0.138], [0.612, -0.074], [0.612, 0.074], [0.198, 0.138], [0.0, 0.138]], EAUX, { h: 0.014, mat: 'water', garde: false });
+    t.box(0.034, 0.016, 0.16, 0xe2ddd0, { x: 0.5, y: 0.014 }); for (const s of [-1, 1]) t.box(0.004, 0.012, 0.16, BLANC, { x: 0.5 + s * 0.016, y: 0.03 }); // (la passerelle)
+    // l'usine au pied, ses conduites, son poste électrique
+    const usine = (s, m) => { v.lieu('Usine', (T) => { const w = 0.07 * m; T.box(w, 0.07, 0.1, 0xf2eee2); T.box(w + 0.002, 0.028, 0.102, VITRE, { y: 0.026 }, 'winWarm'); for (let i = 0; i <= m; i++) T.box(0.008, 0.07, 0.108, BLANC, { x: (i - m / 2) * 0.07 }); T.gable(0.116, 0.03, w + 0.012, 0x2f78c8, { y: 0.07, ry: Q }); }, 0.3, s * 0.235, 0, 1, 0.07 * m, 0.11); for (let i = 0; i < m - 1; i++) { const z = s * (0.2 + i * 0.03); tube(t, [[0.0, H * 0.45, z], [0.1, 0.03, z], [0.3 - m * 0.035, 0.03, z]], 0.011, 0x2f78c8); } };
+    usine(-1, n + 1); if (n === 3) usine(1, 3); else v.lieu('Maison du barrage', (T) => { T.box(0.12, 0.05, 0.08, CREME); fen(T, 0.12, 0.05, 0.08, 4, 1, 0, VITRE); toit(T, 0.12, 0.08, 0.05, 0.035, 0xc4553a); }, 0.32, 0.25, 0, 1, 0.13, 0.09);
+    v.lieu('Poste électrique', (T) => { T.box(0.06 * n + 0.08, 0.003, 0.1, 0xb8b4aa); for (let i = 0; i <= n; i++) { const x = (i - n / 2) * 0.06; T.box(0.03, 0.026, 0.03, 0x8a98a4, { x, z: 0.02 }); for (const s of [-1, 0, 1]) T.cyl(0.003, 0.004, 0.016, 6, 0xb86a4a, { x: x + s * 0.009, y: 0.026, z: 0.02 }); T.rod(x, 0, -0.03, x, 0.07, -0.03, 0.003, 0.002, GRIS); } T.box(0.06 * n + 0.02, 0.004, 0.004, GRIS, { y: 0.066, z: -0.03 }); }, 0.31, -0.4, 0, 1, 0.06 * n + 0.08, 0.1);
+    const pylone = (x, z, h) => v.lieu('Pylône', (T) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) T.rod(a * 0.018, 0, b * 0.018, a * 0.003, h, b * 0.003, 0.0026, 0.0018, 0xc4553a); for (const [y, l] of [[0.66, 0.1], [0.84, 0.074]]) T.box(0.006, 0.004, l, BLANC, { y: h * y }); }, x, z, 0, 1, 0.03);
+    for (const [x, z] of [[0.52, -0.24], [0.52, 0.22], [0.34, 0.42]].slice(0, n)) pylone(x, z, 0.17 + n * 0.02);
+    for (let i = 0; i < 70; i++) { const x = rng.range(-0.6, 0.12), z = rng.range(-0.68, 0.68), h = colline(x, z); if (h < 0.03 || rayon(x, z) < 0.5 && h < H + 0.012) continue; if (rng() < 0.5) { const T = v.T(x, z, 0, 1, Y + h - 0.006); T.cyl(0.004, 0.005, 0.02, 5, 0x6a4a34); T.cone(0.022, 0.04, 7, 0x4f8a48, { y: 0.014 }); T.cone(0.016, 0.034, 7, 0x5a9850, { y: 0.036 }); } else v.T(x, z, 0, 1, Y + h - 0.006).miniTree(0, 0, 0.6, rng.pick([0x6f9c3c, 0x86b04a])); }
+    verdure(v, 34);
+  }, { rue: true, sol: 0x9cc068 });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  CANAL : d'est en ouest, son écluse et ses péniches ; des entrepôts d'abord, puis un port de plaisance et des immeubles
+  // ═══════════════════════════════════════════════════════════════════════════
+  niveaux('canal', (v, n) => {
+    const t = v.T(0, 0), EAUX = 0x3f93b8, L = 0.085, XE = -0.3, HB = 0.03, BRIQUE = [0xd08460, 0xc87858, 0xdc9870], QC = 0xd8cdb4, B0 = [0.12, 0.44], port = n > 1; // (B0 : le bassin du port de plaisance, au sud)
+    const quais = (x0, x1, z, h) => { const l = x1 - x0; t.box(l, h, 0.014, 0xc4b89c, { x: (x0 + x1) / 2, z }); };
+    v.sol(rect(0, 0, 1.3, 0.34), QC, { h: 0.003 }); if (port) v.sol(rect((B0[0] + B0[1]) / 2, 0.23, 0.4, 0.2), QC, { h: 0.003 });
+    v.sol(rect((XE + 0.65) / 2, 0, 0.65 - XE, L * 2), EAUX, { h: 0.006, mat: 'water', garde: false }); v.sol(rect((XE - 0.65) / 2, 0, XE + 0.65, L * 2), EAUX, { h: HB - 0.008, mat: 'water', garde: false }); // (l'amont, à l'ouest de l'écluse, plus haut)
+    if (port) v.sol(rect((B0[0] + B0[1]) / 2, L + 0.095, B0[1] - B0[0], 0.19), EAUX, { h: 0.0058, mat: 'water', garde: false });
+    quais(XE, 0.65, -L - 0.007, 0.014); quais(-0.65, XE, -L - 0.007, HB); quais(-0.65, XE, L + 0.007, HB); if (port) { quais(XE, B0[0], L + 0.007, 0.014); quais(B0[1], 0.65, L + 0.007, 0.014); quais(...B0, L + 0.197, 0.014); for (const x of B0) t.box(0.014, 0.014, 0.2, 0xc4b89c, { x, z: L + 0.1 }); } else quais(XE, 0.65, L + 0.007, 0.014);
+    // l'écluse : ses bajoyers, ses deux paires de portes en V, sa maison
+    for (const s of [-1, 1]) { t.box(0.24, HB + 0.004, 0.036, 0xb8ae98, { x: XE, z: s * (L - 0.018) }); for (const x of [XE - 0.1, XE + 0.1]) { t.box(0.012, HB + 0.012, 0.074, 0x2f5a48, { x: x - 0.012, z: s * 0.034, ry: s * 0.36 }); t.box(0.008, 0.007, 0.1, BLANC, { x: x - 0.002, y: HB + 0.012, z: s * 0.074, ry: s * 0.36 }); } }
+    v.sol(rect(XE, 0, 0.18, (L - 0.036) * 2), EAUX, { h: HB - 0.014, mat: 'water', garde: false });
+    v.lieu('Maison de l’éclusier', (T) => { T.box(0.08, 0.05, 0.06, CREME); fen(T, 0.08, 0.05, 0.06, 3, 1, 0, 0x4f8a74); toit(T, 0.08, 0.06, 0.05, 0.036, 0xc4553a); T.box(0.012, 0.03, 0.012, 0xa85a40, { x: 0.024, y: 0.062 }); }, XE, -0.225, 0, 1.1, 0.09, 0.07);
+    // à chaque bout, la rue passe sur le canal
+    for (const s of [-1, 1]) { t.box(0.03, 0.044, 0.24, 0xcdbf9f, { x: s * 0.654 }); t.box(0.036, 0.007, 0.25, BLANC, { x: s * 0.654, y: 0.044 }); t.cyl(0.05, 0.05, 0.033, 16, 0x2a3440, { x: s * 0.654, y: 0.0, rz: Q, centerY: true }); }
+    // les péniches : une qui navigue, les autres à quai
+    const peniche = (T, coque, cargo, resto = false) => { T.box(0.044, 0.014, 0.17, coque); T.tronc(0.044, 0.014, 0.03, 0.02, 0.012, coque, { z: 0.096 }); T.box(0.046, 0.003, 0.17, BLANC, { y: 0.014 }); if (cargo) for (let i = 0; i < 4; i++) T.box(0.034, 0.012, 0.024, cargo[i % cargo.length], { y: 0.016, z: 0.066 - i * 0.03 }); else { T.box(0.034, 0.016, 0.1, resto ? 0xf2e4c4 : BLANC, { y: 0.016, z: 0.014 }); T.box(0.0345, 0.008, 0.09, 0x35404e, { y: 0.02, z: 0.014 }, 'winWarm'); T.box(0.038, 0.003, 0.106, resto ? ROUGE : 0x4f8a74, { y: 0.032, z: 0.014 }); if (resto) for (const z of [-0.016, 0.014, 0.044]) parasol(T, 0, z, 0xf2c94c, 0.8, 0.034); } T.box(0.032, 0.026, 0.026, BLANC, { y: 0.016, z: -0.066 }); T.box(0.033, 0.01, 0.018, 0x35404e, { y: 0.027, z: -0.062 }, 'winWarm'); };
+    v.mobile((T) => peniche(T, 0xb03a2c, [0xd8b080, 0x8a6a48]), [[-0.09, 0.03], [0.53, 0.03]], { retour: true, v: 0.03, pauses: [[0.02, 5]], y: Y + 0.004 });
+    [[0.02, 0x2f4a74, [BLEU, 0xf2c94c, ROUGE]], [0.26, 0x3f6a4a, null], [0.47, 0x2a3a50, null]].slice(0, n).forEach(([x, c, cargo], i) => peniche(v.T(x, -0.056, Q, 1, Y + 0.004), c, i && cargo ? cargo : i ? null : cargo, i === 2));
+    if (port) { for (const [k, x] of [0.17, 0.225, 0.28, 0.335, 0.39].entries()) { bateau(v.T(x, L + 0.15, 0, 1.25, Y + 0.004), 0, 0, 0, [BLANC, ROUGE, BLEU, BLANC, 0xf2c94c][k]); if (k) t.box(0.008, 0.004, 0.07, BOIS, { x: x - 0.0275, y: 0.012, z: L + 0.155 }); } }
+    if (n === 3) { const pts = Array.from({ length: 9 }, (_, i) => { const u = i / 4 - 1; return [0.02 + 0.05 * (1 - u * u), u * 0.15]; }); for (const s of [-1, 1]) for (let i = 1; i < 9; i++) t.rod(-0.12 + s * 0.02, pts[i - 1][0] + 0.02, pts[i - 1][1], -0.12 + s * 0.02, pts[i][0] + 0.02, pts[i][1], 0.0022, 0.0022, 0x2f5a48); for (let i = 1; i < 9; i++) t.rod(-0.12, pts[i - 1][0], pts[i - 1][1], -0.12, pts[i][0], pts[i][1], 0.016, 0.016, BOIS, { sy: 1 }); } // (la passerelle)
+    for (let x = -0.56; x < 0.6; x += 0.075) for (const s of [-1, 1]) { if (Math.abs(x - XE) < 0.13 || (n === 3 && Math.abs(x + 0.12) < 0.04) || (port && s > 0 && x > B0[0] - 0.03 && x < B0[1] + 0.03)) continue; if (Math.round((x + 0.56) / 0.075) % 3 === 1) lampe(t, x, s * 0.14, 0.06); else t.miniTree(x, s * 0.14, 0.62, 0x7aa844, 0.003); }
+    // les entrepôts de brique au nord, les cafés au bord de l'eau
+    const entrepot = (i) => (T) => { const h = 0.075 + (i % 2) * 0.015; T.box(0.12, h, 0.12, BRIQUE[i % 3]); fen(T, 0.12, h, 0.12, 4, 2, 0, 0xf2e4c4); T.gable(0.13, 0.036, 0.126, 0x8494a4, { y: h }); T.box(0.026, 0.036, 0.003, 0x3c4a3c, { z: 0.061 }); T.box(0.006, 0.006, 0.03, SOMBRE, { y: h + 0.02, z: 0.07 }); };
+    [[-0.06, -0.255], [0.08, -0.255], [0.22, -0.255]].slice(0, [3, 2, 2][n - 1]).forEach(([x, z], i) => v.lieu('Entrepôt ' + i, entrepot(i), x, z, 0, 1, 0.13, 0.13));
+    if (n === 1) v.lieu('Grue', (T) => { T.box(0.034, 0.02, 0.034, SOMBRE); T.cyl(0.006, 0.008, 0.07, 8, 0xf2b01e, { y: 0.02 }); T.box(0.026, 0.02, 0.026, 0xf2b01e, { y: 0.07 }); T.rod(0, 0.08, 0.01, 0, 0.13, 0.08, 0.004, 0.003, 0xf2b01e); T.rod(0, 0.13, 0.08, 0, 0.05, 0.08, 0.001, 0.001, SOMBRE); T.box(0.02, 0.014, 0.02, 0xd8b080, { y: 0.036, z: 0.08 }); }, 0.36, -0.2, 0, 1.1, 0.036, 0.036);
+    else for (const [i, x] of (n === 3 ? [-0.02, 0.52] : [-0.02]).entries()) v.lieu('Café ' + i, (T) => { T.box(0.11, 0.045, 0.06, [0xf4dcae, 0xe8c8b0][i]); T.box(0.09, 0.024, 0.062, VITRE, { y: 0.008 }, 'winWarm'); T.box(0.116, 0.006, 0.066, 0x56606c, { y: 0.045 }); for (let k = 0; k < 5; k++) T.box(0.022, 0.004, 0.024, k % 2 ? BLANC : ROUGE, { x: (k - 2) * 0.022, y: 0.034, z: -0.04, rx: -0.3 }); for (const s of [-1, 0, 1]) parasol(T, s * 0.036, -0.07, [ROUGE, 0xf2c94c, BLEU][s + 1]); }, x, 0.255, 0, 1, 0.12, 0.17);
+    v.rue([[-0.7, -0.36], [0.7, -0.36]], 0.042); v.rue([[-0.7, 0.4], [0.7, 0.4]], 0.042);
+    const atelier = { w: [0.09, 0.12], d: 0.08, h: [0.05, 0.07], f(T, w, d, h, r) { T.box(w, h, d, r.pick(BRIQUE)); fen(T, w, h, d, 3, 1, 0, 0xf2e4c4); toit(T, w, d, h, 0.034, r() < 0.5 ? 0x8494a4 : 0xc4654a); } };
+    v.remplir((x, z) => (Math.abs(z) < 0.18 || v.rng() < 0.86 ? null : v.rng() < [0.65, 0.4, 0.2][n - 1] ? 'atelier' : 'logis'), { atelier, logis: logis(n) }, { arbres: 50 });
+  }, { rue: true, sol: 0xb8cc94 });
 
   return { builders, DESCRIPTIONS };
 }

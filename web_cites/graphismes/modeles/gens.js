@@ -139,7 +139,7 @@ const METIERS = {
   militaire: { n: [21, 27, 36], gens: [[9, SOLDAT], [3, R('poste', 'garde', { haut: [0x5a6b3a], bas: [0x4a5a32], chef: [0x4a5a32], tenue: T_CASQUE, dos: true })], [2, R('poste', 'travaille', { haut: [0x5a6b3a], bas: [0x4a5a32], tenue: T_OUTIL, quand: J })]], engins: [1, 0x5a6b3a] },
   spatioport: { n: [15, 20, 24], gens: [[5, R('marche', 'marche', { haut: [0xf4f8fa], bas: [0xf4f8fa], chef: [0xf4f8fa], tenue: T_CASQUE })], [3, TECHNICIEN], [2, VOISINS]], engins: [1, 0xf4f1ea] },
 };
-Object.assign(METIERS, { gare: METIERS.transports, dessalement: METIERS.aqueduc, epuration: METIERS.aqueduc, diplomatique: METIERS.gouvernement, camp: METIERS.militaire });
+Object.assign(METIERS, { gare: METIERS.transports, dessalement: METIERS.aqueduc, epuration: METIERS.aqueduc, diplomatique: METIERS.gouvernement, camp: METIERS.militaire, barrage: METIERS.energie, canal: METIERS.commerce });
 /** Combien de monde, de 0 à 1, à l'heure h : les métiers le jour, les sorties l'après-midi et le soir, les autres un peu tout le temps. */
 const presence = { jour: (h) => (h > 7 && h < 19.5 ? 1 : 0), soir: (h) => (h > 13 && h < 24 ? 1 : 0.25), toujours: (h) => (h > 6.5 && h < 22.5 ? 1 : 0.3) };
 

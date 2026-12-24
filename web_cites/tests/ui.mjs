@@ -131,11 +131,13 @@ if (process.argv[3] !== 'ia') {
     j().tresor = 500000; j().pop = 9000;
     for (const t of ['energie', 'aqueduc', 'dechets', 'residentiel', 'residentiel', 'commerce']) S.construire(M(), j(), t, libre(j()));
     // la base : depuis la palette, au toucher de la carte
+    o.campApres = $('#palette [data-type="camp"]').disabled; // (le camp : grisé tant qu'il n'y a pas de base)
     $('#palette [data-type="militaire"]').click(); const cb = libre(j()); taper(cb);
     o.base = j().quartiers.some(q => q.type === 'militaire' && q.c === cb) && !!hexa.grid.cells[cb].building;
     for (let k = 0; k < 3; k++) window.cites.moisSuivant();
     j().pop = Math.max(j().pop, 9000); S.calculer(M(), j()); window.cites.moisSuivant();
     o.baseActive = S.baseDe(j()).etat === 'actif';
+    $('#palette [data-type="camp"]').click(); const cc = libre(j()); taper(cc); o.camp = j().quartiers.some(q => q.type === 'camp' && q.c === cc) && $('#palette [data-type="camp"]').disabled;
     // recruter depuis l'onglet Armée
     $('#onglets [data-onglet="armee"]').click(); $('#contenu [data-recruter="fantassin"]').click(); $('#contenu [data-recruter="fantassin"]').click();
     o.recrute = j().armee.unites.length === 2 && /Puissance/.test($('#contenu').textContent);

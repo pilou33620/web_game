@@ -66,7 +66,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     if (d.quartier === 'centre') { const v = iles.find(v => v.cell === it.cell), id = v && idVille(v.nom); return IDS.has(id) ? id : null; }
     const [s1, s2] = d.specialites || [], duo = s2 && [`${d.quartier}_${s1}+${s2}`, `${d.quartier}_${s2}+${s1}`].find(id => IDS.has(id)); if (duo) return duo;
     for (const s of d.specialites || []) if (IDS.has(`${d.quartier}_${s}`)) return `${d.quartier}_${s}`;
-    const b = d.quartier === 'camp' ? 'militaire' : d.quartier;
+    const b = d.quartier;
     return [`${b}_n${it.variant + 1}`, `${b}_n3`].find(id => IDS.has(id)) || null;
   }
   // ce que le moteur demande aux modèles (Buildings.js) : voitures et trams font le tour des quartiers des modèles et des fusions, par leur

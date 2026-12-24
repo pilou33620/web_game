@@ -32,6 +32,7 @@ export function createCatalogue(THREE) {
   }
 
   const refaits = createQuartiersRefaits(kit, villes.makeLocal); Object.assign(builders, refaits.builders); // (ceux-là remplacent l'ancien dessin du même id)
+  for (const [q, nom, category] of [['barrage', 'Barrage', 'technique'], ['canal', 'Canal', 'transports'], ['camp', 'Camp militaire', 'militaire']]) for (const niveau of [1, 2, 3]) CATALOG.push({ id: `${q}_n${niveau}`, quartierId: q, niveau, variante: null, label: `${nom} ${niveau}`, category }); // (sans ancien dessin)
   for (const it of CATALOG) if (refaits.DESCRIPTIONS[it.id]) it.desc = refaits.DESCRIPTIONS[it.id];
 
   /** Liste ordonnée des 27 familles de quartiers (pour le Comparateur N1→N2→N3). */

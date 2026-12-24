@@ -18,7 +18,7 @@ export const EVENEMENTS = { match: 'divertissement', marche: 'centre', cortege: 
 /** Le jour du marché (jour % 7). */
 export const SAMEDI = 5;
 /** L'icône de chaque quartier dans la vue « carte ». */
-export const ICONES = { centre: '🏛️', campus: '🎓', culte: '⛪', theatre: '🎭', commerce: '💰', industrie: '🏭', divertissement: '🏉', port: '⚓', camp: '⚔️', aerodrome: '✈️',
+export const ICONES = { centre: '🏛️', campus: '🎓', culte: '⛪', theatre: '🎭', commerce: '💰', industrie: '🏭', divertissement: '🏉', port: '⚓', camp: '⛺', aerodrome: '✈️',
   spatioport: '🚀', aqueduc: '💧', residentiel: '🏠', gouvernement: '👑', diplomatique: '🤝', canal: '🚤', barrage: '🌊', reserve: '🌲', parc: '🏊',
   energie: '⚡', dechets: '♻️', dessalement: '🚰', epuration: '🫧', hopital: '🏥', securite: '🚒', tourisme: '🏖️', transports: '🚌', gare: '🚉', agricole: '🌾' };
 const COULEUR = Object.fromEntries(QUARTIERS.map(q => [q.id, q.couleur]));
