@@ -425,7 +425,7 @@ export class Militaire {
     if (mm.porteur && ph !== 'combat') {
       const P = this.etats.get(mm.porteur.id + ':0'); if (!P?.init) return null;
       const dz = 0.25 - Math.floor(g / 3) * 0.1, dx = ((g % 3) - 1) * 0.055, c = Math.cos(P.yaw), s = Math.sin(P.yaw);
-      return Object.assign(T, { x: P.p.x + dx * c + dz * s, y: P.p.y + 0.05, z: P.p.z - dx * s + dz * c, yaw: P.yaw, fixe: true, echelle: { grand_robot: 0.6, araignee: 0.6 }[u.modele] || 1 });
+      return Object.assign(T, { x: P.p.x + dx * c + dz * s, y: P.p.y + 0.05, z: P.p.z - dx * s + dz * c, yaw: P.yaw, fixe: true, echelle: { grand_robot: 0.6 }[u.modele] || 1 });
     }
     if (ph === 'combat') {
       const a = mm.porteur ? ms.plage : mm.de, p = mm.porteur ? Math.min(1, f * 1.8) * 0.75 : 1, [ox, oz] = rond(0.3, 0.12);

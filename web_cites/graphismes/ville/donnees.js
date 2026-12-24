@@ -142,7 +142,7 @@ export const TECHS = [
   { id: 'aeronavale', militaire: true, nom: 'Aéronavale', cout: 170, requiert: ['destroyers', 'chasseurs_modernes'], desc: 'Le porte-avions : le plus fort des navires.' },
   { id: 'essaims', militaire: true, nom: 'Essaims de drones', cout: 140, requiert: ['electronique_mil'], desc: 'Des dizaines de petits drones lancés ensemble, sans pilote.' },
   { id: 'canon_electromagnetique', militaire: true, nom: 'Canon électromagnétique', cout: 150, requiert: ['electronique_mil', 'blindes_modernes'], desc: 'Un char dont le canon lance ses obus par la force des aimants.' },
-  { id: 'robotique_mil', militaire: true, nom: 'Robotique militaire', cout: 160, requiert: ['electronique_mil'], desc: 'Base niveau 5 (laboratoire) : les araignées blindées ; défenses au niveau 3 robotisées (+50 %).' },
+  { id: 'robotique_mil', militaire: true, nom: 'Robotique militaire', cout: 160, requiert: ['electronique_mil'], desc: 'Base niveau 5 (laboratoire) ; défenses au niveau 3 robotisées (+50 %).' },
   { id: 'robots_fantassins', militaire: true, nom: 'Robots fantassins', cout: 150, requiert: ['robotique_mil'], desc: 'Des fantassins sans soldats : aucun habitant pris.' },
   { id: 'drones_aeriens', militaire: true, nom: 'Avions-drones', cout: 160, requiert: ['robotique_mil', 'chasseurs_modernes'], desc: 'Des avions sans pilote.' },
   { id: 'drones_navals', militaire: true, nom: 'Navires-drones', cout: 160, requiert: ['robotique_mil', 'destroyers'], desc: 'Des navires sans équipage.' },

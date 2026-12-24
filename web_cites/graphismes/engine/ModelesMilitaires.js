@@ -376,7 +376,6 @@ export const UNITES = {
   lancemissiles: { type: 'vehicule', arme: true, e: 0.34, tir: 'missile' },
   charem: { type: 'vehicule', arme: true, e: 0.38, tir: 'rail' },
   chien: { type: 'infanterie', arme: true, e: 0.3, robot: true },
-  araignee: { type: 'vehicule', arme: true, e: 0.3, robot: true },
   essaim: { type: 'aviation', arme: true, e: 0.42, drone: true, tir: 'traceur' },
   sousmarin: { type: 'navire', arme: true, e: 0.8, L: 1.03, W: 0.16, tir: 'missile' },
   porteavions: { type: 'navire', arme: true, e: 0.8, L: 1.23, W: 0.4, tir: 'missile' },

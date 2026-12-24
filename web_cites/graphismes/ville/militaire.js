@@ -30,7 +30,6 @@ export const UNITES = {
   blinde_moderne: { type: 'vehicule', nom: 'Blindés modernes', icone: '🛡️', cout: 4500, entretien: 80, force: 15, def: 16, n: 3, equipage: 40, niveau: 2, tech: 'blindes_modernes' },
   lancemissiles: { type: 'vehicule', nom: 'Lance-missiles mobiles', icone: '🚀', cout: 5500, entretien: 90, force: 18, def: 8, n: 2, equipage: 30, niveau: 3, tech: 'missiles' },
   charem: { type: 'vehicule', nom: 'Chars à canon électromagnétique', icone: '🧲', cout: 7000, entretien: 105, force: 25, def: 20, n: 2, equipage: 20, niveau: 4, tech: 'canon_electromagnetique' },
-  araignee: { type: 'vehicule', nom: 'Araignées blindées', icone: '🕷️', cout: 6500, entretien: 85, force: 16, def: 17, n: 3, equipage: 0, niveau: 5, tech: 'robotique_mil' },
   grand_robot: { type: 'vehicule', nom: 'Grands robots pilotés', icone: '🦾', cout: 8000, entretien: 120, force: 28, def: 26, n: 2, equipage: 4, niveau: 5, tech: 'grands_robots' },
   chasseur: { type: 'aviation', nom: 'Chasseurs', icone: '✈️', cout: 5000, entretien: 100, force: 15, def: 7, n: 2, equipage: 20, niveau: 3, tech: 'aeronautique' },
   helico: { type: 'aviation', nom: 'Hélicoptères', icone: '🚁', cout: 3500, entretien: 70, force: 10, def: 6, n: 2, equipage: 20, niveau: 3, tech: 'aeronautique' },
@@ -82,7 +81,9 @@ const TREVE = 24; // mois sans nouvelle guerre entre deux îles après la paix
 // ── L'état ───────────────────────────────────────────────────
 export function normaliser(m) {
   m.guerres ??= []; m.missions ??= []; m.menaces ??= []; m.combats ??= []; m.annales ??= { guerres: 0, navales: 0, repoussees: 0, conquetes: 0, capitulations: 0, tirs: 0 }; m.annales.campagnes ??= {}; m.annales.abandons ??= 0;
-  for (const ile of m.iles) { ile.armee ??= { base: null, unites: [], puissance: 0 }; ile.armee.defenses ??= []; if (ile.ia) ile.etatMajor ??= { campagnes: [], attaques: {}, repos: {}, besoin: null }; }
+  for (const ile of m.iles) { ile.armee ??= { base: null, unites: [], puissance: 0 }; ile.armee.defenses ??= [];
+    for (const u of ile.armee.unites) if (u.modele === 'araignee') u.modele = 'blinde_moderne'; // (retirée du jeu : une partie enregistrée avec garde une unité de même force)
+    if (ile.ia) ile.etatMajor ??= { campagnes: [], attaques: {}, repos: {}, besoin: null }; }
 }
 export const baseDe = (ile) => ile.quartiers.find(q => q.type === 'militaire');
 const baseActive = (ile) => { const b = baseDe(ile); return b?.etat === 'actif' ? b : null; };
