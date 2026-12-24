@@ -571,13 +571,14 @@ export const QUARTIERS = [
     xviii: { c: 'douane', rc: 0.23, g: 'port', coins: ['entrepot', 'comptoir', 'phare', 'entrepot'] },
     moderne: { p: [['m:port', 0, 0.28, 0.5], ['m:phare', 0.55, 0.35, 0.28], ['m:usine', -0.45, -0.3, 0.32], ['n:immeuble', 0.45, -0.3]] } } },
   { id: 'camp', nom: 'Camp militaire', couleur: 0xc83a3a, par: {
-    gaulois: { n: 'Camp des guerriers', c: 'tour', g: 'camp', sol: 'terre', coins: ['bivouacG', 'cavalerieG', 'archersG', 'phalange'] },
-    romain: { n: 'Castrum', c: 'castrum', rc: 0.35, g: 'camp', sol: 'terre', coins: ['legion', 'onagre', 'bivouacR', 'legion'] },
-    xviii: { n: 'Quartier militaire', c: 'caserne', g: 'camp', sol: 'terre', coins: ['arsenal', 'armee', 'haras', 'tour'] },
-    empire: { n: 'Quartier militaire', c: 'ecole_militaire', rc: 0.32, g: 'camp', sol: 'terre', coins: ['caserne', 'armee', 'arsenal', 'armee_garde_cheval'] },
+    gaulois: { n: 'Camp des guerriers', c: 'tour', g: 'camp', sol: 'terre', coins: ['bivouacG', 'd:arme_belier', 'cavalerieG', 'archersG'] },
+    romain: { n: 'Castrum', c: 'castrum', rc: 0.35, g: 'camp', sol: 'terre', coins: ['d:arme_pretoriens', 'd:arme_tour', 'd:arme_carrobaliste', 'legion'] },
+    xviii: { n: 'Quartier militaire', c: 'caserne', g: 'camp', sol: 'terre', coins: ['arsenal', 'd:arme_mortier', 'd:arme_grenadiers', 'haras'] },
+    empire: { n: 'Quartier militaire', c: 'ecole_militaire', rc: 0.32, g: 'camp', sol: 'terre', coins: ['caserne', 'd:arme_chasseurs', 'd:arme_volante', 'armee_garde_cheval'] },
+    industrie: { n: 'Quartier militaire', c: 'caserne', g: 'camp', sol: 'terre', coins: ['arsenal', 'd:arme_carre', 'd:arme_cuirassiers', 'haras'] },
     moderne: { n: 'Base militaire', c: 'industrie:caserne', cs: 0.36, r: ['m:antennes', '-', null, '-', null, '-'], d: 'baseModerne' } } },
   { id: 'aerodrome', nom: 'Aérodrome', couleur: 0x8a9aa8, par: {
-    empire: { n: 'Parc d’aérostation', c: 'd:aerostation', rc: 0.38, g: 'camp', sol: 'herbe', coins: ['caserne', 'tisserand', 'entrepot', 'academie'] },
+    empire: { n: 'Parc d’aérostation', c: 'd:aerostation', rc: 0.38, g: 'camp', sol: 'herbe', coins: ['caserne', 'd:arme_ballon', 'entrepot', 'academie'] },
     industrie: { n: 'Parc d’aérostation', c: 'd:aerostation', rc: 0.38, g: 'ind', sol: 'herbe', coins: ['entrepot', 'filature', 'caserne', 'academie'] },
     moderne: { rues: 'acces', d: 'aeroport', p: [['n:immeuble', 0.5, -0.45]] } } },
   { id: 'spatioport', nom: 'Spatioport', couleur: 0x3a3a5a, par: {

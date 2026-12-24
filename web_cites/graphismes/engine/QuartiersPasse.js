@@ -10,6 +10,7 @@ import * as THREE from '../three/three.module.js';
 import { nouveauModele as M, geoDe, tour6, det } from './models.js';
 import { demiLargeurRoute } from './Buildings.js';
 import { KIT } from './Empire.js';
+import { ARMES, arme, joindre } from './Armes.js';
 import { SAISON } from './shared.js';
 import { Y0, palDe, incruster, modeleDe, arbre, rue, circulation, anime, taille, soldatDe, garnirRue, rueDe, emprise, densifier, repere, DECOR } from './Quartiers.js';
 
@@ -284,7 +285,8 @@ function bassinPort(m, ep, rng, niveau) {
   m.body.box(2 * a, 0.034, 0.05, bois ? P.bois : P.pierre, { ...T(0, QUAI - 0.01), y: 0.002 }); for (let k = 0; k < 9; k++) m.body.cyl(0.005, 0.006, 0.016, 6, P.bois, { ...T(-0.64 + k * 0.16, QUAI), y: 0.034 });
   for (const px of [-0.3, 0.3].slice(0, niveau)) { m.body.box(0.045, 0.006, 0.18, P.bois, { ...T(px, QUAI + 0.09), y: 0.026 }); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) m.body.box(0.005, 0.034, 0.005, 0x5a4028, { ...T(px + s * 0.022, QUAI + 0.02 + k * 0.075), y: 0.004 }); }
   const navire = (type, x, z, s, ry) => { const p = T(x, z); incruster(m, { body: KIT.navire(type) }, p.x, p.z, s, MER + ry, 0.01); }, va = (x, z) => { const p = T(x, z); return [p.x, p.z]; };
-  KIT.style(ep); if (niveau > 1) navire(ep === 'romain' ? 'galere' : bois ? 'chaloupe' : 'marchand', 0, 0.6, bois ? 1 : 0.55, Math.PI / 2);
+  KIT.style(ep); if (niveau > 1 && bois) { const p = T(0, 0.6); incruster(m, { body: arme('venete', niveau).g }, p.x, p.z, 0.32, MER + Math.PI / 2, 0.016); } // (un navire vénète)
+  else if (niveau > 1) navire(ep === 'romain' ? 'galere' : 'marchand', 0, 0.6, 0.55, Math.PI / 2);
   anime(m, taille(KIT.navire('chaloupe'), 0.6), [va(-0.42, 0.72), va(0.42, 0.76)], 0.025, {}, 4, 0.01); for (const s of [-1, 1]) navire('chaloupe', s * 0.42, 0.55, 0.55, s * 0.3);
 }
 /** Le quartier m tourné de a, avec ses gens, ses fumées et ses réglages (seuils d'affluence et de pluie). */
@@ -318,6 +320,11 @@ grandeForet: (m, ep, rng, niveau = 3, sujets = []) => {
   for (let k = 0; k < 400 && pris.length < 40 + niveau * 14; k++) { const a = rng() * 6.283, r = 0.25 + Math.sqrt(rng()) * 0.58, x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.hypot(x - 0.33, z + 0.12) < 0.2 || Math.abs(x + z * 0.25) < 0.05 || Math.max(Math.abs(x), Math.abs(x / 2 + z * 0.866), Math.abs(x / 2 - z * 0.866)) > 0.79 || pris.some(p => Math.hypot(p[0] - x, p[1] - z) < 0.074) || sujets.some(p => Math.hypot(p[0] - x, p[1] - z) < p[2] + 0.04)) continue; pris.push([x, z]); arbre(m, x, z, ep === 'romain' && k % 4 ? 'lumieres' : ep, rng, 2 + rng() * 1.3); }
   m.body.cyl(0.155, 0.155, 0.004, 16, 0xb8b08a, { x: 0.33, y: Y0, z: -0.12, sz: 0.8 }); m.body.cyl(0.14, 0.14, 0.004, 16, P.eau, { x: 0.33, y: Y0 + 0.001, z: -0.12, sz: 0.8 }); rue(m, 'gaulois', 0.19, -0.8, -0.0, 0.0, 0.04); rue(m, 'gaulois', 0.0, 0.0, -0.18, 0.78, 0.04);
 },
+};
+/** Les armes de l'époque (Armes.js), au repos dans les camps : 'd:arme_belier'… au niveau du quartier. */
+for (const id in ARMES) DECORS_PASSE['arme_' + id] = (m, ep, rng, niveau = 3) => {
+  const A = arme(id, niveau); joindre(m.body, A.g, { y: Y0 }); joindre(m.neon, A.n, { y: Y0 });
+  for (const { g, n, move } of A.parts) for (const [G, glow] of [[g, false], [n, true]]) if (!G.empty) m.parts.push({ id: 'arme' + m.parts.length, geo: G.build(), glow, pivot: [0, 0, 0], axis: 'y', speed: 0, move: (t, o) => { move(t, o, {}); o.elements[13] += Y0; return o; } });
 };
 
 /** Le rayon qui contient 90 % des façades et des toits d'un modèle : le bâtiment, sans ses lanternes ni ses étals éloignés. */
@@ -356,7 +363,7 @@ export function construirePasse(q, s, ep, rng, niveau, liens) {
   /** Pose un sujet (un bâtiment du moteur ou un décor), pour qu'il tienne dans le rayon r. */
   const sujet = (cle, x, z, r, ry, k = 0, ech) => { // (ech : son échelle, à la place du rayon r)
     const o = typeof cle === 'string' ? { k: cle } : cle, decor = o.k.startsWith('d:'), troupe = TROUPES.test(o.k), src = decor ? M() : modeleDe(o.k, ep, rng, o.v ?? k, o.col); let dx = 0, dz = 0, e = ech, y = src.usesPlot ? 0.035 : 0;
-    if (decor) { DECOR[o.k.slice(2)](src, ep, rng, niveau); y = Y0; [dx, dz] = milieu(src); e ??= r * (o.s || 1) / rayon(src, dx, dz); }
+    if (decor) { DECOR[o.k.slice(2)](src, ep, rng, niveau); y = Y0; if (o.k.startsWith('d:arme_')) e ??= r * 1.7; else { [dx, dz] = milieu(src); e ??= r * (o.s || 1) / rayon(src, dx, dz); } } // (les armes : la même échelle pour toutes, leurs soldats sont des pièces qui bougent)
     else if (troupe) { e ??= r / rayon(src); y = 0.02; garder(src.body, (p, i) => Math.max(p[i + 1], p[i + 4], p[i + 7]) > 0.0205); } // (sans le socle ni l'anneau des pions de la carte)
     else if (!ech) { e = r / utile(src); elaguer(src, r * 1.03 / e); }
     pris.push([x, z, (ech ? ech * emprise(src) : r) * 0.86]); const c = Math.cos(ry) * e, s = Math.sin(ry) * e;

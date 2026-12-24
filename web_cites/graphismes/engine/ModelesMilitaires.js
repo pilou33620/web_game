@@ -6,6 +6,7 @@
 //  Couleur du camp sur chaque modèle ; chaque amélioration (blindage, radar, missiles, camouflage, moteur, portee) se voit.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
+import { arme } from './Armes.js';
 import { Geo } from './models.js';
 
 const OLIVE = 0x5b6440, SABLE = 0xb4a275, BRUN = 0x5e4a36, GRIS = 0x7c838c, ACIER = 0xa9aeb6, NOIR = 0x26272b, BETON = 0xa9a69d,
@@ -371,6 +372,14 @@ export const UNITES = {
   transport: { type: 'navire', f: transport, L: 0.9, W: 0.2 },
   destroyer: { type: 'navire', f: destroyer, L: 1.1, W: 0.14 },
   drone_naval: { type: 'navire', f: droneNaval, L: 0.4, W: 0.08 },
+  // celles d'Armes.js (e : l'échelle ; tir : le projectile, si ce n'est pas celui de leur type)
+  lancemissiles: { type: 'vehicule', arme: true, e: 0.34, tir: 'missile' },
+  charem: { type: 'vehicule', arme: true, e: 0.38, tir: 'rail' },
+  chien: { type: 'infanterie', arme: true, e: 0.3, robot: true },
+  araignee: { type: 'vehicule', arme: true, e: 0.3, robot: true },
+  essaim: { type: 'aviation', arme: true, e: 0.42, drone: true, tir: 'traceur' },
+  sousmarin: { type: 'navire', arme: true, e: 0.8, L: 1.03, W: 0.16, tir: 'missile' },
+  porteavions: { type: 'navire', arme: true, e: 0.8, L: 1.23, W: 0.4, tir: 'missile' },
   pirate: { type: 'navire', f: pirate, L: 0.6, W: 0.13 },
   envahisseur: { type: 'navire', f: envahisseur, L: 1.0, W: 0.22 },
   envahisseur_avion: { type: 'aviation', f: envahisseurAvion },
@@ -384,8 +393,17 @@ function fond(id, C) {
   if (t === 'aviation') return mix(C, id === 'drone_aerien' ? 0xc8ccd0 : GRIS, 0.6);
   return mix(C, GRIS_MARINE, 0.75);
 }
+/** Combien d'améliorations existent pour un type : une arme est à son niveau 3 quand elle les a toutes. */
+const TOUTES = { infanterie: 1, vehicule: 5, aviation: 3, navire: 5 };
+/** Une arme d'Armes.js à l'échelle des unités : ses pièces portent leur propre mouvement (move, voir Armes.js). */
+function modeleArme(id, C, n) {
+  const { e, type } = UNITES[id], A = arme(id, 1 + Math.floor(2 * Math.min(1, n / TOUTES[type])), C, true), parts = [];
+  for (const { g, n, move } of [A, ...A.parts]) for (const [G, vitre] of [[g, false], [n, true]]) if (!G.empty) parts.push({ geo: G.build().scale(e, e, e), vitre, nom: null, pivot: [0, 0, 0], move: move && ((t, o, a = {}) => { move(t, o, a); for (const i of [12, 13, 14]) o.elements[i] *= e; return o; }) });
+  return { parts };
+}
 /** Le modèle d'une unité (id de UNITES) aux couleurs du camp, avec ses améliorations. */
 export function modeleUnite(id, C = 0x3a6ea5, ameliorations = []) {
+  if (UNITES[id].arme) return modeleArme(id, C, ameliorations.length);
   const A = new Set(ameliorations), m = nouveau(C, A, fond(id, C), UNITES[id].type === 'navire' ? [0x5a6068, 0xb8bcc4, 0x3a3e44] : undefined);
   UNITES[id].f(m);
   return finir(m);

@@ -160,6 +160,7 @@ export class Militaire {
   /** La place j au quai (q) d'un navire : quatre le long de l'appontement, les autres au mouillage plus loin. */
   place(q, j, def) {
     const px = -q.uz, pz = q.ux;
+    if (def.W > 0.3) { const s = 2.1 + (j >> 1) * 1.7, o = (j % 2 ? 1 : -1) * 0.55; return { x: q.x + q.ux * s + px * o, z: q.z + q.uz * s + pz * o, yaw: q.yaw }; } // (un porte-avions, trop large pour l'appontement : au mouillage)
     if (j < 4) { const s = j < 2 ? 0.55 : 1.2, o = (j % 2 ? 1 : -1) * (0.08 + def.W * ECHELLE.navire / 2); return { x: q.x + q.ux * s + px * o, z: q.z + q.uz * s + pz * o, yaw: q.yaw }; }
     const k = j - 4, s = 2.1 + Math.floor(k / 3) * 0.55, o = ((k % 3) - 1) * 0.5;
     return { x: q.x + q.ux * s + px * o, z: q.z + q.uz * s + pz * o, yaw: q.yaw + 0.4 };
@@ -226,7 +227,7 @@ export class Militaire {
           default: _r.identity();
         }
         m = _n.copy(B).multiply(_t.makeTranslation(p.pivot[0], p.pivot[1], p.pivot[2])).multiply(_r);
-      }
+      } else if (p.move) { p.move(a.t || 0, _r, a); if (_r.determinant() === 0) return; m = _n.copy(B).multiply(_r); } // (une pièce au repos est réduite à rien)
       this.pousser(cle + '#' + i, p.geo, p.vitre ? this.matVitre : this.matCorps, m);
     });
   }
@@ -316,7 +317,7 @@ export class Militaire {
       if (T.vise) st.tour = vers(st.tour, Math.atan2(T.vise.x - st.p.x, T.vise.z - st.p.z) - st.yaw, Math.min(1, dt * 2)); else st.tour = vers(st.tour, 0, Math.min(1, dt));
       _e.set(st.pitch, st.yaw, st.roll + roulis + (lourd ? Math.sin(st.pas) * 0.04 * st.amp : 0));
       _m.compose(_u.copy(st.p).setY(st.p.y + bob), _q.setFromEuler(_e), _s.setScalar((T.echelle || 1) * (u.modele === 'grand_robot' ? 1.15 : ECHELLE[u.type])));
-      this.dessiner(cle, () => modeleUnite(u.modele, u.couleur, u.ameliorations || []), _m, { pas: st.pas, amp: st.amp, t: t + k * 0.37, vise: st.tour, ph: k });
+      this.dessiner(cle, () => modeleUnite(u.modele, u.couleur, u.ameliorations || []), _m, { pas: st.pas, amp: st.amp, t: t + k * 0.37, vise: st.tour, ph: k, feu: T.tir ? st.feu : undefined });
       if (u.mission) u.mission.pos.push(st.p);
       // traînées, sillages, tirs
       if (P && T.vol && !d.helico && st.p.y - this.sol(st.p.x, st.p.z) > 0.25) { st.tr += dt * (T.fumee ? 30 : 9) * fx; while (st.tr >= 1) { st.tr--; _u.set(0, 0, -0.16).applyQuaternion(_q).add(st.p); P.emit('trainee', _u.x, _u.y, _u.z); } }
@@ -400,7 +401,7 @@ export class Militaire {
       if (ph === 'combat') {
         C.at(Math.max(0, C.L - 0.8 - ecart), _v); const a = t * 0.12 + j; // (un peu avant l'objectif : deux flottes venues de côtés différents ne se chevauchent pas)
         Object.assign(T, { x: _v.x + Math.cos(a) * 0.15, z: _v.z + Math.sin(a) * 0.15, y: w, yaw: Math.atan2(v.x - _v.x, v.z - _v.z) + PI / 2, vise: _u.set(v.x, sv, v.z).clone() });
-        if (mm.type !== 'blocus' && mm.type !== 'escorte' && mm.type !== 'transport') Object.assign(T, { tir: u.ameliorations?.includes('missiles') && Math.random() < 0.3 ? 'missile' : 'obus', cible: cible(), cadence: cadence(0.35), haut: 0.1 });
+        if (mm.type !== 'blocus' && mm.type !== 'escorte' && mm.type !== 'transport') Object.assign(T, { tir: d.tir || (u.ameliorations?.includes('missiles') && Math.random() < 0.3 ? 'missile' : 'obus'), cible: cible(), cadence: cadence(0.35), haut: 0.1 });
       } else { C.at(ph === 'aller' ? f * C.L - ecart : (1 - f) * C.L + ecart, _v); Object.assign(T, { x: _v.x, z: _v.z, y: w }); }
       T.roulis = Math.sin(t * 0.9 + j * 2) * 0.03; return T;
     }
@@ -410,7 +411,7 @@ export class Militaire {
         const a = t * (d.helico ? 0.25 : 0.55) + j * 2 * PI / nTot, rr = (d.helico ? 0.6 : 0.95) + (j % 3) * 0.12, y = sv + (d.helico ? 0.45 : 0.85) + (j % 3) * 0.1;
         Object.assign(T, { x: v.x + Math.cos(a) * rr, y, z: v.z + Math.sin(a) * rr, vise: null });
         if (d.helico) Object.assign(T, { tir: Math.random() < 0.8 ? 'traceur' : 'missile', cible: cible(), cadence: cadence(1.2), haut: 0 });
-        else Object.assign(T, { tir: ['raid', 'bombardement', 'conquete'].includes(mm.type) && Math.random() < 0.5 ? 'bombe' : 'missile', cible: cible(), cadence: cadence(0.3), haut: -0.02 });
+        else Object.assign(T, { tir: d.tir || (['raid', 'bombardement', 'conquete'].includes(mm.type) && Math.random() < 0.5 ? 'bombe' : 'missile'), cible: cible(), cadence: cadence(d.tir ? 1.2 : 0.3), haut: -0.02 });
         return T;
       }
       const b = this.bases.find(x => x.ile === u.ile), a = b ? b.c : mm.de, C = this.cheminAir(ms, a, v), c = Math.ceil(j / 2), s = j % 2 ? 1 : -1;
@@ -420,11 +421,11 @@ export class Militaire {
     }
     // au sol : embarqués sur le transport (aller, retour), débarqués au combat ; sans transport, à pied
     const g = (u.g0 ?? 0) + k, rond = (r0, dr) => { const a = g * 2.4 + Math.sin(t * 0.3 + g) * 0.15, rr = r0 + (g % 3) * dr; return [Math.cos(a) * rr, Math.sin(a) * rr]; };
-    const tir = u.type === 'infanterie' ? { tir: 'traceur', cadence: cadence(1.1), haut: 0.07 } : { tir: u.modele === 'grand_robot' && Math.random() < 0.4 ? 'missile' : 'obus', cadence: cadence(0.35), haut: u.modele === 'grand_robot' ? 0.3 : 0.07 };
+    const tir = u.type === 'infanterie' ? { tir: 'traceur', cadence: cadence(1.1), haut: 0.07 } : { tir: d.tir || (d.robot && Math.random() < 0.4 ? 'missile' : 'obus'), cadence: cadence(0.35), haut: u.modele === 'grand_robot' ? 0.3 : 0.07 };
     if (mm.porteur && ph !== 'combat') {
       const P = this.etats.get(mm.porteur.id + ':0'); if (!P?.init) return null;
       const dz = 0.25 - Math.floor(g / 3) * 0.1, dx = ((g % 3) - 1) * 0.055, c = Math.cos(P.yaw), s = Math.sin(P.yaw);
-      return Object.assign(T, { x: P.p.x + dx * c + dz * s, y: P.p.y + 0.05, z: P.p.z - dx * s + dz * c, yaw: P.yaw, fixe: true, echelle: u.modele === 'grand_robot' ? 0.6 : 1 });
+      return Object.assign(T, { x: P.p.x + dx * c + dz * s, y: P.p.y + 0.05, z: P.p.z - dx * s + dz * c, yaw: P.yaw, fixe: true, echelle: { grand_robot: 0.6, araignee: 0.6 }[u.modele] || 1 });
     }
     if (ph === 'combat') {
       const a = mm.porteur ? ms.plage : mm.de, p = mm.porteur ? Math.min(1, f * 1.8) * 0.75 : 1, [ox, oz] = rond(0.3, 0.12);
@@ -437,10 +438,10 @@ export class Militaire {
 
   // ── Tirs et effets ──
   autour(c, r) { const x = c.x + R() * 2 * r, z = c.z + R() * 2 * r; return new THREE.Vector3(x, this.sol(x, z), z); }
-  /** Un projectile : 'traceur' (balle traçante), 'obus' (en cloche), 'missile' (fumée), 'bombe' (lâchée, tombe), 'flak' (éclat en l'air). */
+  /** Un projectile : 'traceur' (balle traçante), 'rail' (trait bleu du canon électromagnétique), 'obus' (en cloche), 'missile' (fumée), 'bombe' (lâchée, tombe), 'flak' (éclat en l'air). */
   tirer(type, a, b) {
     if (this.proj.length >= this.bud.proj) return;
-    const L = a.distanceTo(b), dur = type === 'traceur' || type === 'flak' ? Math.max(0.08, L / 7) : type === 'obus' ? 0.5 + L / 4 : type === 'missile' ? 0.6 + L / 3 : 0.9;
+    const L = a.distanceTo(b), dur = type === 'rail' ? Math.max(0.06, L / 14) : type === 'traceur' || type === 'flak' ? Math.max(0.08, L / 7) : type === 'obus' ? 0.5 + L / 4 : type === 'missile' ? 0.6 + L / 3 : 0.9;
     this.proj.push({ type, a: a.clone(), b: b.clone(), t: 0, dur, h: type === 'obus' ? L * 0.22 : type === 'missile' ? 0.25 + L * 0.1 : 0 });
   }
   /** Une défense tire sur sa cible selon son type (et son niveau, et ses missiles). */
@@ -479,7 +480,8 @@ export class Militaire {
       if (f >= 1) { this.impact(p); this.proj.splice(i, 1); continue; }
       const pos = (x, o) => { const g = p.type === 'bombe' ? x * x : x; return o.lerpVectors(p.a, p.b, g).setY(o.y + p.h * 4 * g * (1 - g)); };
       pos(f, _v); pos(Math.min(1, f + 0.02), _w); _w.sub(_v); if (_w.lengthSq() < 1e-10) _w.set(0, -1, 0); _q.setFromUnitVectors(_z, _w.normalize());
-      if (p.type === 'traceur' || p.type === 'flak') this.pousser('fx:traceur', this.fx.traceur, this.matFeu, _m.compose(_v, _q, _s.set(0.012, 0.012, 0.16)), _c.setRGB(2.2, 1.5, 0.5), false);
+      if (p.type === 'rail') this.pousser('fx:traceur', this.fx.traceur, this.matFeu, _m.compose(_v, _q, _s.set(0.016, 0.016, 0.45)), _c.setRGB(0.7, 1.8, 2.6), false);
+      else if (p.type === 'traceur' || p.type === 'flak') this.pousser('fx:traceur', this.fx.traceur, this.matFeu, _m.compose(_v, _q, _s.set(0.012, 0.012, 0.16)), _c.setRGB(2.2, 1.5, 0.5), false);
       else {
         this.pousser('fx:' + p.type, this.fx[p.type], this.matCorps, _m.compose(_v, _q, _s.set(1, 1, 1)), null, false);
         if (p.type === 'missile') { this.pousser('fx:boule', this.fx.boule, this.matFeu, _m.compose(_u.copy(_w).multiplyScalar(-0.035).add(_v), _q, _s.setScalar(0.014)), _c.setRGB(2.5, 1.3, 0.4), false); if (P && Math.random() < 0.8 * fx + 0.2) P.emit('missile', _v.x, _v.y, _v.z); }
@@ -493,7 +495,7 @@ export class Militaire {
   impact(p) {
     const P = this.e.particles, b = p.b, eau = this.e.grid.at(b.x, b.z)?.h < 0, fx = this.bud.fx;
     if (p.type === 'traceur') { if (P && Math.random() < 0.3 * fx + 0.1) P.emit(eau ? 'splash' : 'bounce', b.x, b.y + 0.01, b.z); return; }
-    const taille = { flak: 0.4, obus: 0.7, missile: 0.9, bombe: 1.3 }[p.type] || 0.6;
+    const taille = { flak: 0.4, obus: 0.7, missile: 0.9, rail: 0.8, bombe: 1.3 }[p.type] || 0.6;
     this.boums.push({ p: b.clone(), t: 0, dur: 0.25 + taille * 0.35, r: 0.12 + taille * 0.16 });
     if (!P) return;
     const n = k => Math.max(1, Math.round(k * taille * (0.4 + 0.6 * fx)));
