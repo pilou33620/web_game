@@ -82,7 +82,7 @@ for (const { id: ep, palier } of EPOQUES) {
     if (palier) { ANCIEN[`${ep}_${cle}`] = [cle, ep]; inscrire(`${ep}_${cle}_ruine`, { name: `${name} (incendié)`, cat, epoque: ep, hidden: true, ...lien(cle) }, (rng) => ruine(B[cle](rng, 0, ROY))); }
   }
   // armées, régiments, agents
-  if (palier) { troupe('armee', { name: 'Armée', cat: 'militaire' }); for (const [cle, name] of REGIMENTS) troupe('armee_' + cle, { name, cat: 'militaire' }); }
+  if (palier) { troupe('armee', { name: 'Armée', cat: 'militaire' }); for (const [cle, name] of REGIMENTS) troupe('armee_' + cle, { name, cat: 'militaire', hidden: !cle.startsWith('garde') }); } // (seulement des troupes françaises dans les listes ; les autres régiments restent posables par leur type)
   else for (const [cle, name] of ARMEES_ANTIQUES[ep]) troupe(cle, { name, cat: 'armee' });
   for (const [type, name] of Object.entries(AGENTS)) troupe('agent_' + type, { name, cat: 'agents' });
   // défenses
