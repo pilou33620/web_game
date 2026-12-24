@@ -13,6 +13,7 @@ import { GLTFLoader } from '../three/examples/jsm/loaders/GLTFLoader.js';
 /** Les modèles d'une rame : voyageurs (motrice, voitures, motrice arrière) ou fret (diesel, wagons). */
 export const RAMES = { voyageurs: ['train-electric-city-a', 'train-electric-city-b', 'train-electric-city-c'], fret: ['train-diesel-a', 'train-carriage-container-red', 'train-carriage-tank', 'train-carriage-container-blue', 'train-carriage-box'] };
 const LONGUEUR = 0.22, ECART = 0.235, MINCE = 0.75; // la longueur d'une voiture à l'échelle des routes et des quartiers, l'écart entre deux voitures, la largeur gardée (les rames du kit sont trapues)
+const TOUR = 6, VOISINE = 0.116, doux = (x) => { const k = Math.min(1, Math.max(0, (x - 0.15) / 0.7)); return k * k * (3 - 2 * k); }; // (la manœuvre d'une locomotive au terminus : sa durée, l'écart de la voie d'à côté)
 const DOSSIERS = ['../assets/kenney/train-kit/', '../../assets/kenney/train-kit/']; // (lib/engine → lib/assets ; src/engine → assets/ à la racine)
 let rames = null;
 const _p = new THREE.Vector3(), _t = new THREE.Vector3(), S = [0, 0, 0, 0]; // (objets de travail : rien d'alloué par image)
@@ -87,13 +88,14 @@ export class Vehicles {
   }
 
   /** Un train qui fait l'aller-retour sur la ligne : une rame Kenney (genre 'voyageurs' ou 'fret', voir RAMES) dès qu'elle est chargée,
-   *  le modèle dessiné en attendant (et hors navigateur). Il repart dans l'autre sens sans faire demi-tour (une motrice à chaque bout).
+   *  le modèle dessiné en attendant (et hors navigateur). Il repart dans l'autre sens sans faire demi-tour (une motrice à chaque bout) ;
+   *  à vapeur ou de fret, sa seule locomotive passe d'abord à l'autre bout, toujours en tête, l'avant devant.
    *  Genre 'tram' : la rame voyageurs à moitié taille, plus lente, pour la voie fine des trams (Rails, opts.tram).
    *  Genre 'vapeur' : la locomotive à vapeur et les voitures des débuts du chemin de fer (1816 et après), dessinées, qui fument. */
   addTrain(line, wagons = 4, genre = 'voyageurs') {
     const R = RAMES[genre] || RAMES.voyageurs, noms = genre === 'fret' ? [R[0], ...Array.from({ length: wagons }, (_, i) => R[1 + i % (R.length - 1)])] : [R[0], ...Array(Math.max(0, wagons - 1)).fill(R[1]), R[2]];
     const k = genre === 'tram' ? 0.5 : 1, vap = genre === 'vapeur', parts = noms.map((_, i) => this.mesh(vap ? (i ? 'voiture' : 'vapeur') : i ? 'wagon' : 'loco', i ? i : undefined)); for (const g of parts) g.scale.setScalar(0.42 * k); // (le modèle dessiné, à l'échelle des rames)
-    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: k * (vap ? 0.7 : 1.1), parts, line, genre, long: (parts.length - 1) * ECART * k, wait: 0, fumee: genre !== 'tram', k };
+    const L = line.curve.getLength(), tr = { curve: line.curve, L, u: 0.3, dir: 1, speed: k * (vap ? 0.7 : 1.1), parts, line, genre, long: (parts.length - 1) * ECART * k, wait: 0, fumee: genre !== 'tram', k, machine: vap || genre === 'fret', tour: 0 }; // (machine : une seule locomotive, en tête ; les autres rames ont une cabine à chaque bout)
     this.trains.push(tr);
     if (line.cells && !vap && genre !== 'fret') (genre === 'tram' ? this.e.trams : this.e.rails)?.cabler(line); // (une rame électrique : la caténaire au-dessus de sa voie)
     if (vap) return tr; // (pas de rame du kit : elles sont modernes)
@@ -194,7 +196,7 @@ export class Vehicles {
     const p = c.g.position;
     for (const tr of this.trains) if (tr.genre !== 'tram' && !(tr.wait > 0)) for (const h of tr.parts) {
       const dx = p.x - h.position.x, dz = p.z - h.position.z; if (dx * dx + dz * dz > 0.002) continue;
-      const a = h.rotation.y, tx = Math.sin(a) * tr.dir, tz = Math.cos(a) * tr.dir, s = dx * tz - dz * tx > 0 ? 1 : -1; // (du côté où elle se trouve, un peu dans le sens du train)
+      const a = h.rotation.y, d = tr.machine && h === tr.parts[0] ? 1 : tr.dir, tx = Math.sin(a) * d, tz = Math.cos(a) * d, s = dx * tz - dz * tx > 0 ? 1 : -1; // (du côté où elle se trouve, un peu dans le sens du train)
       c.choc = { t: 0, vx: tz * s * 0.55 + tx * 0.35, vz: -tx * s * 0.55 + tz * 0.35, sol: p.y, tour: s * (5 + Math.random() * 3) }; tr.wait = 7;
       c.choc.secours = this.secours(c.c, c); this.e.emit('accident', { x: p.x, z: p.z, cell: c.c, secours: c.choc.secours.map(v => v.urgence) }); return;
     }
@@ -321,14 +323,16 @@ export class Vehicles {
       if (tr.wait > 0) tr.wait -= dt;
       else if (!(tr.genre === 'tram' && this.tramAttend(tr, dt))) {
         tr.u += tr.dir * tr.speed * dt / tr.L;
-        if (tr.u > 1 || tr.u < u0) { tr.u = Math.min(1, Math.max(u0, tr.u)); tr.dir *= -1; tr.wait = 3; }
+        if (tr.u > 1 || tr.u < u0) { tr.u = Math.min(1, Math.max(u0, tr.u)); tr.dir *= -1; tr.wait = 3; if (tr.machine) { tr.u += tr.dir * E / tr.L; tr.wait = tr.tour = TOUR; } }
       }
+      const n = tr.parts.length, w = 1 - (tr.tour = Math.max(0, tr.tour - dt)) / TOUR, dep = Math.min(1, w * 4, (1 - w) * 4), sens = tr.dir > 0; // (au terminus, la locomotive se retourne et double ses voitures par la voie d'à côté, pour repartir en tête)
       for (let i = 0; i < tr.parts.length; i++) {
-        const uu = Math.min(1, Math.max(0, tr.u - i * E / tr.L));
+        const loco = tr.machine && !i, rang = !tr.machine ? i : i ? i - !sens : sens ? n * (1 - doux(w)) : -1 + n * doux(w), uu = Math.min(1, Math.max(0, tr.u - rang * E / tr.L));
         tr.curve.getPointAt(uu, _p); tr.curve.getTangentAt(uu, _t);
         if (tr.line?.ecart) { const f = tr.line.ecart(uu) * tr.dir, l = Math.hypot(_t.x, _t.z) || 1; _p.x -= _t.z / l * f; _p.z += _t.x / l * f; } // (au milieu d'une avenue : la voie de droite)
         tr.parts[i].position.copy(_p);
-        tr.parts[i].rotation.set(0, Math.atan2(_t.x, _t.z), 0);
+        if (loco && dep > 0) { const l = Math.hypot(_t.x, _t.z) || 1; _p.x += _t.z / l * VOISINE * dep; _p.z -= _t.x / l * VOISINE * dep; tr.parts[i].position.copy(_p); }
+        tr.parts[i].rotation.set(0, Math.atan2(_t.x, _t.z) + (loco ? Math.PI * (sens ? 1 - Math.min(1, w * 4) : Math.min(1, w * 4)) : 0), 0);
       }
       // Fumée d'échappement de la locomotive (plus dense au démarrage)
       const P = this.e.particles;
@@ -337,7 +341,7 @@ export class Vehicles {
         if (tr.smk >= 1) {
           tr.smk = 0;
           const loco = tr.parts[0]; loco.updateMatrixWorld();
-          const v = _p.set(0, 0.2, 0).applyMatrix4(loco.matrixWorld);
+          const v = (tr.genre === 'vapeur' ? _p.set(0, 0.28, 0.17) : _p.set(0, 0.2, 0)).applyMatrix4(loco.matrixWorld); // (la cheminée de la locomotive à vapeur est à l'avant)
           P.emit('exhaust', v.x, v.y, v.z, 0, 0.05, 0);
         }
       }

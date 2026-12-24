@@ -75,9 +75,9 @@ const DESCRIPTIONS = {
   theatre_n1: "Petit théâtre à colonnes et fronton, tapis rouge, cafés et maisons autour.",
   theatre_n2: "Opéra à coupole et grand escalier, place à fontaine, immeubles haussmanniens.",
   theatre_n3: "Grande salle aux voiles blanches, miroirs d’eau et écran géant.",
-  militaire_n1: "Camp clôturé : casernes, tentes, place d’armes, parcours d’obstacles, miradors.",
-  militaire_n2: "Camp clôturé : casernes, grand hangar, hélicoptère sur sa piste ronde.",
-  militaire_n3: "Camp clôturé : piste et avion, hangar, hélicoptère, tour de contrôle et radar.",
+  militaire_n1: "Camp clôturé : état-major et place d’armes, une caserne, tentes, sections d’infanterie, trois chars, camions et jeeps.",
+  militaire_n2: "Camp clôturé : deux casernes, hangars, rangée de chars, artillerie, lance-missiles, radar, hélicoptère.",
+  militaire_n3: "Camp clôturé : grand état-major, dix chars, artillerie, lance-missiles, piste et avions de chasse, tour de contrôle, radar, hélicoptère.",
   securite_n1: "Poste de police bleu et caserne rouge séparés, garages, centre d’appel à antenne, terrain d’entraînement.",
   securite_n2: "Police et pompiers agrandis, antenne plus haute, tour d’exercice, cible et cônes.",
   securite_n3: "Hôtel de police avec héliport, grande caserne, centre d’appel avec antenne et parabole, terrain d’entraînement.",
@@ -319,7 +319,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
   niveaux('theatre', theatre, { rue: true, sol: [0xd8d2c6, 0xd8d2c6, 0xa6c47c] });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  //  BASE MILITAIRE : le camp clôturé ; casernes, puis hangar et hélicoptère, puis piste, avion et radar
+  //  BASE MILITAIRE : le plan des camps d'époque (l'état-major au milieu, des rues, l'armée en rangs autour) ; infanterie, puis blindés et artillerie, puis aviation
   // ═══════════════════════════════════════════════════════════════════════════
   const KAKI = 0x5f7046, KAKI2 = 0x75845a;
   const caserne = (T, l = 0.26) => { T.box(l, 0.055, 0.1, 0xb8b496); fen(T, l, 0.055, 0.1, Math.round(l / 0.032), 1, 0, 0x8fa8b0); T.gable(0.12, 0.045, l + 0.012, KAKI, { y: 0.055, ry: Q }); T.box(0.022, 0.034, 0.004, 0x4a5236, { z: 0.052 }); for (const s of [-1, 1]) T.box(0.012, 0.02, 0.012, 0x8a8e80, { x: s * l * 0.3, y: 0.09 }); };
@@ -329,37 +329,64 @@ export function createQuartiersRefaits(kit, makeLocal) {
   /** Le même repère, k fois plus grand (un objet mobile est dessiné autour de son origine). */
   const agrandi = (T, k) => Object.fromEntries(['box', 'cyl', 'cone', 'ball', 'tronc'].map((f) => [f, (...a) => { const n = { box: 3, cyl: 3, cone: 2, ball: 1, tronc: 5 }[f], i = { box: 4, cyl: 5, cone: 4, ball: 2, tronc: 6 }[f], o = { ...a[i] }; for (const c of ['x', 'y', 'z']) if (o[c]) o[c] *= k; a = a.map((x, j) => (j < n ? x * k : x)); a[i] = o; return T[f](...a); }]));
   const obstacles = (T) => { T.box(0.2, 0.003, 0.09, 0xb89a6a); for (let i = 0; i < 3; i++) T.box(0.004, 0.024, 0.07, 0x7a5a38, { x: -0.075 + i * 0.022, y: 0 }); T.rod(-0.01, 0, -0.035, -0.01, 0.05, 0, 0.003, 0.003, 0x7a5a38); T.rod(-0.01, 0, 0.035, -0.01, 0.05, 0, 0.003, 0.003, 0x7a5a38); for (let i = 0; i < 3; i++) T.torus(0.012, 0.004, 5, 10, 0x2c2e34, { x: 0.03 + i * 0.02, y: 0.005, rx: Q, z: (i % 2) * 0.03 - 0.015 }); };
+  // l'armée moderne, comme les légions et les grenadiers des camps d'époque : des unités alignées, plus nombreuses à chaque niveau (avant vers +z)
+  const soldat = (T, x = 0, z = 0, haut = KAKI) => { for (const s of [-1, 1]) T.box(0.0045, 0.012, 0.006, 0x3c4230, { x: x + s * 0.0032, z }); T.box(0.013, 0.014, 0.008, haut, { x, y: 0.012, z }); T.ball(0.0045, 0xe0b48a, { x, y: 0.029, z, detail: 0 }); T.box(0.011, 0.005, 0.011, 0x3f4a2c, { x, y: 0.0305, z }); T.rod(x + 0.008, 0.012, z + 0.004, x + 0.008, 0.036, z + 0.001, 0.0014, 0.001, SOMBRE); };
+  const char = (T) => { for (const s of [-1, 1]) T.box(0.014, 0.015, 0.092, 0x2c2e28, { x: s * 0.024 }); T.box(0.05, 0.012, 0.084, KAKI, { y: 0.009 }); T.tronc(0.048, 0.008, 0.074, 0.038, 0.056, KAKI2, { y: 0.021 }); T.tronc(0.036, 0.014, 0.044, 0.024, 0.03, KAKI, { y: 0.028, z: -0.006 }); T.rod(0, 0.035, 0.012, 0, 0.038, 0.078, 0.0032, 0.0026, 0x3f4a2c); T.cyl(0.007, 0.007, 0.004, 8, 0x3f4a2c, { x: -0.006, y: 0.042, z: -0.01 }); T.box(0.005, 0.003, 0.012, ROUGE, { x: 0.018, y: 0.029, z: -0.03 }); };
+  const obusier = (T) => { for (const s of [-1, 1]) { T.cyl(0.012, 0.012, 0.005, 10, 0x26282e, { x: s * 0.018, y: 0.012, z: 0, rz: Q, centerY: true }); T.rod(s * 0.006, 0.012, 0, s * 0.022, 0.002, -0.052, 0.003, 0.0024, KAKI); } T.box(0.034, 0.02, 0.003, KAKI2, { y: 0.01, z: 0.008 }); T.rod(0, 0.018, -0.014, 0, 0.044, 0.062, 0.0046, 0.0034, 0x3f4a2c); for (const s of [-1, 1]) soldat(T, s * 0.032, -0.024); };
+  const lanceMissiles = (T) => { T.box(0.032, 0.012, 0.106, KAKI, { y: 0.008 }); T.box(0.032, 0.022, 0.022, KAKI2, { y: 0.02, z: 0.042 }); T.box(0.0325, 0.009, 0.014, 0x35404e, { y: 0.03, z: 0.046 }, 'winWarm'); for (const s of [-1, 1]) for (const z of [-0.036, -0.006, 0.036]) T.cyl(0.008, 0.008, 0.005, 8, 0x26282e, { x: s * 0.016, y: 0.008, z, rz: Q, centerY: true }); for (const s of [-1, 1]) for (const h of [0, 0.017]) { T.rod(s * 0.009, 0.024 + h, -0.048, s * 0.009, 0.05 + h, 0.022, 0.0078, 0.0078, 0x4a5236); T.rod(s * 0.009, 0.05 + h, 0.022, s * 0.009, 0.0545 + h, 0.034, 0.0062, 0.001, BLANC); } };
+  const tente = (T) => { T.gable(0.075, 0.045, 0.09, KAKI2); T.box(0.018, 0.026, 0.002, 0x3c4230, { z: 0.046 }); };
+  const TERRE = 0xd9c79a, BETON = 0x9a9ca0;
   function militaire(v, n) {
-    const t = v.T(0, 0), c = (i, r = 0.755) => [Math.cos((i - 0.5) * PI / 3) * r, Math.sin((i - 0.5) * PI / 3) * r];
-    for (let k = 0; k < 6; k++) { // la clôture, ouverte au sud-est (le poste de garde)
+    const t = v.T(0, 0), c = (i, r = 0.755) => [Math.cos((i - 0.5) * PI / 3) * r, Math.sin((i - 0.5) * PI / 3) * r], RUES = [-0.29, 0.21];
+    for (let k = 0; k < 6; k++) { // la clôture, ouverte là où passent les deux rues
       const A = c(k), B = c(k + 1), l = Math.hypot(B[0] - A[0], B[1] - A[1]), ry = Math.atan2(-(B[1] - A[1]), B[0] - A[0]), M = 12;
-      for (let i = 0; i < M; i++) { if (k === 1 && (i === 5 || i === 6)) continue; const u = (i + 0.5) / M, x = A[0] + (B[0] - A[0]) * u, z = A[1] + (B[1] - A[1]) * u; t.box(l / M, 0.0025, 0.002, 0xc8ccc4, { x, y: 0.036, z, ry }); t.box(l / M, 0.0025, 0.002, 0xc8ccc4, { x, y: 0.02, z, ry }); t.box(0.004, 0.042, 0.004, 0x8a8e84, { x: A[0] + (B[0] - A[0]) * (i / M), z: A[1] + (B[1] - A[1]) * (i / M) }); }
+      for (let i = 0; i < M; i++) { const u = (i + 0.5) / M, x = A[0] + (B[0] - A[0]) * u, z = A[1] + (B[1] - A[1]) * u; if (k % 3 === 0 && RUES.some((r) => Math.abs(z - r) < 0.05)) continue; t.box(l / M, 0.0025, 0.002, 0xc8ccc4, { x, y: 0.036, z, ry }); t.box(l / M, 0.0025, 0.002, 0xc8ccc4, { x, y: 0.02, z, ry }); t.box(0.004, 0.042, 0.004, 0x8a8e84, { x: A[0] + (B[0] - A[0]) * (i / M), z: A[1] + (B[1] - A[1]) * (i / M) }); }
     }
-    for (const i of n === 1 ? [0, 3] : n === 2 ? [0, 2, 4] : [0, 1, 3, 4]) { const [x, z] = c(i, 0.69); v.lieu('Mirador ' + i, (T) => mirador(T), x * 0.965, z * 0.965, 0, 1.35, 0.032); }
-    { const [x, z] = [0.335, 0.51]; v.lieu('Poste de garde', (T) => { T.box(0.034, 0.04, 0.034, BLANC); T.box(0.036, 0.012, 0.036, 0x35404e, { y: 0.018 }, 'winWarm'); T.box(0.044, 0.006, 0.044, KAKI, { y: 0.04 }); }, 0.26, 0.55, 0.5, 1, 0.044, 0.044); for (let i = 0; i < 5; i++) t.box(0.018, 0.005, 0.005, i % 2 ? BLANC : ROUGE, { x: x - 0.036 + i * 0.0165, y: 0.024, z: z + 0.052 - i * 0.0092, ry: 0.51 }); }
-    const place = (x, z, w, d) => v.lieu('Place d’armes', (T) => { T.box(w, 0.003, d, 0x6a6e76); for (let i = 1; i < 5; i++) T.box(0.004, 0.001, d * 0.8, BLANC, { x: (i / 5 - 0.5) * w, y: 0.003 }); drapeau(T, 0, -d * 0.3, 0.16, TRICOLORE); }, x, z, 0, 1, w, d);
+    for (const z of RUES) v.rue([[-0.7, z], [0.7, z]], 0.04); for (const s of [-1, 1]) v.rue([[s * 0.2, RUES[0]], [s * 0.2, RUES[1]]], 0.034);
+    for (const i of n === 1 ? [1, 5] : [1, 3, 4, 5]) { const [x, z] = c(i, 0.69); v.lieu('Mirador ' + i, (T) => mirador(T), x * 0.965, z * 0.965, 0, 1.2, 0.032); }
+    for (const s of [-1, 1]) { v.lieu('Poste de garde', (T) => { T.box(0.034, 0.04, 0.034, BLANC); T.box(0.036, 0.012, 0.036, 0x35404e, { y: 0.018 }, 'winWarm'); T.box(0.044, 0.006, 0.044, KAKI, { y: 0.04 }); }, s * 0.62, 0.268, 0, 1, 0.044, 0.044); for (let i = 0; i < 4; i++) t.box(0.004, 0.005, 0.012, i % 2 ? BLANC : ROUGE, { x: s * 0.644, y: 0.024, z: 0.236 - i * 0.012 }); }
+    /** Des unités en rangs : f, nx × nz, tous les dx et dz, sur leur terre-plein. */
+    const rangs = (nom, f, x, z, nx, nz, dx, dz, { k = 1, ry = 0, sol = TERRE } = {}) => { v.lieu(nom, (T) => T.box(nx * dx, 0.003, nz * dz, sol), x, z, 0, 1, nx * dx, nz * dz); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) f(v.T(x + (i - (nx - 1) / 2) * dx, z + (j - (nz - 1) / 2) * dz, ry, k, Y + 0.003)); };
+    const section = (x, z, nx, nz) => { rangs('Section', (T) => soldat(T), x, z, nx, nz, 0.026, 0.026, { k: 1.15 }); const T = v.T(x, z + nz * 0.013 + 0.012, PI, 1.15); soldat(T, 0, 0, 0x2f4a6a); drapeau(T, 0.03, 0, 0.075, TRICOLORE); }; // (son officier et son drapeau devant)
+    // au milieu : l'état-major, qui grandit, et sa place d'armes
+    v.lieu('État-major', (T) => {
+      const h = [0.055, 0.075, 0.1][n - 1]; T.box(0.2, h, 0.07, 0xd8cfae); fen(T, 0.2, h, 0.07, 7, n === 3 ? 3 : n, 0, 0x8fa8b0); T.gable(0.084, 0.034, 0.21, KAKI, { y: h, ry: Q });
+      T.box(0.05, h + 0.016, 0.084, 0xe6dfc6, { z: 0.002 }); T.gable(0.056, 0.022, 0.09, KAKI, { y: h + 0.016 }); T.box(0.018, 0.028, 0.004, 0x4a5236, { z: 0.045 });
+      if (n > 1) for (const s of [-1, 1]) { T.box(0.046, h * 0.8, 0.1, 0xe0d8ba, { x: s * 0.115, z: 0.012 }); fen(T, 0.046, h * 0.8, 0.1, 2, n === 3 ? 2 : 1, 0.012, 0x8fa8b0, s * 0.115); T.gable(0.052, 0.024, 0.108, KAKI, { x: s * 0.115, y: h * 0.8, z: 0.012 }); }
+      if (n === 3) antenne(T, 0.06, h + 0.02, 0, 0.09);
+    }, 0, -0.2, 0, 1.08, 0.29, 0.11);
+    v.lieu('Place d’armes', (T) => { T.box(0.3, 0.003, 0.24, 0x7c7f86); for (let i = 0; i < 5; i++) T.box(0.26, 0.001, 0.003, BLANC, { y: 0.003, z: -0.09 + i * 0.045 }); drapeau(T, 0, -0.1, 0.17, TRICOLORE); }, 0, 0.035, 0, 1, 0.3, 0.24);
+    v.mobile((T) => { for (let i = 0; i < 3; i++) for (let j = 0; j < [2, 3, 4][n - 1]; j++) soldat(T, (i - 1) * 0.026, -j * 0.028); }, [[-0.1, 0], [0.1, 0], [0.1, 0.12], [-0.1, 0.12]], { v: 0.035, pauses: [[0.52, 3]], y: Y + 0.003 });
+    // à l'ouest, l'infanterie : ses casernes, ses sections
+    const etage = (T, l) => { caserne(T, l); if (n === 3) { const U = v.T(...[T.pt(0, 0, 0)].map((p) => [p[0], p[2]])[0], 0, 1, Y + 0.05); caserne(U, l); } };
+    v.lieu('Caserne A', (T) => etage(T, 0.34), -0.43, -0.205, 0, 1, 0.355, 0.12); if (n > 1) v.lieu('Caserne B', (T) => etage(T, 0.34), -0.43, -0.07, 0, 1, 0.355, 0.12);
+    if (n === 1) { section(-0.52, 0.0, 6, 4); v.lieu('Obstacles', obstacles, -0.33, 0.02, Q, 1.1, 0.2, 0.09); } else { section(-0.53, 0.085, 7, 5); section(-0.32, 0.085, 7, 5); }
+    // à l'est, les blindés : camions, puis hangar et chars, puis chars et lance-missiles
+    const parc = (x, z, m) => v.lieu('Camions', (T) => { T.box(m * 0.052 + 0.02, 0.003, 0.11, BETON); for (let i = 0; i < m; i++) camion(T, (i - (m - 1) / 2) * 0.052, 0, 0, KAKI, KAKI2, 0.085); }, x, z, 0, 1.1, m * 0.052 + 0.02, 0.11);
+    if (n === 1) { parc(0.42, -0.18, 5); rangs('Chars', char, 0.42, 0.05, 3, 1, 0.09, 0.13, { k: 1.1 }); }
+    else { for (const x of [0.33, 0.53]) v.lieu('Hangar', (T) => { hangar(T, 0.17, 0.09, 0.13, 0x7f8c74); T.box(0.18, 0.004, 0.15, BETON); }, x, -0.175, 0, 1, 0.18, 0.15); rangs('Chars', char, 0.43, n === 2 ? 0.05 : 0.04, 5, n === 2 ? 1 : 2, 0.077, 0.118, { k: 1.05 }); }
+    // au sud : tentes et jeeps, puis artillerie, hélicoptère et lance-missiles
     const jeep = (T) => { T.box(0.024, 0.012, 0.046, KAKI, { y: 0.005 }); T.box(0.022, 0.01, 0.022, KAKI2, { y: 0.017, z: -0.006 }); T.box(0.02, 0.008, 0.002, 0x9fc3da, { y: 0.017, z: 0.007 }, 'winWarm'); for (const a of [-1, 1]) for (const b of [-1, 1]) T.cyl(0.006, 0.006, 0.004, 8, 0x26282e, { x: a * 0.013, y: 0.004, z: b * 0.015, rz: Q }); };
-    if (n === 1) {
-      v.lieu('Caserne A', (T) => caserne(T, 0.34), -0.12, -0.42, 0, 1.4, 0.36, 0.13); v.lieu('Caserne B', (T) => caserne(T, 0.34), -0.16, -0.21, 0, 1.4, 0.36, 0.13); place(-0.2, 0.05, 0.44, 0.26); v.lieu('Obstacles', obstacles, -0.24, 0.35, 0.2, 1.6, 0.2, 0.09);
-      for (let i = 0; i < 3; i++) v.lieu('Tente ' + i, (T) => { T.gable(0.09, 0.055, 0.11, KAKI2); T.box(0.02, 0.03, 0.002, 0x3c4230, { z: 0.056 }); }, 0.38, -0.27 + i * 0.17, Q, 1.45, 0.09, 0.11);
-      v.lieu('Camions', (T) => { T.box(0.18, 0.003, 0.11, 0x6a6e76); for (let i = 0; i < 3; i++) camion(T, (i - 1) * 0.052, 0, 0, KAKI, KAKI2, 0.085); }, 0.19, 0.32, 0, 1.4, 0.18, 0.11);
-    } else if (n === 2) {
-      v.lieu('Hangar', (T) => { hangar(T, 0.3, 0.17, 0.24, 0x7f8c74); T.box(0.32, 0.004, 0.26, 0x8a8e96); }, 0.23, -0.27, 0, 1.25, 0.32, 0.26);
-      v.lieu('Caserne A', (T) => caserne(T, 0.3), -0.2, -0.42, 0, 1.25, 0.32, 0.13); v.lieu('Caserne B', (T) => caserne(T, 0.3), -0.25, -0.23, 0, 1.25, 0.32, 0.13); place(-0.32, 0.03, 0.36, 0.22);
-      v.lieu('Hélistation', (T) => heliport(T, 0.15), 0.13, 0.12, 0, 1, 0.15); helico(v, 0.13, 0.12, -0.6, 1.5);
-      v.lieu('Obstacles', obstacles, -0.24, 0.32, 0.2, 1.45, 0.2, 0.09); v.lieu('Camions', (T) => { T.box(0.18, 0.003, 0.11, 0x6a6e76); for (let i = 0; i < 3; i++) camion(T, (i - 1) * 0.052, 0, 0, KAKI, KAKI2, 0.085); }, 0.09, 0.42, 0, 1.25, 0.18, 0.11); v.lieu('Citernes', (T) => { for (const s of [-1, 1]) { T.cyl(0.03, 0.03, 0.07, 12, 0xb8bcb0, { x: s * 0.036 }); T.cyl(0.031, 0.031, 0.006, 12, KAKI, { x: s * 0.036, y: 0.05 }); } }, 0.42, 0.06, Q, 1.35, 0.14, 0.07);
-    } else {
-      v.lieu('Piste', (T) => { T.box(0.98, 0.003, 0.12, 0x4a4e58); for (let i = -4; i <= 4; i++) T.box(0.05, 0.001, 0.006, BLANC, { x: i * 0.1, y: 0.003 }); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) T.box(0.04, 0.001, 0.009, BLANC, { x: s * 0.455, y: 0.003, z: (k - 2) * 0.02 }); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) T.ball(0.004, 0xffe9a8, { x: (i - 4) * 0.115, y: 0.004, z: s * 0.064, detail: 0 }, 'neonGold'); }, 0, 0.25, 0, 1, 0.98, 0.13);
-      v.mobile((T) => jet({ ...T, ...agrandi(T, 1.35) }), [[-0.4, 0.25], [0.4, 0.25]], { retour: true, v: 0.07, pauses: [[0.8, 4], [0, 4]], y: Y + 0.003 });
-      v.lieu('Hangar A', (T) => { hangar(T, 0.26, 0.15, 0.2, 0x7f8c74); T.box(0.28, 0.004, 0.22, 0x8a8e96); }, -0.36, 0.045, 0, 1, 0.28, 0.22); v.lieu('Hélistation', (T) => heliport(T, 0.105), -0.09, 0.07, 0, 1, 0.105); helico(v, -0.09, 0.07, 0.5);
-      v.lieu('Tour de contrôle', (T) => { T.cyl(0.024, 0.034, 0.17, 10, BLANC); T.cyl(0.05, 0.036, 0.034, 10, 0x35404e, { y: 0.17 }, 'winWarm'); T.cyl(0.054, 0.054, 0.007, 10, BLANC, { y: 0.204 }); antenne(T, 0, 0.21, 0, 0.05); }, 0.12, 0.09, 0, 1, 0.056);
-      v.lieu('Radar', (T) => { T.cyl(0.075, 0.08, 0.04, 12, 0xb8bcb0); T.box(0.06, 0.03, 0.004, 0x4a5236, { z: 0.079 }); T.cyl(0.016, 0.022, 0.05, 8, GRIS, { y: 0.04 }); }, 0.36, 0.05, 0, 1, 0.082); { const [a, b, d] = v.T(0.36, 0.05).pt(0, 0.095, 0); v.tournant('radar', (H) => { H.box(0.02, 0.03, 0.02, SOMBRE); H.cyl(0.062, 0.02, 0.022, 14, BLANC, { y: 0.045, z: 0.012, rx: 1.15, centerY: true }, 'doubleSide'); H.rod(0, 0.04, 0.012, 0, 0.066, 0.06, 0.002, 0.002, ROUGE); }, a, b, d); }
-      v.lieu('Caserne A', (T) => caserne(T, 0.3), -0.2, -0.43, 0, 1.2, 0.32, 0.13); v.lieu('Caserne B', (T) => caserne(T, 0.3), -0.27, -0.25, 0, 1.2, 0.32, 0.13); v.lieu('État-major', (T) => { T.box(0.2, 0.11, 0.12, 0xc8c4a8); fen(T, 0.2, 0.11, 0.12, 6, 3, 0, 0x8fa8b0); T.box(0.214, 0.01, 0.134, KAKI, { y: 0.11 }); antenne(T, 0.06, 0.12, 0, 0.08); }, 0.2, -0.4, 0, 1.25, 0.21, 0.13); place(0.17, -0.2, 0.36, 0.18);
-      v.lieu('Camions', (T) => { T.box(0.23, 0.003, 0.1, 0x6a6e76); for (let i = 0; i < 4; i++) camion(T, (i - 1.5) * 0.052, 0, 0, KAKI, KAKI2, 0.082); }, -0.05, 0.42, 0, 1, 0.23, 0.1);
+    if (n === 1) { rangs('Tentes', tente, -0.24, 0.36, 3, 2, 0.1, 0.1); rangs('Jeeps', jeep, 0.24, 0.33, 4, 1, 0.05, 0.09, { k: 1.3, sol: BETON }); }
+    else {
+      v.lieu('Hélistation', (T) => heliport(T, 0.1), 0, 0.42, 0, 1, 0.1); helico(v, 0, 0.42, 0.5, 1.35);
+      rangs('Artillerie', obusier, -0.32, 0.36, n === 2 ? 2 : 3, 1, 0.095, 0.14, { k: 1.25 }); rangs('Lance-missiles', lanceMissiles, 0.31, 0.36, n === 2 ? 2 : 3, 1, 0.075, 0.15, { k: 1.15, sol: BETON });
     }
-    v.mobile(jeep, tourAnneau(0.706), { v: 0.05, y: 0.017, pauses: [[1.2, 3]] }); v.remplir(() => null, {}, { arbres: 14 });
+    // au nord : le bivouac, puis le radar, puis la piste et ses avions
+    const radar = (x, z, s) => { v.lieu('Radar', (T) => { T.cyl(0.075, 0.08, 0.04, 12, 0xb8bcb0); T.cyl(0.016, 0.022, 0.05, 8, GRIS, { y: 0.04 }); }, x, z, 0, s, 0.082); v.tournant('radar', (H) => { H.box(0.02 * s, 0.03 * s, 0.02 * s, SOMBRE); H.cyl(0.062 * s, 0.02 * s, 0.022 * s, 14, BLANC, { y: 0.045 * s, z: 0.012 * s, rx: 1.15, centerY: true }, 'doubleSide'); }, x, Y + 0.095 * s, z); };
+    if (n === 1) { rangs('Bivouac', tente, 0, -0.42, 5, 1, 0.1, 0.11); section(0, -0.56, 7, 3); }
+    else if (n === 2) { rangs('Bivouac', tente, -0.15, -0.43, 4, 2, 0.1, 0.105); radar(0.27, -0.42, 0.95); section(0, -0.62, 6, 2); }
+    else {
+      v.lieu('Piste', (T) => { T.box(0.98, 0.003, 0.1, 0x4a4e58); for (let i = -4; i <= 4; i++) T.box(0.05, 0.001, 0.006, BLANC, { x: i * 0.1, y: 0.003 }); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) T.box(0.04, 0.001, 0.008, BLANC, { x: s * 0.455, y: 0.003, z: (k - 2) * 0.017 }); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) T.ball(0.004, 0xffe9a8, { x: (i - 4) * 0.115, y: 0.004, z: s * 0.053, detail: 0 }, 'neonGold'); }, 0, -0.385, 0, 1, 0.98, 0.11);
+      v.mobile((T) => jet({ ...T, ...agrandi(T, 1.2) }), [[-0.4, -0.385], [0.4, -0.385]], { v: 0.07, pauses: [[0.8, 4], [0, 4]], y: Y + 0.003 });
+      rangs('Avions', jet, -0.09, -0.52, 3, 1, 0.115, 0.15, { k: 0.85, sol: BETON }); radar(0.27, -0.51, 0.6);
+      v.lieu('Tour de contrôle', (T) => { T.cyl(0.024, 0.034, 0.17, 10, BLANC); T.cyl(0.05, 0.036, 0.034, 10, 0x35404e, { y: 0.17 }, 'winWarm'); T.cyl(0.054, 0.054, 0.007, 10, BLANC, { y: 0.204 }); antenne(T, 0, 0.21, 0, 0.05); }, 0.15, -0.53, 0, 1, 0.056);
+    }
+    v.mobile(jeep, tourAnneau(0.706), { v: 0.05, y: 0.017, pauses: [[1.2, 3]] });
+    const depot = { w: [0.07, 0.1], d: 0.06, h: [0.034, 0.05], f: (T, w, d, h, rng) => { T.box(w, h, d, rng() < 0.5 ? 0xd8cfae : 0xb8b496); T.gable(d + 0.01, 0.024, w + 0.008, KAKI, { y: h, ry: Q }); T.box(0.016, h * 0.6, 0.003, 0x4a5236, { z: d / 2 + 0.001 }); } };
+    v.remplir(() => (v.rng() < [0.02, 0.06, 0.12][n - 1] ? 'depot' : null), { depot }, { arbres: [46, 42, 38][n - 1] });
   }
-  niveaux('militaire', militaire, { rue: true, sol: 0xc2c4b8 });
+  niveaux('militaire', militaire, { rue: true, sol: 0xc6bd90 });
 
   // ═══════════════════════════════════════════════════════════════════════════
   //  SÉCURITÉ : la police en bleu à l'ouest, les pompiers en rouge à l'est et leur terrain d'entraînement, le centre d'appel et son antenne entre eux
