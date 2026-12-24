@@ -181,7 +181,7 @@ if (process.argv[3] !== 'ia') {
     const { S, demarrer } = window.cites, o0 = window.cites.monde.militaire === true && window.cites.monde.joueur === null && window.cites.monde.difficulte === 'difficile'; mo = S.creerMonde(window.cites.monde.carte, null, 42, { difficulte: 'difficile', militaire: true }), o = {};
     for (let k = 0; k < 150; k++) S.avancer(mo);
     mo.graine = 42; mo.fin = mo.mois + 120; demarrer(mo);
-    for (let k = 0; k < 40 && !mo.combats.length; k++) window.cites.moisSuivant();
+    for (let k = 0; k < 40 && (!k || !mo.combats.length); k++) window.cites.moisSuivant(); // (un mois au moins : c'est lui qui prévient la visite)
     o.lance = o0; o.combat = mo.combats.length; o.puissance = !!document.querySelector('#contenu th[title^="Puissance"]') && /Guerres et menaces/.test(document.querySelector('#contenu').textContent);
     o.ileCombat = mo.combats.length ? mo.carte.cases[mo.combats[0].cell].ile : -1;
     document.querySelector('#contenu').scrollTop = 0; return o;
