@@ -1,0 +1,45 @@
+// La partie de la maquette : huit ans joués par les îles de l'IA, puis Montpellier confiée au visiteur, les six merveilles et de quoi montrer chaque nouveauté (l'air nettoyé : on voit la ville).
+//   node maquette/partie.mjs <partie.json>   (appelé par construire.mjs)
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
+import { tracerEaux } from '../graphismes/archipel/fleuves.js';
+import * as S from '../graphismes/ville/simulation.js';
+import { placeIA } from '../graphismes/ville/merveilles.js';
+import { caseIA } from '../graphismes/ville/ia/urbaniste.js';
+import { attribuer } from '../graphismes/ville/ia/dirigeants.js';
+import { nommer } from '../graphismes/ville/maires.js';
+import { ajouterBrest } from '../js/brest.js';
+import '../js/regles.js';
+
+const grid = carteArchipel({ terrasses: true }); ajouterBrest(grid); tracerEaux(grid);
+const fleuves = new Set(grid.chains.flat()), carte = S.carteDepuisGrille(grid, ILES, c => fleuves.has(c.i)), MOIS = 100, GRAINE = 7;
+const m = S.creerMonde(carte, null, GRAINE, { catastrophes: 'rares' }), ile = (nom) => m.iles.find(i => i.nom === nom);
+while (m.mois < MOIS) S.avancer(m);
+
+// ── Les merveilles : les six, achevées, une par île
+const OU = { louvre: 'Paris', observatoire: 'Nice', pontdugard: 'Montpellier', phare: 'Bayonne', millau: 'Clermont-Ferrand', iter: 'Marseille' };
+for (const i of m.iles) i.quartiers = i.quartiers.filter(q => !S.MERVEILLES[q.type]);
+m.merveilles = []; S.changer(m); for (const i of m.iles) S.calculer(m, i);
+for (const [type, nom] of Object.entries(OU)) {
+  const i = ile(nom); assert.ok(i, nom); i.tresor += 3e5; if (type === 'iter' && !i.techs.includes('fusion')) i.techs.push('fusion');
+  const p = placeIA(m, i, type); assert.ok(p, `${type} : pas de place à ${nom}`);
+  for (const c of p.route) S.poserRoute(m, i, c);
+  assert.equal(S.construire(m, i, type, p.c), '', type);
+  const q = S.merveilleDe(i); q.etat = 'actif'; delete q.etape; q.mois = 0; m.merveilles.push({ type, ile: i.id, c: q.c, mois: m.mois }); i.tresor -= 2e5;
+}
+// ── Votre île : ce que la visite montre
+const j = ile('Montpellier'); j.tresor = 5e5; S.changer(m); S.calculer(m, j);
+const avoir = (type, n = 1) => { let q = j.quartiers.find(q => q.type === type && q.etat === 'actif');
+  if (!q) { const c = caseIA(m, j, type); assert.ok(c != null, `${type} : pas de place`); assert.equal(S.construire(m, j, type, c), '', type); q = j.quartiers.at(-1); q.etat = 'actif'; q.mois = 0; }
+  q.niveau = Math.max(q.niveau, n); S.changer(m); S.calculer(m, j); return q; };
+avoir('securite', 2); avoir('hopital', 2); avoir('divertissement', 2); avoir('campus', 2);
+const relais = [avoir('transports', 2), ...j.quartiers.filter(q => q.type === 'gare')].find(q => !S.peutRelais(j, q.c)); assert.ok(relais, 'parking relais'); assert.equal(S.poserRelais(m, j, relais.c), '');
+for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.elargir(m, j, c);
+assert.ok(j.avenues.length, 'avenue'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');
+m.grand = { type: 'jeux', phase: 'candidatures', fin: m.mois + 6, candidats: [ile('Paris').id, ile('Lyon').id] };
+Object.assign(m, { joueur: j.id, graine: GRAINE, alertes: [], feux: [], meteo: 'clair', faillite: false, victoireVue: true }); m.env.air = {}; j.ia = false; j.tresor = 150000; j.evts = {}; j.degats = undefined;
+attribuer(m); for (const i of m.iles) S.calculer(m, i);
+const texte = S.sauver(m); S.avancer(S.charger(texte, carte)); // (elle se recharge, et le mois suivant passe)
+writeFileSync(process.argv[2], texte);
+console.log(`${m.mois} mois, ${m.iles.reduce((n, i) => n + i.quartiers.length, 0)} quartiers, ${Math.round(texte.length / 1024)} Ko ; Montpellier : ${j.pop} hab., ☺ ${Math.round(j.bonheur)}, ${j.quartiers.length} quartiers, lignes ${j._t.lignes.map(l => l.genre).join()}, avenues ${j.avenues.length}, forêt ${carte.iles[j.id].cases.filter(c => carte.cases[c].foret).length}`);

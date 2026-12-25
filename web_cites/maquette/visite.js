@@ -1,0 +1,96 @@
+// ─────────────────────────────────────────────────────────────
+//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en six chapitres.
+//  « Jouer librement » rend la palette ; « 🎬 Visite », dans la barre, ramène ici. Construite par construire.mjs.
+// ─────────────────────────────────────────────────────────────
+import './avant.js';
+import { agir, basculer, basculerCalque, carte, demarrer, e, grid, j, m, majTout } from '../js/jeu.js';
+import { montrerOnglet } from '../js/panneau.js';
+import * as S from '../graphismes/ville/simulation.js';
+
+const $ = (s) => document.querySelector(s), body = document.body.classList, cell = (c) => grid.cells[c];
+const quartier = (type) => j.quartiers.filter(q => q.type === type && q.etat === 'actif').sort((a, b) => b.niveau - a.niveau)[0];
+/** La caméra arrive sur la case c, à la distance d. */
+function voir(c, d, tilt = 0.6) { lacher(); const g = cell(c), R = e.rig; R.focus(g.x, g.z, d); R.dist = d * 1.7; R.goalTilt = tilt; R.apply(true); }
+/** Ne plus suivre de ligne : la caméra est à la visite. */
+function lacher() { const b = $('[data-tr-ligne][aria-expanded="true"]'); if (b?.textContent.includes('🎥')) b.click(); }
+const onglet = (o) => { basculer('sans-cote', false); montrerOnglet(o); $('#contenu').scrollTop = 0; garder(); };
+/** Sur une tablette debout, le jeu n'ouvre qu'un panneau à la fois : la visite, elle, reste ouverte à côté. */
+const garder = () => { if (innerWidth >= 760) { body.remove('sans-palette'); dispatchEvent(new Event('resize')); } };
+
+// ── L'heure : fixée par la visite, ou celle du jeu
+const horloge = e.ambiance.setHour; let heure = 11;
+e.ambiance.setHour = function (h) { horloge.call(this, heure ?? h); };
+
+// ── Les merveilles et leur chantier
+const MERVEILLES = { louvre: 'Le Louvre', observatoire: 'L’observatoire', pontdugard: 'Le pont du Gard', phare: 'Le grand phare', millau: 'Le viaduc de Millau', iter: 'Le réacteur ITER' };
+let merveille = 'pontdugard';
+const laMerveille = () => { for (const i of m.iles) { const q = i.quartiers.find(q => q.type === merveille); if (q) return q; } };
+const etape = (n) => agir(() => { const q = laMerveille(); if (n > 4) { q.etat = 'actif'; delete q.etape; q.mois = 0; } else Object.assign(q, { etat: 'chantier', etape: n, mois: 5 }); S.changer(m); return ''; });
+
+// ── Les secours
+const tempete = () => { m.feux = []; m.alertes = [{ type: 'tempete', mois: m.mois + 1, iles: [j.id] }]; majTout(); onglet('secours'); const l = S.menaces(m, j, m.alertes[0]); if (l.length) voir(l[0].c, 12); };
+function feu() {
+  const C = carte.cases, occ = new Set(m.iles.flatMap(i => [...i.quartiers.map(q => q.c), ...i.routes])), o = C[j.quartiers[0].c], l = carte.iles[j.id].cases.filter(c => C[c].foret && !occ.has(c)).sort((a, b) => S.dist(C[a], o) - S.dist(C[b], o));
+  const c = l.find(c => C[c].v.some(n => l.includes(n))) ?? l[0]; agir(() => { m.feux = [{ ile: j.id, cases: [c, ...C[c].v.filter(n => l.includes(n)).slice(0, 1)], brulees: 0, debut: m.mois }]; return ''; });
+  voir(c, 9); const h = S.equipes(m, j).helico; if (h != null) e.secours.helico(cell(h), cell(c), { eau: true });
+}
+
+/** Un mois passe et la tempête frappe : le hasard est choisi pour qu'un quartier soit touché (au jeu, garde-côtes et phare protègent souvent la côte). */
+function frappe() {
+  if (!m.alertes.length) tempete();
+  const abimes = (x) => x.iles[x.joueur].quartiers.filter(q => q.degats > 0).map(q => q.c), avant = new Set(abimes(m)), touche = (x) => abimes(x).find(c => !avant.has(c));
+  for (let k = 0; k < 12; k++) { const essai = S.charger(S.sauver(m), carte); S.avancer(essai); if (touche(essai) != null) break; m.alea = m.alea + 1 | 0; }
+  window.cites.moisSuivant(); onglet('secours'); const c = touche(m); if (c != null) voir(c, 7);
+}
+
+/** La fête s'installe dans le quartier de la case c, et la caméra la vise, tournée de `tour`. */
+function fete(type, c, d, tour = 0) {
+  const V = e.quartiersVie, R = e.rig; voir(c, d, 0.75); V.evenement(type, cell(c), { duree: 90 });
+  const g = V.actifs.findLast(a => a.type === type)?.g.matrix.elements; if (g && type === 'expo') R.focus(g[12], g[14], d);
+  R.goalYaw = R.yaw = yaw0 + tour; R.apply(true);
+}
+
+// ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
+const CHAPITRES = [
+  ['🏛️ Merveilles', 'Six chantiers géants. Choisis-en une, puis regarde-la monter étape par étape.', () => { basculer('sans-cote', true); voir(laMerveille().c, 7); },
+    () => [...Object.entries(MERVEILLES).map(([k, nom]) => [`${nom} <small>${m.iles.find(i => i.quartiers.some(q => q.type === k)).nom}</small>`, () => { if (laMerveille().etape) etape(5); merveille = k; voir(laMerveille().c, 7); }, k === merveille]),
+      'Le chantier, étape', ...[1, 2, 3, 4].map(n => [n, () => etape(n), laMerveille().etape === n]), ['Finie', () => etape(5), !laMerveille().etape]]],
+  ['🚋 Transports', 'À droite : change le prix du billet, puis touche une ligne pour régler sa fréquence.', () => { onglet('transports'); voir(quartier('transports').c, 9); },
+    () => [['Suivre le tram', () => { onglet('transports'); const l = j._t.lignes.find(l => l.genre === 'tram'), b = $(`[data-tr-ligne="${l.cle}"]`); if (!b.textContent.includes('🎥')) b.click(); }], ['Voir une avenue', () => voir(j.avenues[0], 6)], ['Voir le parking relais', () => voir(j.quartiers.find(q => q.relais).c, 6)]]],
+  ['🚨 Secours', 'Annonce une tempête, évacue, puis laisse-la frapper : les équipes partent seules.', () => { onglet('secours'); voir(quartier('securite').c, 10); },
+    () => [['1. Annoncer une tempête', tempete], ['2. Évacuer', () => { if (!m.alertes.length) tempete(); $('#pAlertes .evac[aria-pressed="false"]')?.click(); }], ['3. Elle frappe', frappe],
+      ['Feu de forêt', feu], ['Carte des risques', () => { const oui = window.cites.calque === 'risques'; basculerCalque(oui ? '' : 'risques'); if (!oui) voir(j.quartiers[0].c, 30); }, window.cites.calque === 'risques']]],
+  ['📈 Courbes', 'Huit ans de ta ville. Glisse le doigt sur une courbe pour lire une date.', () => { onglet('courbes'); voir(j.quartiers[0].c, 16); },
+    () => ['Paris', 'Lyon', 'Bordeaux'].map(nom => [`Comparer avec ${nom}`, () => { onglet('courbes'); const s = $('#cAutre'); s.value = m.iles.find(i => i.nom === nom).id; s.dispatchEvent(new Event('change', { bubbles: true })); }])],
+  ['🏟️ Jeux, Expo', 'Tous les huit ans, une île accueille la fête. À droite : ton dossier, face aux rivales.', () => { onglet('archipel'); voir(quartier('divertissement').c, 7); },
+    () => [['Les Jeux, le soir', () => { heure = 22.5; fete('jeux', quartier('divertissement').c, 4, Math.PI); }], ['L’Exposition, au centre-ville', () => { heure = 11; fete('expo', j.quartiers[0].c, 2); }],
+      ['Me porter candidat', () => { onglet('archipel'); $('#gCandidater')?.click(); }, m.grand?.candidats.includes(j.id)]]],
+  ['🎩 Maires', 'Facultatif : un maire améliore son quartier tout seul, dans le budget que tu fixes.', () => { basculer('sans-cote', true); maire(); },
+    () => [['Voir le maire du campus', maire]]],
+];
+/** Ouvre la fiche du quartier confié à un maire, comme si on le touchait. */
+function maire() {
+  const q = j.quartiers.find(q => q.maire) || quartier('campus'); lacher(); const g = cell(q.c), R = e.rig; R.focus(g.x, g.z, 9); R.goalTilt = R.tilt = 0.6; R.apply(true); e.camera.updateMatrixWorld();
+  const v = e.camera.position.clone().set(g.x, Math.max(g.h, 0), g.z).project(e.camera); if (!$('#fiche.on')) e.emit('tap', { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, pointerType: 'mouse' });
+  $('#fiche [data-maire]')?.closest('.carte, details')?.scrollIntoView({ block: 'nearest' });
+}
+
+// ── Le panneau
+const boite = document.createElement('aside'); boite.id = 'visite'; boite.className = 'panneau'; boite.setAttribute('aria-label', 'Visite des nouveautés'); document.body.append(boite);
+const retour = document.createElement('button'); retour.id = 'bVisite'; retour.textContent = '🎬 Visite'; $('#bMenu').before(retour);
+const yaw0 = e.rig.yaw; let ici = 0, actions = [];
+function ecrire() {
+  const [, texte, , boutons] = CHAPITRES[ici]; actions = []; const bouton = ([t, f, oui]) => `<button data-a="${actions.push(f) - 1}" ${oui == null ? '' : `aria-pressed="${!!oui}" class="${oui ? 'on' : ''}"`}>${t}</button>`;
+  const l = boutons(), k = l.findIndex(x => typeof x === 'string'), grands = k < 0 ? l : l.slice(0, k);
+  boite.innerHTML = `<h2>Les nouveautés</h2><nav>${CHAPITRES.map(([t], n) => `<button data-n="${n}" class="${n === ici ? 'on' : ''}" ${n === ici ? 'aria-current="true"' : ''}>${t}</button>`).join('')}</nav>
+  <p>${texte}</p><div class="actions${k < 0 ? '' : ' deux'}">${grands.map(bouton).join('')}</div>${k < 0 ? '' : `<h3>${l[k]}</h3><div class="etapier">${l.slice(k + 1).map(bouton).join('')}</div>`}
+  <h3>Lumière</h3><div class="etapier">${[[11, 'Jour'], [19, 'Soir'], [22.5, 'Nuit']].map(([h, t]) => bouton([t, () => { heure = h; }, heure === h])).join('')}</div>
+  <button id="vLibre">Jouer librement</button>`;
+}
+function aller(n) { lacher(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
+function visiter(oui) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : 1}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); } dispatchEvent(new Event('resize')); }
+boite.onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.id === 'vLibre') return visiter(false); if (b.dataset.n) return aller(+b.dataset.n); actions[b.dataset.a](); const y = boite.scrollTop; ecrire(); boite.scrollTop = y; };
+retour.onclick = () => visiter(true);
+
+const partie = await fetch('partie.json').then(r => { if (!r.ok) throw new Error('partie.json : ' + r.status); return r.text(); });
+demarrer(S.charger(partie, carte)); e.rig.minDist = 1.5; visiter(true); window.visite = { aller, CHAPITRES };
