@@ -29,6 +29,7 @@ import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, DUREE_
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
+import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
 import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
 addEventListener('error', (ev) => { // une erreur avant la fin du chargement : le dire, au lieu de rester sur « Préparation de l'archipel »
@@ -102,7 +103,7 @@ function synchroniser() {
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c);
-      Vi.poser(cell, q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
+      Vi.poser(cell, q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: TYPES[q.type].merveille ? etatVu(q) : q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
@@ -159,7 +160,7 @@ function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null, niv = new Map(j?.quartiers.map(q => [q.c, q.niveau]));
   S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
-    const ev = [...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
+    const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
     if (aVoir.length) tVisite = Math.min(tVisite, 1);
     if (m.mois >= m.fin) podium();
@@ -168,6 +169,9 @@ function moisSuivant() {
   for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) message(x.texte, x.genre);
   for (const q of j.quartiers.filter(q => q.etat === 'actif' && niv.has(q.c) && q.niveau > niv.get(q.c)).slice(0, 2)) // (deux au plus par mois)
     postale(apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), j.nom), `${icone(q.type)} ${TYPES[q.type].nom} : niveau ${q.niveau} !`);
+  for (const f of acheveesCeMois()) if (f.ile === j.id) { // (la vôtre : une carte postale, la caméra y va, sans fiche par-dessus)
+    const c = grid.cells[f.c]; postale(apercu(f.type), `✨ ${TYPES[f.type].nom} est à vous !`); e.rig.focus(c.x, c.z, 7); e.rig.goalTilt = 0.6; fermerFiche();
+  }
   if (m.mois % 3 === 0) sauvegarder();
   const gouv = j.quartiers.find(q => q.type === 'gouvernement' && q.etat === 'actif'); // (le cortège part de la place du gouvernement)
   if ((j.evts.greve || j.evts.manif) && gouv) e.quartiersVie.evenement('cortege', grid.cells[gouv.c]);
@@ -360,7 +364,7 @@ toile.addEventListener('webglcontextrestored', () => { sauvegarder(); location.r
 
 // la roue des constructions (roue.js) : à l'appui long sur une case de votre île ; elle agit sur la case sans changer l'outil de la palette
 const roue = new Roue();
-const FAMILLES = { zones: ['🏘️', '#3f8f55'], reseaux: ['⚡', '#b8862a'], transport: ['🚉', '#3a74b8'], services: ['🏥', '#b84a46'], loisirs: ['🎭', '#7f55b5'], special: ['✨', '#b5558c'] }, GRIS = '#4a5260';
+const FAMILLES = { zones: ['🏘️', '#3f8f55'], reseaux: ['⚡', '#b8862a'], transport: ['🚉', '#3a74b8'], services: ['🏥', '#b84a46'], loisirs: ['🎭', '#7f55b5'], special: ['✨', '#b5558c'], merveilles: ['🏛️', '#a8842c'] }, GRIS = '#4a5260';
 function ouvrirRoue(p, doigt) {
   const cell = m && j && !$('.ecran.on') && e.pickCell(p.x, p.y); if (!cell || carte.cases[cell.i].ile !== j.id) return false;
   const C = carte.cases[cell.i], o = S.quartierEn(m, cell.i);
@@ -371,13 +375,13 @@ function ouvrirRoue(p, doigt) {
     { id: 'route', icone: '🛣️', nom: 'Route', info: (C.fleuve ? ROUTE.cout * 4 : ROUTE.cout) + ' €', raison: raisonRoute(C, o), couleur: GRIS },
     { id: 'demolir', icone: '🧨', nom: 'Démolir', raison: raisonDemolir(o), couleur: GRIS },
     ...Object.entries(CATEGORIES).map(([cat, nom]) => ({ id: cat, icone: FAMILLES[cat]?.[0] || '◆', nom, couleur: FAMILLES[cat]?.[1] || GRIS,
-      sous: Object.entries(TYPES).filter(([, T]) => T.cat === cat).map(([k, T]) => ({ id: k, icone: icone(k), nom: T.nom, info: fmt(T.cout) + ' €', image: apercu(k, 1, [], j.nom), raison: S.peutConstruire(m, j, k, cell.i), couleur: FAMILLES[cat]?.[1] || GRIS })) })),
+      sous: Object.entries(TYPES).filter(([k, T]) => T.cat === cat && visible(k)).map(([k, T]) => ({ id: k, icone: icone(k), nom: T.nom, info: fmt(T.cout) + ' €', image: apercu(k, 1, [], j.nom), raison: S.peutConstruire(m, j, k, cell.i), couleur: FAMILLES[cat]?.[1] || GRIS })) })),
   ];
   roue.ouvrir(p.x, p.y, doigt, entrees, (x) => { if (x.id === 'inspecter') inspecter(p); else agirSur(cell, TYPES[x.id] ? 'construire' : x.id, x.id); });
   return true;
 }
 const occupeTxt = (q) => q.occupe ? `<br><span class="mal">🚩 Occupé par ${q.occupe.par < 0 ? 'les envahisseurs' : esc(m.iles[q.occupe.par].nom)}</span>` : ''; // militaire (graphismes/ville/militaire.js : q.occupe = { par })
-const etatTxt = (q) => q.etat === 'actif' ? `niveau ${q.niveau}` : q.etat === 'chantier' ? `🏗️ chantier (${q.mois} mois)` : q.etat === 'friche' ? '<span class="mal">à l’abandon</span>' : '<span class="mal">en ruine</span>';
+const etatTxt = (q) => q.etat === 'actif' ? (TYPES[q.type].merveille ? 'achevée' : `niveau ${q.niveau}`) : q.etape ? etapeTxt(q) : q.etat === 'chantier' ? `🏗️ chantier (${q.mois} mois)` : q.etat === 'friche' ? '<span class="mal">à l’abandon</span>' : '<span class="mal">en ruine</span>';
 const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0.3).sort((a, b) => b[1] - a[1]); return l.length ? l.map(([g, x]) => `<span class="voisin ${VOISINAGE[g].mal ? 'mal' : 'bon'}" title="${VOISINAGE[g].desc}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${x.toFixed(1)}</span>`).join('') : '<small>Voisinage neutre</small>'; };
 
 // ── La palette ───────────────────────────────────────────────
@@ -387,7 +391,7 @@ function majPalette() {
   let desc = '', vue = ''; // (la description sans survol de l'outil choisi, et sa vignette : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
   let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
-    h += `<h3>${titre}</h3>`;
+    h += `<h3>${titre}</h3>`; if (cat === 'merveilles') { h += paletteMerveilles(outil.type); if (TYPES[outil.type]?.merveille) desc = descMerveille(outil.type); continue; }
     for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat) {
       const verrou = T.tech && !j.techs.includes(T.tech), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
       const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${T.fertile ? ' Sur terre fertile (calque « Fertilité »).' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;

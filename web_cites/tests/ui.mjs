@@ -114,6 +114,42 @@ if (process.argv[3] === 'ia') {
   await b.close(); srv.close(); process.exit(errs.length ? 1 : 0);
 }
 
+// ── Les merveilles : la palette (celles de l'île, en image, la course), le pont du Gard sur sa rivière, les étapes du chantier et leur
+// bouton, la fête quand elle est finie. node tests/ui.mjs [dossier] merveilles : ce bloc seulement.
+let merveilles;
+if (!process.argv[3] || process.argv[3] === 'merveilles') {
+  const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  await p.evaluate(OUTILS);
+  await p.evaluate(() => { document.querySelector('#aGraine').value = '77'; [...document.querySelectorAll('#choixIles button')].find(x => /Montpellier/.test(x.textContent)).click(); });
+  await p.waitForTimeout(1500);
+  const r = await p.evaluate(() => {
+    const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), o = {}, q = () => S.merveilleDe(j()), etat = () => hexa.ville.quartier(hexa.grid.cells[q().c]);
+    j().tresor = 900000; const a = M().iles.find(i => i.nom === 'Lyon'); a.tresor = 900000; S.construire(M(), a, 'millau', libre(a, c => !S.peutConstruire(M(), a, 'millau', c.i)));
+    window.cites.moisSuivant();
+    const l = [...document.querySelectorAll('#palette .merveille')]; o.palette = l.map(b => b.dataset.type).join() === 'pontdugard,millau,iter' && l.every(b => b.querySelector('img')) && l[2].disabled && !l[0].disabled; o.course = /Lyon/.test(l[1].textContent);
+    $('#palette [data-type="pontdugard"]').click(); o.desc = /rivière/.test($('#palette .desc').textContent);
+    const c = M().carte.iles[j().id].cases.find(c => !S.peutConstruire(M(), j(), 'pontdugard', c)); taper(c); o.pose = q()?.c === c && M().carte.cases[c].fleuve && etat()?.base === 'pontdugard' && etat().etat === 'chantier';
+    // de quoi nourrir le chantier : une route jusqu'à la ville, des centrales et des usines
+    const C = M().carte.cases, file = [c], de = new Map([[c, null]]); let but; while (file.length && but == null) { const k = file.shift(); for (const n of C[k].v) if (!de.has(n) && C[n].ile === j().id && (C[n].sol || C[n].fleuve)) { if (j()._t.serv.has(n)) { but = k; break; } if (!S.quartierEn(M(), n)) { de.set(n, k); file.push(n); } } } for (let k = but; k !== c && k != null; k = de.get(k)) S.poserRoute(M(), j(), k);
+    for (const t of ['energie', 'energie', 'energie', 'energie', 'energie', 'industrie', 'industrie', 'industrie', 'aqueduc']) { const n = libre(j(), x => j()._t.serv.has(x.i) || x.v.some(v => j()._t.serv.has(v))); if (n != null && !S.construire(M(), j(), t, n)) Object.assign(j().quartiers.at(-1), { etat: 'actif', mois: 0, niveau: 3 }); S.calculer(M(), j()); }
+    j().pop = 6000; S.calculer(M(), j()); $('#palette [data-outil="inspecter"]').click(); taper(c); o.fiche = document.querySelectorAll('#fiche .etapes div').length === 4 && $('#fiche [data-f="poursuivre"]').disabled;
+    q().mois = 1; window.cites.moisSuivant(); o.fini = q().mois === 0 && !$('#fiche [data-f="poursuivre"]').disabled; o.manque = q()._manque;
+    $('#fiche [data-f="poursuivre"]').click(); o.etape2 = q().etape === 2 && etat().etat === 'niveau1'; o.bouton = $('#fiche [data-f="poursuivre"]').offsetHeight >= 42;
+    hexa.rig.focus(hexa.grid.cells[c].x, hexa.grid.cells[c].z, 8); return o;
+  });
+  await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/merveilles-chantier.png` });
+  Object.assign(r, await p.evaluate(() => { const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], q = S.merveilleDe(j), o = {}; Object.assign(q, { etape: 4, mois: 1 }); document.querySelector('#fiche [data-f="fermer"]').click(); S.calculer(m, j); window.cites.moisSuivant();
+    o.achevee = q.etat === 'actif' && m.merveilles[0]?.type === 'pontdugard' && hexa.ville.quartier(hexa.grid.cells[q.c]).etat === 'niveau3'; o.eau = j.ratio.eau >= 1.09; o.fete = /à vous/.test(document.querySelector('.postale')?.textContent) && !!document.querySelector('.postale img');
+    o.camera = Math.hypot(hexa.rig.target.x - hexa.grid.cells[q.c].x, hexa.rig.target.z - hexa.grid.cells[q.c].z) < 4; return o; }));
+  await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/merveilles-achevee.png` });
+  for (const [k, v] of Object.entries(r)) if (k !== 'manque') ok(v, `merveilles : ${k} ${JSON.stringify(r)}`);
+  merveilles = r; await p.context().close();
+}
+if (process.argv[3] === 'merveilles') {
+  console.log(errs.length ? 'ÉCHEC ui (merveilles)' : 'OK  ui (merveilles)', JSON.stringify(merveilles), '\n' + errs.slice(0, 8).join('\n'));
+  await b.close(); srv.close(); process.exit(errs.length ? 1 : 0);
+}
+
 // ── Le mode militaire (option de l'accueil) : la base dans la palette, le recrutement, une défense (pose, fiche, amélioration, calque),
 // l'arbre militaire, la guerre et une mission qui part, le panneau Armée ; puis une partie de spectateur militaire (batailles, Puissance).
 // node tests/ui.mjs [dossier] militaire : ce bloc seulement.

@@ -15,18 +15,19 @@ const e = creerVille(document.getElementById('app'), g, { quality: 'ultra', regl
 e.ambiance.setHour(10.5); e.ambiance.speed = 0; e.weather.set('clair');
 for (const s of [e.ambient, e.clouds]) e.systems.splice(e.systems.indexOf(s), 1); e.clouds.mesh.visible = false; // (ni oiseaux, ni nuages, ni leur brume)
 
+const RIVIERE = g.cells.find(c => c.river && c.h >= 0 && c.h < 0.5 && !c.coast && !c.mont && [0, 1, 2].some(k => c.n[k]?.river && c.n[k + 3]?.river && c.n.filter(n => n?.river).length === 2 && c.n.every(n => n && Math.abs(n.h - c.h) < 0.05))); // (un pont géant : le fleuve va tout droit)
 const vues = window.vues = [], quoi = new Map(), ajouter = (nom, o) => { vues.push(nom); quoi.set(nom, o); };
 for (const [type, T] of Object.entries(TYPES)) {
   if (type === 'centre') { for (const v of ILES) if (v.cell && !v.decor) ajouter('centre__ville_' + slugVille(v.nom), { type, niveau: 3, specs: [], cell: v.cell }); continue; }
   const S = specialitesDe(type).map(s => s.id);
-  for (let n = 1; n <= 3; n++) ajouter(`${type}_n${n}`, { type, niveau: n, specs: [], cote: !!T.cote });
+  for (let n = T.merveille ? 3 : 1; n <= 3; n++) ajouter(`${type}_n${n}`, { type, niveau: n, specs: [], cote: !!T.cote, ...(T.enjambe && { cell: RIVIERE }) });
   S.forEach((a, i) => { ajouter(`${type}__${a}`, { type, niveau: 3, specs: [a], cote: !!T.cote }); for (const b of S.slice(i + 1)) ajouter(`${type}__${a}__${b}`, { type, niveau: 3, specs: [a, b], cote: !!T.cote }); });
 }
 // un pré plat loin des villes ; et une côte dont la mer est au sud, face à la caméra
 const plat = (c, r) => g.within(c, r).every(n => n.h >= 0 && !n.mont && !n.river && n.h === c.h && !n.lava), loin = (c, d) => ILES.every(v => !v.cell || Math.hypot(v.cell.x - c.x, v.cell.z - c.z) > d);
 const PRE = g.cells.find(c => c.h >= 0 && !c.mont && !c.river && !c.coast && ['grass', 'meadow'].includes(c.biome) && loin(c, 9) && plat(c, 2)) || g.cells.find(c => c.h >= 0 && !c.mont && !c.river && !c.coast && loin(c, 4) && plat(c, 1));
 const mer = (n) => !n || n.h < 0, COTE = g.cells.filter(c => c.h >= 0 && c.coast && !c.mont && !c.river && loin(c, 8) && mer(c.n[1]) && mer(c.n[2]) && c.n.filter(mer).length <= 3 && [3, 4, 5, 0].filter(k => !mer(c.n[k]) && Math.abs(c.n[k].h - c.h) < 0.05).length >= 3)[0];
-const autour = new Set([PRE, COTE].flatMap(c => g.within(c, 2))); for (const c of autour) { c.reserve = true; e.vegetation.clearCell(c); } e.vegetation.rebuild(); // (dégagé : les hautes herbes cachaient le quartier)
+const autour = new Set([PRE, COTE, RIVIERE].flatMap(c => g.within(c, 2))); for (const c of autour) { c.reserve = true; e.vegetation.clearCell(c); } e.vegetation.rebuild(); // (dégagé : les hautes herbes cachaient le quartier)
 installerModeles(e, ILES, { graine: 'apercus' });
 for (const c of autour) c.reserve = false;
 const image = () => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
