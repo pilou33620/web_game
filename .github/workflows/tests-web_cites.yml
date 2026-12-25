@@ -13,10 +13,17 @@ permissions:
 
 jobs:
   test:
+    name: test (${{ matrix.nom }})
     strategy:
       fail-fast: false
       matrix:
-        test: [jeu, tuto, ui]
+        include: # (l'interface en quatre parties : d'un bloc, elle prenait jusqu'à 80 min)
+          - { nom: jeu, test: jeu }
+          - { nom: tuto, test: tuto }
+          - { nom: ui-bureau, test: ui, blocs: bureau }
+          - { nom: ui-militaire, test: ui, blocs: militaire }
+          - { nom: ui-ia, test: ui, blocs: "ia,merveilles,spectateur" }
+          - { nom: ui-tablette, test: ui, blocs: "banc,tablette" }
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -29,12 +36,12 @@ jobs:
           node-version: 22
       - name: Playwright et Chromium
         run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
-      - name: node tests/${{ matrix.test }}.mjs
-        run: mkdir -p captures && node tests/${{ matrix.test }}.mjs captures
+      - name: node tests/${{ matrix.test }}.mjs ${{ matrix.blocs }}
+        run: mkdir -p captures && node tests/${{ matrix.test }}.mjs captures ${{ matrix.blocs }}
       - name: Captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: captures-${{ matrix.test }}
+          name: captures-${{ matrix.nom }}
           path: web_cites/captures
           if-no-files-found: ignore

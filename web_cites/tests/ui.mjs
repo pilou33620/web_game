@@ -2,7 +2,7 @@
 // ferry, train, bus et tram, gestion des transports, météo, politique (lois, opinion, élection), le mode militaire, menu Graphismes, trois emplacements de sauvegarde, le mode spectateur, le test des performances (premier lancement passé,
 // puis relancé du menu et appliqué), puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
 // (?banc=non : sans réglage enregistré, le jeu ferait d'abord le test des performances)
-//   node tests/ui.mjs [dossier des captures]
+//   node tests/ui.mjs [dossier des captures] [blocs]   (blocs : tous, ou par exemple banc,tablette ; GitHub en joue plusieurs à la fois)
 import { createRequire } from 'module';
 import { createServer } from 'http';
 import { readFile } from 'fs/promises';
@@ -10,6 +10,8 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
+const BLOCS = ['ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
 await new Promise(ok => srv.listen(0, ok));
@@ -21,7 +23,7 @@ const ouvrir = async (options, banc = false) => { // banc : sans ?banc=non, jusq
   p.on('pageerror', e => errs.push(String(e.stack || e)));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   p.on('dialog', d => d.accept());
-  await p.goto(banc ? URL_JEU : URL_JEU + '?banc=non'); await p.waitForSelector(banc ? '#banc.on' : '#choixIles button', { timeout: 120000 });
+  await p.goto(banc ? URL_JEU : URL_JEU + '?banc=non'); await p.waitForSelector(banc ? '#banc.on' : '#choixIles button', { timeout: 300000 }); // (le chargement compile tout sans GPU : 2 min et plus sur une machine lente de GitHub)
   return p;
 };
 // un toucher (ou un clic) simulé sur la case c : l'événement 'tap' du moteur, aux coordonnées de la case à l'écran
@@ -36,9 +38,8 @@ const OUTILS = () => {
 
 // ── Les IA des îles : le conseiller (3 conseils, choix du style), l'onglet Commerce (dirigeant, agenda), le panneau « ce que pense l'île »,
 // le spectateur (dirigeants au classement). Vaut avec ou sans les IA de décision (replis : besoins, agenda du dirigeant).
-// node tests/ui.mjs [dossier] ia : ce bloc seulement.
 let ia;
-if (!process.argv[3] || process.argv[3] === 'ia') {
+if (joue('ia')) {
   const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
   await p.evaluate(OUTILS);
   const acc = await p.evaluate(() => { const t = () => document.querySelector('#aDiffTxt').textContent, $ = (s) => document.querySelector(s), n = t();
@@ -109,15 +110,11 @@ if (!process.argv[3] || process.argv[3] === 'ia') {
   ia = { ...r, commerce: c, spectateur: sp };
   await s.context().close();
 }
-if (process.argv[3] === 'ia') {
-  console.log(errs.length ? 'ÉCHEC ui (ia)' : 'OK  ui (ia)', JSON.stringify(ia), '\n' + errs.slice(0, 8).join('\n'));
-  await b.close(); srv.close(); process.exit(errs.length ? 1 : 0);
-}
 
 // ── Les merveilles : la palette (celles de l'île, en image, la course), le pont du Gard sur sa rivière, les étapes du chantier et leur
-// bouton, la fête quand elle est finie. node tests/ui.mjs [dossier] merveilles : ce bloc seulement.
+// bouton, la fête quand elle est finie.
 let merveilles;
-if (!process.argv[3] || process.argv[3] === 'merveilles') {
+if (joue('merveilles')) {
   const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
   await p.evaluate(OUTILS);
   await p.evaluate(() => { document.querySelector('#aGraine').value = '77'; [...document.querySelectorAll('#choixIles button')].find(x => /Montpellier/.test(x.textContent)).click(); });
@@ -145,16 +142,11 @@ if (!process.argv[3] || process.argv[3] === 'merveilles') {
   for (const [k, v] of Object.entries(r)) if (k !== 'manque') ok(v, `merveilles : ${k} ${JSON.stringify(r)}`);
   merveilles = r; await p.context().close();
 }
-if (process.argv[3] === 'merveilles') {
-  console.log(errs.length ? 'ÉCHEC ui (merveilles)' : 'OK  ui (merveilles)', JSON.stringify(merveilles), '\n' + errs.slice(0, 8).join('\n'));
-  await b.close(); srv.close(); process.exit(errs.length ? 1 : 0);
-}
 
 // ── Le mode militaire (option de l'accueil) : la base dans la palette, le recrutement, une défense (pose, fiche, amélioration, calque),
 // l'arbre militaire, la guerre et une mission qui part, le panneau Armée ; puis une partie de spectateur militaire (batailles, Puissance).
-// node tests/ui.mjs [dossier] militaire : ce bloc seulement.
 let militaire;
-if (process.argv[3] !== 'ia') {
+if (joue('militaire')) {
   const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
   await p.evaluate(OUTILS);
   const accueil = await p.evaluate(() => { const c = document.querySelector('#aMilitaire'); c.checked = true; return !!c && /Mode militaire/.test(c.parentElement.textContent); });
@@ -230,8 +222,134 @@ if (process.argv[3] !== 'ia') {
   militaire = { ...r, spectateur: sp };
   await s.context().close();
 }
-if (process.argv[3] === 'militaire') {
-  console.log(errs.length ? 'ÉCHEC ui (militaire)' : 'OK  ui (militaire)', JSON.stringify(militaire), '\n' + errs.slice(0, 8).join('\n'));
+
+// ── Le mode spectateur : les IA jouent entre elles ───────────
+// lancé de l'accueil (durée, graine) : classement et journal de l'archipel, outils cachés, la visite de la caméra change d'île, un geste la
+// rend libre, « Reprendre la visite » la relance, une île du classement y emmène ; pas de sauvegarde ; podium à la fin (durée forcée), relancer.
+let spect;
+if (joue('spectateur')) {
+  const s = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  await s.evaluate(OUTILS);
+  await s.evaluate(() => { document.querySelector('#aGraine').value = '777'; document.querySelector('#aDuree').value = '10'; document.querySelector('#aSpectateur').click(); });
+  await s.waitForTimeout(1500);
+  const r = await s.evaluate(() => {
+    const { monde: m } = window.cites, $ = (x) => document.querySelector(x), cache = (x) => !$(x) || getComputedStyle($(x)).display === 'none';
+    for (let k = 0; k < 6; k++) window.cites.moisSuivant();
+    const iles = new Set(m.journal.filter(x => m.iles[x.ile]).map(x => x.ile));
+    return { joueur: m.joueur, fin: m.fin, graine: m.graine, ia: m.iles.every(i => i.ia), lignes: document.querySelectorAll('#contenu [data-aller]').length, journal: /Journal de l’archipel/.test($('#contenu').textContent) && iles.size,
+      cache: ['#palette', '#onglets', '#pTresor', '#pRCI', '#bAnnuler', '#sCalque', '#conseil'].every(cache), vitesses: document.querySelectorAll('#barre [data-v]').length === 4 && !cache('#barre [data-v="3"]'),
+      sauvegarde: localStorage.getItem('web_cites:partie'), visite: window.cites.visite, ile: window.cites.ileVue };
+  });
+  ok(r.joueur === null && r.ia && r.fin === 120 && r.graine === 777, 'spectateur : lancé de l’accueil ' + JSON.stringify(r));
+  ok(r.lignes === 13 && r.journal >= 3, 'spectateur : classement et journal de plusieurs îles ' + JSON.stringify(r));
+  ok(r.cache && r.vitesses, 'spectateur : outils cachés, vitesses là ' + JSON.stringify(r));
+  ok(r.sauvegarde === null, 'spectateur : pas de sauvegarde');
+  await s.waitForFunction((i) => window.cites.ileVue !== i, r.ile, { timeout: 120000 }).catch(() => errs.push('spectateur : la visite ne change pas d’île'));
+  await s.waitForTimeout(2500); await s.screenshot({ path: `${out}/ui-spectateur.png` });
+  const v = await s.evaluate(async () => {
+    const $ = (x) => document.querySelector(x), o = { change: window.cites.ileVue !== 0 };
+    hexa.renderer.domElement.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, bubbles: true }));
+    o.libre = !window.cites.visite && !$('#bVisite').disabled;
+    $('#bVisite').click(); o.relance = window.cites.visite && $('#bVisite').disabled;
+    hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 600, clientY: 400, bubbles: true }));
+    hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 600, clientY: 400, bubbles: true }));
+    o.toucher = !window.cites.visite;
+    const b = [...document.querySelectorAll('#contenu [data-aller]')].at(-1), id = Number(b.dataset.aller), c = hexa.grid.cells[window.cites.monde.carte.iles[id].centre];
+    b.click(); o.aller = window.cites.ileVue === id && Math.hypot(hexa.rig.target.x - c.x, hexa.rig.target.z - c.z - 2) < 0.5;
+    o.tap = (window.taper(window.cites.monde.iles[id].quartiers[0].c), !$('#fiche').classList.contains('on'));
+    const m = window.cites.monde; m.fin = m.mois + 1; window.cites.moisSuivant();
+    o.podium = $('#fin').classList.contains('on') && /podium/.test($('#finTexte').textContent) && $('#finTexte').querySelectorAll('tr').length === 4 && !!$('#pRelancer') && !$('#fContinuer').offsetParent;
+    return o;
+  });
+  await s.waitForTimeout(800); await s.screenshot({ path: `${out}/ui-spectateur-podium.png` });
+  const rel = await s.evaluate(() => { document.querySelector('#pRelancer').click(); const m = window.cites.monde; return { mois: m.mois, fin: m.fin, joueur: m.joueur, ferme: !document.querySelector('#fin').classList.contains('on'), visite: window.cites.visite }; });
+  for (const [k, x] of Object.entries(v)) ok(x, `spectateur : ${k} (${JSON.stringify(v)})`);
+  ok(rel.mois === 0 && rel.fin === 1 + 6 && rel.joueur === null && rel.ferme && rel.visite, 'spectateur : relancer ' + JSON.stringify(rel));
+  await s.evaluate(() => { window.cites.moisSuivant(); document.querySelector('#bMenu').click(); });
+  ok(await s.evaluate(() => !document.querySelector('#mSauvegardes [data-sauver]') && localStorage.getItem('web_cites:partie') === null), 'spectateur : rien à sauver depuis le menu');
+  spect = { ...r, ...v, relancer: rel };
+  await s.context().close();
+}
+
+// ── Le test des performances : au premier lancement (rien d'enregistré), jusqu'au bout : le choix est enregistré, « Continuer » ;
+// relancé du menu : « Passer » garde les réglages, « Appliquer » prend le choix proposé. (Sans carte graphique, les images/s sont très
+// basses : le test s'arrête après Basse, en quelques secondes, et choisit Basse.)
+if (joue('banc')) {
+  const t = await ouvrir({ viewport: { width: 1280, height: 800 } }, true), G = () => t.evaluate(() => JSON.parse(localStorage.getItem('web_cites:graphismes')));
+  const resultat = async () => { await t.waitForSelector('#bancFin:not([hidden])', { timeout: 120000 }); return t.evaluate(() => ({ ...window.banc, garder: !document.querySelector('#bGarder').hidden, lignes: document.querySelectorAll('#bancTable tr').length, texte: document.querySelector('#bancChoix').textContent })); };
+  const accueil = async () => { await t.waitForSelector('#choixIles button', { timeout: 120000 }); await t.waitForFunction(() => !localStorage.getItem('web_cites:demarrage'), null, { timeout: 120000 }); }; // (rechargé avant ses 10 premières images, le jeu croit à un plantage et baisse les graphismes)
+  const premier = await resultat();
+  ok(premier.choix && !premier.garder && premier.lignes === 5 && /Recommandé/.test(premier.texte) && (await G()).preset === premier.choix, 'test des performances au premier lancement : ' + JSON.stringify(premier));
+  await t.click('#bAppliquer'); await accueil();
+  ok(!(await t.evaluate(() => document.querySelector('#banc').classList.contains('on'))), 'test des performances : pas relancé');
+  const menu = () => t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gBanc').click(); });
+  await t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gPresets [data-preset="ultra"]').click(); });
+  await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 });
+  await t.evaluate(() => document.querySelector('#bPasser').click()); await accueil();
+  ok((await G()).preset === 'ultra', 'test des performances passé : réglages gardés ' + JSON.stringify(await G()));
+  await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 }); await t.screenshot({ path: `${out}/ui-banc.png` });
+  const res = await resultat();
+  ok(res.choix && res.garder && /Vos réglages : Ultra/.test(res.texte), 'test des performances depuis le menu : ' + JSON.stringify(res));
+  await t.screenshot({ path: `${out}/ui-banc-resultat.png` });
+  await t.click('#bAppliquer'); await accueil();
+  const charge = await t.evaluate(async (c) => { const { QUALITY } = await import('/graphismes/engine/Engine.js'); return hexa.q.textures === QUALITY[c].textures && hexa.q.dpr === QUALITY[c].dpr; }, res.choix);
+  ok((await G()).preset === res.choix && charge, 'test des performances : appliqué et chargé ' + JSON.stringify(await G()));
+  await t.context().close();
+}
+
+// ── Tablette : portrait puis paysage, au doigt ───────────────
+if (joue('tablette')) for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage', { ...devices['iPad (gen 7)'], viewport: { width: 1180, height: 820 } }]]) {
+  const t = await ouvrir(options);
+  await t.evaluate(OUTILS);
+  await t.evaluate(() => document.querySelector('#choixIles button:nth-child(9)').click()); await t.waitForTimeout(1500);
+  const r = await t.evaluate(async () => {
+    const $ = (s) => document.querySelector(s), r = {}, vu = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).display !== 'none'; };
+    const m = window.cites.monde, j = m.iles[m.joueur];
+    r.grosBoutons = Math.min(...[...document.querySelectorAll('#palette button, #barre button')].filter(vu).map(x => x.getBoundingClientRect().height)) >= 40;
+    r.coarse = matchMedia('(pointer: coarse)').matches;
+    r.panneaux = innerWidth < 900 ? vu($('#palette')) && !vu($('#cote')) : vu($('#palette')) && vu($('#cote'));
+    if (innerWidth < 900) { $('#bCote').click(); r.bascule = vu($('#cote')) && !vu($('#palette')); $('#bPalette').click(); r.bascule &&= vu($('#palette')) && !vu($('#cote')); }
+    $('#tPalette').click(); r.languette = !vu($('#palette')) && $('#tPalette').textContent === '›'; $('#tPalette').click(); r.languette &&= vu($('#palette')) && $('#tPalette').textContent === '‹'; // (la languette au bord replie et déplie)
+    // toucher = l'outil : une route au doigt
+    $('#palette [data-outil="route"]').click();
+    const c = libre(j); taper(c, 'touch'); r.route = window.cites.monde.iles[m.joueur].routes.includes(c); r.bulle = getComputedStyle($('#bulle')).display === 'block';
+    // appui long = la roue des constructions (rien n'est bâti) ; lâchée sur place, elle reste : « Inspecter » ouvre la fiche
+    $('#palette [data-type="residentiel"]').click();
+    const ecran = (c) => { const cell = hexa.grid.cells[c], v = hexa.camera.position.clone().set(cell.x, cell.h, cell.z).project(hexa.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
+    const toile = hexa.renderer.domElement, nb = () => window.cites.monde.iles[m.joueur].quartiers.length, n = nb(), dort = (ms) => new Promise(f => setTimeout(f, ms));
+    const ev = (type, x, y, cible = toile) => cible.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, bubbles: true }));
+    const centreDe = (s) => { const b = $(s).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    let [x, y] = ecran(j.quartiers[0].c);
+    ev('pointerdown', x, y); await dort(1200); ev('pointerup', x, y);
+    r.roue = window.cites.roue.ouverte && document.querySelectorAll('#roue [data-roue]').length >= 9 && nb() === n;
+    $('#roue [data-roue="inspecter"]').click();
+    r.appuiLong = $('#fiche').classList.contains('on') && !window.cites.roue.ouverte && nb() === n;
+    $('#fiche [data-f="fermer"]').click();
+    // glisser : appui long sur une case libre, le doigt glisse sur « Zones » puis sur le quartier résidentiel, et lâche : le chantier part
+    const { S } = window.cites, C = m.carte.cases, libreR = j.quartiers.flatMap(q => C[q.c].v).find(k => !S.peutConstruire(m, j, 'residentiel', k));
+    [x, y] = ecran(libreR); ev('pointerdown', x, y); await dort(1200);
+    ev('pointermove', ...centreDe('#roue [data-roue="zones"]'));
+    const [rx, ry] = centreDe('#roue [data-roue="residentiel"]'); ev('pointermove', rx, ry); ev('pointerup', rx, ry);
+    r.glisser = nb() === n + 1 && j.quartiers.at(-1).type === 'residentiel' && j.quartiers.at(-1).c === libreR && !window.cites.roue.ouverte;
+    window.cites.annuler(); // (le quartier en moins : la suite du test comme avant)
+    // la bulle de caméra reste accessible (rien par-dessus)
+    const bc = $('.bulle-cam').getBoundingClientRect(), dessus = document.elementFromPoint(bc.x + bc.width / 2, bc.y + bc.height / 2);
+    r.bulleCam = !!dessus?.closest('.bulle-cam');
+    // le menu Graphismes au doigt : de grands boutons
+    $('#bMenu').click(); $('#mGraphismes').click();
+    r.graphismes = Math.min(...[...document.querySelectorAll('#graphismes button')].filter(vu).map(x => x.getBoundingClientRect().height)) >= 40;
+    $('#gFermer').click(); $('#mReprendre').click();
+    return r;
+  });
+  for (const [k, v] of Object.entries(r)) ok(v, `tablette ${nom} : ${k} (${JSON.stringify(r)})`);
+  await t.waitForTimeout(1000); await t.screenshot({ path: `${out}/ui-tablette-${nom}.png` });
+  await t.evaluate(() => { document.querySelector('#fiche [data-f="fermer"]')?.click(); document.querySelector('#bCote')?.click(); document.querySelector('#onglets [data-onglet="budget"]').click(); });
+  await t.waitForTimeout(800); await t.screenshot({ path: `${out}/ui-tablette-${nom}-budget.png` });
+  await t.context().close();
+}
+
+if (!joue('bureau')) {
+  console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', blocs.join(','), JSON.stringify({ ia, merveilles, militaire, spect }), '\n' + errs.slice(0, 8).join('\n'));
   await b.close(); srv.close(); process.exit(errs.length ? 1 : 0);
 }
 
@@ -542,131 +660,6 @@ ok(apres.saison, `chargement : la saison du moteur est celle de la partie (mois 
 ok(apres.mois === avant.mois && apres.quartiers === avant.quartiers && apres.graine === 12345 && apres.diff === 'difficile', `chargement de l’emplacement 2 : ${JSON.stringify(apres)} (attendu ${JSON.stringify(avant)})`);
 ok(!apres.conseil && !apres.case, 'conseiller toujours coupé après rechargement');
 await p.context().close();
-
-// ── Le mode spectateur : les IA jouent entre elles ───────────
-// lancé de l'accueil (durée, graine) : classement et journal de l'archipel, outils cachés, la visite de la caméra change d'île, un geste la
-// rend libre, « Reprendre la visite » la relance, une île du classement y emmène ; pas de sauvegarde ; podium à la fin (durée forcée), relancer.
-let spect;
-{
-  const s = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
-  await s.evaluate(OUTILS);
-  await s.evaluate(() => { document.querySelector('#aGraine').value = '777'; document.querySelector('#aDuree').value = '10'; document.querySelector('#aSpectateur').click(); });
-  await s.waitForTimeout(1500);
-  const r = await s.evaluate(() => {
-    const { monde: m } = window.cites, $ = (x) => document.querySelector(x), cache = (x) => !$(x) || getComputedStyle($(x)).display === 'none';
-    for (let k = 0; k < 6; k++) window.cites.moisSuivant();
-    const iles = new Set(m.journal.filter(x => m.iles[x.ile]).map(x => x.ile));
-    return { joueur: m.joueur, fin: m.fin, graine: m.graine, ia: m.iles.every(i => i.ia), lignes: document.querySelectorAll('#contenu [data-aller]').length, journal: /Journal de l’archipel/.test($('#contenu').textContent) && iles.size,
-      cache: ['#palette', '#onglets', '#pTresor', '#pRCI', '#bAnnuler', '#sCalque', '#conseil'].every(cache), vitesses: document.querySelectorAll('#barre [data-v]').length === 4 && !cache('#barre [data-v="3"]'),
-      sauvegarde: localStorage.getItem('web_cites:partie'), visite: window.cites.visite, ile: window.cites.ileVue };
-  });
-  ok(r.joueur === null && r.ia && r.fin === 120 && r.graine === 777, 'spectateur : lancé de l’accueil ' + JSON.stringify(r));
-  ok(r.lignes === 13 && r.journal >= 3, 'spectateur : classement et journal de plusieurs îles ' + JSON.stringify(r));
-  ok(r.cache && r.vitesses, 'spectateur : outils cachés, vitesses là ' + JSON.stringify(r));
-  ok(r.sauvegarde === null, 'spectateur : pas de sauvegarde');
-  await s.waitForFunction((i) => window.cites.ileVue !== i, r.ile, { timeout: 120000 }).catch(() => errs.push('spectateur : la visite ne change pas d’île'));
-  await s.waitForTimeout(2500); await s.screenshot({ path: `${out}/ui-spectateur.png` });
-  const v = await s.evaluate(async () => {
-    const $ = (x) => document.querySelector(x), o = { change: window.cites.ileVue !== 0 };
-    hexa.renderer.domElement.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, bubbles: true }));
-    o.libre = !window.cites.visite && !$('#bVisite').disabled;
-    $('#bVisite').click(); o.relance = window.cites.visite && $('#bVisite').disabled;
-    hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 600, clientY: 400, bubbles: true }));
-    hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 600, clientY: 400, bubbles: true }));
-    o.toucher = !window.cites.visite;
-    const b = [...document.querySelectorAll('#contenu [data-aller]')].at(-1), id = Number(b.dataset.aller), c = hexa.grid.cells[window.cites.monde.carte.iles[id].centre];
-    b.click(); o.aller = window.cites.ileVue === id && Math.hypot(hexa.rig.target.x - c.x, hexa.rig.target.z - c.z - 2) < 0.5;
-    o.tap = (window.taper(window.cites.monde.iles[id].quartiers[0].c), !$('#fiche').classList.contains('on'));
-    const m = window.cites.monde; m.fin = m.mois + 1; window.cites.moisSuivant();
-    o.podium = $('#fin').classList.contains('on') && /podium/.test($('#finTexte').textContent) && $('#finTexte').querySelectorAll('tr').length === 4 && !!$('#pRelancer') && !$('#fContinuer').offsetParent;
-    return o;
-  });
-  await s.waitForTimeout(800); await s.screenshot({ path: `${out}/ui-spectateur-podium.png` });
-  const rel = await s.evaluate(() => { document.querySelector('#pRelancer').click(); const m = window.cites.monde; return { mois: m.mois, fin: m.fin, joueur: m.joueur, ferme: !document.querySelector('#fin').classList.contains('on'), visite: window.cites.visite }; });
-  for (const [k, x] of Object.entries(v)) ok(x, `spectateur : ${k} (${JSON.stringify(v)})`);
-  ok(rel.mois === 0 && rel.fin === 1 + 6 && rel.joueur === null && rel.ferme && rel.visite, 'spectateur : relancer ' + JSON.stringify(rel));
-  await s.evaluate(() => { window.cites.moisSuivant(); document.querySelector('#bMenu').click(); });
-  ok(await s.evaluate(() => !document.querySelector('#mSauvegardes [data-sauver]') && localStorage.getItem('web_cites:partie') === null), 'spectateur : rien à sauver depuis le menu');
-  spect = { ...r, ...v, relancer: rel };
-  await s.context().close();
-}
-
-// ── Le test des performances : au premier lancement (rien d'enregistré), jusqu'au bout : le choix est enregistré, « Continuer » ;
-// relancé du menu : « Passer » garde les réglages, « Appliquer » prend le choix proposé. (Sans carte graphique, les images/s sont très
-// basses : le test s'arrête après Basse, en quelques secondes, et choisit Basse.)
-{
-  const t = await ouvrir({ viewport: { width: 1280, height: 800 } }, true), G = () => t.evaluate(() => JSON.parse(localStorage.getItem('web_cites:graphismes')));
-  const resultat = async () => { await t.waitForSelector('#bancFin:not([hidden])', { timeout: 120000 }); return t.evaluate(() => ({ ...window.banc, garder: !document.querySelector('#bGarder').hidden, lignes: document.querySelectorAll('#bancTable tr').length, texte: document.querySelector('#bancChoix').textContent })); };
-  const accueil = async () => { await t.waitForSelector('#choixIles button', { timeout: 120000 }); await t.waitForFunction(() => !localStorage.getItem('web_cites:demarrage'), null, { timeout: 120000 }); }; // (rechargé avant ses 10 premières images, le jeu croit à un plantage et baisse les graphismes)
-  const premier = await resultat();
-  ok(premier.choix && !premier.garder && premier.lignes === 5 && /Recommandé/.test(premier.texte) && (await G()).preset === premier.choix, 'test des performances au premier lancement : ' + JSON.stringify(premier));
-  await t.click('#bAppliquer'); await accueil();
-  ok(!(await t.evaluate(() => document.querySelector('#banc').classList.contains('on'))), 'test des performances : pas relancé');
-  const menu = () => t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gBanc').click(); });
-  await t.evaluate(() => { document.querySelector('#aGraphismes').click(); document.querySelector('#gPresets [data-preset="ultra"]').click(); });
-  await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 });
-  await t.evaluate(() => document.querySelector('#bPasser').click()); await accueil();
-  ok((await G()).preset === 'ultra', 'test des performances passé : réglages gardés ' + JSON.stringify(await G()));
-  await menu(); await t.waitForSelector('#banc.on', { timeout: 120000 }); await t.screenshot({ path: `${out}/ui-banc.png` });
-  const res = await resultat();
-  ok(res.choix && res.garder && /Vos réglages : Ultra/.test(res.texte), 'test des performances depuis le menu : ' + JSON.stringify(res));
-  await t.screenshot({ path: `${out}/ui-banc-resultat.png` });
-  await t.click('#bAppliquer'); await accueil();
-  const charge = await t.evaluate(async (c) => { const { QUALITY } = await import('/graphismes/engine/Engine.js'); return hexa.q.textures === QUALITY[c].textures && hexa.q.dpr === QUALITY[c].dpr; }, res.choix);
-  ok((await G()).preset === res.choix && charge, 'test des performances : appliqué et chargé ' + JSON.stringify(await G()));
-  await t.context().close();
-}
-
-// ── Tablette : portrait puis paysage, au doigt ───────────────
-for (const [nom, options] of [['portrait', devices['iPad (gen 7)']], ['paysage', { ...devices['iPad (gen 7)'], viewport: { width: 1180, height: 820 } }]]) {
-  const t = await ouvrir(options);
-  await t.evaluate(OUTILS);
-  await t.evaluate(() => document.querySelector('#choixIles button:nth-child(9)').click()); await t.waitForTimeout(1500);
-  const r = await t.evaluate(async () => {
-    const $ = (s) => document.querySelector(s), r = {}, vu = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).display !== 'none'; };
-    const m = window.cites.monde, j = m.iles[m.joueur];
-    r.grosBoutons = Math.min(...[...document.querySelectorAll('#palette button, #barre button')].filter(vu).map(x => x.getBoundingClientRect().height)) >= 40;
-    r.coarse = matchMedia('(pointer: coarse)').matches;
-    r.panneaux = innerWidth < 900 ? vu($('#palette')) && !vu($('#cote')) : vu($('#palette')) && vu($('#cote'));
-    if (innerWidth < 900) { $('#bCote').click(); r.bascule = vu($('#cote')) && !vu($('#palette')); $('#bPalette').click(); r.bascule &&= vu($('#palette')) && !vu($('#cote')); }
-    $('#tPalette').click(); r.languette = !vu($('#palette')) && $('#tPalette').textContent === '›'; $('#tPalette').click(); r.languette &&= vu($('#palette')) && $('#tPalette').textContent === '‹'; // (la languette au bord replie et déplie)
-    // toucher = l'outil : une route au doigt
-    $('#palette [data-outil="route"]').click();
-    const c = libre(j); taper(c, 'touch'); r.route = window.cites.monde.iles[m.joueur].routes.includes(c); r.bulle = getComputedStyle($('#bulle')).display === 'block';
-    // appui long = la roue des constructions (rien n'est bâti) ; lâchée sur place, elle reste : « Inspecter » ouvre la fiche
-    $('#palette [data-type="residentiel"]').click();
-    const ecran = (c) => { const cell = hexa.grid.cells[c], v = hexa.camera.position.clone().set(cell.x, cell.h, cell.z).project(hexa.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
-    const toile = hexa.renderer.domElement, nb = () => window.cites.monde.iles[m.joueur].quartiers.length, n = nb(), dort = (ms) => new Promise(f => setTimeout(f, ms));
-    const ev = (type, x, y, cible = toile) => cible.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, bubbles: true }));
-    const centreDe = (s) => { const b = $(s).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
-    let [x, y] = ecran(j.quartiers[0].c);
-    ev('pointerdown', x, y); await dort(1200); ev('pointerup', x, y);
-    r.roue = window.cites.roue.ouverte && document.querySelectorAll('#roue [data-roue]').length >= 9 && nb() === n;
-    $('#roue [data-roue="inspecter"]').click();
-    r.appuiLong = $('#fiche').classList.contains('on') && !window.cites.roue.ouverte && nb() === n;
-    $('#fiche [data-f="fermer"]').click();
-    // glisser : appui long sur une case libre, le doigt glisse sur « Zones » puis sur le quartier résidentiel, et lâche : le chantier part
-    const { S } = window.cites, C = m.carte.cases, libreR = j.quartiers.flatMap(q => C[q.c].v).find(k => !S.peutConstruire(m, j, 'residentiel', k));
-    [x, y] = ecran(libreR); ev('pointerdown', x, y); await dort(1200);
-    ev('pointermove', ...centreDe('#roue [data-roue="zones"]'));
-    const [rx, ry] = centreDe('#roue [data-roue="residentiel"]'); ev('pointermove', rx, ry); ev('pointerup', rx, ry);
-    r.glisser = nb() === n + 1 && j.quartiers.at(-1).type === 'residentiel' && j.quartiers.at(-1).c === libreR && !window.cites.roue.ouverte;
-    window.cites.annuler(); // (le quartier en moins : la suite du test comme avant)
-    // la bulle de caméra reste accessible (rien par-dessus)
-    const bc = $('.bulle-cam').getBoundingClientRect(), dessus = document.elementFromPoint(bc.x + bc.width / 2, bc.y + bc.height / 2);
-    r.bulleCam = !!dessus?.closest('.bulle-cam');
-    // le menu Graphismes au doigt : de grands boutons
-    $('#bMenu').click(); $('#mGraphismes').click();
-    r.graphismes = Math.min(...[...document.querySelectorAll('#graphismes button')].filter(vu).map(x => x.getBoundingClientRect().height)) >= 40;
-    $('#gFermer').click(); $('#mReprendre').click();
-    return r;
-  });
-  for (const [k, v] of Object.entries(r)) ok(v, `tablette ${nom} : ${k} (${JSON.stringify(r)})`);
-  await t.waitForTimeout(1000); await t.screenshot({ path: `${out}/ui-tablette-${nom}.png` });
-  await t.evaluate(() => { document.querySelector('#fiche [data-f="fermer"]')?.click(); document.querySelector('#bCote')?.click(); document.querySelector('#onglets [data-onglet="budget"]').click(); });
-  await t.waitForTimeout(800); await t.screenshot({ path: `${out}/ui-tablette-${nom}-budget.png` });
-  await t.context().close();
-}
 
 console.log(errs.length ? 'ÉCHEC ui' : 'OK  ui', JSON.stringify({ debut, annul, gestion, ferry, graph, apres, spect, militaire, ia }), '\n' + errs.slice(0, 8).join('\n'));
 await b.close(); srv.close();
