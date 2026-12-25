@@ -134,6 +134,10 @@
   .jaugeOp { position: relative; height: 14px; border-radius: 7px; background: var(--fond2); overflow: hidden; margin: 2px 0 4px; }
   .jaugeOp b { position: absolute; left: 0; top: 0; bottom: 0; } .jaugeOp i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--txt); }
   .causes td { padding-top: 3px; } .causes td[colspan] { text-align: left; padding-top: 0; white-space: normal; }
+  #contenu :is([data-evacuer], [data-exercice], [data-aider], [data-risques]) { min-height: 42px; min-width: 108px; flex: none; } #pAlertes .evac { min-height: 42px; border-color: var(--or); }
+  .sec { flex-wrap: nowrap; } .sec > :first-child { flex: 1; }
+  #legende { left: calc((var(--sl) + 100vw - var(--sr)) / 2); transform: translateX(-50%); top: calc(var(--haut) + 6px); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; width: max-content; max-width: calc(100vw - var(--sl) - var(--sr) - 16px); padding: 7px 12px; font-size: 13px; pointer-events: none; z-index: 3; } #legende[hidden] { display: none; }
+  #legende i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   .loi button { min-height: 40px; min-width: 104px; } #contenu [data-mesure] { min-height: 42px; min-width: 88px; } .loi.vote { border-color: rgba(123, 224, 138, 0.5); }
   /* les courbes, les maires de quartier (idees.js) */
   .courbes { margin-top: 8px; } .courbes svg { display: block; width: 100%; } .courbes text { font-size: 10.5px; fill: var(--doux); font-variant-numeric: tabular-nums; } .courbes .frise text { font-size: 14px; } .courbes .frise .plus { font-size: 9px; }

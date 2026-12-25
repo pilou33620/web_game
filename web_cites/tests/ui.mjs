@@ -405,6 +405,21 @@ const epi = await p.evaluate(() => {
 ok(/Grippe · \d+ % de malades/.test(epi.pastille) && epi.onglet === 'besoins' && epi.carte && epi.tentes && epi.noel && epi.taille >= 40 && epi.ports && epi.vaccin && epi.leve, 'épidémie et fêtes : ' + JSON.stringify(epi));
 await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-epidemie.png` });
 await p.evaluate(() => { const m = window.cites.monde; delete m.epidemie; for (const i of m.iles) { delete i.epidemie; i.mesures = {}; } }); // (la suite des contrôles, sans elle)
+// les secours : l'alerte devient un bouton d'évacuation (sirène, voitures), l'onglet 🚨 (exercice, entraide), le calque des risques et sa légende ; les secours partent d'eux-mêmes ; le feu de forêt
+const sec = await p.evaluate(() => {
+  const M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), { S } = window.cites, C = M().carte.cases, r = {};
+  const pose = (type, f) => { const c = C.findIndex((x, i) => x.ile === j().id && x.sol && f(x) && !S.quartierEn(M(), i) && !hexa.grid.cells[i].building && !hexa.grid.cells[i].road); j().quartiers.push({ type, c, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }); M()._occ = null; return c; };
+  pose('securite', () => true); const cote = pose('commerce', x => x.cote); j().tresor = 1e5; S.calculer(M(), j());
+  M().alertes = [{ type: 'tempete', mois: M().mois + 1, iles: [j().id] }]; M().iles.find(i => i.ia).sinistre = { mois: M().mois }; M().rel[S.cle(j().id, M().iles.find(i => i.ia).id)] = 50; window.cites.demarrer(M());
+  $('#onglets [data-onglet="secours"]').click(); const b = $('#pAlertes .evac'); r.bouton = Math.round(b?.getBoundingClientRect().height); b?.click(); r.evac = S.evacue(M().alertes[0], j()) && hexa.secours.sirenes.length > 0 && /prête/.test($('#contenu').textContent);
+  r.tailles = [...$('#contenu').querySelectorAll('button')].every(x => x.getBoundingClientRect().height >= 40); $('#contenu [data-aider]')?.click(); r.aide = M().iles.some(i => i.sinistre?.aide === j().id) && S.relation(M(), j().id, M().iles.find(i => i.ia).id) === 62;
+  $('#contenu [data-exercice]').click(); r.exercice = S.entraine(M(), j()) && /entraînées/.test($('#contenu').textContent); $('#contenu [data-risques]').click(); r.calque = window.cites.calque === 'risques' && !$('#legende').hidden; $('#contenu [data-risques]').click(); r.cache = $('#legende').hidden;
+  M().catastrophes = 'aucune'; window.cites.moisSuivant(); r.evacue = !!S.quartierEn(M(), cote)?.q.evacue; M().meteo = 'clair';
+  const f = M().carte.iles[j().id].cases.filter(c => C[c].foret && !S.quartierEn(M(), c)); M().feux = [{ ile: j().id, cases: [f[0]], brulees: 0, debut: M().mois }]; window.cites.demarrer(M()); r.feu = hexa.secours.enFeu.length === 1 && /Feu de forêt/.test($('#pAlertes').textContent);
+  M().feux = []; M().catastrophes = 'normales'; window.cites.demarrer(M()); r.eteint = !hexa.secours.enFeu.length; return r;
+});
+ok(sec.bouton >= 40 && ['evac', 'tailles', 'aide', 'exercice', 'calque', 'cache', 'evacue', 'feu', 'eteint'].every(k => sec[k]), 'secours : ' + JSON.stringify(sec));
+await p.waitForTimeout(500); await p.screenshot({ path: `${out}/ui-secours.png` });
 
 // les trois idées : les courbes (relevés, comparaison, lecture au doigt), la candidature aux Jeux et la fête au stade, un maire de quartier facultatif
 const ide = await p.evaluate(async () => {
