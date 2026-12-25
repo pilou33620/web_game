@@ -135,6 +135,14 @@
   .jaugeOp b { position: absolute; left: 0; top: 0; bottom: 0; } .jaugeOp i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--txt); }
   .causes td { padding-top: 3px; } .causes td[colspan] { text-align: left; padding-top: 0; white-space: normal; }
   .loi button { min-height: 40px; min-width: 104px; } #contenu [data-mesure] { min-height: 42px; min-width: 88px; } .loi.vote { border-color: rgba(123, 224, 138, 0.5); }
+  /* les courbes, les maires de quartier (idees.js) */
+  .courbes { margin-top: 8px; } .courbes svg { display: block; width: 100%; } .courbes text { font-size: 10.5px; fill: var(--doux); font-variant-numeric: tabular-nums; } .courbes .frise text { font-size: 14px; } .courbes .frise .plus { font-size: 9px; }
+  .courbe { padding: 4px 0 2px; } .courbe svg { touch-action: pan-y; cursor: crosshair; } .courbe circle { stroke: #1d2129; stroke-width: 2; } .courbe .fil { stroke: var(--txt); stroke-width: 1; opacity: 0.6; }
+  .courbe .grille { stroke: rgba(255, 255, 255, 0.1); } .courbe .grille.zero { stroke: rgba(255, 255, 255, 0.35); } .courbe .repere { stroke: rgba(255, 255, 255, 0.22); }
+  .lues { display: flex; gap: 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; } .lues i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  #cMarques { min-height: 18px; font-size: 12px; color: var(--doux); } .lecture { position: sticky; top: -8px; background: #1d2129; padding: 6px 0; z-index: 1; }
+  :is(#contenu, #fiche) summary { min-height: 42px; display: flex; align-items: center; gap: 5px; cursor: pointer; } :is(#contenu, #fiche) summary::before { content: '▸'; } :is(#contenu, #fiche) details[open] > summary::before { content: '▾'; }
+  [data-maire], [data-enveloppe], #gCandidater, #cAutre { min-height: 42px; min-width: 42px; }
   /* le mode militaire : l'onglet Armée, l'arbre militaire */
   #onglets [data-onglet="armee"] { display: none; } body.militaire #onglets [data-onglet="armee"] { display: inline-block; }
   .unite { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; } .unite small { grid-column: 1; }

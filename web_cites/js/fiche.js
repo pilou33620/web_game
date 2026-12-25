@@ -8,6 +8,7 @@ import { apercu, imgApercu } from './apercus.js';
 import { agir, carte, depense, disposer, envTxt, etatTxt, fermerFiche, j, m, occupeTxt, sel, voisinsTxt } from './jeu.js';
 import { montrerOnglet } from './panneau.js';
 import { ficheBase, ficheDefense } from './militaire.js';
+import { ficheMaire } from './idees.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
@@ -36,6 +37,7 @@ function ficheQuartier({ q, ile }) {
   if (moi && q.etat !== 'ruine') h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
   if (q.type === 'militaire') h += ficheBase(q, ile);
+  if (moi) h += ficheMaire(q);
   if (moi && q.type !== 'centre') {
     h += `<div class="ligne" style="margin-top:8px"><span></span><span>`;
     const bloque = !T.croit && S.raisonTech(q, j);

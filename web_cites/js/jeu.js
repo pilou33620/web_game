@@ -31,6 +31,7 @@ import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierRe
 import { majFiche } from './fiche.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
 import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
+import { jouerGrand, pastilleGrand } from './idees.js';
 addEventListener('error', (ev) => { // une erreur avant la fin du chargement : le dire, au lieu de rester sur « Préparation de l'archipel »
   const c = $('#chargement'); if (!c) return; c.style.flexDirection = 'column'; c.style.gap = '12px'; c.style.textAlign = 'center';
   c.innerHTML = `Le chargement a échoué : ${esc(ev.message || 'erreur inconnue')}<br><button id="chargementReessayer">Réessayer avec des graphismes plus légers</button>`;
@@ -200,6 +201,7 @@ function jouerFetes() {
     if (!i) continue; const f = P.FETES[m.mois % 12]?.[0], q = (type) => i.quartiers.find(q => q.type === type && q.etat === 'actif'), c = q('centre'), h = q('hopital');
     if (c && i.evts[f]) e.quartiersVie.evenement(f, grid.cells[c.c], { delai: (HEURE[f] || 0) * mois, ...(f === 'noel' && { duree: mois }) });
     if (h && i.epidemie?.taux) e.quartiersVie.evenement('epidemie', grid.cells[h.c], { duree: mois + 1 });
+    jouerGrand(i, mois); // idees
   }
 }
 function fin(html) { $('#finTexte').innerHTML = html; $('#fin').classList.add('on'); vitesse = 0; majVitesse(); }
@@ -455,6 +457,7 @@ function majBarre() {
     + Object.entries(j.evts).filter(([k]) => EV[k]).map(([k, n]) => `<span class="pill moyen">${EV[k]} · ${n} mois</span>`).join('')
     + (m.epidemie && !j.epidemie.fini ? `<button class="pill ${j.epidemie.taux ? 'mal' : 'moyen'}" id="pEpidemie" title="Les mesures : onglet 🧭 Besoins">🦠 ${m.epidemie.nom} ${j.epidemie.taux ? `· ${(j.epidemie.taux * 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % de malades` : 'dans l’archipel'}</button>` : '')
     + (m.militaire ? S.guerresDe(m, j.id).map(g => `<span class="pill mal" title="Onglet ⚔️ Armée">⚔️ Guerre : ${esc(m.iles[g.a === j.id ? g.b : g.a].nom)}</span>`).join('') + m.menaces.filter(x => x.ile === j.id).map(x => `<span class="pill mal">🏴‍☠️ ${x.type === 'pirates' ? 'Pirates' : 'Envahisseurs'}</span>`).join('') : '');
+  $('#pAlertes').insertAdjacentHTML('afterbegin', pastilleGrand()); // idees
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
 /** Une alerte : [son nom, ce qui protège]. */

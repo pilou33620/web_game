@@ -406,6 +406,28 @@ ok(/Grippe · \d+ % de malades/.test(epi.pastille) && epi.onglet === 'besoins' &
 await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-epidemie.png` });
 await p.evaluate(() => { const m = window.cites.monde; delete m.epidemie; for (const i of m.iles) { delete i.epidemie; i.mesures = {}; } }); // (la suite des contrôles, sans elle)
 
+// les trois idées : les courbes (relevés, comparaison, lecture au doigt), la candidature aux Jeux et la fête au stade, un maire de quartier facultatif
+const ide = await p.evaluate(async () => {
+  const M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), { S } = window.cites, r = {}, haut = (s) => Math.round($(s)?.getBoundingClientRect().height || 0), attendre = () => new Promise(ok => setTimeout(ok, 30));
+  document.querySelector('#barre [data-v="0"]')?.click(); const avant = S.sauver(M()), C = M().carte.cases, poser = (type, niveau) => { const c = j().quartiers.flatMap(q => C[q.c].v).find(n => C[n].ile === j().id && C[n].sol && !S.quartierEn(M(), n) && !hexa.grid.cells[n].building && !hexa.grid.cells[n].road), q = { type, c, niveau, etat: 'actif', specs: [], bon: 0, malus: 0 }; j().quartiers.push(q); S.changer(M()); S.calculer(M(), j()); return q; };
+  // les courbes
+  M().mois = 34; delete M().grand; M().histo = null; for (let t = 1; t <= 33; t++) { M().histo ??= { mois: [], v: M().iles.map(() => [[], [], [], [], []]), marques: M().iles.map(() => []) }; M().histo.mois.push(t); M().iles.forEach((i, k) => [600 + 180 * t + 60 * k * Math.sin(t / 3), 200 - 9 * t + 8 * k, 30 * Math.sin(t / 4) + k, 55 + 12 * Math.sin(t / 7 + k), 4 + t / 3 + k].forEach((x, n) => M().histo.v[k][n].push(Math.round(x)))); }
+  M().histo.marques[j().id] = [[9, 'seisme'], [20, 'epidemie'], [21, 'tornade']]; j().tresor = 60000;
+  window.cites.moisSuivant(); $('#onglets [data-onglet="courbes"]').click(); await attendre(); r.graphes = document.querySelectorAll('.courbe path').length; r.releve = M().histo.mois.at(-1) === 35 && $('#cDate').textContent;
+  const c = $('#cAutre'); c.value = String(M().iles.find(i => i.ia).id); c.dispatchEvent(new Event('change', { bubbles: true })); await attendre(); r.compare = document.querySelectorAll('.courbe path').length; r.lues = document.querySelectorAll('.courbe [data-lue="1"]').length;
+  const g = $('.courbe svg').getBoundingClientRect(), x = g.left + g.width * (40 + 272 * (8.2 / 34)) / 320; $('.courbe svg').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: g.top + 20, pointerType: 'touch', isPrimary: true })); r.lu = $('#cDate').textContent + ' ' + $('#cMarques').textContent;
+  // les Jeux : la pastille, la candidature, puis la fête au stade
+  r.pastille = $('#pGrand')?.textContent; $('#pGrand')?.click(); r.onglet = $('#onglets .on')?.dataset.onglet; r.bouton = haut('#gCandidater'); const t0 = j().tresor; $('#gCandidater')?.click(); r.candidat = M().grand?.candidats.includes(j().id) && j().tresor === t0 - 3000;
+  const q = poser('divertissement', 2); hexa.ville.poser(hexa.grid.cells[q.c], 'divertissement', { etat: 'niveau2' }); poser('tourisme', 3);
+  const G = M().grand; G.hote = j().id; G.phase = 'preparation'; G.fin = 65; M().mois = 64; window.cites.moisSuivant(); r.pret = M().grand?.pret; r.fete = hexa.quartiersVie.actifs.some(a => a.type === 'jeux' && a.it.cell.i === q.c); r.billets = j().finances.grand > 0;
+  // le maire : rien tant qu'on ne le demande pas ; nommé, réglé, remercié depuis la fiche
+  r.libre = j().quartiers.every(x => !x.maire); taper(q.c); await attendre(); r.replie = !!$('#fiche .maire') && !$('#fiche .maire').open; $('#fiche .maire summary').click(); r.choix = haut('#fiche [data-maire="batisseur"]'); $('#fiche [data-maire="batisseur"]').click(); r.maire = j().quartiers.find(x => x.c === q.c).maire?.cle; $('#fiche [data-enveloppe="1"]').click(); r.max = j().quartiers.find(x => x.c === q.c).maire?.max;
+  $('#fiche [data-maire=""]').click(); r.parti = !j().quartiers.some(x => x.maire); window.cites.demarrer(S.charger(avant, M().carte)); document.querySelector('#barre [data-v="0"]')?.click(); return r; // (la suite des contrôles : la partie d'avant)
+});
+ok(ide.graphes === 10 && ide.compare === 15 && ide.lues === 5 && ide.releve === 'décembre 2032' && /octobre 2030.*Séisme/.test(ide.lu), 'courbes : ' + JSON.stringify(ide));
+ok(/Jeux · vote dans 6 mois/.test(ide.pastille) && ide.onglet === 'archipel' && ide.bouton >= 42 && ide.candidat && ide.pret && ide.fete && ide.billets, 'grand événement : ' + JSON.stringify(ide));
+ok(ide.libre && ide.replie && ide.choix >= 42 && ide.maire === 'batisseur' && ide.max === 1250 && ide.parti, 'maire de quartier : ' + JSON.stringify(ide));
+
 // le menu Graphismes : un préréglage s'applique tout de suite (ce qui le peut) et s'enregistre ; une option à part donne « Personnalisé »
 const graph = await p.evaluate(() => {
   const $ = (s) => document.querySelector(s), r = {}, G = () => JSON.parse(localStorage.getItem('web_cites:graphismes'));

@@ -11,24 +11,28 @@ import { lieuxDe } from './monuments.js';
 import { apercu, imgApercu } from './apercus.js';
 import { ALERTE, agir, allerA, basculer, carte, empiler, form, ileVue, j, jauges, m, majBarre, majTout, relationTxt, reprendreVisite, visite } from './jeu.js';
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
+import { courbes, grandCarte } from './idees.js';
 
+let courbesVues = false; // idees (spectateur : les courbes dépliées)
 let onglet = 'ville', avantReglage = null; // (avantReglage : l'instantané d'avant un réglage au curseur (impôts, budgets), empilé quand on le lâche)
 /** Montre l'onglet o du panneau (déplié). */
 function montrerOnglet(o) { onglet = o; basculer('sans-cote', false); majCote(); }
 const oublierReglage = () => { avantReglage = null; };
 // ── Le panneau de droite ─────────────────────────────────────
 const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique', armee: '⚔️ Armée' }; // (Armée : en mode militaire)
+ONGLETS.courbes = '📈 Courbes'; // idees
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
   if (onglet === 'armee' && !m.militaire) onglet = 'ville';
-  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee }[onglet];
+  const f = !j ? spectateur : onglet === 'courbes' ? courbes : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 // Le panneau n'est pas reconstruit sous les doigts (le mois qui passe, la visite) : pendant une saisie, il attend que le focus quitte le panneau.
 let coteEnAttente = false;
 function majCoteHorsSaisie() { if (document.activeElement?.matches('#contenu input, #contenu select')) coteEnAttente = true; else majCote(); }
+$('#contenu').addEventListener('toggle', (ev) => { if (ev.target.id === 'dCourbes' && ev.target.open !== courbesVues) { courbesVues = ev.target.open; majCote(); } }, true); // idees
 $('#contenu').addEventListener('focusout', (ev) => { if (coteEnAttente && !$('#contenu').contains(ev.relatedTarget)) { coteEnAttente = false; majCote(); } });
 /** L'aide « besoins de la ville » : d'abord ce qui manque (le plus grave en tête, combien et quoi faire), ce qui va sur une ligne, puis la demande RCI et la météo. */
 function besoins() {
@@ -102,6 +106,7 @@ function budget() {
   const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
   return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
   <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
+  ${F.grand ? `<small>Billets du grand événement : <b class="bon">+${fmt(F.grand)} €</b></small>` : ''}
   <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
   ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
   <h3>Emprunter</h3><div class="carte">
@@ -177,7 +182,7 @@ function recherche() {
   ${TECHS.filter(x => !x.militaire && !j.techs.includes(x.id) && !dispo.includes(x)).map(x => `<div class="doux">🔒 ${x.nom} <small>(après ${(x.requiert || []).map(r => TECHS.find(y => y.id === r).nom).join(', ')})</small></div>`).join('')}`;
 }
 function archipel() {
-  return `<h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th>☺</th>${m.militaire ? '<th title="Puissance militaire">⚔️</th>' : ''}<th>Rel.</th></tr>${S.classement(m).map((i, k) => `<tr${i === j ? ' style="color:var(--or)"' : ''}><td>${k + 1}. ${esc(i.nom)}</td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.bonheur)}</td>${m.militaire ? `<td>${fmt(i.armee.puissance)}</td>` : ''}<td>${i.ia ? relationTxt(i) : '—'}</td></tr>`).join('')}</table>
+  return `${grandCarte()}<h3>Classement</h3><table><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th>☺</th>${m.militaire ? '<th title="Puissance militaire">⚔️</th>' : ''}<th>Rel.</th></tr>${S.classement(m).map((i, k) => `<tr${i === j ? ' style="color:var(--or)"' : ''}><td>${k + 1}. ${esc(i.nom)}</td><td>${fmt(i.pop)}</td><td>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.bonheur)}</td>${m.militaire ? `<td>${fmt(i.armee.puissance)}</td>` : ''}<td>${i.ia ? relationTxt(i) : '—'}</td></tr>`).join('')}</table>
   <h3>Les îles rivales</h3>${m.iles.filter(i => i.ia).map(i => `<div class="carte"><div class="ligne"><b>${dirIcone(i)} ${esc(i.nom)}</b><span>${relationTxt(i)}${S.embargo(m, i.id, j.id) ? ' <span class="mal">⛔ embargo</span>' : ''}</span></div><small>${PROFILS[i.profil]?.nom} · ${i.quartiers.length} quartiers · ${fmt(i.touristes)} touristes · ${i.techs.length} découvertes · ${i.rivalite > 0.6 ? 'très rivale' : i.rivalite > 0.4 ? 'rivale' : 'conciliante'}<br>CO₂ ${(i.co2 || 0).toLocaleString('fr-FR')} kt/mois${i.malVue ? ' · <span class="mal">mal vue</span>' : ''} · égouts traités ${Math.round((i.traite ?? 1) * 100)} %${S.lignes(m, i.id).length ? ` · ⛴️ ${S.lignes(m, i.id).map(l => esc(m.iles[l[0] === i.id ? l[1] : l[0]].nom)).join(', ')}` : ''}</small>
   <div class="ligne"><span></span>${boutonPensees(i)}</div>${vuePensees.ile === i.id ? penseesHtml(i) : ''}</div>`).join('')}
   <small>Les relations montent avec les contrats, les ferries et le quartier diplomatique ; elles baissent si vous rompez, refusez souvent, polluez leurs côtes ou dominez l'archipel. Sous −50, une île peut décréter un embargo.</small>`;
@@ -190,6 +195,7 @@ function spectateur() {
   <h3>Classement</h3><table${m.militaire ? ' style="font-size:12px"' : ''}><tr><th>Île</th><th>Hab.</th><th>Trésor</th><th title="Opinion">🗳️</th>${m.militaire ? '<th title="Puissance militaire (⚔️ rouge : en guerre)">Puiss.</th>' : ''}</tr>${S.classement(m).map((i, k) => `<tr${i.id === ileVue ? ' style="color:var(--or)"' : ''}><td><button data-aller="${i.id}" title="Aller voir ${esc(i.nom)}" style="padding:1px 6px">${k + 1}. ${esc(i.nom)}</button> ${dirIcone(i)}</td><td>${fmt(i.pop)}</td><td${m.militaire ? ' style="white-space:nowrap"' : ''}>${fmt(i.tresor / 1000)} k€</td><td>${Math.round(i.opinion)}</td>${m.militaire ? `<td class="${S.guerresDe(m, i.id).length ? 'mal' : ''}">${fmt(i.armee.puissance)}</td>` : ''}</tr>`).join('')}</table>
   ${m.militaire ? guerresArchipel() : ''}
   ${m.iles[ileVue] ? penseesHtml(m.iles[ileVue]) : ''}
+  <details id="dCourbes" ${courbesVues ? 'open' : ''}><summary>📈 Les courbes de l’île</summary>${courbesVues ? courbes() : ''}</details>
   ${journal('Journal de l’archipel')}`; // ia (ce que pense l'île visitée ou touchée au classement)
 }
 function majOffre() { const o = S.offreEmprunt(m, j, form.montant, form.duree); $('#offre').innerHTML = offreTxt(o); $('#eEmprunter').disabled = !!o.raison; $('#eMontantV').textContent = fmt(form.montant) + ' €'; }
@@ -262,6 +268,7 @@ function politique() {
   const O = j._opinion, f = O.f, c = O.causes, bloque = j.mandat.bloque, n = P.avantElection(m.mois), M = f.manques;
   const manque = [['⚡ électricité', M.elec], ['💧 eau', M.eau], ['🏥 soins', M.soins], ['🎓 écoles', M.ecoles], ['🚗 bouchons', f.bouchons]].filter(([, x]) => x > 0.02).map(([nom, x]) => `${nom} ${pctOp(x)}`).join(', ');
   const EVTS = { greve: '✊ grève', manif: '📢 manifestation', scandale: '📰 scandale', fete: '🎆 fête nationale', noel: '🎄 marché de Noël', carnaval: '🎭 carnaval', musique: '🎵 fête de la musique', epidemie: '🦠 épidémie', match: '⚽ match', guerre: '⚔️ guerre', opposition: '📣 l’opposition dénonce la guerre', victoire: '🎖️ victoire', defaite: '💔 défaite' };
+  Object.assign(EVTS, { jeux: '🏟️ les Jeux', expo: '🎡 Exposition universelle', fiasco: '🎪 fête ratée' }); // idees
   const loi = (id, L) => { const vote = j.lois.includes(id), pop = P.popularite(id, O.poids);
     return `<div class="carte loi${vote ? ' vote' : ''}"><div class="ligne"><b>${L.icone} ${esc(L.nom)}</b><span>${fmt(P.coutLoi(id, j.pop))} €/mois</span></div>
     <small>${esc(L.desc)}<br>👍 ${genresTxt(L.avis, 1)} · 👎 ${genresTxt(L.avis, -1)} · chez vous ${ptsOp(pop)}</small>
