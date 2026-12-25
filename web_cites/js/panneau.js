@@ -10,6 +10,7 @@ import { $, MOIS, dateTxt, esc, fmt, signe } from './commun.js';
 import { lieuxDe } from './monuments.js';
 import { apercu, imgApercu } from './apercus.js';
 import { ALERTE, agir, allerA, basculer, carte, empiler, form, ileVue, j, jauges, m, majBarre, majTout, relationTxt, reprendreVisite, visite } from './jeu.js';
+import { secours } from './secours.js';
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 
 let onglet = 'ville', avantReglage = null; // (avantReglage : l'instantané d'avant un réglage au curseur (impôts, budgets), empilé quand on le lâche)
@@ -18,12 +19,13 @@ function montrerOnglet(o) { onglet = o; basculer('sans-cote', false); majCote();
 const oublierReglage = () => { avantReglage = null; };
 // ── Le panneau de droite ─────────────────────────────────────
 const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique', armee: '⚔️ Armée' }; // (Armée : en mode militaire)
+ONGLETS.secours = '🚨 Secours';
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
   if (onglet === 'armee' && !m.militaire) onglet = 'ville';
-  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee }[onglet];
+  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee, secours }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 // Le panneau n'est pas reconstruit sous les doigts (le mois qui passe, la visite) : pendant une saisie, il attend que le focus quitte le panneau.
