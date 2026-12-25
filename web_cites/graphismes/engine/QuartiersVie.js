@@ -58,7 +58,7 @@ function scene(decor, lueur) {
   decor(p => { p.box(0.2, 0.085, 0.004, 0xff7ae0, { y: SOL + 0.05, z: -0.134 }); p.box(0.1, 0.085, 0.005, 0x5ab4ff, { y: SOL + 0.05, z: -0.1335 }); for (let k = 0; k < 6; k++) p.ball(0.006, VIFS[k % 5], { x: (k - 2.5) * 0.045, y: SOL + 0.157, z: -0.036 }, 0); }, lueur);
 }
 /** L'hôpital de campagne : trois tentes blanches à croix verte, devant l'hôpital. */
-const tentes = (p) => { for (const x of [-0.3, -0.13, 0.04]) { p.box(0.12, 0.034, 0.07, 0xb9c4cc, { x, y: SOL, z: 0.6 }); p.roof(0.13, 0.08, 0.03, 0xa9b7c1, { x, y: SOL + 0.034, z: 0.6 }); p.box(0.024, 0.008, 0.003, 0x1f9a58, { x, y: SOL + 0.015, z: 0.6355 }); p.box(0.008, 0.024, 0.003, 0x1f9a58, { x, y: SOL + 0.007, z: 0.636 }); p.box(0.02, 0.022, 0.002, 0x5c6a78, { x: x + 0.042, y: SOL, z: 0.6355 }); } };
+const tentes = (p) => { for (const x of [-0.22, -0.08, 0.06]) { p.box(0.12, 0.034, 0.07, 0xb9c4cc, { x, y: SOL, z: 0.56 }); p.roof(0.13, 0.08, 0.03, 0xa9b7c1, { x, y: SOL + 0.034, z: 0.56 }); p.box(0.024, 0.008, 0.003, 0x1f9a58, { x, y: SOL + 0.015, z: 0.5955 }); p.box(0.008, 0.024, 0.003, 0x1f9a58, { x, y: SOL + 0.007, z: 0.596 }); p.box(0.02, 0.022, 0.002, 0x5c6a78, { x: x + 0.042, y: SOL, z: 0.5955 }); } };
 const COULEUR = Object.fromEntries(QUARTIERS.map(q => [q.id, q.couleur]));
 
 export class QuartiersVie {
@@ -157,7 +157,7 @@ export class QuartiersVie {
     else if (type === 'noel') noel(decor, this.lueur, gens);
     else if (type === 'carnaval') { ev.chars = [0, 1, 2, 3].map(k => decor(p => char(p, k))); gens(30, VIFS, k => (s) => { const a = k * 0.42 + s * 0.12, d = k % 2 ? 0.3 : 0.17; return [Math.sin(a) * d, Math.cos(a) * d]; }); ev.confettis = this.confettis(g); }
     else if (type === 'musique') { scene(decor, this.lueur); ev.spots = [0, 1, 2].map(k => decor(p => p.cone(0.035, 0.3, 10, VIFS[k * 2], { y: -0.3 }), this.rayon ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }))); gens(40, VIFS, k => { const x = (k % 8 - 3.5) * 0.032, z = 0.03 + (k >> 3) * 0.032; return () => [x, z]; }); }
-    else if (type === 'epidemie') { decor(tentes); gens(16, [0xffffff, 0x3a6fd8, 0x8a5a3a, 0x6bbf59], k => (s) => { const u = (k * 0.045 + s * 0.012) % 0.7; return [-0.36 + u, 0.655]; }); }
+    else if (type === 'epidemie') { decor(tentes); gens(16, [0xffffff, 0x3a6fd8, 0x8a5a3a, 0x6bbf59], k => (s) => { const u = (k * 0.045 + s * 0.012) % 0.7; return [-0.33 + u, 0.625]; }); }
     this.actifs.push(ev);
     return true;
   }
