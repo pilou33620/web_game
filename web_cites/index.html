@@ -147,6 +147,12 @@
   #cMarques { min-height: 18px; font-size: 12px; color: var(--doux); } .lecture { position: sticky; top: -8px; background: #1d2129; padding: 6px 0; z-index: 1; }
   :is(#contenu, #fiche) summary { min-height: 42px; display: flex; align-items: center; gap: 5px; cursor: pointer; } :is(#contenu, #fiche) summary::before { content: '▸'; } :is(#contenu, #fiche) details[open] > summary::before { content: '▾'; }
   [data-maire], [data-enveloppe], #gCandidater, #cAutre { min-height: 42px; min-width: 42px; }
+  /* l'onglet Transports */
+  .tr-choix { display: flex; gap: 4px; margin: 4px 0; } .tr-choix button { flex: 1; min-height: 42px; padding: 4px 3px; font-size: 12px; }
+  .tr-ligne { padding: 0; } .tr-ligne > button { display: grid; grid-template-columns: 1fr 48px 54px; gap: 7px; align-items: center; width: 100%; min-height: 46px; padding: 5px 9px; text-align: left; background: none; border: 0; }
+  .tr-ligne.on { border-color: var(--or); padding-bottom: 7px; } .tr-ligne.on > :not(:first-child) { margin-left: 8px; margin-right: 8px; } .tr-ligne small { display: block; } .tr-nb { text-align: right; }
+  .tr-jauge { height: 10px; border-radius: 5px; background: var(--fond2); overflow: hidden; } .tr-jauge i { display: block; height: 100%; background: var(--vert); } .tr-jauge.mal i { background: var(--rouge); } .tr-jauge.vide i { background: var(--or); }
+  #contenu [data-tr-avenue], #contenu [data-tr-relais], #fiche [data-tr-relais], #fiche [data-tr-sans], #fiche [data-tr-elargir] { min-height: 42px; min-width: 96px; }
   /* le mode militaire : l'onglet Armée, l'arbre militaire */
   #onglets [data-onglet="armee"] { display: none; } body.militaire #onglets [data-onglet="armee"] { display: inline-block; }
   .unite { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; } .unite small { grid-column: 1; }
