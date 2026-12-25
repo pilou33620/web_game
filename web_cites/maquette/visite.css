@@ -19,3 +19,12 @@ body.visite.enjeu:not(.sans-palette) #visite { display: block; }
 body:not(.enjeu) #accueil { display: none; }
 body:not(.enjeu)::after { content: 'La ville se prépare…'; position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 20px; text-shadow: 0 1px 8px #000; background: #1b2230 url(attente.webp) center/cover; }
 body.panne:not(.enjeu)::after { content: 'La ville n’a pas pu se charger. Vérifie ta connexion, puis rouvre la page.'; }
+/* Téléphone : la barre à l'essentiel, la visite en bas sur toute la largeur, et le panneau du jeu au-dessus d'elle. */
+@media (max-width: 759px) {
+  #pIle, #pTour, #pMeteo, #pTrafic, #pDechets, #pEau, #pElec { display: none; }
+  body.visite #barre :is(.pill, #pAlertes, #bAnnuler, #bRefaire, #sCalque, #bPalette, #bCote), body.visite .languette { display: none !important; }
+  #visite { top: auto; right: 8px; bottom: 8px; width: auto; max-height: 44%; }
+  #visite h2 { display: none; } #visite nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.visite .bulle-cam { display: none; }
+  body.visite #cote { bottom: calc(44% + 16px); }
+}

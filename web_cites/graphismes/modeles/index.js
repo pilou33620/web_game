@@ -124,15 +124,14 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       b = new THREE.BatchedMesh(256, 1 << 16, 0, mat); b.frustumCulled = false; ombre(b, mat); monde.add(b);
       if (mat === B.winMat || mat === B.neonMat) b.castShadow = false;
       if (mat.name === 'Mat_Herbe') b.castShadow = false; // (des millions de brins : leur ombre ne se voit pas)
-      b.userData.geos = new Map(); b.userData.petit = PETITS.has(mat.name); lots.set(mat, b);
+      b.userData.petit = PETITS.has(mat.name); lots.set(mat, b);
     }
     return b;
   }
   function inscrire(b, geo) {
-    let id = b.userData.geos.get(geo); if (id !== undefined) return id;
     const n = geo.attributes.position.count;
-    if (b.unusedVertexCount < n) b.setGeometrySize(Math.max(b._maxVertexCount * 2, b._maxVertexCount + n * 2), 0);
-    id = b.addGeometry(geo); b.userData.geos.set(geo, id); return id;
+    if (b.unusedVertexCount < n) b.setGeometrySize(Math.max(Math.ceil(b._maxVertexCount * 1.25), b._maxVertexCount + n), 0); // (d'un quart, et non du double : la place vide se paie deux fois, en mémoire et sur la carte graphique)
+    return b.addGeometry(geo); // (sans garder geo, copiée dans le lot)
   }
   /** Un modèle prêt à poser : ses maillages inscrits dans les lots, et ses pièces animées (copiées à chaque pose). */
   function preparer(src) {

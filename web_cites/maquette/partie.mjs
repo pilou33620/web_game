@@ -28,6 +28,13 @@ for (const [type, nom] of Object.entries(OU)) {
   assert.equal(S.construire(m, i, type, p.c), '', type);
   const q = S.merveilleDe(i); q.etat = 'actif'; delete q.etape; q.mois = 0; m.merveilles.push({ type, ile: i.id, c: q.c, mois: m.mois }); i.tresor -= 2e5;
 }
+// ── Les autres îles allégées : centre, merveille et les quartiers les plus proches (565 quartiers prenaient 2 Go de mémoire : un iPhone ferme la page)
+const GARDES = Number(process.argv[3]) || 6;
+for (const i of m.iles) if (i.nom !== 'Montpellier') {
+  const C = carte.cases, but = C[(S.merveilleDe(i) || i.quartiers[0]).c], rang = (q) => (q.type === 'centre' || S.MERVEILLES[q.type] ? -1 : S.dist(C[q.c], but));
+  i.quartiers = [...i.quartiers].sort((a, b) => rang(a) - rang(b)).slice(0, GARDES).sort((a, b) => (b.type === 'centre') - (a.type === 'centre'));
+}
+S.changer(m); for (const i of m.iles) S.calculer(m, i);
 // ── Votre île : ce que la visite montre
 const j = ile('Montpellier'); j.tresor = 5e5; S.changer(m); S.calculer(m, j);
 const avoir = (type, n = 1) => { let q = j.quartiers.find(q => q.type === type && q.etat === 'actif');

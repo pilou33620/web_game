@@ -17,5 +17,5 @@ remplacer("<title>Cités de l'archipel</title>", `<title>Les nouveautés de l’
 <meta name="claude:search" content="Maquette jouable d'un city builder en 3D : une visite guidée des nouveautés d'un jeu de villes sur un archipel. On y voit six merveilles et leur chantier étape par étape, des lignes de tram à régler, une tempête et ses secours, un feu de forêt, les courbes de la ville, les Jeux et les maires de quartier. Démo interactive, carte hexagonale en diorama.">
 <link rel="stylesheet" href="visite.css">`);
 remplacer(', viewport-fit=cover', ''); // (sans marges de sécurité, l'app Claude mettrait sa barre par-dessus celle du jeu)
-remplacer('<script type="module" src="js/intro.js"></script>\n', ''); remplacer('<script type="module" src="js/jeu.js"></script>', '<script type="module" src="js/maquette.js"></script>');
+remplacer('<script type="module" src="js/intro.js"></script>\n', ''); remplacer('<script type="module" src="js/jeu.js"></script>', `<script>addEventListener('load', () => setTimeout(() => import('./js/maquette.js'), 100)); // (la page d'abord, le jeu ensuite : l'app Claude abandonne une page qui tarde à répondre)</script>`);
 writeFileSync(OUT + '/index.html', h); cpSync(ICI + 'visite.css', OUT + '/visite.css');

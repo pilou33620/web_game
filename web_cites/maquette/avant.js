@@ -4,4 +4,9 @@ for (const nom of ['localStorage', 'sessionStorage']) try { window[nom].setItem(
 }
 window.confirm = () => true; // (l'île de la maquette ne craint rien, et ↶ annule)
 sessionStorage.setItem('web_cites:intro', '1'); localStorage.setItem('web_cites:conseiller', 'non');
-if (!localStorage.getItem('web_cites:graphismes')) localStorage.setItem('web_cites:graphismes', JSON.stringify({ preset: matchMedia('(pointer: coarse)').matches ? 'moyenne' : 'haute', reglages: {} }));
+// iPhone : Basse, et peu de quartiers à charger (partie.mjs) ; une fois seulement, le menu Graphismes garde la main ensuite.
+const telephone = Math.min(screen.width, screen.height) < 600;
+if (!localStorage.getItem('web_cites:graphismes') || (telephone && !localStorage.getItem('maquette:telephone'))) {
+  localStorage.setItem('web_cites:graphismes', JSON.stringify({ preset: telephone ? 'basse' : matchMedia('(pointer: coarse)').matches ? 'moyenne' : 'haute', reglages: {} }));
+  localStorage.setItem('maquette:telephone', '1');
+}

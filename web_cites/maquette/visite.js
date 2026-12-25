@@ -10,12 +10,14 @@ import * as S from '../graphismes/ville/simulation.js';
 const $ = (s) => document.querySelector(s), body = document.body.classList, cell = (c) => grid.cells[c];
 const quartier = (type) => j.quartiers.filter(q => q.type === type && q.etat === 'actif').sort((a, b) => b.niveau - a.niveau)[0];
 /** La caméra arrive sur la case c, à la distance d. */
-function voir(c, d, tilt = 0.6) { lacher(); const g = cell(c), R = e.rig; R.focus(g.x, g.z, d); R.dist = d * 1.7; R.goalTilt = tilt; R.apply(true); }
+function voir(c, d, tilt = 0.6) { lacher(); const g = cell(c), R = e.rig; R.focus(g.x, g.z, d); R.dist = d * 1.7; R.goalTilt = tilt; R.apply(true);
+  if (innerWidth < 760) { const p = e.camera.position, L = Math.hypot(g.x - p.x, g.z - p.z), k = d * 0.3 / L; R.focus(g.x + (p.x - g.x) * k, g.z + (p.z - g.z) * k, d); R.dist = d * 1.7; R.goalTilt = tilt; R.apply(true); } // (téléphone : le panneau tient le bas de l'écran, le sujet remonte)
+}
 /** Ne plus suivre de ligne : la caméra est à la visite. */
 function lacher() { const b = $('[data-tr-ligne][aria-expanded="true"]'); if (b?.textContent.includes('🎥')) b.click(); }
 const onglet = (o) => { basculer('sans-cote', false); montrerOnglet(o); $('#contenu').scrollTop = 0; garder(); };
 /** Sur une tablette debout, le jeu n'ouvre qu'un panneau à la fois : la visite, elle, reste ouverte à côté. */
-const garder = () => { if (innerWidth >= 760) { body.remove('sans-palette'); dispatchEvent(new Event('resize')); } };
+const garder = () => { body.remove('sans-palette'); dispatchEvent(new Event('resize')); };
 
 // ── L'heure : fixée par la visite, ou celle du jeu
 const horloge = e.ambiance.setHour; let heure = 11;
@@ -55,14 +57,14 @@ const CHAPITRES = [
   ['🏛️ Merveilles', 'Six chantiers géants. Choisis-en une, puis regarde-la monter étape par étape.', () => { basculer('sans-cote', true); voir(laMerveille().c, 7); },
     () => [...Object.entries(MERVEILLES).map(([k, nom]) => [`${nom} <small>${m.iles.find(i => i.quartiers.some(q => q.type === k)).nom}</small>`, () => { if (laMerveille().etape) etape(5); merveille = k; voir(laMerveille().c, 7); }, k === merveille]),
       'Le chantier, étape', ...[1, 2, 3, 4].map(n => [n, () => etape(n), laMerveille().etape === n]), ['Finie', () => etape(5), !laMerveille().etape]]],
-  ['🚋 Transports', 'À droite : change le prix du billet, puis touche une ligne pour régler sa fréquence.', () => { onglet('transports'); voir(quartier('transports').c, 9); },
+  ['🚋 Transports', 'Dans le panneau : change le prix du billet, puis touche une ligne pour régler sa fréquence.', () => { onglet('transports'); voir(quartier('transports').c, 9); },
     () => [['Suivre le tram', () => { onglet('transports'); const l = j._t.lignes.find(l => l.genre === 'tram'), b = $(`[data-tr-ligne="${l.cle}"]`); if (!b.textContent.includes('🎥')) b.click(); }], ['Voir une avenue', () => voir(j.avenues[0], 6)], ['Voir le parking relais', () => voir(j.quartiers.find(q => q.relais).c, 6)]]],
   ['🚨 Secours', 'Annonce une tempête, évacue, puis laisse-la frapper : les équipes partent seules.', () => { onglet('secours'); voir(quartier('securite').c, 10); },
     () => [['1. Annoncer une tempête', tempete], ['2. Évacuer', () => { if (!m.alertes.length) tempete(); $('#pAlertes .evac[aria-pressed="false"]')?.click(); }], ['3. Elle frappe', frappe],
       ['Feu de forêt', feu], ['Carte des risques', () => { const oui = window.cites.calque === 'risques'; basculerCalque(oui ? '' : 'risques'); if (!oui) voir(j.quartiers[0].c, 30); }, window.cites.calque === 'risques']]],
   ['📈 Courbes', 'Huit ans de ta ville. Glisse le doigt sur une courbe pour lire une date.', () => { onglet('courbes'); voir(j.quartiers[0].c, 16); },
     () => ['Paris', 'Lyon', 'Bordeaux'].map(nom => [`Comparer avec ${nom}`, () => { onglet('courbes'); const s = $('#cAutre'); s.value = m.iles.find(i => i.nom === nom).id; s.dispatchEvent(new Event('change', { bubbles: true })); }])],
-  ['🏟️ Jeux, Expo', 'Tous les huit ans, une île accueille la fête. À droite : ton dossier, face aux rivales.', () => { onglet('archipel'); voir(quartier('divertissement').c, 7); },
+  ['🏟️ Jeux, Expo', 'Tous les huit ans, une île accueille la fête. Dans le panneau : ton dossier, face aux rivales.', () => { onglet('archipel'); voir(quartier('divertissement').c, 7); },
     () => [['Les Jeux, le soir', () => { heure = 22.5; fete('jeux', quartier('divertissement').c, 4, Math.PI); }], ['L’Exposition, au centre-ville', () => { heure = 11; fete('expo', j.quartiers[0].c, 2); }],
       ['Me porter candidat', () => { onglet('archipel'); $('#gCandidater')?.click(); }, m.grand?.candidats.includes(j.id)]]],
   ['🎩 Maires', 'Facultatif : un maire améliore son quartier tout seul, dans le budget que tu fixes.', () => { basculer('sans-cote', true); maire(); },
