@@ -397,7 +397,9 @@ const gTransports = await p.evaluate(async () => {
   hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9 })); hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9 })); r.libre = !/suivie/.test($('#contenu').textContent);
   $('[data-tr-billet="gratuit"]').click(); $('[data-tr-camions="nuit"]').click(); r.regles = j().transports.billet === 'gratuit' && hexa.vehicles.camions.size > 0;
   $('[data-tr-relais]').click(); r.relais = hexa.relais.group.children[0]?.count === 1; $('[data-tr-avenue]').click(); r.outil = !!$('#palette [data-outil="avenue"].on');
-  const c = j().routes.find(c => !M().carte.cases[c].fleuve && !hexa.roads.traces.get(hexa.grid.cells[c])?.tram.length); taper(c); const S = hexa.roads.traces.get(hexa.grid.cells[c]); r.avenue = j().avenues.includes(c) && !!(S.main?.tram || S.rond?.tram);
+  const simple = () => j().routes.find(c => !M().carte.cases[c].fleuve && !hexa.roads.traces.get(hexa.grid.cells[c])?.tram.length);
+  if (simple() == null) { $('#palette [data-outil="route"]').click(); taper(libre(j())); $('#palette [data-outil="avenue"]').click(); } // (toutes les rues portent le tram : une de plus)
+  const c = simple(); taper(c); const S = hexa.roads.traces.get(hexa.grid.cells[c]); r.avenue = j().avenues.includes(c) && !!(S.main?.tram || S.rond?.tram);
   window.cites.moisSuivant(); $('#onglets [data-onglet="budget"]').click(); r.budget = j().finances.billets === 0 && j().finances.lignes < 0 && /Billets des transports/.test($('#contenu').textContent);
   $('#palette [data-outil="inspecter"]').click(); $('#onglets [data-onglet="transports"]').click(); $('[data-tr-billet="normal"]').click(); $('[data-tr-camions="partout"]').click(); $(`[data-tr-ligne="${tram}"]`).click(); $('[data-tr-freq="normale"]').click(); j().tresor = avant; $('#contenu').scrollTop = 0; return r;
 });
