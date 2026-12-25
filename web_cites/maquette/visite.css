@@ -3,7 +3,7 @@
 body.visite #palette { visibility: hidden; }
 @media (min-width: 760px) { body.visite #palette { width: 268px; } }
 body.visite.enjeu:not(.sans-palette) #visite { display: block; }
-#visite { top: var(--haut); left: 8px; width: calc(var(--sl) - 16px); max-height: calc(100% - var(--haut) - 8px); padding: 12px; overflow-y: auto; z-index: 4; font-size: 14px; }
+#visite { top: var(--haut); left: 8px; width: calc(var(--sl) - 16px); max-height: calc(100% - var(--haut) - 8px); padding: 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5a6475 transparent; z-index: 4; font-size: 14px; }
 #visite h2 { font-size: 18px; margin: 0 0 8px; } #visite p { margin: 10px 0 8px; font-size: 15px; line-height: 1.4; }
 #visite button { min-height: 44px; font-size: 14px; }
 #visite nav, #visite .actions { display: grid; gap: 4px; } #visite nav button, #visite .actions button { text-align: left; }
@@ -11,7 +11,11 @@ body.visite.enjeu:not(.sans-palette) #visite { display: block; }
 #visite nav button { padding: 5px 6px; font-size: 13px; border-color: transparent; background: none; } #visite nav button.on { background: var(--or); }
 #visite .actions button { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #visite .deux button { display: block; padding: 5px 8px; font-size: 13px; line-height: 1.25; } #visite .deux small { display: block; font-size: 12px; }
 #visite .actions small { color: inherit; opacity: 0.75; }
-#visite .etapier { display: flex; gap: 4px; } #visite .etapier button { flex: 1; padding: 5px 2px; }
+#visite .etapier { display: flex; gap: 4px; margin-bottom: 8px; } #visite .etapier button { flex: 1; padding: 5px 2px; }
 #visite button:focus-visible, #bVisite:focus-visible { outline: 3px solid var(--or); outline-offset: 2px; }
-#vLibre { width: 100%; margin-top: 12px; } body.visite #bVisite { display: none; }
+#vLibre { width: 100%; margin-bottom: 8px; } body.visite #bVisite { display: none; }
 #chargement { background: #1b2230 url(attente.webp) center/cover; text-shadow: 0 1px 8px #000; font-size: 20px; }
+/* Tant que la partie préparée n'est pas là : l'attente, et non l'accueil du jeu (choisir une île ne servirait à rien ici). */
+body:not(.enjeu) #accueil { display: none; }
+body:not(.enjeu)::after { content: 'La ville se prépare…'; position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 20px; text-shadow: 0 1px 8px #000; background: #1b2230 url(attente.webp) center/cover; }
+body.panne:not(.enjeu)::after { content: 'La ville n’a pas pu se charger. Vérifie ta connexion, puis rouvre la page.'; }

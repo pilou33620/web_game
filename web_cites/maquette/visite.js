@@ -82,15 +82,17 @@ const yaw0 = e.rig.yaw; let ici = 0, actions = [];
 function ecrire() {
   const [, texte, , boutons] = CHAPITRES[ici]; actions = []; const bouton = ([t, f, oui]) => `<button data-a="${actions.push(f) - 1}" ${oui == null ? '' : `aria-pressed="${!!oui}" class="${oui ? 'on' : ''}"`}>${t}</button>`;
   const l = boutons(), k = l.findIndex(x => typeof x === 'string'), grands = k < 0 ? l : l.slice(0, k);
-  boite.innerHTML = `<h2>Les nouveautés</h2><nav>${CHAPITRES.map(([t], n) => `<button data-n="${n}" class="${n === ici ? 'on' : ''}" ${n === ici ? 'aria-current="true"' : ''}>${t}</button>`).join('')}</nav>
-  <p>${texte}</p><div class="actions${k < 0 ? '' : ' deux'}">${grands.map(bouton).join('')}</div>${k < 0 ? '' : `<h3>${l[k]}</h3><div class="etapier">${l.slice(k + 1).map(bouton).join('')}</div>`}
-  <h3>Lumière</h3><div class="etapier">${[[11, 'Jour'], [19, 'Soir'], [22.5, 'Nuit']].map(([h, t]) => bouton([t, () => { heure = h; }, heure === h])).join('')}</div>
-  <button id="vLibre">Jouer librement</button>`;
+  boite.innerHTML = `<h2>Les nouveautés</h2><button id="vLibre" class="on">▶ Jouer librement</button><nav>${CHAPITRES.map(([t], n) => `<button data-n="${n}" class="${n === ici ? 'on' : ''}" ${n === ici ? 'aria-current="true"' : ''}>${t}</button>`).join('')}</nav>
+  <p>${texte}</p>${k < 0 ? '' : `<h3>${l[k]}</h3><div class="etapier">${l.slice(k + 1).map(bouton).join('')}</div>`}<div class="actions${k < 0 ? '' : ' deux'}">${grands.map(bouton).join('')}</div>
+  <h3>Lumière</h3><div class="etapier">${[[11, 'Jour'], [19, 'Soir'], [22.5, 'Nuit']].map(([h, t]) => bouton([t, () => { heure = h; }, heure === h])).join('')}</div>`;
 }
 function aller(n) { lacher(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
-function visiter(oui) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : 1}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); } dispatchEvent(new Event('resize')); }
+/** Entre dans la visite (le temps s'arrête), ou rend la partie : le temps repart à la vitesse v, la caméra revient sur la ville. */
+function visiter(oui, v = 1) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : v}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); voir(j.quartiers[0].c, 24, 0.5); } dispatchEvent(new Event('resize')); }
 boite.onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.id === 'vLibre') return visiter(false); if (b.dataset.n) return aller(+b.dataset.n); actions[b.dataset.a](); const y = boite.scrollTop; ecrire(); boite.scrollTop = y; };
 retour.onclick = () => visiter(true);
+$('#barre').addEventListener('click', (ev) => { const v = +ev.target.closest('[data-v]')?.dataset.v; if (ev.isTrusted && v && body.contains('visite')) visiter(false, v); }); // (▶ pendant la visite : on veut jouer)
 
-const partie = await fetch('partie.json').then(r => { if (!r.ok) throw new Error('partie.json : ' + r.status); return r.text(); });
+const partie = await fetch('partie.json').then(r => { if (!r.ok) throw new Error('partie.json : ' + r.status); return r.text(); })
+  .catch((err) => { body.add('panne'); throw err; });
 demarrer(S.charger(partie, carte)); e.rig.minDist = 1.5; visiter(true); window.visite = { aller, CHAPITRES };
