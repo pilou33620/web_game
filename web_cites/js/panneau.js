@@ -10,6 +10,7 @@ import { $, MOIS, dateTxt, esc, fmt, signe } from './commun.js';
 import { lieuxDe } from './monuments.js';
 import { apercu, imgApercu } from './apercus.js';
 import { ALERTE, agir, allerA, basculer, carte, empiler, form, ileVue, j, jauges, m, majBarre, majTout, relationTxt, reprendreVisite, visite } from './jeu.js';
+import { transports } from './transports.js'; // transports
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 
 let onglet = 'ville', avantReglage = null; // (avantReglage : l'instantané d'avant un réglage au curseur (impôts, budgets), empilé quand on le lâche)
@@ -17,13 +18,13 @@ let onglet = 'ville', avantReglage = null; // (avantReglage : l'instantané d'av
 function montrerOnglet(o) { onglet = o; basculer('sans-cote', false); majCote(); }
 const oublierReglage = () => { avantReglage = null; };
 // ── Le panneau de droite ─────────────────────────────────────
-const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique', armee: '⚔️ Armée' }; // (Armée : en mode militaire)
+const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', transports: '🚋 Transports', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique', armee: '⚔️ Armée' }; // (Armée : en mode militaire)
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
   if (onglet === 'armee' && !m.militaire) onglet = 'ville';
-  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee }[onglet];
+  const f = !j ? spectateur : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee, transports }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 // Le panneau n'est pas reconstruit sous les doigts (le mois qui passe, la visite) : pendant une saisie, il attend que le focus quitte le panneau.
@@ -47,7 +48,7 @@ function besoins() {
     B(j.pop <= t.logement * 0.85 ? 0 : j.pop <= t.logement ? 1 : 2, '🏠 Logements', `${fmt(j.pop)} habitants pour ${fmt(t.logement)} places`, 'Quartiers résidentiels, loin des nuisances.', 'logements'),
     res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}${t.silos?.cap ? ` Silos : ${Math.round(j.stock || 0)} / ${t.silos.cap} 🥖 en stock (+${Math.round(t.silos.entree)} / −${Math.round(t.silos.sortie)} ce mois).` : ''}`, 'alimentation'),
     B(t.satisf >= 0.95 ? 0 : t.satisf >= 0.7 ? 1 : 2, '📦 Produits', `seulement ${Math.round(t.satisf * 100)} % des besoins couverts`, 'Industrie, quartiers agricoles, vignobles… ou achats aux autres îles.'),
-    B(t.congestion <= 0.9 ? 0 : t.congestion <= 1.1 ? 1 : 2, '🚗 Transports', `routes chargées à ${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier).', 'trafic'),
+    B(t.congestion <= 0.9 ? 0 : t.congestion <= 1.1 ? 1 : 2, '🚗 Transports', `routes chargées à ${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier) ; fréquences, billet, avenues : onglet Transports.', 'trafic'),
     B(traite >= 0.95 || j.pop < 2000 ? 0 : traite >= 0.8 ? 1 : 2, '🚽 Égouts', `seuls ${Math.round(traite * 100)} % traités`, 'Station d’épuration.', 'egouts'),
     B((j.malades || 0) <= j.pop * 0.01 ? 0 : (j.malades || 0) <= j.pop * 0.02 ? 1 : 2, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.', 'malades'),
     B(bloques ? 2 : 0, '🎓 Éducation', `${bloques} quartier${bloques > 1 ? 's' : ''} bloqué${bloques > 1 ? 's' : ''} au niveau 2`,
@@ -101,7 +102,7 @@ function budget() {
   const F = j.finances, o = S.offreEmprunt(m, j, form.montant, form.duree);
   const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
   return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
-  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
+  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Billets des transports', F.billets)}${ligne('Fonctionnement des lignes', F.lignes)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
   <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
   ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
   <h3>Emprunter</h3><div class="carte">
@@ -270,7 +271,7 @@ function politique() {
   <div class="jaugeOp" role="meter" aria-valuenow="${Math.round(j.opinion)}" aria-valuemin="0" aria-valuemax="100" aria-label="Opinion"><b style="width:${j.opinion}%;background:${j.opinion >= P.MANDAT.majorite ? 'var(--vert)' : 'var(--rouge)'}"></b><i style="left:${P.MANDAT.majorite}%"></i></div>
   <small>Ce mois-ci, les habitants penchent vers <b>${Math.round(O.cible)} %</b> : l’opinion s’en rapproche d’un quart chaque mois. Calque « 🗳️ Opinion des quartiers » : quartier par quartier.</small>
   <table class="causes">
-  <tr><td>💼 Services et emplois</td><td>${ptsOp(c.services)}</td></tr><tr><td colspan="2"><small>chômage ${pctOp(f.chomage)}${manque ? ` · manque : ${manque}` : ' · rien ne manque'}</small></td></tr>
+  <tr><td>💼 Services et emplois</td><td>${ptsOp(c.services)}</td></tr><tr><td colspan="2"><small>chômage ${pctOp(f.chomage)}${Math.abs(f.billet || 0) > 0.5 ? ` · billet des transports ${ptsOp(f.billet)}` : ''}${manque ? ` · manque : ${manque}` : ' · rien ne manque'}</small></td></tr>
   <tr><td>🧾 Impôts et lois</td><td>${ptsOp(c.lois)}</td></tr><tr><td colspan="2"><small>impôts à ${j.taux} % (jugé normal : 9 %) · ${j.lois.length ? j.lois.map(id => P.LOIS[id].icone).join(' ') + ' en vigueur' : 'aucune loi'}</small></td></tr>
   <tr><td>🌳 Cadre de vie</td><td>${ptsOp(c.cadre)}</td></tr><tr><td colspan="2"><small>pollution et nature du voisinage, loisirs ${pctOp(f.loisirs)}${f.sinistres ? `, ${pctOp(f.sinistres)} des quartiers sinistrés` : ''}, vue sur la mer</small></td></tr>
   <tr><td>🎉 Événements</td><td>${ptsOp(c.evenements)}</td></tr><tr><td colspan="2"><small>${Object.keys(f.evts).filter(k => EVTS[k]).map(k => EVTS[k]).join(', ') || 'rien en ce moment'}</small></td></tr></table>

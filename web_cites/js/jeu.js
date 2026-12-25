@@ -29,6 +29,7 @@ import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, DUREE_
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
+import { camionsVus, elargir, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
 import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
 addEventListener('error', (ev) => { // une erreur avant la fin du chargement : le dire, au lieu de rester sur « Préparation de l'archipel »
@@ -63,7 +64,7 @@ let calque = null, modeCalque = '';
 
 // ── L'état ───────────────────────────────────────────────────
 // j : l'île du joueur ; null en mode spectateur (m.joueur null : toutes les îles à l'IA, m.fin : le mois du podium)
-let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, charge = false, ferriesPoses = '', trainsPoses = '', militairePose = '';
+let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, charge = false, ferriesPoses = '', relaisPoses = '', trainsPoses = '', militairePose = '';
 const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
 e.ville.rng = rngVue; // (les arbres qui repoussent tirent du même hasard)
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
@@ -106,11 +107,13 @@ function synchroniser() {
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
+    for (const r of ile.routes) Vi.avenue(grid.cells[r], ile.avenues.includes(r)); // transports
   }
   for (const it of [...e.buildings.items.values()]) if (!vus.has(it.cell.i)) Vi.retirer(it.cell);
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
   Vi.refaire();
   const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
+  Ve.camions = camionsVus(); { const P = m.iles.flatMap(i => i.quartiers.filter(q => q.relais && q.etat === 'actif').map(q => q.c)), k = P.join(); if (k !== relaisPoses) { relaisPoses = k; e.relais.set(P); } } // transports
   const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
   if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
   else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) Ve.group.remove(c.g); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
@@ -118,11 +121,12 @@ function synchroniser() {
   if (e.weather.current !== m.meteo) e.weather.set(m.meteo);
   const saison = S.SAISONS.indexOf(S.saison(m.mois % 12)); if (SAISON.v !== saison) setSaison(e, saison); // (quatre fois par an, et au chargement : feuillage, champs, terrain, décor des routes)
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
-  const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b])]), k = JSON.stringify(f);
+  const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b]), vueFerry(m.iles[a], m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
   const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => [...i._t.tram.map(l => l.cases), ...lignesDeTram(e, i)]), bus = m.iles.flatMap(i => i._t.bus.map(l => l.cases));
-  const kt = JSON.stringify([tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
-  if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus); }
+  const vues = (g, L) => m.iles.map(i => L(i).map(l => vueLigne(i, g, l))), vT = vues('train', i => i.trains || []).flat(), vB = vues('bus', i => i._t.bus).flat(), vR = m.iles.flatMap(i => [...i._t.tram.map(l => vueLigne(i, 'tram', l)), ...lignesDeTram(e, i).map(() => null)]); // transports (dans l'ordre de tr, bus et trams)
+  const kt = JSON.stringify([vT, vB, vR, tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
+  if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus, vT, vR, vB); }
   synchroniserMilitaire();
   if (calque) dessinerCalque();
 }
@@ -221,6 +225,7 @@ e.on('frame', (dt) => {
   const T = e.rig.target, k = 1 - Math.exp(-Math.min(dt, 0.25) * 1.5);
   T.x += (cible.x - T.x) * k; T.z += (cible.z - T.z) * k; e.rig.goalYaw += dt * 0.04; e.rig.apply(); // (un lent tour sur soi)
 });
+installerSuivi(); // transports
 function reprendreVisite() { visite = true; tVisite = 0; majCote(); }
 function libre() { if (!visite) return; visite = false; majCote(); }
 for (const [el, t] of [[e.renderer.domElement, 'pointerdown'], [e.renderer.domElement, 'wheel'], [bulleCam, 'pointerdown']]) el.addEventListener(t, libre);
@@ -301,6 +306,9 @@ function survol(p, mode = outil.mode) {
   } else if (mode === 'route') {
     raison = raisonRoute(C, o);
     html = `🛣️ Route · ${C.fleuve ? ROUTE.cout * 4 + ' € (pont)' : ROUTE.cout + ' €'}<br>${raison ? `<span class="mal">${raison}</span>` : ''}`;
+  } else if (mode === 'avenue') { // transports
+    raison = S.peutElargir(m, j, cell.i);
+    html = `↔️ Avenue · ${fmt(S.coutAvenue(m, cell.i))} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : `<span class="bon">+${fmt(S.AVENUE.transport)} de capacité</span>, plus de bruit pour les voisins`}`;
   } else if (mode === 'demolir') {
     raison = raisonDemolir(o);
     html = raison ? `<span class="mal">${raison}</span>` : `🧨 Démolir ${o.q ? esc(TYPES[o.q.type].nom) : o.defense ? esc(S.DEFENSES[o.defense.type].nom) : 'la route'}`;
@@ -341,6 +349,7 @@ function agirSur(cell, mode, t) {
   if (mode === 'defense') return agir(depense(() => S.poserDefense(m, j, t, cell.i), `${S.DEFENSES[t].nom} posée`), `${S.DEFENSES[t].nom} posée`);
   if (mode === 'route') return agir(() => S.poserRoute(m, j, cell.i));
   if (mode === 'demolir') return agir(() => S.demolir(m, j, cell.i));
+  if (mode === 'avenue') return elargir(cell.i); // transports
 }
 e.on('rightclick', () => choisirOutil('inspecter'));
 // l'appui long (doigt ou stylet) : inspecter la case, quel que soit l'outil
@@ -385,7 +394,7 @@ function choisirOutil(mode, type = null) { outil = { mode, type }; majPalette();
 function majPalette() {
   if (!m) return;
   let desc = '', vue = ''; // (la description sans survol de l'outil choisi, et sa vignette : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
-  let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
+  let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['avenue', '↔️', 'Avenue', S.AVENUE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
     h += `<h3>${titre}</h3>`;
     for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat) {
@@ -416,17 +425,17 @@ $('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b)
 const genreLigne = (ile, l) => ile.quartiers.reduce((f, q) => f + ([l.a, l.b].some(g => S.dist(carte.cases[q.c], carte.cases[g]) <= 2) ? { industrie: 1, habitat: -1, loisir: -1 }[TYPES[q.type].genre] || 0 : 0), 0) > 0 ? 'fret' : 'voyageurs';
 /** Repose toutes les voies ferrées et leurs trains (le moteur : Rails, Vehicles.addTrain) ; les cases de la voie sont défrichées.
  *  Puis les voies des trams (après les trains : elles s'écartent de la voie ferrée qui longe la même route), leurs rames, et les bus. */
-function poserTrains(lignes, trams, bus) {
+function poserTrains(lignes, trams, bus, vT = [], vR = [], vB = []) { // (vT, vR, vB : la fréquence de chaque ligne à l'image, voir transports.js)
   const R = e.rails, Ve = e.vehicles, avant = new Set(R.lines.flatMap(l => l.cells));
   R.clear(); e.trams.clear(); for (const t of Ve.trains) for (const g of t.parts) Ve.group.remove(g); Ve.trains = [];
   let arbres = false;
-  for (const l of lignes) {
+  for (const [i, l] of lignes.entries()) {
     const cells = l.cases.map(c => grid.cells[c]);
     for (const c of cells) { avant.delete(c); if (!c.building && e.vegetation.items.some(it => it.cell === c)) { e.vegetation.clearCell(c); arbres = true; } }
-    Ve.addTrain(R.add(cells), 3, l.genre);
+    const V = vT[i], t = Ve.addTrain(R.add(cells), V?.n > 1 ? 5 : 3, l.genre); if (V) { t.cle = V.cle; t.speed *= V.v; } // transports (une seule voie : un train plus long, plutôt que deux)
   }
-  for (const l of trams) Ve.addTrain(e.trams.add(l.map(c => grid.cells[c])), 1, 'tram').speed = 0.3; // (deux voitures, lentes : on les suit des yeux)
-  Ve.setBus(bus.map(l => l.map(c => grid.cells[c])));
+  for (const [i, l] of trams.entries()) { const v = e.trams.add(l.map(c => grid.cells[c])), V = vR[i]; for (let k = 0; k < (V?.n || 1); k++) { const t = Ve.addTrain(v, 1, 'tram'); t.speed = 0.3 * (V?.v || 1); t.cle = V?.cle; if (k) { t.u = 0.8; t.dir = -1; } } } // (deux voitures, lentes : on les suit des yeux)
+  Ve.setBus(bus.map(l => l.map(c => grid.cells[c])), vB);
   for (const c of avant) if (!c.building && !c.road) { e.vegetation.populateCell(c, rngVue); arbres = true; } // (une voie retirée : la case reverdit)
   if (arbres) e.vegetation.rebuild();
 }
@@ -640,4 +649,4 @@ if (introEnCours) { const i = e.q.fpsMax; e.q.fpsMax = 10; introFinie.then(() =>
 if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
 window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
-export { ALERTE, agir, allerA, basculer, carte, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, m, majBarre, majTout, message, occupeTxt, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voisinsTxt };
+export { ALERTE, agir, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, m, majBarre, majTout, message, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voisinsTxt };

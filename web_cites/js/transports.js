@@ -1,0 +1,91 @@
+// La gestion des transports : l'onglet « Transports » (lignes, fréquences, billet, camions, avenues, parkings relais), la caméra qui suit une ligne,
+// et ce que le moteur en montre (graphismes/ville/transports.js décide). L'état de la partie (m, j…) reste dans jeu.js.
+import { TYPES } from '../graphismes/ville/donnees.js';
+import * as S from '../graphismes/ville/simulation.js';
+import { $, esc, fmt, signe } from './commun.js';
+import { agir, basculer, carte, choisirOutil, depense, e, grid, j, m, outil } from './jeu.js';
+import { majCote, onglet } from './panneau.js';
+
+// ── Ce que voit le moteur ────────────────────────────────────
+const VUE = { rare: { n: 1, v: 0.6 }, normale: { n: 1, v: 1 }, renforcee: { n: 2, v: 1 } }; // (véhicules à l'image et vitesse, selon la fréquence)
+/** Comment montrer une ligne : { cle, n véhicules, v vitesse }. */
+const vueLigne = (ile, genre, l) => { const cle = S.cleLigne(genre, l.a, l.b); return { cle, ...VUE[S.frequenceDe(ile, cle)] }; };
+/** Un ferry : chaque île règle ses départs, la plus généreuse se voit. */
+const vueFerry = (a, b) => { const cle = S.cleLigne('ferry', a.id, b.id), [x, y] = [a, b].map(i => VUE[S.frequenceDe(i, cle)]); return { cle, n: Math.max(x.n, y.n), v: Math.max(x.v, y.v) }; };
+/** Où les camions sont interdits : Map (case → 1 le jour, 2 toujours), pour e.vehicles.camions. */
+function camionsVus() {
+  const M = new Map();
+  for (const ile of m.iles) if (ile.transports.camions !== 'partout') for (const c of [...ile.routes, ...ile.quartiers.map(q => q.c)]) { const k = S.camionsEn(carte.cases, ile, c); if (k < 1) M.set(c, k ? 1 : 2); }
+  return M;
+}
+
+// ── La caméra suit une ligne ─────────────────────────────────
+let suivie = null; // la clé de la ligne touchée : ses réglages sont dépliés
+let suit = false;  // la caméra la suit (jusqu'à ce qu'on touche la carte)
+const vehicule = (k) => e.vehicles.trains.find(t => t.cle === k)?.parts[0].position || e.vehicles.cars.find(c => c.cle === k)?.g.position || e.ferries.liste.find(f => f.cle === k)?.g.position;
+function suivre(k) {
+  suivie = k; const l = j._t.lignes.find(l => l.cle === k), p = vehicule(k) || (l?.cases && grid.cells[l.cases[l.cases.length >> 1]]); suit = !!p;
+  if (p) { e.rig.tilt = e.rig.goalTilt = 0.45; e.rig.focus(p.x, p.z, l.genre === 'ferry' ? 18 : 8); }
+}
+const lacher = () => { if (suit) { suit = false; if (onglet === 'transports') majCote(); } };
+/** Branché par jeu.js, une fois le moteur prêt. */
+function installerSuivi() {
+  e.on('frame', (dt) => {
+    if (!suit || !m || !j) return; const p = vehicule(suivie); if (!p) return;
+    const T = e.rig.target, k = 1 - Math.exp(-Math.min(dt, 0.25) * 3); T.x += (p.x - T.x) * k; T.z += (p.z - T.z) * k; e.rig.apply();
+  });
+  e.renderer.domElement.addEventListener('pointerdown', lacher);
+  addEventListener('keydown', (ev) => { if (/^(arrow.*|[zqsd]|escape)$/i.test(ev.key)) lacher(); });
+}
+
+// ── L'onglet ─────────────────────────────────────────────────
+/** Le nom court d'un quartier de l'île (« Campus », « Résidentiel 2 »). */
+function nomQuartier(c) {
+  const q = j.quartiers.find(q => q.c === c), L = j.quartiers.filter(x => x.type === q?.type), n = (TYPES[q?.type]?.nom || '?').replace(/^(Quartier|Zone|Pôle de) /, '').replace(/ (et|de|d’) .*/, '').replace('-ville', '');
+  return n[0].toUpperCase() + n.slice(1) + (L.length > 1 ? ' ' + (L.indexOf(q) + 1) : '');
+}
+const nomLigne = (l) => (l.genre === 'ferry' ? `Ferry de ${m.iles[l.a === j.id ? l.b : l.a].nom}` : `${S.LIGNES[l.genre].nom} ${nomQuartier(l.a)} – ${nomQuartier(l.b)}`);
+const passage = (l) => { const x = S.LIGNES[l.genre].minutes[l.freq]; return x < 60 ? `toutes les ${x} min` : x === 60 ? 'toutes les heures' : `toutes les ${x / 60} h`; };
+const choix = (attr, options, actuel, aide) => `<div class="tr-choix" role="group" aria-label="${aide}">${options.map(([k, n]) => `<button data-${attr}="${k}" class="${k === actuel ? 'on' : ''}" aria-pressed="${k === actuel}">${n}</button>`).join('')}</div>`;
+function ligne(l) {
+  const p = Math.round(l.taux * 100), ici = l.cle === suivie, F = S.FREQUENCES[l.freq];
+  return `<div class="carte tr-ligne${ici ? ' on' : ''}"><button data-tr-ligne="${l.cle}" aria-expanded="${ici}"><span><b>${S.LIGNES[l.genre].icone} ${esc(nomLigne(l))}</b><small>${passage(l)}${ici && suit ? ' · 🎥 suivie' : ''}</small></span>
+    <span class="tr-jauge ${l.plein ? 'mal' : p < 15 ? 'vide' : ''}" title="${fmt(l.voyageurs)} voyageurs pour ${fmt(l.places)} places"><i style="width:${p}%"></i></span><span class="tr-nb"><b class="${l.solde < 0 ? 'mal' : 'bon'}">${signe(l.solde)} €</b><small>${l.plein ? 'pleine' : p + ' %'}</small></span></button>
+    ${ici ? choix('tr-freq', Object.entries(S.FREQUENCES).map(([k, x]) => [k, x.nom]), l.freq, 'Fréquence de la ligne') + `<small>${fmt(l.voyageurs)} voyageurs par mois pour ${fmt(l.places)} places · recettes ${fmt(l.recettes)} €, frais ${fmt(l.frais)} €${F.places !== 1 ? ` · places ×${String(F.places).replace('.', ',')}, frais ×${String(F.frais).replace('.', ',')}` : ''}</small>` : ''}</div>`;
+}
+function transports() {
+  const t = j._t, L = [...t.lignes].sort((a, b) => b.taux - a.taux), T = j.transports, B = S.BILLETS[T.billet], net = t.lignes.recettes - t.lignes.frais, c = t.congestion, places = j.quartiers.filter(q => S.RELAIS.types.includes(q.type) && q.etat === 'actif'), bon = (x) => (x > 0 ? '+' : '') + String(x).replace('.', ',');
+  return `<div class="carte">🚗 Routes chargées à <b class="${c > 1.1 ? 'mal' : c > 0.9 ? 'moyen' : 'bon'}">${Math.round(c * 100)} %</b>${c > 1 ? ' : ça bouchonne' : ''}<br><small>Lignes : ${fmt(t.lignes.recettes)} € de billets, ${fmt(t.lignes.frais)} € de fonctionnement${net ? ` (<b class="${net < 0 ? 'mal' : 'bon'}">${signe(net)} €</b> par mois)` : ''}, hors entretien.</small></div>
+  <h3>🎫 Prix du billet</h3>${choix('tr-billet', Object.entries(S.BILLETS).map(([k, x]) => [k, x.nom]), T.billet, 'Prix du billet')}
+  <small>${T.billet === 'normal' ? 'Bas : moins de voitures, mais moins de recettes. Haut : plus d’argent, mais des habitants fâchés.' : `Voyageurs ${bon(Math.round((B.voyageurs - 1) * 100))} %, bonheur ${bon(Math.round(B.bonheur * t.lignes.desserte * 10) / 10)}${B.prix ? '' : ', aucune recette'}.`} ${Math.round(t.lignes.desserte * 100)} % des logements sont desservis.</small>
+  <h3>🚋 Vos lignes${L.length ? ` (${L.length})` : ''}</h3>${L.length ? '<small>Touchez une ligne : la caméra la suit, et vous réglez sa fréquence.</small>' : '<small>Aucune ligne. Ouvrez la fiche de deux quartiers et posez-y un arrêt de bus ou une station de tram : la ligne se trace toute seule. Une gare ouvre des trains, un port des ferries.</small>'}
+  ${L.map(ligne).join('')}
+  <h3>🚚 L’heure des camions</h3>${choix('tr-camions', Object.entries(S.CAMIONS).map(([k, x]) => [k, x.nom]), T.camions, 'L’heure des camions')}<small>${S.CAMIONS[T.camions].desc}</small>
+  <h3>↔️ Avenues${S.avenues(j).length ? ` (${S.avenues(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue bouchée devient une avenue : ${fmt(S.AVENUE.cout)} € la case, +${fmt(S.AVENUE.transport)} de capacité, ${S.AVENUE.entretien} €/mois de plus et du bruit pour ses voisins.</small><button data-tr-avenue class="${outil.mode === 'avenue' ? 'on' : ''}">${outil.mode === 'avenue' ? 'Touchez une rue' : '↔️ Élargir'}</button></div>
+  <h3>${S.RELAIS.icone} Parkings relais</h3><small>On laisse sa voiture à la gare ou au pôle de transports : +${fmt(S.RELAIS.transport)} de capacité par niveau (la moitié si aucune ligne n’y passe) et moins de trafic à 2 cases.</small>
+  ${places.map(q => { const r = S.peutRelais(j, q.c); return `<div class="carte ligne"><span>${esc(nomQuartier(q.c))}${q.relais ? `<br><small class="bon">parking ouvert · ${S.RELAIS.entretien} €/mois</small>` : ''}</span>${q.relais ? '' : `<button data-tr-relais="${q.c}" ${r ? `disabled title="${esc(r)}"` : ''}>🅿️ ${fmt(S.RELAIS.cout)} €</button>`}</div>`; }).join('') || '<p><small>Il vous faut une gare ou un pôle de transports en service.</small></p>'}`;
+}
+/** Le parking relais, dans la fiche d'une gare ou d'un pôle de transports. */
+function ficheRelais(q) {
+  if (!S.RELAIS.types.includes(q.type)) return '';
+  const r = S.peutRelais(j, q.c), R = S.RELAIS;
+  return `<h3>${R.icone} ${R.nom}</h3>` + (q.relais ? `<div class="carte ligne"><span>En service<br><small>entretien ${R.entretien} €/mois</small></span><button data-tr-sans="${q.c}" title="Retirer (sans remboursement)">Retirer</button></div>`
+    : `<div class="choix"><span>${fmt(R.cout)} € · ${R.entretien} €/mois<br><small><span class="bon">+${fmt(R.transport * q.niveau)} de capacité de transport (la moitié si aucune ligne ne passe), moins de trafic à 2 cases</span>${r ? `<br><i>${esc(r)}</i>` : ''}</small></span><button data-tr-relais="${q.c}" ${r ? 'disabled' : ''}>Ajouter</button></div>`);
+}
+/** Élargir en avenue, dans la fiche d'une route. */
+const ficheAvenue = (c) => { if (j.avenues.includes(c)) return '<p>↔️ <b>Avenue</b> <small>(deux fois plus fluide, plus bruyante)</small></p>'; const r = S.peutElargir(m, j, c); return `<div class="ligne" style="margin-top:8px"><small>${r ? esc(r) : `+${fmt(S.AVENUE.transport)} de capacité, plus de bruit`}</small><button data-tr-elargir="${c}" ${r ? 'disabled' : ''}>↔️ Élargir en avenue (${fmt(S.coutAvenue(m, c))} €)</button></div>`; };
+const elargir = (c) => agir(depense(() => S.elargir(m, j, c), 'Une rue élargie en avenue'), 'La rue devient une avenue');
+
+function toucher(ev) {
+  const d = ev.target.closest('button')?.dataset; if (!d) return;
+  if (d.trLigne) { if (suivie === d.trLigne && suit) { suivie = null; suit = false; } else { suivre(d.trLigne); if (suit && innerWidth < 760) basculer('sans-cote', true); } majCote(); } // (petit écran : le panneau laisse voir la carte)
+  else if (d.trFreq) { const l = j._t.lignes.find(l => l.cle === suivie); if (l) agir(() => S.reglerFrequence(m, j, suivie, d.trFreq), `${nomLigne(l)} : fréquence ${S.FREQUENCES[d.trFreq].nom.toLowerCase()}`); }
+  else if (d.trBillet) agir(() => S.reglerBillet(m, j, d.trBillet), `Billet : ${S.BILLETS[d.trBillet].nom.toLowerCase()}`);
+  else if (d.trCamions) agir(() => S.reglerCamions(m, j, d.trCamions), `Camions : ${S.CAMIONS[d.trCamions].nom.toLowerCase()}`);
+  else if (d.trAvenue != null) { choisirOutil(outil.mode === 'avenue' ? 'inspecter' : 'avenue'); majCote(); }
+  else if (d.trElargir) elargir(Number(d.trElargir));
+  else if (d.trRelais) agir(depense(() => S.poserRelais(m, j, Number(d.trRelais)), 'Parking relais ouvert'), 'Parking relais ouvert');
+  else if (d.trSans && confirm('Retirer le parking relais ? Il n’est pas remboursé.')) agir(() => S.retirerRelais(m, j, Number(d.trSans)));
+}
+for (const s of ['#contenu', '#fiche']) $(s).addEventListener('click', toucher);
+export { camionsVus, elargir, ficheAvenue, ficheRelais, installerSuivi, transports, vueFerry, vueLigne };

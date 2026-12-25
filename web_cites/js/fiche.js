@@ -7,6 +7,7 @@ import { $, esc, fmt, icone, signe } from './commun.js';
 import { apercu, imgApercu } from './apercus.js';
 import { agir, carte, depense, disposer, envTxt, etatTxt, fermerFiche, j, m, occupeTxt, sel, voisinsTxt } from './jeu.js';
 import { montrerOnglet } from './panneau.js';
+import { ficheAvenue, ficheRelais } from './transports.js'; // transports
 import { ficheBase, ficheDefense } from './militaire.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
@@ -35,6 +36,7 @@ function ficheQuartier({ q, ile }) {
   }
   if (moi && q.etat !== 'ruine') h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
+  if (moi && q.etat !== 'ruine') h += ficheRelais(q); // transports
   if (q.type === 'militaire') h += ficheBase(q, ile);
   if (moi && q.type !== 'centre') {
     h += `<div class="ligne" style="margin-top:8px"><span></span><span>`;
@@ -84,6 +86,7 @@ function ficheCase(c, o) {
   if (env.sol > 0.3) h += `<p class="mal"><small>Sol trop pollué pour des logements, des écoles ou des hôpitaux.</small></p>`;
   if (moi && env.depollution) h += `<p>🚧 Dépollution en cours : encore ${env.depollution} mois.</p>`;
   else if (moi && dp.cout) h += `<div class="ligne"><small>${o ? 'Démolissez d’abord ce qui est bâti.' : 'Le terrain sera inconstructible pendant les travaux.'}</small><button data-f="depolluer" ${o || j.tresor < dp.cout ? 'disabled' : ''}>🧽 Dépolluer (${fmt(dp.cout)} €, ${dp.mois} mois)</button></div>`;
+  if (moi && o?.route) h += ficheAvenue(c); // transports
   if (moi && o?.route) h += `<div class="ligne" style="margin-top:8px"><span></span><button data-f="demolir">🧨 Démolir la route</button></div>`;
   return h;
 }

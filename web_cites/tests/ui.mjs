@@ -1,5 +1,5 @@
 // L'interface dans Chromium : les IA des îles (conseiller et style, dirigeants, ce que pense l'île), difficulté et graine, conseiller, annuler/refaire, budget, emprunt, réparation, dépollution, calques eau et sol,
-// ferry, train, bus et tram, météo, politique (lois, opinion, élection), le mode militaire, menu Graphismes, trois emplacements de sauvegarde, le mode spectateur, le test des performances (premier lancement passé,
+// ferry, train, bus et tram, gestion des transports, météo, politique (lois, opinion, élection), le mode militaire, menu Graphismes, trois emplacements de sauvegarde, le mode spectateur, le test des performances (premier lancement passé,
 // puis relancé du menu et appliqué), puis une tablette (portrait et paysage, au doigt). Échoue à la moindre erreur.
 // (?banc=non : sans réglage enregistré, le jeu ferait d'abord le test des performances)
 //   node tests/ui.mjs [dossier des captures]
@@ -350,6 +350,23 @@ const transports = await p.evaluate(async () => {
 });
 for (const [k, v] of Object.entries(transports)) ok(v, `bus et tram : ${k} (${JSON.stringify(transports)})`);
 await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/ui-tram.png` });
+
+// la gestion des transports : l'onglet liste les lignes ; toucher le tram, la caméra le suit et sa fréquence se règle (deux rames) ; billet, camions, avenue (à l'image) et parking relais, au budget
+const gTransports = await p.evaluate(async () => {
+  const M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), r = {}, avant = j().tresor; j().tresor += 20000;
+  $('#onglets [data-onglet="transports"]').click(); r.lignes = document.querySelectorAll('#contenu [data-tr-ligne]').length === j()._t.lignes.length && j()._t.lignes.length >= 3;
+  const tram = j()._t.lignes.find(l => l.genre === 'tram').cle, rames = () => hexa.vehicles.trains.filter(t => t.cle === tram); $(`[data-tr-ligne="${tram}"]`).click(); hexa.emit('frame', 5);
+  const T = hexa.rig.target, q = rames()[0].parts[0].position; r.suivie = Math.hypot(T.x - q.x, T.z - q.z) < 0.5 && /suivie/.test($('.tr-ligne.on').textContent);
+  $('[data-tr-freq="renforcee"]').click(); r.renforcee = j().transports.freq[tram] === 'renforcee' && rames().length === 2; r.taille = Math.min(...[...document.querySelectorAll('#contenu button')].map(b => Math.round(b.getBoundingClientRect().height)));
+  hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9 })); hexa.renderer.domElement.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9 })); r.libre = !/suivie/.test($('#contenu').textContent);
+  $('[data-tr-billet="gratuit"]').click(); $('[data-tr-camions="nuit"]').click(); r.regles = j().transports.billet === 'gratuit' && hexa.vehicles.camions.size > 0;
+  $('[data-tr-relais]').click(); r.relais = hexa.relais.group.children[0]?.count === 1; $('[data-tr-avenue]').click(); r.outil = !!$('#palette [data-outil="avenue"].on');
+  const c = j().routes.find(c => !M().carte.cases[c].fleuve && !hexa.roads.traces.get(hexa.grid.cells[c])?.tram.length); taper(c); const S = hexa.roads.traces.get(hexa.grid.cells[c]); r.avenue = j().avenues.includes(c) && !!(S.main?.tram || S.rond?.tram);
+  window.cites.moisSuivant(); $('#onglets [data-onglet="budget"]').click(); r.budget = j().finances.billets === 0 && j().finances.lignes < 0 && /Billets des transports/.test($('#contenu').textContent);
+  $('#palette [data-outil="inspecter"]').click(); $('#onglets [data-onglet="transports"]').click(); $('[data-tr-billet="normal"]').click(); $('[data-tr-camions="partout"]').click(); $(`[data-tr-ligne="${tram}"]`).click(); $('[data-tr-freq="normale"]').click(); j().tresor = avant; $('#contenu').scrollTop = 0; return r;
+});
+ok(Object.entries(gTransports).every(([k, v]) => (k === 'taille' ? v >= 42 : v === true)), 'gestion des transports : ' + JSON.stringify(gTransports));
+await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/ui-transports.png` });
 
 // les panneaux budget et la fiche avec dégâts, pour les yeux
 await p.evaluate(() => {

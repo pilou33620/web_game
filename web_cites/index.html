@@ -135,6 +135,12 @@
   .jaugeOp b { position: absolute; left: 0; top: 0; bottom: 0; } .jaugeOp i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--txt); }
   .causes td { padding-top: 3px; } .causes td[colspan] { text-align: left; padding-top: 0; white-space: normal; }
   .loi button { min-height: 40px; min-width: 104px; } #contenu [data-mesure] { min-height: 42px; min-width: 88px; } .loi.vote { border-color: rgba(123, 224, 138, 0.5); }
+  /* l'onglet Transports */
+  .tr-choix { display: flex; gap: 4px; margin: 4px 0; } .tr-choix button { flex: 1; min-height: 42px; padding: 4px 3px; font-size: 12px; }
+  .tr-ligne { padding: 0; } .tr-ligne > button { display: grid; grid-template-columns: 1fr 48px 54px; gap: 7px; align-items: center; width: 100%; min-height: 46px; padding: 5px 9px; text-align: left; background: none; border: 0; }
+  .tr-ligne.on { border-color: var(--or); padding-bottom: 7px; } .tr-ligne.on > :not(:first-child) { margin-left: 8px; margin-right: 8px; } .tr-ligne button small { display: block; } .tr-nb { text-align: right; }
+  .tr-jauge { height: 10px; border-radius: 5px; background: var(--fond2); overflow: hidden; } .tr-jauge i { display: block; height: 100%; background: var(--vert); } .tr-jauge.mal i { background: var(--rouge); } .tr-jauge.vide i { background: var(--or); }
+  #contenu [data-tr-avenue], #contenu [data-tr-relais], #fiche [data-tr-relais], #fiche [data-tr-sans], #fiche [data-tr-elargir] { min-height: 42px; min-width: 96px; }
   /* le mode militaire : l'onglet Armée, l'arbre militaire */
   #onglets [data-onglet="armee"] { display: none; } body.militaire #onglets [data-onglet="armee"] { display: inline-block; }
   .unite { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; } .unite small { grid-column: 1; }
