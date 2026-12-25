@@ -40,7 +40,7 @@
   #palette .desc { display: block; position: sticky; bottom: -8px; margin: 8px -8px -8px; padding: 8px; background: #1d2129; border-top: 1px solid var(--bord); border-radius: 0 0 var(--rayon) var(--rayon); } /* (en pied, collée en bas) */
   /* panneau de droite */
   #cote { top: var(--haut); right: 8px; bottom: 8px; width: 350px; display: flex; flex-direction: column; }
-  #onglets { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 8px 0; } #onglets button { padding: 4px 8px; font-size: 12px; }
+  #onglets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px 8px 0; } #onglets button { padding: 4px 1px; font-size: 11.5px; line-height: 1.25; text-align: center; min-width: 0; }
   #contenu { flex: 1; overflow-y: auto; padding: 8px 10px 10px; }
   .carte { background: var(--fond2); border: 1px solid var(--bord); border-radius: 10px; padding: 7px 9px; margin: 6px 0; }
   .rci { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; } .rci .l { font-size: 10px; font-weight: 700; margin-left: 2px; }
@@ -118,7 +118,7 @@
   @media (pointer: coarse) {
     body { font-size: 14px; }
     button, select, input:not([type=range]):not([type=checkbox]) { min-height: 42px; padding: 8px 12px; } input[type=checkbox] { width: 24px; height: 24px; vertical-align: middle; }
-    #barre { gap: 4px; padding: 5px 6px; } #barre button { min-width: 42px; padding: 6px 8px; } .pill { padding: 5px 8px; } #onglets button { padding: 8px 10px; font-size: 13px; }
+    #barre { gap: 4px; padding: 5px 6px; } #barre button { min-width: 42px; padding: 6px 8px; } .pill { padding: 5px 8px; } #onglets button { min-height: 44px; }
     #palette .outil { min-height: 46px; } input[type=range] { height: 34px; }
     #fiche .fermer { min-width: 44px; }
   }
@@ -157,7 +157,7 @@
   .tr-jauge { height: 10px; border-radius: 5px; background: var(--fond2); overflow: hidden; } .tr-jauge i { display: block; height: 100%; background: var(--vert); } .tr-jauge.mal i { background: var(--rouge); } .tr-jauge.vide i { background: var(--or); }
   #contenu [data-tr-avenue], #contenu [data-tr-relais], #fiche [data-tr-relais], #fiche [data-tr-sans], #fiche [data-tr-elargir] { min-height: 42px; min-width: 96px; }
   /* le mode militaire : l'onglet Armée, l'arbre militaire */
-  #onglets [data-onglet="armee"] { display: none; } body.militaire #onglets [data-onglet="armee"] { display: inline-block; }
+  #onglets [data-onglet="armee"] { display: none; } body.militaire #onglets [data-onglet="armee"] { display: block; }
   .unite { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; } .unite small { grid-column: 1; }
   .arbre { display: flex; flex-direction: column; gap: 4px; } .rang { display: flex; flex-wrap: wrap; gap: 4px; align-items: stretch; }
   .rang::before { content: attr(data-rang); width: 100%; font-size: 11px; color: var(--doux); }
