@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  merveilles.js — Les merveilles : un chantier géant par île, plus quatre uniques pour tout l'archipel. Maquettes à choisir, pas encore
-//  branchées sur le jeu. MERVEILLES[id] = { nom, ville, dessin(v), sol } ; dessin reçoit le plan d'une case (villes_plan.js : centre,
-//  avec { rue: true, sol }), le monument au milieu, façade vers +z.
+//  merveilles.js — Les dessins des merveilles : un chantier géant par île, plus quatre uniques pour tout l'archipel. Celles du jeu : la table
+//  JEU de merveilles_jeu.js (les autres attendent). MERVEILLES[id] = { nom, ville, dessin(v), sol } ; dessin reçoit le plan d'une case
+//  (villes_plan.js : centre, avec { rue: true, sol } sauf avis contraire de JEU), le monument au milieu, façade vers +z.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { rect, disque, Y } from './quartiers/villes_plan.js';
@@ -31,18 +31,20 @@ function nappe(v, T, f, ni, nj, col, mat) {
 }
 /** Un fuseau le long de z : coupes = [[z, y, demi-largeur, demi-hauteur]…], n côtés. */
 const fuseau = (v, T, coupes, n, col) => nappe(v, T, (i, j) => { const [z, y, w, h] = coupes[i], a = (j / n) * TAU; return [Math.cos(a) * w, y + Math.sin(a) * h, z]; }, coupes.length - 1, n, col);
-const COTES = [0, 1, 2, 3, 4, 5].map((k) => [Math.cos(k * PI / 3), Math.sin(k * PI / 3)]), BORD = 0.668;
-/** Un relief : h(x, z) au-dessus du sol (rien sous 0), coupé net au bord de l'îlot ; herbe, et roche là où la pente dépasse raide. */
-function relief(v, h, { pas = 0.036, herbe = [0x7fae4a, 0x79a746, 0x85b350], roche = [0xa09684, 0x988e7e, 0xa89e8a], raide = 0.034 } = {}) {
-  const T = v.T(0, 0), L = [], pt = ([a, b]) => { const y = h(a, b); return [a, y > 0.001 ? y : -0.004, b]; };
-  for (let x = -0.684; x < 0.68; x += pas) for (let z = -0.792; z < 0.78; z += pas) {
-    let q = [[x, z], [x, z + pas], [x + pas, z + pas], [x + pas, z]]; const Yq = q.map((p) => h(...p)); if (Math.max(...Yq) < 0.001) continue;
+const COTES = [0, 1, 2, 3, 4, 5].map((k) => [Math.cos(k * PI / 3), Math.sin(k * PI / 3)]);
+/** Ce qui n'est pas bâti (relief, arbres, passants) : le chantier ne le coupe pas (merveilles_jeu.js). */
+function intact(v, fn) { const B = v.b.buckets, n = Object.fromEntries(Object.entries(B).map(([k, l]) => [k, l.length])); fn(); for (const k in B) for (const g of B[k].slice(n[k] || 0)) g.userData.intact = true; }
+/** Un relief : h(x, z) au-dessus du sol (rien sous bas), coupé net au bord de l'îlot ; herbe, et roche là où la pente dépasse raide. */
+function relief(v, h, { bord: BORD = 0.668, bas = 0, pas = 0.036, herbe = [0x7fae4a, 0x79a746, 0x85b350], roche = [0xa09684, 0x988e7e, 0xa89e8a], raide = 0.034 } = {}) {
+  const T = v.T(0, 0), L = [], pt = ([a, b]) => { const y = h(a, b); return [a, y > bas + 0.001 ? y : bas - 0.004, b]; };
+  for (let x = -BORD - 0.016; x < BORD + 0.012; x += pas) for (let z = -BORD * 1.185; z < BORD * 1.168; z += pas) {
+    let q = [[x, z], [x, z + pas], [x + pas, z + pas], [x + pas, z]]; const Yq = q.map((p) => h(...p)); if (Math.max(...Yq) < bas + 0.001) continue;
     if (x * z < 0) q = [q[1], q[2], q[3], q[0]];
     for (const [a, c] of COTES) q = q.flatMap((p, i) => { const n = q[(i + 1) % q.length], d = BORD - p[0] * a - p[1] * c, e = BORD - n[0] * a - n[1] * c, m = [p[0] + (n[0] - p[0]) * (d / (d - e)), p[1] + (n[1] - p[1]) * (d / (d - e))]; return d >= 0 ? (e >= 0 ? [p] : [p, m]) : e >= 0 ? [m] : []; });
     if (q.length > 2) L.push([q.map(pt), v.rng.pick(Math.max(...Yq) - Math.min(...Yq) > raide ? roche : herbe)]);
   }
   for (const [a, c] of COTES) for (let i = 0; i < 24; i++) { const P = (k) => { const t = (k / 24 - 0.5) * BORD * 1.1547; return [a * BORD - c * t, c * BORD + a * t]; }, [p, q] = [P(i), P(i + 1)], [u, w] = [h(...p), h(...q)]; if (Math.max(u, w) < 0.004) continue; for (let e = 0; e < 3; e++) L.push([[[p[0], (u * e) / 3, p[1]], [p[0], (u * (e + 1)) / 3, p[1]], [q[0], (w * (e + 1)) / 3, q[1]], [q[0], (w * e) / 3, q[1]]].map(([x, y, z]) => [x, Math.max(-0.004, y), z]), roche[(e + (i >> 2)) % 3]]); }
-  facettes(v, T, L);
+  intact(v, () => facettes(v, T, L));
 }
 /** Un étage d'arches le long de x : n arches de x0 à x1, de y à y + h, d'épaisseur d ; pile : la part de la pile dans la travée. */
 function arches(v, T, x0, x1, n, y, h, d, col, { pile = 0.22, cle = 0.16 } = {}) {
@@ -61,7 +63,7 @@ const eau = (v, P, h = 0.007) => { v.sol(P, 0x2c6f8f, { h: h - 0.004 }); v.sol(P
 const hexa = (r) => [0, 1, 2, 3, 4, 5].map((k) => [Math.cos((k + 0.5) * PI / 3) * r * 1.1547, Math.sin((k + 0.5) * PI / 3) * r * 1.1547]);
 const arbres = (v, n) => v.remplir(() => null, {}, { arbres: n });
 const pin = (T, x, y, z, h = 0.075, r = 0.013) => { T.cyl(0.003, 0.004, 0.02, 5, 0x6a4a34, { x, y, z }); T.cone(r, h, 7, 0x3f6e3c, { x, y: y + 0.012, z }); };
-const gens = (v, L) => { const T = v.T(0, 0); L.forEach(([x, z], i) => { T.cyl(0.0035, 0.0045, 0.014, 5, [ROUGE, BLEU, 0xf2c94c, BLANC, 0x3a8a6a][i % 5], { x, y: 0.006, z }); T.ball(0.0035, 0xf0c8a0, { x, y: 0.0225, z, detail: 0 }); }); };
+const gens = (v, L) => intact(v, () => { const T = v.T(0, 0); L.forEach(([x, z], i) => { T.cyl(0.0035, 0.0045, 0.014, 5, [ROUGE, BLEU, 0xf2c94c, BLANC, 0x3a8a6a][i % 5], { x, y: 0.006, z }); T.ball(0.0035, 0xf0c8a0, { x, y: 0.0225, z, detail: 0 }); }); });
 const foule = (v, n, x0, x1, z0, z1) => gens(v, Array.from({ length: n }, () => [v.rng.range(x0, x1), v.rng.range(z0, z1)]));
 const drap = (T, x, z, h, cols, y = 0) => { T.cyl(0.002, 0.003, h, 5, 0xdadde2, { x, y, z }, 'metal'); cols.forEach((c, i) => T.box(0.013, 0.026, 0.002, c, { x: x + 0.008 + i * 0.013, y: y + h - 0.03, z })); };
 const TRICOLORE = [0x2b4fa8, 0xffffff, 0xd8402f];
@@ -188,14 +190,23 @@ function herons(v) {
   foule(v, 22, -0.3, 0.3, 0.22, 0.38); for (const s of [-1, 1]) v.lieu('Kiosque ' + s, (K) => { K.cyl(0.04, 0.04, 0.045, 8, CREME); K.cyl(0.041, 0.041, 0.02, 8, VITRE, { y: 0.014 }, 'winWarm'); K.cone(0.056, 0.03, 8, 0x5c8a72, { y: 0.045 }); }, s * 0.46, 0.27, 0, 1, 0.05);
   bateau(v.T(-0.2, 0.52, 1.2, 1.5), 0, 0, 0, ROUGE); bateau(v.T(0.22, 0.5, 1.7, 1.5), 0, 0, 0, BLANC); arbres(v, 60);
 }
+/** Sans dalle ni eau à lui : il enjambe la rivière du jeu. v.cours : son cours dans la case, [[x, z, y, demi-largeur]…] (merveilles_jeu.js). */
 function pontdugard(v) {
-  const T = v.T(0, 0), h = (x, z) => 0.21 * lisse((Math.abs(x + 0.12 * z) - 0.27) / 0.24) * (0.92 + 0.08 * Math.sin(z * 9 + x * 4));
-  v.sol([[-0.3, -0.8], [0.44, -0.8], [0.28, 0.8], [-0.44, 0.8]], SABLE, { h: 0.003, garde: false }); eau(v, [[-0.12, -0.8], [0.3, -0.8], [0.12, 0.8], [-0.3, 0.8]], 0.009); relief(v, h, { roche: [0xe0d2b0, 0xd4c49e, 0xeadcbc], herbe: [0x93ac58, 0x86a24c, 0xa0b662], raide: 0.03 }); v.lieu('Pont du Gard', () => {}, 0, 0, 0, 1, 1.26, 0.12);
-  arches(v, T, -0.42, 0.42, 6, 0, 0.17, 0.09, 0xe4c78e, { pile: 0.24 }); arches(v, T, -0.55, 0.55, 11, 0.182, 0.14, 0.07, 0xe8cd98, { pile: 0.24 }); arches(v, T, -0.6, 0.6, 32, 0.332, 0.058, 0.05, 0xecd4a2, { pile: 0.3 }); T.box(1.24, 0.012, 0.06, 0xf0dcb0, { y: 0.394 });
-  for (let i = 0; i <= 6; i++) T.tronc(0.03, 0.05, 0.03, 0.012, 0.012, 0xe4c78e, { x: -0.42 + i * 0.14, z: 0.052 });
-  for (const [x, z, c, r] of [[0.02, 0.36, 0xf08a3a, 0.4], [0.0, 0.46, 0x3fa8c8, 0.9], [-0.06, 0.4, 0xf2c94c, 0.2]]) { const K = v.T(x, z, r, 1.25, Y + 0.009); K.box(0.014, 0.007, 0.05, c); K.cone(0.0075, 0.016, 4, c, { z: 0.025, rx: Q }); K.cone(0.0075, 0.016, 4, c, { z: -0.025, rx: -Q }); K.cyl(0.004, 0.005, 0.014, 5, SOMBRE, { y: 0.006 }); K.ball(0.004, 0xf0c8a0, { y: 0.024, detail: 0 }); }
-  for (let i = 0; i < 5; i++) { const x = -0.32 + (i % 2) * 0.05, z = 0.26 + i * 0.05; T.cyl(0.0016, 0.0016, 0.034, 4, BLANC, { x, z }); T.cone(0.021, 0.012, 8, [ROUGE, BLEU, 0xf2c94c][i % 3], { x, y: 0.03, z }); }
-  for (let i = 0; i < 150; i++) { const x = v.rng.range(-0.62, 0.62), z = v.rng.range(-0.7, 0.7), y = h(x, z); if (y < 0.03 || rayon(x, z) > 0.63 || Math.abs(z) < 0.1) continue; i % 4 ? T.miniTree(x, z, 0.6, v.rng.pick([0x6f8c40, 0x7f9c4a, 0x5f7c3c]), y - 0.004) : pin(T, x, y - 0.004, z, 0.08); }
+  const P = v.cours, k = P.reduce((m, p, i) => (Math.hypot(p[0], p[1]) < Math.hypot(P[m][0], P[m][1]) ? i : m), 0), M = P[k], A = P[Math.max(0, k - 3)], B = P[Math.min(P.length - 1, k + 3)], l = Math.hypot(B[0] - A[0], B[1] - A[1]), n = [-(B[1] - A[1]) / l, (B[0] - A[0]) / l];
+  const T = v.T(0, 0), t = v.T(M[0], M[1], Math.atan2(-n[1], n[0])), W = P.reduce((m, p) => Math.max(m, p[3]), 0); // (t : x en travers du courant)
+  const rive = (x, z) => { let d = 9; for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], u = b[0] - a[0], w = b[1] - a[1], f = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * w) / (u * u + w * w || 1))); d = Math.min(d, Math.hypot(x - a[0] - u * f, z - a[1] - w * f)); } return d - W; };
+  // deux collines de garrigue, qui s'effacent avant le bord de la case ; plus hautes là où l'aqueduc les rejoint
+  const bord = (x, z) => lisse((0.86 - rayon(x, z)) / 0.27), h = (x, z) => { const u = Math.abs((x - M[0]) * n[0] + (z - M[1]) * n[1]), w = -(x - M[0]) * n[1] + (z - M[1]) * n[0], d = rive(x, z); return bord(x, z) * (0.17 * lisse((d - 0.13) / 0.22) * (0.92 + 0.08 * Math.sin(z * 9 + x * 4)) + 0.26 * lisse((u - 0.37) / 0.13) * Math.exp(-((w / 0.14) ** 2)) * lisse((d - 0.08) / 0.1)); };
+  v.solChantier = h; for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], g = Math.hypot(b[0] - a[0], b[1] - a[1]); if (g > 1e-4) v.reserver(rect((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, W * 2.2, g, Math.atan2(b[0] - a[0], b[1] - a[1]))); }
+  relief(v, (x, z) => { const y = h(x, z); return y - 0.02 * (1 - lisse(y / 0.05)); }, { bord: 0.86, bas: -0.018, roche: [0xe0d2b0, 0xd4c49e, 0xeadcbc], herbe: [0x93ac58, 0x86a24c, 0xa0b662], raide: 0.032 });
+  // les trois étages : chacun finit dans la colline
+  const fin = (y) => { let u = 0.3; while (u < 0.56 && Math.min(...[-1, 1].map((s) => h(M[0] + s * n[0] * u, M[1] + s * n[1] * u))) < y) u += 0.01; return u; }, etage = (n0, L, y, H, d, c, o) => arches(v, t, -L, L, Math.round(n0 * L), y, H, d, c, o), L3 = fin(0.36) + 0.02, L2 = Math.min(L3 - 0.02, fin(0.2) + 0.02), L1 = Math.min(L2 - 0.03, fin(0.05) + 0.04);
+  etage(7.2, L1, -0.02, 0.19, 0.09, 0xe4c78e, { pile: 0.24 }); etage(10, L2, 0.182, 0.14, 0.07, 0xe8cd98, { pile: 0.24 }); etage(27, L3, 0.332, 0.058, 0.05, 0xecd4a2, { pile: 0.3 }); t.box(L3 * 2 + 0.04, 0.012, 0.06, 0xf0dcb0, { y: 0.394 });
+  // la plage de galets, les parasols, les kayaks au fil de l'eau
+  const Q0 = P[Math.min(P.length - 1, Math.round(P.length * 0.78))], cote = (s, d) => [Q0[0] + n[0] * s * d, Q0[1] + n[1] * s * d];
+  for (let i = 0; i < 5; i++) { const [x, z] = cote(i % 2 ? 1 : -1, W + 0.05 + (i % 3) * 0.02), a = (i - 2) * 0.045, X = x - n[1] * a, Z = z + n[0] * a; if (rayon(X, Z) > 0.8 || rive(X, Z) < 0.02) continue; const y = Math.max(0, h(X, Z)) - 0.02; T.cyl(0.0016, 0.0016, 0.052, 4, BLANC, { x: X, y, z: Z }); T.cone(0.021, 0.012, 8, [ROUGE, BLEU, 0xf2c94c][i % 3], { x: X, y: y + 0.048, z: Z }); }
+  [[0.2, 0xf08a3a, 0.4], [0.68, 0x3fa8c8, -0.3], [0.8, 0xf2c94c, 0.2]].forEach(([f, c, e]) => { const i = Math.round(f * (P.length - 1)), p = P[i], q = P[Math.min(P.length - 1, i + 1)], o = P[Math.max(0, i - 1)], K = v.T(p[0] + n[0] * e * p[3], p[1] + n[1] * e * p[3], Math.atan2(q[0] - o[0], q[1] - o[1]), 1.25, p[2]); K.box(0.014, 0.007, 0.05, c); K.cone(0.0075, 0.016, 4, c, { z: 0.025, rx: Q }); K.cone(0.0075, 0.016, 4, c, { z: -0.025, rx: -Q }); K.cyl(0.004, 0.005, 0.014, 5, SOMBRE, { y: 0.006 }); K.ball(0.004, 0xf0c8a0, { y: 0.024, detail: 0 }); });
+  intact(v, () => { for (let i = 0; i < 240; i++) { const x = v.rng.range(-0.8, 0.8), z = v.rng.range(-0.84, 0.84), y = h(x, z), w = -(x - M[0]) * n[1] + (z - M[1]) * n[0]; if (y < 0.045 || rayon(x, z) > 0.8 || Math.abs(w) < 0.09) continue; i % 4 ? T.miniTree(x, z, 0.6, v.rng.pick([0x6f8c40, 0x7f9c4a, 0x5f7c3c]), y - 0.004) : pin(T, x, y - 0.004, z, 0.08); } });
 }
 function parlement(v) {
   const T = v.T(0, 0), t = v.T(-0.12, -0.12), N = 40, cercle = (r, y, sens = 1) => (i, j) => { const a = (sens * i / N) * TAU; return [Math.cos(a) * (r[j] ?? r), y(j), Math.sin(a) * (r[j] ?? r)]; };
@@ -251,20 +262,21 @@ function citadelle(v) {
   const R = v.T(0, 0.3); R.box(0.12, 0.1, 0.05, 0xf0e4cc, { z: -0.005 }); R.box(0.034, 0.062, 0.054, 0x4a3426, { z: -0.004 }); for (const s of [-1, 1]) for (const d of [0.024, 0.05]) R.cyl(0.005, 0.006, 0.08, 8, BLANC, { x: s * d, z: 0.024 }); R.gable(0.13, 0.03, 0.054, 0xf6ecd8, { y: 0.1, z: -0.005 }); R.box(0.044, 0.012, 0.3, BOIS, { y: 0.02, z: 0.17 }); for (const s of [-1, 1]) R.box(0.004, 0.014, 0.3, 0x8a6a44, { x: s * 0.022, y: 0.03, z: 0.17 }); for (const z of [0.06, 0.16]) R.box(0.03, 0.02, 0.012, 0xd8ccb0, { z });
   arbres(v, 60);
 }
+/** Sur la côte : la terre derrière (−z), le rocher dans la mer du jeu (+z), au niveau EAUB. */
 function phare(v) {
-  const T = v.T(0, 0), c = [0.06, 0.02], H = 0.15, h = (x, z) => { const d = Math.hypot(x - c[0], (z - c[1]) * 1.1), t = lisse((-x - 0.12) / 0.2) * lisse((0.36 - Math.abs(z + 0.1)) / 0.12); return Math.max(H * lisse((0.33 + 0.05 * Math.sin(Math.atan2(z, x) * 5) - d) / 0.14), 0.12 * t * lisse((0.66 - rayon(x, z)) / 0.05)) + 0.008 * Math.sin(x * 31) * Math.sin(z * 27) - 0.009; };
-  eau(v, hexa(0.68), 0.015); relief(v, h, { roche: [0x9a8f86, 0x867c76, 0xaaa096], raide: 0.022, pas: 0.032 });
+  const T = v.T(0, 0), c = [0.06, 0.24], H = 0.15, EAUB = -0.08, h = (x, z) => { const a = Math.atan2(z - c[1], x - c[0]), d = Math.hypot(x - c[0], z - c[1]) - 0.03 * Math.sin(a * 5) - 0.012 * Math.sin(a * 11); return mel(-0.16, H, lisse((0.43 - d) / 0.25)) + 0.007 * Math.sin(x * 31) * Math.sin(z * 27); };
+  relief(v, h, { bord: 0.8, bas: -0.135, roche: [0x9a8f86, 0x867c76, 0xaaa096], raide: 0.022, pas: 0.032 }); v.reserver(disque(c[0], c[1], 0.4, 16)); v.reserver(rect(0, 0.6, 2, 1));
   // les vagues qui se brisent sur le rocher
-  for (let i = 0; i < 80; i++) { const a = v.rng.range(-2.4, 2.6), r = v.rng.range(0.34, 0.42), x = c[0] + Math.cos(a) * r, z = c[1] + Math.sin(a) * r * 0.92; if (h(x, z) > 0.012 || rayon(x, z) > 0.63) continue; const s = v.rng.range(0.009, 0.02) * (r < 0.37 ? 1.25 : 0.9); T.ball(s, i % 3 ? 0xf6fbfd : 0xcfe8f2, { x, y: 0.015, z, sy: r < 0.37 ? 0.6 : 0.25, detail: 1 }); }
-  for (const [r, n] of [[0.5, 9], [0.58, 11]]) for (let i = 0; i < n; i++) { const a = -1.5 + (i / n) * 3.2, x = Math.cos(a) * r, z = Math.sin(a) * r; if (rayon(x, z) < 0.6) T.box(0.05, 0.006, 0.006, 0x9ccfe4, { x, y: 0.0125, z, ry: Q - a }); }
+  for (let i = 0; i < 90; i++) { const a = v.rng.range(-0.5, 3.6), r = v.rng.range(0.3, 0.42), x = c[0] + Math.cos(a) * r, z = c[1] + Math.sin(a) * r, y = h(x, z); if (z < 0.17 || y > EAUB + 0.012 || y < EAUB - 0.045) continue; const s = v.rng.range(0.009, 0.019); intact(v, () => T.ball(s, i % 3 ? 0xf6fbfd : 0xcfe8f2, { x, y: EAUB + 0.002, z, sy: 0.5, detail: 1 })); }
   // le phare : fût blanc, galerie, lanterne
   const P = v.T(c[0], c[1], 0, 1, Y + H - 0.01); P.cyl(0.15, 0.16, 0.016, 20, 0xd8ccb8); P.cyl(0.1, 0.112, 0.05, 16, 0xeee6d6, { y: 0.016 }); P.torus(0.1, 0.005, 5, 20, BLANC, { y: 0.068, rx: Q }); P.lathe([[0.076, 0], [0.062, 0.1], [0.052, 0.24], [0.047, 0.36], [0.056, 0.385]], 20, BLANC, { y: 0.066 }); for (let i = 0; i < 5; i++) P.box(0.014, 0.024, 0.01, 0x4a6a84, { y: 0.12 + i * 0.066, z: 0.068 - i * 0.0048 }, 'winWarm'); P.box(0.024, 0.044, 0.01, 0x7a4a2a, { y: 0.016, z: 0.106 });
   P.cyl(0.072, 0.06, 0.012, 20, 0xe2d8c8, { y: 0.45 }); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; P.cyl(0.0016, 0.0016, 0.024, 4, SOMBRE, { x: Math.cos(a) * 0.069, y: 0.462, z: Math.sin(a) * 0.069 }); } P.torus(0.069, 0.002, 4, 20, SOMBRE, { y: 0.486, rx: Q }); P.cyl(0.037, 0.037, 0.06, 12, 0xffe28a, { y: 0.462 }, 'neonGold'); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; P.box(0.003, 0.062, 0.003, SOMBRE, { x: Math.cos(a) * 0.038, y: 0.462, z: Math.sin(a) * 0.038 }); } P.cyl(0.046, 0.044, 0.007, 14, SOMBRE, { y: 0.522 }); P.ball(0.04, 0xb8402f, { y: 0.529, sy: 0.85, detail: 2 }); P.cyl(0.002, 0.003, 0.05, 5, SOMBRE, { y: 0.558 });
-  // la maison du gardien, basque ; l'escalier, le ponton
-  const M = v.T(-0.4, -0.1, 0.35, 1.25, Y + 0.108); M.box(0.13, 0.055, 0.09, BLANC); for (const x of [-0.05, -0.017, 0.017, 0.05]) M.box(0.005, 0.055, 0.093, 0xa83028, { x }); M.box(0.132, 0.005, 0.093, 0xa83028, { y: 0.028 }); fen(M, 0.13, 0.055, 0.09, 3, 2, 0, 0xa83028); toit(M, 0.14, 0.1, 0.055, 0.04, 0xc8623c);
-  for (let i = 0; i < 10; i++) { const u = i / 9, x = mel(-0.3, -0.06, u), z = mel(-0.04, 0.02, u); T.box(0.03, 0.01, 0.04, 0xe6dcc8, { x, y: Math.max(h(x, z), mel(0.108, H, u) - 0.01), z, ry: -0.24 }); }
-  T.box(0.034, 0.008, 0.2, BOIS, { x: -0.36, y: 0.024, z: 0.36 }); for (const z of [0.29, 0.36, 0.44]) for (const s of [-1, 1]) T.cyl(0.004, 0.004, 0.038, 5, 0x7a5a3a, { x: -0.36 + s * 0.016, z }); const B = (x, z, r, c) => bateau(v.T(x, z, r, 1.8, Y + 0.012), 0, 0, 0, c); B(-0.3, 0.42, 0.1, ROUGE); B(-0.43, 0.4, 0.1, BLEU); B(0.33, 0.44, 0.9, BLANC);
-  for (let i = 0; i < 50; i++) { const x = v.rng.range(-0.62, -0.24), z = v.rng.range(-0.42, 0.18), y = h(x, z); if (y < 0.07 || Math.hypot(x + 0.4, z + 0.1) < 0.12 || Math.abs(z + 0.04) < 0.03 || rayon(x, z) > 0.62) continue; T.miniTree(x, z, 0.5, 0x6f9c4c, y - 0.004); }
+  // la maison du gardien, basque, sur la terre ; l'escalier, le ponton
+  v.lieu('Maison', (M) => { M.box(0.13, 0.055, 0.09, BLANC); for (const x of [-0.05, -0.017, 0.017, 0.05]) M.box(0.005, 0.055, 0.093, 0xa83028, { x }); M.box(0.132, 0.005, 0.093, 0xa83028, { y: 0.028 }); fen(M, 0.13, 0.055, 0.09, 3, 2, 0, 0xa83028); toit(M, 0.14, 0.1, 0.055, 0.04, 0xc8623c); }, -0.36, -0.3, 0.35, 1.35, 0.14, 0.1);
+  v.sol(disque(-0.36, -0.28, 0.17, 16), 0xe6dcc8, { h: 0.003 }); v.sol([[-0.26, -0.28], [-0.2, -0.34], [0.06, -0.12], [0, -0.07]], 0xe6dcc8, { h: 0.0035 });
+  for (let i = 0; i < 9; i++) { const u = i / 8, x = mel(0.02, c[0], u), z = mel(-0.12, 0.12, u); T.box(0.05, 0.012, 0.032, 0xe6dcc8, { x, y: Math.max(0.002, h(x, z)) - 0.004, z, ry: 0.16 }); }
+  T.box(0.036, 0.008, 0.36, BOIS, { x: -0.46, y: EAUB + 0.03, z: 0.31 }); for (const z of [0.18, 0.28, 0.38, 0.48]) for (const s of [-1, 1]) T.cyl(0.004, 0.004, 0.1, 5, 0x7a5a3a, { x: -0.46 + s * 0.017, y: -0.13 + 0.074, z }); const B = (x, z, r, k) => bateau(v.flot(x, z, r, 1.8), 0, 0, 0, k); B(-0.4, 0.42, 0.1, ROUGE); B(-0.53, 0.36, 0.1, BLEU); B(0.52, 0.52, 0.9, BLANC);
+  foule(v, 9, -0.44, -0.28, -0.22, -0.16); intact(v, () => { for (let i = 0; i < 90; i++) { const x = v.rng.range(-0.64, 0.64), z = v.rng.range(-0.7, 0.02); if (rayon(z, x) > 0.68 || h(x, z) > -0.03 || !v.libre(disque(x, z, 0.02, 6))) continue; i % 5 ? T.miniTree(x, z, 0.6, v.rng.pick([0x6f9c4c, 0x5f8c40])) : pin(T, x, 0, z, 0.07); } });
 }
 function vulcania(v) {
   const t = v.T(-0.02, -0.1), N = 28, H = 0.46, R = [0.29, 0.245, 0.2, 0.15, 0.1, 0.085], Yj = [0, 0.09, 0.19, 0.31, H - 0.02, H], demi = (a0, a1, dx) => {
@@ -323,7 +335,7 @@ function millau(v) {
   // au fond de la vallée : le village et les champs
   v.lieu('Village', (V) => { for (const [x, z, w, c, r] of [[-0.06, -0.03, 0.05, 0xf0dcb8, 0.1], [0.0, -0.045, 0.044, 0xe8c8a0, 0], [0.055, -0.02, 0.05, 0xf4e6cc, -0.3], [-0.05, 0.04, 0.05, 0xe8d0a8, 0.2], [0.05, 0.05, 0.044, 0xf0dcb8, 0.4]]) { V.box(w, 0.036, 0.034, c, { x, z, ry: r }); V.gable(0.04, 0.02, w + 0.006, 0xc8623c, { x, y: 0.036, z, ry: r + Q }); } V.box(0.024, 0.075, 0.024, 0xeadcc0, { z: 0.01 }); V.cone(0.02, 0.04, 4, 0xc8623c, { y: 0.075, z: 0.01, ry: PI / 4 }); }, 0.17, 0.26, 0.1, 1, 0.17, 0.14);
   for (const [x, z, c] of [[-0.2, -0.3, 0xe8c85a], [0.27, -0.32, 0xd8b04a], [-0.25, 0.18, 0xc8d464]]) v.sol(rect(x, z, 0.12, 0.15, 0.1), c, { h: 0.006 });
-  for (let i = 0; i < 150; i++) { const x = v.rng.range(-0.62, 0.62), z = v.rng.range(-0.7, 0.7), y = h(x, z); if (Math.abs(z) < 0.07 || y < 0.05 || rayon(x, z) > 0.63) continue; i % 3 ? T.miniTree(x, z, 0.55, v.rng.pick([0x6f9c3c, 0x5f8c36, 0x86a84a]), y - 0.004) : pin(T, x, y - 0.004, z, 0.05, 0.02); } arbres(v, 26);
+  for (let i = 0; i < 150; i++) { const x = v.rng.range(-0.62, 0.62), z = v.rng.range(-0.7, 0.7), y = h(x, z); if (Math.abs(z) < 0.07 || y < 0.05 || rayon(x, z) > 0.63) continue; intact(v, () => (i % 3 ? T.miniTree(x, z, 0.55, v.rng.pick([0x6f9c3c, 0x5f8c36, 0x86a84a]), y - 0.004) : pin(T, x, y - 0.004, z, 0.05, 0.02))); } arbres(v, 26);
 }
 function montsaintmichel(v) {
   const T = v.T(0, 0), rng = v.rng, zs = -0.05, h = (x, z) => { const d = Math.hypot(x, z - zs) / 0.383; return d < 1 ? Math.min(0.235, 0.27 * (1 - d) ** 0.85 + 0.022) : -1; };

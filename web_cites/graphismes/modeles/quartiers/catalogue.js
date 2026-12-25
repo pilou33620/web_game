@@ -57,7 +57,7 @@ export function createCatalogue(THREE) {
   }
 
   return {
-    kit,
+    kit, makeLocal: villes.makeLocal,
     CATALOG,
     QUARTIERS,
     builders,

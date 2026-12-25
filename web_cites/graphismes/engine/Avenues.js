@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 //  Les routes en style 'avenues' (Roads.setStyle), dessinées d'après la maquette voies.html, pour n'importe quel réseau :
-//  - une case où passe un tram : une avenue, le tram au milieu sur sa pelouse (deux voies) ; sinon une rue plus étroite ;
+//  - une case où passe un tram : une avenue, le tram au milieu sur sa pelouse (deux voies) ; une case élargie par le jeu (cell.avenue) : la même, un terre-plein planté d'arbres au milieu ; sinon une rue plus étroite ;
 //  - virages en courbe, ronds-points aux carrefours, placette au bout d'une route, une rue vers chaque quartier voisin ;
 //  - marches du terrain en rampe, ponts sur les fleuves ;
 //  - la route et le train sur les mêmes cases : chacun de son côté ; s'ils se croisent, un passage à niveau (Passages : feux, barrières).
@@ -19,7 +19,7 @@ export const TRAM = 0.028; // (l'écart des deux voies du tram à l'axe)
 const PLAT = 0.058, VOIE = 0.042, BORD = 0.006, TROT = 0.032, DEMI = PLAT + BORD + VOIE, ETROIT = 0.044, ROND = 0.27, PLACE = 0.12, PONT = 0.075; // (la case a un rayon de 1)
 const Y1 = 0.014, Y0 = Y1 - 0.0025, Y2 = Y1 + 0.0045; // la chaussée (celle des raccords des quartiers), le trottoir dessous, la pelouse du tram
 export const YTRAM = Y2 + 0.002 - 0.0081; // (la hauteur de la voie du tram, telle que ses rails, Rails.dessiner, affleurent la pelouse)
-const CHAUSSEE = 0x807b76, TROTTOIR = 0xe9e4d8, LIGNE = 0xf2c84a, BLANC = 0xf4f2ea, PELOUSE = [0x8f9a62, 0x84bd4c, 0x7cb04a, 0x97a04a] /* hiver, printemps, été, automne */, PAVE = 0xc9bba4, RAIL = 0xd8dce4, ROUGE = 0xd8433a, SOMBRE = 0x4a4654, PIERRE = 0xd5cbb8, BOIS = 0x8a5e3c;
+const CHAUSSEE = 0x807b76, TROTTOIR = 0xe9e4d8, LIGNE = 0xf2c84a, BLANC = 0xf4f2ea, PELOUSE = [0x8f9a62, 0x84bd4c, 0x7cb04a, 0x97a04a] /* hiver, printemps, été, automne */, PAVE = 0xc9bba4, RAIL = 0xd8dce4, FEUILLES = [0x9a8a5a, 0x7ab84e, 0x5f9e3a, 0xd08a3a], ROUGE = 0xd8433a, SOMBRE = 0x4a4654, PIERRE = 0xd5cbb8, BOIS = 0x8a5e3c;
 
 const long = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => a + (b - a) * t, doux = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const n6 = (k) => [Math.cos(k * SIX), Math.sin(k * SIX)], lien = (a, b) => (a.i < b.i ? a.i + '-' + b.i : b.i + '-' + a.i), cote = (c, v) => c.n.indexOf(v);
@@ -45,7 +45,7 @@ const polyligne = (P) => { const s = [0]; for (let i = 1; i < P.length; i++) s.p
 export const signatureVoies = (e) => [e.rails, e.trams].map(R => (R?.lines || []).map(l => l.cells.map(c => c.i).join()).join(';')).join('|') + '|' + SAISON.v;
 
 export function tracerAvenues(roads) {
-  const e = roads.e, grid = e.grid, W = demiLargeurRoute(), K = BORDURE_ROUTE, geo = new Geo(), lum = new Geo(), traces = roads.traces, passages = [], HERBE = PELOUSE[SAISON.v];
+  const e = roads.e, grid = e.grid, W = demiLargeurRoute(), K = BORDURE_ROUTE, geo = new Geo(), lum = new Geo(), traces = roads.traces, passages = [], HERBE = PELOUSE[SAISON.v], FEUILLE = FEUILLES[SAISON.v];
   // par quelles arêtes passent le tram, et le train à côté de la route : l'avenue d'un côté, le train de l'autre, à droite du train
   const trams = new Set(), ecRoute = new Map(), ecTrain = new Map(), NUL = [0, 0], fleuve = (c) => !!c.river;
   for (const l of e.trams?.lines || []) l.cells.forEach((c, i) => { if (i) trams.add(lien(l.cells[i - 1], c)); });
@@ -58,22 +58,24 @@ export function tracerAvenues(roads) {
     return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, q = 1 - t, w = [q ** 3, 3 * q * q * t, 3 * q * t * t, t ** 3]; return [w[0] * A[0] + w[1] * P[0] + w[2] * Q[0] + w[3] * B[0], w[0] * A[1] + w[1] * P[1] + w[2] * Q[1] + w[3] * B[1], t < 0.5 ? mix(ya, ym, doux(t / 0.3)) : mix(yb, ym, doux(q / 0.3)), c.h, 1]; });
   }
   const branche = (c, k, r, n = 14) => { const u = n6(k), A = auBord(c, k, ecRoute), ya = hBord(c, k); return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, d = mix(R3, r, t), f = 1 - doux(t * 1.4); return [c.x + u[0] * d + (A[0] - c.x - u[0] * R3) * f, c.z + u[1] * d + (A[1] - c.z - u[1] * R3) * f, mix(ya, haut(c), doux(t * 1.5)), c.h, 1]; }); };
-  // vers un quartier, l'avenue se resserre en simple rue sur la fin : le tram y continue sur une seule voie
-  const resserrer = (c, P, a, b) => { const L = polyligne(P).L; let s = 0; P.forEach((p, i) => { if (i) s += long(P[i - 1], p); if (a != null && !c.n[a].road) p[4] = Math.min(p[4], doux((s - 0.03) / 0.22)); if (b != null && !c.n[b].road) p[4] = Math.min(p[4], doux((L - s - 0.03) / 0.22)); }); return P; };
+  /** L'avenue se poursuit-elle de la case c par son côté k : le tram y passe, ou les deux cases ont été élargies ? */
+  const parAvenue = (c, k) => parTram(c, k) || (!!c.avenue && !!c.n[k]?.avenue && routeLiee(c, c.n[k])), F0 = (ETROIT - W) / (DEMI - W); // (F0 : là où l'avenue n'est pas plus large qu'une rue)
+  // vers un quartier, l'avenue se resserre en simple rue sur la fin : le tram y continue sur une seule voie ; vers une route pas élargie, à la largeur d'une rue
+  const resserrer = (c, P, a, b) => { const L = polyligne(P).L; let s = 0; P.forEach((p, i) => { if (i) s += long(P[i - 1], p); for (const [k, d] of [[a, s], [b, L - s]]) if (k != null && !(c.n[k].road && parAvenue(c, k))) p[4] = Math.min(p[4], c.n[k].road ? mix(F0, 1, doux(d / 0.3)) : doux((d - 0.03) / 0.22)); }); return P; };
 
-  // ── Le tracé de chaque case : { main (tronçon principal), sorties (côté → { P, demi, ... } du bord vers la route), rond, tram }
+  // ── Le tracé de chaque case : { main (tronçon principal), sorties (côté → { P, demi, ... } du bord vers la route), rond, tram (les côtés où il passe) } ; un tronçon « tram » : une avenue
   for (const c of grid.cells) {
     if (!c.road) continue;
     const Q = [], R = []; c.n.forEach((v, k) => { if (!v) return; if (v.road ? routeLiee(c, v) || parTram(c, k) : false) R.push(k); else if (quartierVoisin(c, v) && !(c.river && v.river)) Q.push(k); }); // (pas de rue dans le lit du fleuve, vers un quartier qu'il traverse)
-    const T = [...R, ...Q].filter(k => parTram(c, k)), M = [...R, ...Q.filter(k => T.includes(k))], S = { c, tram: T, sorties: new Map(), main: null, rond: null, tronçons: [], att: new Map(), pieces: [], demis: [], jonctions: [], raquette: null, ferme: false, niveaux: [], cache: new Map() };
+    const T = [...R, ...Q].filter(k => parAvenue(c, k)), M = [...R, ...Q.filter(k => T.includes(k))], S = { c, tram: T.filter(k => parTram(c, k)), sorties: new Map(), main: null, rond: null, tronçons: [], att: new Map(), pieces: [], demis: [], jonctions: [], raquette: null, ferme: false, niveaux: [], cache: new Map() };
     const ajouter = (P, demi, trot, tram, k = null) => { const o = { P, demi, trot, tram, k }; S.tronçons.push(o); return o; };
     if (M.length < 2 || T.length > 2 || (M.length > 3 && T.length < 3)) { // un rond-point, une placette au bout d'une route ou au milieu des quartiers
-      const grand = T.length > 0; S.rond = { r: grand ? ROND : M.length > 3 ? 0.17 : PLACE, l: grand ? VOIE * 1.7 : ETROIT * 1.5, tram: grand };
-      for (const k of M) { const t = T.includes(k), P = branche(c, k, S.rond.r); S.sorties.set(k, ajouter(t ? resserrer(c, P, k, null) : P, t ? DEMI : ETROIT, t ? TROT : TROT * 0.6, t, k)); }
+      const grand = T.length > 0 || !!c.avenue; S.rond = { r: grand ? ROND : M.length > 3 ? 0.17 : PLACE, l: grand ? VOIE * 1.7 : ETROIT * 1.5, tram: grand };
+      for (const k of M) { const t = T.includes(k) || (!!c.avenue && M.length < 2), P = branche(c, k, S.rond.r); S.sorties.set(k, ajouter(t ? resserrer(c, P, k, null) : P, t ? DEMI : ETROIT, t ? TROT : TROT * 0.6, t, k)); }
       if (T.length === 1) S.sorties.get(T[0]).bout = true;
     } else { // une route qui traverse (le tram, sinon les deux côtés les plus opposés) ; les autres la rejoignent
-      let L = T.length === 2 ? T : null; if (!L) { let m = -1; for (const a of M) for (const b of M) { const d = Math.min((b - a + 6) % 6, (a - b + 6) % 6); if (a < b && d > m) { m = d; L = [a, b]; } } }
-      const t = T.length > 0; S.axe = L; S.main = ajouter(traverse(c, L[0], L[1], ecRoute, haut(c)), t ? DEMI : ETROIT, t ? TROT : TROT * 0.6, t); if (t) resserrer(c, S.main.P, L[0], L[1]); else for (const p of S.main.P) p[4] = 0;
+      let L = T.length === 2 ? T : null; if (!L) { let m = -1; for (const a of M) for (const b of M) { const d = Math.min((b - a + 6) % 6, (a - b + 6) % 6) + (c.avenue && T.length && (T.includes(a) || T.includes(b)) ? 9 : 0); if (a < b && d > m) { m = d; L = [a, b]; } } }
+      const t = T.length > 0 || !!c.avenue; S.axe = L; S.main = ajouter(traverse(c, L[0], L[1], ecRoute, haut(c)), t ? DEMI : ETROIT, t ? TROT : TROT * 0.6, t); if (t) resserrer(c, S.main.P, L[0], L[1]); else for (const p of S.main.P) p[4] = 0;
       for (const k of M) if (!L.includes(k)) S.sorties.set(k, ajouter(rejoindre(S, k, ETROIT), ETROIT, TROT * 0.6, false, k));
     }
     for (const k of Q) if (!T.includes(k)) S.sorties.set(k, Object.assign(ajouter(rejoindre(S, k, W), W, K, false, k), { rue: true }));
@@ -96,7 +98,7 @@ export function tracerAvenues(roads) {
     for (const l of e.rails?.lines || []) l.cells.forEach((c, i) => {
       const S = traces.get(c), a = l.cells[i - 1], b = l.cells[i + 1], cle = c.i + ':' + [a?.i, b?.i].sort(); if (!S || !a || !b || vus.has(cle)) return; vus.add(cle); S.train = roads.trainDans(c, a, b);
       const vers = S.tronçons.map(o => [o, o.P]); if (S.rond) vers.push([{ demi: S.rond.l / 2 }, Array.from({ length: 33 }, (_, i) => [c.x + Math.cos(i * Math.PI / 16) * S.rond.r, c.z + Math.sin(i * Math.PI / 16) * S.rond.r, haut(c)])]); // (l'anneau d'un rond-point aussi)
-      for (const [o, P] of vers) for (const X of croisements(P, S.train)) if (passages.every(N => Math.hypot(N.x - X.x, N.z - X.z) > 0.12)) { const N = { ...X, c, o, demi: o.demi, tram: !!o.tram }; S.niveaux.push(N); passages.push(N); }
+      for (const [o, P] of vers) for (const X of croisements(P, S.train)) if (passages.every(N => Math.hypot(N.x - X.x, N.z - X.z) > 0.12)) { const N = { ...X, c, o, demi: o.demi, tram: !!o.tram && S.tram.length > 0, large: !!o.tram }; S.niveaux.push(N); passages.push(N); }
     }); }
 
   // ── Les dessins
@@ -133,6 +135,7 @@ export function tracerAvenues(roads) {
       porter(P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, CHAUSSEE);
       if (o.tram) {
         const g = (x) => (f) => Math.max(0, mix(-0.02, x, f)); bande(P, moins(g(PLAT + BORD)), g(PLAT + BORD), Y2 - 0.0006, TROTTOIR); bande(P, moins(g(PLAT)), g(PLAT), Y2, pont ? PAVE : HERBE);
+        if (!S.tram.length && !pont) semer(P, 0.17, (x, z, tx, tz, y, f) => { if (f < 0.95 || !ici(x, z)) return; geo.cyl(0.0045, 0.006, 0.05, 5, 0x7a5236, { x, y: y + Y2, z }); geo.ball(0.036, FEUILLE, { x, y: y + Y2 + 0.07, z }); }); // (pas de tram : des arbres au milieu)
         for (const s of [-1, 1]) semer(P, 0.075, (x, z, tx, tz, y, f) => { const o2 = s * (DEMI - 0.0045); if (f > 0.98 && ici(x, z) && [...S.sorties.values()].every(q => q === o || long(q.P.at(-1), [x - tz * o2, z + tx * o2]) > 0.06)) bande([[x - tx * 0.016, z - tz * 0.016, y], [x + tx * 0.016, z + tz * 0.016, y]], o2 - 0.0012, o2 + 0.0012, Y1 + 0.001, BLANC); });
       } else semer(P, o.rue ? 0.06 : 0.075, (x, z, tx, tz, y) => { const h = o.rue ? 0.013 : 0.016; if (ici(x, z)) bande([[x - tx * h, z - tz * h, y], [x + tx * h, z + tz * h, y]], -0.002, 0.002, Y1 + 0.001, LIGNE); }, 0.05);
       if (!o.rue) for (const s of [-1, 1]) semer(P, 0.56, (x, z, tx, tz, y, f) => { // les lampadaires, sur le trottoir
@@ -145,9 +148,9 @@ export function tracerAvenues(roads) {
       d(e0 + TROT * (tram ? 1 : 0.6), Y0 + 0.0004, TROTTOIR); d(e0, Y1 + 0.0005, CHAUSSEE); d(i0, Y2 - 0.0005, TROTTOIR); d(i0 - 0.008, Y2, HERBE);
       const voies = tram ? S.tram.flatMap((a, i) => S.tram.slice(i + 1).map(b => axeTram(c, a, b))) : []; for (const P of voies) bande(P.filter(p => Math.hypot(p[0] - c.x, p[1] - c.z) < e0), -PLAT, PLAT, Y2 + 0.0005, PAVE);
       const n = tram ? 9 : 5; for (let i = 0; i < n; i++) { const a = i / n * 6.283, q = [c.x + Math.cos(a) * (i0 - 0.045), c.z + Math.sin(a) * (i0 - 0.045)]; if (i0 < 0.06 || voies.some(P => P.some(p => long(p, q) < PLAT + 0.03))) continue; geo.cyl(0.02, 0.022, 0.006, 8, 0x5b9440, { x: q[0], y: y + Y2, z: q[1] }); for (let j = 0; j < 5; j++) geo.ball(0.0055, [ROUGE, LIGNE, 0xe878b0, BLANC][(i + j) % 4], { x: q[0] + Math.cos(j * 1.26) * 0.012, y: y + Y2 + 0.009, z: q[1] + Math.sin(j * 1.26) * 0.012 }); }
-      if (i0 >= 0.04 && !tram) { geo.cyl(0.005, 0.008, 0.05, 5, 0x7a5236, { x: c.x, y: y + Y2, z: c.z }); geo.ball(0.04, 0x6aa548, { x: c.x, y: y + Y2 + 0.075, z: c.z }); }
+      if (i0 >= 0.04 && !S.tram.length) { const g = tram ? 1.8 : 1; geo.cyl(0.005 * g, 0.008 * g, 0.05 * g, 5, 0x7a5236, { x: c.x, y: y + Y2, z: c.z }); geo.ball(0.04 * g, 0x6aa548, { x: c.x, y: y + Y2 + 0.075 * g, z: c.z }); }
     }
-    if (S.main?.tram && !pont) station(S);
+    if (S.main?.tram && S.tram.length && !pont) station(S);
   }
   /** L'axe du tram dans la case c, de l'arête a à l'arête b (au travers du rond-point). */
   function axeTram(c, a, b) {
@@ -169,14 +172,14 @@ export function tracerAvenues(roads) {
   }
   // les passages à niveau : le plancher entre les rails du train (Rails.dessiner, qui le dépassent), ceux du tram par-dessus, les poteaux et les croix
   for (const N of passages) {
-    const { x, z, y, d, demi, tram, r: [rx, rz] } = N, u = d * 0.96, H = [[-u - 0.09, Y1 - 0.001], [-u, 0.0385], [u, 0.0385], [u + 0.09, Y1 - 0.001]].map(([s, h]) => [x + rx * s, z + rz * s, y + h]); bande(H, -demi, demi, 0.0012, 0x6d6862);
+    const { x, z, y, d, demi, tram, large: av, r: [rx, rz] } = N, u = d * 0.96, H = [[-u - 0.09, Y1 - 0.001], [-u, 0.0385], [u, 0.0385], [u + 0.09, Y1 - 0.001]].map(([s, h]) => [x + rx * s, z + rz * s, y + h]); bande(H, -demi, demi, 0.0012, 0x6d6862);
     if (tram) for (const o of [-TRAM, TRAM]) for (const q of [-1, 1]) bande(H, o + q * 0.0135 - 0.0024, o + q * 0.0135 + 0.0024, 0.0026, RAIL);
     N.poteaux = []; const t = [-rz, rx], large = demi + 0.016;
     for (const s of [-1, 1]) { // une barrière de chaque côté, à droite de qui arrive
       const bx = x + rx * s * d + t[0] * s * large, bz = z + rz * s * d + t[1] * s * large, ry = Math.atan2(rx * s, rz * s);
       if (traces.get(N.c).tronçons.some(o => o !== N.o && o.P.some(p => Math.hypot(p[0] - bx, p[1] - bz) < o.demi))) { N.poteaux.push({ x: bx, y: -9, z: bz, ry: 0, l: 0.001, feux: [[bx, -9, bz], [bx, -9, bz]] }); continue; } // (il tomberait sur une autre route : les voitures s'arrêtent quand même)
       geo.box(0.014, 0.03, 0.014, 0xd8d6d0, { x: bx, y: y + 0.012, z: bz }); geo.cyl(0.003, 0.003, 0.085, 6, 0xd8d6d0, { x: bx, y: y + 0.012, z: bz }); geo.box(0.03, 0.018, 0.004, SOMBRE, { x: bx, y: y + 0.075, z: bz, ry }); for (const q of [-1, 1]) geo.box(0.04, 0.006, 0.003, q > 0 ? BLANC : ROUGE, { x: bx, y: y + 0.099, z: bz, ry, rz: q * 0.6 });
-      N.poteaux.push({ x: bx, y: y + 0.038, z: bz, ry: Math.atan2(t[1] * s, -t[0] * s), l: tram ? large * 2 : large * 1.3, feux: [-1, 1].map(q => [bx + rx * s * 0.004 + t[0] * q * 0.008, y + 0.084, bz + rz * s * 0.004 + t[1] * q * 0.008]) });
+      N.poteaux.push({ x: bx, y: y + 0.038, z: bz, ry: Math.atan2(t[1] * s, -t[0] * s), l: av ? large * 2 : large * 1.3, feux: [-1, 1].map(q => [bx + rx * s * 0.004 + t[0] * q * 0.008, y + 0.084, bz + rz * s * 0.004 + t[1] * q * 0.008]) });
     }
   }
   if (!geo.empty) { const m = new THREE.Mesh(geo.build(), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(m); }

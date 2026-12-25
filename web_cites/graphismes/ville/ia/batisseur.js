@@ -96,7 +96,7 @@ function propositions(m, ile) {
   const out = [];
   // bâtir : chaque type à sa meilleure case
   for (const [type, Ty] of Object.entries(TYPES)) {
-    if (type === 'centre' || type === 'gare' || Ty.militaire || (Ty.unique && a(type)) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
+    if (type === 'centre' || type === 'gare' || Ty.merveille || Ty.militaire || (Ty.unique && a(type)) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
     if (Ty.genre === 'loisir' && type !== 'tourisme' && !loisirsOk) continue;
     const p = { action: 'construire', type, cout: Ty.cout, gain: (GAIN[type] || 0) - Ty.entretien, tags: TAGS[type] || ['economie'], ...urg(type, 1) };
     if ((crise && Ty.croit && p.besoin < 0.7) || Ty.cout > ile.tresor + 12 * Math.max(0, revenuNet(ile)) + (p.urgence > 0.5 ? 50000 : 0)) continue; // (hors de portée même en épargnant un an : on ne le note pas)

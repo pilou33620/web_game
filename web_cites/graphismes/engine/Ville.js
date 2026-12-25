@@ -13,6 +13,7 @@ import { Ambiance } from './Ambiance.js';
 import { Weather } from './Weather.js';
 import { Particles } from './Particles.js';
 import { Catastrophes } from './Catastrophes.js';
+import { Secours } from './Secours.js';
 import { Clouds } from './Clouds.js';
 import { Vehicles } from './Vehicles.js';
 import { LightPools } from './Lights.js';
@@ -23,6 +24,7 @@ import { QuartiersVie } from './QuartiersVie.js';
 import { Rivers } from './Rivers.js';
 import { Pollution } from './Pollution.js';
 import { Ferries } from './Ferries.js';
+import { Relais } from './Relais.js';
 import { Militaire } from './Militaire.js';
 import { STYLE } from './models.js';
 import { makeRng } from './noise.js';
@@ -46,6 +48,7 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.vehicles = e.add(new Vehicles(e, e.buildings.bodyMat, e.buildings.winMat));
   e.particles = e.add(new Particles(e));
   e.catastrophes = e.add(new Catastrophes(e)); // (éruption, tornade, vague)
+  e.secours = e.add(new Secours(e)); // (hélicoptère, sirène, feux de forêt)
   e.clouds = e.add(new Clouds(e));
   e.props = new THREE.Group(); e.scene.add(e.props);
   e.lights = e.add(new LightPools(e));
@@ -56,6 +59,7 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.rivers = e.add(new Rivers(e));
   e.pollution = e.add(new Pollution(e)); // (après Vegetation et Rivers : il salit leur feuillage et leurs rubans)
   e.ferries = e.add(new Ferries(e));
+  e.relais = new Relais(e); // (rien à animer)
   e.militaire = e.add(new Militaire(e)); // (mode militaire : rien tant que le jeu n'appelle pas e.militaire.set)
   e.ville = e.add(new Ville(e));
   e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');
@@ -113,6 +117,8 @@ export class Ville {
     cell.road = oui; this.routes = true;
     if (oui) this.defricher(cell); else if (!cell.building) { this.e.vegetation.populateCell(cell, this.rng); this.arbres = true; }
   }
+  /** Élargit (oui) la route de la case en avenue, ou la rend simple rue (style de routes 'avenues'). */
+  avenue(cell, oui = true) { if (!!cell.avenue !== oui) { cell.avenue = oui; this.routes = true; } }
   defricher(cell) { const V = this.e.vegetation; if (V.items.some(it => it.cell === cell)) { V.clearCell(cell); this.arbres = true; } }
 
   /** Refait le feuillage et les routes changés par les poses (sinon fait à l'image suivante). */

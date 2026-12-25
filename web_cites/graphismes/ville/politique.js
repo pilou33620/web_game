@@ -12,6 +12,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const MANDAT = { duree: 48, majorite: 50, impots: 0.15 };
 /** Ce que vaut chaque événement en cours, en points d'opinion. */
 export const EVENEMENTS = { greve: -8, manif: -5, scandale: -10, fete: 4, noel: 3, carnaval: 2, musique: 2, epidemie: -5, match: 3, guerre: -5, opposition: -4, victoire: 4, defaite: -6 }; // militaire (guerre…defaite : militaire.js)
+Object.assign(EVENEMENTS, { jeux: 6, expo: 6, fiasco: -6 }); // idees (grands_evenements.js : la fête réussie, ou ratée)
 const SCANDALES = ['un adjoint a payé ses vacances avec le budget des parcs', 'des marchés publics truqués au port', 'le maire arrosait son golf pendant la sécheresse',
   'des emplois fictifs à la mairie', 'un pont inauguré deux fois, jamais terminé'];
 
@@ -49,13 +50,13 @@ export function ajuster(v, genre, lois) {
 
 // ── L'opinion ────────────────────────────────────────────────
 /** L'opinion visée ce mois-ci (avant lissage), en quatre causes (points autour de 50).
- *  f : { chomage, manques: { elec, eau, soins, ecoles }, bouchons, loisirs, sinistres } (parts de 0 à 1 ; sinistres : part des quartiers
+ *  f : { chomage, manques: { elec, eau, soins, ecoles }, bouchons, billet (points, le prix des transports), loisirs, sinistres } (parts de 0 à 1 ; sinistres : part des quartiers
  *      sinistrés par une catastrophe récente), impots (écart du taux d'impôt au taux jugé normal, en points), evts (ile.evts) ;
  *  quartiers : [{ genre, cadre (cadre de vie en points, ≈ −10 à +10), mer (vue sur la mer), poids (habitants et emplois) }].
  *  Rend { cible, causes: { services, lois, cadre, evenements }, quartiers: [opinion de chacun], poids: { genre: poids }, f }. */
 export function opinion(lois, f, quartiers) {
   const m = f.manques || {};
-  const services = clamp(10 - 60 * (f.chomage || 0) - 30 * (m.elec || 0) - 30 * (m.eau || 0) - 10 * (m.soins || 0) - 15 * (m.ecoles || 0) - 15 * (f.bouchons || 0), -40, 10);
+  const services = clamp(10 - 60 * (f.chomage || 0) - 30 * (m.elec || 0) - 30 * (m.eau || 0) - 10 * (m.soins || 0) - 15 * (m.ecoles || 0) - 15 * (f.bouchons || 0) + (f.billet || 0), -40, 10);
   const evenements = Object.keys(f.evts || {}).reduce((s, k) => s + (EVENEMENTS[k] || 0), 0);
   const cadreIle = 10 * (f.loisirs || 0) - 15 * (f.sinistres || 0), impots = -1.5 * (f.impots || 0);
   const avis = (g) => lois.reduce((s, id) => s + (LOIS[id]?.avis?.[g] || 0), 0);

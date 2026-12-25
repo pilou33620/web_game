@@ -6,8 +6,9 @@ import { RES } from '../donnees.js';
 import { protegeDigue } from '../gestion.js';
 import { volcanDe } from '../catastrophes.js';
 import { MESURES, lits, contamines, coutVaccin, prendreMesure } from '../epidemies.js';
-import { occupation, desservis, construire, specialiser, choixSpecialites, signer, transport, prixIA, relation, embargo, demolir, techsDispo, dist } from '../simulation.js';
+import { aider, occupation, desservis, construire, specialiser, choixSpecialites, signer, transport, prixIA, relation, embargo, demolir, techsDispo, dist } from '../simulation.js';
 import * as U from './urbaniste.js';
+import * as Sec from '../secours.js';
 import { genes, reserve, peutDepenser, penser } from './dirigeants.js';
 
 const CRISES = new Set(['eruption', 'razdemaree', 'seisme', 'tornade', 'inondation', 'crue', 'tempete', 'canicule']);
@@ -83,6 +84,12 @@ function epidemie(m, ile, g) {
     vaccin: e.immun < 0.7 && (e.taux > 0 || g.prudence >= 0.7) && peutDepenser(m, ile, 3 * coutVaccin(ile)) };
   for (const id in voulu) if (voulu[id] !== !!M[id] && !prendreMesure(m, ile, id, voulu[id])) penser(m, ile, 'crise', `${m.epidemie.nom} : ${MESURES[id].nom.toLowerCase()}${voulu[id] ? '' : ', c’est fini'}`);
 }
+/** Les secours (secours.js) : les prudents évacuent (tous, sauf l'agressif, devant une éruption) et refont l'exercice chaque année ; les pacifiques aident l'île amie sinistrée. */
+function secours(m, ile, g) {
+  for (const a of Sec.aEvacuer(m, ile)) if (!Sec.evacue(a, ile) && (g.prudence >= 0.6 || (a.type === 'eruption' && g.agressivite <= 0.5)) && !Sec.evacuer(m, ile, a.type, true)) penser(m, ile, 'crise', 'Catastrophe annoncée : la zone menacée sera évacuée');
+  if (g.prudence >= 0.6 && !Sec.entraine(m, ile) && peutDepenser(m, ile, 4 * Sec.coutExercice(ile)) && !Sec.exercice(m, ile)) penser(m, ile, 'crise', 'Exercice annuel des secours : équipes plus rapides pendant un an');
+  if (g.agressivite <= 0.5 && ile.sinistre?.mois !== m.mois) { const ami = Sec.amisSinistres(m, ile)[0]; if (ami && !aider(m, ile, ami)) penser(m, ile, 'crise', `Entraide : une équipe part à ${ami.nom}`); }
+}
 /** Le mois de la Gestion de crise (avant le Trésorier). Pose ile._menace pour le Stratège. */
 export function crise(m, ile) {
   const g = genes(m, ile), C = m.carte.cases;
@@ -91,6 +98,7 @@ export function crise(m, ile) {
   if (vues.size || ile.crises) ile.crises = [...(ile.crises || []).filter(x => m.mois - x <= 24), ...[...vues].map(() => m.mois)];
   ile._menace = menace(m, ile);
   epidemie(m, ile, g);
+  secours(m, ile, g);
   // avant : les crises annoncées (tous), puis la prévention selon la prudence
   if (annonce(m, ile, 'crue')) for (let k = 0; k < 2 && digue(m, ile, 'bordFleuve', 'Crue annoncée'); k++);
   if (annonce(m, ile, 'canicule')) {

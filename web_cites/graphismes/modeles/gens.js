@@ -140,6 +140,7 @@ const METIERS = {
   spatioport: { n: [15, 20, 24], gens: [[5, R('marche', 'marche', { haut: [0xf4f8fa], bas: [0xf4f8fa], chef: [0xf4f8fa], tenue: T_CASQUE })], [3, TECHNICIEN], [2, VOISINS]], engins: [1, 0xf4f1ea] },
 };
 Object.assign(METIERS, { gare: METIERS.transports, dessalement: METIERS.aqueduc, epuration: METIERS.aqueduc, diplomatique: METIERS.gouvernement, camp: METIERS.militaire, barrage: METIERS.energie, canal: METIERS.commerce });
+Object.assign(METIERS, { louvre: METIERS.theatre, observatoire: METIERS.campus, phare: METIERS.culte, millau: METIERS.culte, iter: METIERS.energie }); // (les merveilles)
 /** Combien de monde, de 0 à 1, à l'heure h : les métiers le jour, les sorties l'après-midi et le soir, les autres un peu tout le temps. */
 const presence = { jour: (h) => (h > 7 && h < 19.5 ? 1 : 0), soir: (h) => (h > 13 && h < 24 ? 1 : 0.25), toujours: (h) => (h > 6.5 && h < 22.5 ? 1 : 0.3) };
 
@@ -170,7 +171,7 @@ export function creerGens(e, monde) {
   const poseur = (gens, rng) => (r, o) => gens.push({ r, quand: r.quand, g: GESTES[r.geste], taille: TAILLE * (r.taille || 1) * (0.94 + rng() * 0.12), haut: rng.pick(r.haut), bas: rng.pick(r.bas), chef: rng.pick(r.chef), tenue: r.tenue | (!(r.tenue & (T_CASQUE | T_CAISSE | T_OUTIL)) && ['marche', 'parle', 'garde'].includes(r.geste) && rng() < 0.8 ? T_PARAPLUIE : 0), ph: rng() * 60, v: 0.034 * (r.vite || 1) * (0.85 + rng() * 0.3), seuil: rng(), ...o });
   /** Les habitants d'un quartier, toujours les mêmes : { gens, engins }. */
   function peupler(q, s) {
-    const { it } = q, d = CATALOG[it.type], rng = makeRng('gens' + it.cell.i + it.type), V = d.specialites?.map(x => METIERS[`${d.quartier}~${x}`]).find(Boolean), W = it.variant === 3 ? METIERS.chantier : V || METIERS[d.quartier] || METIERS.residentiel;
+    const { it } = q, d = CATALOG[it.type], rng = makeRng('gens' + it.cell.i + it.type), V = d.specialites?.map(x => METIERS[`${d.quartier}~${x}`]).find(Boolean), W = it.variant === 3 || (d.merveille && it.variant !== 2) ? METIERS.chantier : V || METIERS[d.quartier] || METIERS.residentiel;
     const gens = [], tot = W.gens.reduce((a, x) => a + x[0], 0), n = Math.min(W.n[Math.min(2, it.variant)], Math.ceil(s.libres.length / 5)); if (!s.noeuds.length) return { gens, engins: [] };
     const chemin = (long) => { let i = Math.floor(rng() * s.noeuds.length); for (let k = 0; k < 8 && !s.liens[i].length; k++) i = Math.floor(rng() * s.noeuds.length); const l = [i]; for (let k = 0; k < long && s.liens[i].length; k++) { const v = s.liens[i].filter(j => j !== l.at(-2)), j = rng.pick(v.length ? v : s.liens[i]); l.push(j); i = j; } return tracer(l.map(j => s.noeuds[j])); };
     const libre = () => s.libres[Math.floor(rng() * s.libres.length)], pose = poseur(gens, rng);

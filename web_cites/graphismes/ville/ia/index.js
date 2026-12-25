@@ -10,6 +10,7 @@ import { specialisations, choixTechIA } from './specialisation.js';
 import { batisseur } from './batisseur.js';
 import { commerceIA } from './negociant.js';
 import { relations } from './diplomate.js';
+import { transportsIA } from '../transports.js'; // transports
 
 /** Le mois des IA (après moisIle de chaque île, avant le mode militaire). */
 export function mois(m) {
@@ -20,6 +21,7 @@ export function mois(m) {
     stratege(m, ile);
     if (!specialisations(m, ile)) continue;
     batisseur(m, ile);
+    transportsIA(m, ile); // transports (un réglage par trimestre au plus)
   }
   commerceIA(m);
   relations(m);

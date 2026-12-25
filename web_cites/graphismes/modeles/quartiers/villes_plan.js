@@ -118,9 +118,10 @@ export function createPlan(kit, makeLocal) {
   /**
    * Un centre-ville. dessin(v) reçoit le plan v et y pose, dans l'ordre : eau, rues, ponts, lieux, puis v.remplir.
    * sol : la teinte du pavé. terre : pour une ville côtière, les polygones convexes de son sol (le reste est la mer ; opts.mer false : celle du jeu).
+   * nu : ni dalle ni rue, le sol du jeu (une merveille sur sa rivière).
    * rue : une rue en anneau autour de l'îlot, ouverte sur les six côtés ; cote : la case tournée, un côté plat vers la mer (+z).
    */
-  function centre(id, dessin, seed, opts, { sol = 0xd6d2c8, terre = null, rue = false, cote = false } = {}) {
+  function centre(id, dessin, seed, opts, { sol = 0xd6d2c8, terre = null, rue = false, cote = false, nu = false } = {}) {
     const N = cote ? N6C : N6, tourne = cote ? 0.5 : 0, ap = rue ? RUE - 0.007 : AP, bordSol = rue ? RUE : BORD;
     const group = new THREE.Group(); group.name = id;
     if (opts.includeBase !== false) { const s = hexBase(terre ? 0xd8c79a : PAL.concrete, opts.cliffHeight ?? 0.22, opts.baseOpts); if (terre) s.position.y = FOND; if (cote) s.rotation.y = Math.PI / 6; group.add(s); }
@@ -129,7 +130,7 @@ export function createPlan(kit, makeLocal) {
       for (const q of anneau(BORD, 0.798)) prisme(b, q, 0, 0.02, TROTTOIR);
       b.cyl(BORD * 1.1547, BORD * 1.1547, 0.016, 6, 0x807b76); b.cyl(RUE * 1.1547, RUE * 1.1547, 0.0255, 6, sol);
       for (let k = 0; k < 6; k++) { const A = coin(0.706, k), B = coin(0.706, k + 1); for (let i = 1; i < 14; i++) { if (i === 7) continue; const t = i / 14; b.box(0.026, 0.0168, 0.004, 0xf2c84a, { x: A[0] + (B[0] - A[0]) * t, z: A[1] + (B[1] - A[1]) * t, ry: Math.atan2(-(B[1] - A[1]), B[0] - A[0]) }); } }
-    } else if (!terre) { b.hexRim(0, PAL.concrete); b.cyl(0.85, 0.85, 0.003, 6, sol, { y: 0.0225 }); }
+    } else if (!terre && !nu) { b.hexRim(0, PAL.concrete); b.cyl(0.85, 0.85, 0.003, 6, sol, { y: 0.0225 }); }
     for (const t of terre || []) { prisme(b, couper(t, BORD, N), FOND, 0.0255, sol); for (const [r, R, y, col] of [[BORD, 0.798, 0.02, TROTTOIR], [0.798, COTE + 0.004, 0.001, 0xe6c79c]]) for (const q of anneau(r, R, tourne)) prisme(b, commun(q, t), FOND, y, col); }
     const PIED = terre ? FOND : 0;
     const T = (x, z, ry = 0, s = 1, y = Y) => makeLocal(b, x, y, z, ry, s);
@@ -253,7 +254,7 @@ export function createPlan(kit, makeLocal) {
     for (const { q, rang, quai, haut } of quais) { // les quais s'arrêtent au bord de la ville (au-delà, les berges de la campagne) et là où une autre eau arrive
       const [x, z] = [0, 1].map((k) => q.reduce((t, p) => t + p[k], 0) / 4); if (!eaux.some((o) => o.rang !== rang && dansPoly(x, z, o.q))) prisme(b, couper(q, 0.752), PIED, haut, quai);
     }
-    group.userData.conflits = conflits; group.userData.fleuves = fleuves; group.userData.acces = N.filter(ouvert); group.userData.entree = rue ? 'anneau' : cote ? null : 'rue';
+    group.userData.conflits = conflits; group.userData.fleuves = fleuves; group.userData.acces = N.filter(ouvert); group.userData.entree = rue ? 'anneau' : cote || nu ? null : 'rue';
     group.add(b.build(`${id}_geo`));
     return group;
   }

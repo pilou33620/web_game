@@ -26,13 +26,14 @@ import { creerVoies, angleGare } from './voies.js';
 import { creerGens } from './gens.js';
 import { suivreTrajet, ruesAnneau } from './quartiers/villes_plan.js';
 import { retoucher, DROITS } from './retouches.js';
+import { creerMerveilles } from './merveilles_jeu.js';
 export { lignesDeTram } from './voies.js';
 
 const BATI = 0, VEG = 1, PETIT = 2; // toujours là ; de près et à mi-distance ; de près seulement
 const SECT = 32; // le secteur de végétation du moteur (Vegetation.js : SECTEUR) : de près, ses arbres cèdent la place aux modèles
 const PROCHE = 26, MOYEN = 62; // (au bord du secteur) tout ; arbres sans herbes ni petits objets ; au-delà la végétation du moteur
 const PETITS = new Set(['Mat_Herbe', 'Mat_Fleur', 'Mat_Fleurs', 'Mat_Petales']); // (le tapis des forêts : de près seulement)
-const ANIMES = new Set(['rotor', 'roue', 'radar', 'helice', 'mobile']);
+const ANIMES = new Set(['rotor', 'roue', 'radar', 'helice', 'mobile', 'grue']);
 const VARIANTES = 4, VARIANTES_Q = 3, VARIANTES_F = 2; // (la nature, les modèles, les fusions)
 const LOIN_ANIMES = 48; // (bus, trams, hélicoptères des quartiers redessinés : plus petits)
 const LOIN_MOBILES = 90; // (bateaux, bouées, rotors : cachés au-delà ; montgolfières un peu plus loin)
@@ -50,6 +51,7 @@ const idVille = (nom) => 'centre_ville_' + nom.toLowerCase().normalize('NFD').re
 export function installerModeles(e, iles = [], { graine = 'archipel', tousLesModeles = false } = {}) {
   const g = e.grid, B = e.buildings;
   const cat = createCatalogue(THREE), lib = createTreeLibrary(THREE), IDS = new Set(cat.CATALOG.map(it => it.id));
+  Object.assign(cat.builders, creerMerveilles(cat)); // (les merveilles : à toutes les étapes de leur chantier)
   for (const id of DUOS) cat.builders[id] = {}; for (const id in cat.builders) if (id.includes('+')) IDS.add(id); // (deux spécialités ensemble : par fusion.js, ou un modèle à part)
   const rng = makeRng('modeles:' + graine);
   const monde = new THREE.Group(); monde.name = 'modeles'; e.scene.add(monde);
@@ -62,7 +64,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   // ── Le quartier du moteur → son modèle (null : le moteur le dessine)
   const modeleDe = (it) => { const id = idDe(it); return CHOIX[id] === 'moteur' ? null : id; };
   function idDe(it) {
-    const d = CATALOG[it.type]; if (d?.cat !== 'quartiers' || d.epoque !== 'moderne' || !(it.variant <= 2)) return null; // (chantier, ruine, friche : le modèle du moteur)
+    const d = CATALOG[it.type]; if (d?.merveille) return it.variant === 4 ? null : d.quartier;
+    if (d?.cat !== 'quartiers' || d.epoque !== 'moderne' || !(it.variant <= 2)) return null; // (chantier, ruine, friche : le modèle du moteur)
     if (d.quartier === 'centre') { const v = iles.find(v => v.cell === it.cell), id = v && idVille(v.nom); return IDS.has(id) ? id : null; }
     const [s1, s2] = d.specialites || [], duo = s2 && [`${d.quartier}_${s1}+${s2}`, `${d.quartier}_${s2}+${s1}`].find(id => IDS.has(id)); if (duo) return duo;
     for (const s of d.specialites || []) if (IDS.has(`${d.quartier}_${s}`)) return `${d.quartier}_${s}`;
@@ -77,7 +80,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     modeleDe, ...creerVoies(tour), monde,
     /** Tous les quartiers de ce type et de cette variante sont-ils dessinés ici ? (le moteur n'assemble alors pas les siens) */
     dessine: (type, v) => (CATALOG[type]?.quartier === 'centre' ? v <= 2 && CATALOG[type].epoque === 'moderne' && villes.length > 0 && villes.every(x => IDS.has(idVille(x.nom))) : !!modeleDe({ type, variant: v })), station: (it) => !!tour(it)?.station, gare: (it) => !!tour(it)?.gare,
-    rotation: (type) => (DROITS.test(type) || centre(type) ? 0 : null),
+    rotation: (type) => (DROITS.test(type) || centre(type) || (CATALOG[type].merveille && CATALOG[type].rule !== 'coast') ? 0 : null),
     retoucher(type, v, mod) { retoucher(type, v, mod); const f = v <= 2 && CATALOG[type]?.traverse && (centre(type) ? { r: 0.765 } : tour({ type, variant: v })); if (f) mod.rues = TOURS[f.r]; },
     /** Un quartier où l'on ne roule pas d'un côté à l'autre (sauf les bus) : on y entre, et on fait demi-tour. */
     impasse: (it) => { const f = tour(it); return !!f && f.r !== 0.706; }, place: (c, v) => raccords.place(c, v),
@@ -85,6 +88,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     /** Le repère d'un quartier dessiné ici, et la place des fêtes d'un centre-ville { x, z, r } (les événements de QuartiersVie.js) ; null : le moteur le dessine. */
     repere: (it) => { const q = quartiers.get(it.cell.i); return q ? { m: matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), fete: q.p.t.src.userData.fete } : null; },
     hauteur: (c) => { const q = quartiers.get(c.i); return q ? new THREE.Box3().setFromObject(q.p.t.src).max.y : 0; },
+    /** La forêt de la case brûle (oui : des sapins calcinés clairsemés) ou repousse. */
+    bruler(c, oui) { for (const p of [...(parCase.get(c.i) || [])]) retirer(p); if (occupee(c)) return; if (oui) for (let k = 0; k < 5; k++) { const a = k * 1.257 + rng(), r = 0.2 + rng() * 0.45; objet('sapin_calcine', c, c.x + Math.cos(a) * r, HAUT(c), c.z + Math.sin(a) * r, 0.5 + rng() * 0.3, VEG); } else semer(c); },
     poses: () => nPoses, types: () => new Set([...utilises, ...[...types.keys()].map(k => k.replace(/^(quartier|q)_/, '').replace(/_\d+$/, ''))]).size,
   };
   B.resetModels(); // (ceux déjà assemblés)
@@ -216,7 +221,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       p.fumees = (t.src.userData.fumees || []).map(f => ({ type: f.type, rate: f.rate, acc: rng(), pos: new THREE.Vector3(f.x, f.y, f.z).applyMatrix4(m) }));
       return p;
     }
-    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, t = type(`quartier_${id}_${niveau || ''}_${v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
+    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || ''}_${nu ? it.cell.i : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(nu && { cours: e.rivers.lits.get(it.cell.i)?.map(([x, z, y, w]) => [x - it.cell.x, z - it.cell.z, y - HAUT(it.cell), w]) }) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
     p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
   };
@@ -240,8 +245,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
-    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers').map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })));
-    gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && it.variant <= 3).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
+    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })));
+    gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && !CATALOG[it.type].nu && (it.variant <= 3 || CATALOG[it.type].merveille)).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
     // la nature et le décor quittent une case bâtie ou traversée par une route, et reviennent quand elle se libère
     for (const [i, ps] of parCase) if (ps.size && occupee(g.cells[i])) { for (const p of [...ps]) retirer(p); degages.add(i); }
@@ -372,7 +377,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       if (SAISON.v !== saison) { saison = SAISON.v; cat.kit.saison(saison); lib.saison(saison); }
       for (const o of animes) {
         if (o.name === 'mobile') { const u = o.userData, P = u.pose.elements, C = e.camera.position; o.visible = (P[12] - C.x) ** 2 + (P[13] - C.y) ** 2 + (P[14] - C.z) ** 2 < LOIN_ANIMES ** 2; if (o.visible) { suivreTrajet(o, t + u.phase); o.position.applyMatrix4(u.pose); o.rotation.y += u.ry; } }
-        else if (o.name === 'helice') o.rotation.y += dt * 14; else if (o.name === 'radar') o.rotation.y += dt * 1.15; else if (o.name === 'roue') o.rotation.z += dt * 0.42; else o.rotation.z -= dt * (1 + U.uWind.value * 2); }
+        else if (o.name === 'helice') o.rotation.y += dt * 14; else if (o.name === 'radar') o.rotation.y += dt * 1.15; else if (o.name === 'roue') o.rotation.z += dt * 0.42; else if (o.name === 'grue') o.rotation.y += dt * 0.12; else o.rotation.z -= dt * (1 + U.uWind.value * 2); }
       for (const b of bateaux) { const a = b.a + t * b.v; b.o.position.set(b.x + Math.cos(a) * b.r, EAU + 0.01 + Math.sin(t * 1.8 + b.a) * 0.02, b.z + Math.sin(a) * b.r); b.o.rotation.y = -a + (b.v > 0 ? 0 : Math.PI); }
       for (const b of ballons) { const a = b.a + t * b.v; b.o.position.set(b.x + Math.cos(a) * b.r, b.y + Math.sin(t * 0.9 + b.a) * 0.35, b.z + Math.sin(a) * b.r); }
       for (const b of bouchons) { b.o.position.y = b.y + Math.sin(t * 1.7 + b.ph) * 0.022; b.o.rotation.z = Math.sin(t * 1.2 + b.ph) * 0.05; }

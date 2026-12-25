@@ -205,7 +205,7 @@ export function createKit(THREE) {
       buckets[matKey].push(geo);
     };
     const b = {
-      add,
+      add, buckets,
       box(w, h, d, col, o = {}, matKey = 'solid') {
         const g = new THREE.BoxGeometry(w, h, d);
         xform(g, { ...o, y: (o.y ?? 0) + (o.centerY ? 0 : h * 0.5) });

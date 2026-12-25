@@ -1614,7 +1614,7 @@ for (const k of Object.keys(ANIM)) {
 
 // ── Véhicules (géométries simples, à instancier) ─────────────
 export function vehicleGeo(kind, rng = makeRng(kind)) {
-  const g = new Geo(), win = new Geo();
+  const g = new Geo(), win = new Geo(); let camion = false;
   const D = 0x2a2730, DK = 0x1e1c22, YEL = 0xf2c94c, GLASS = 0xcfe6f2, HEAD = 0xfff2c0, TAIL = 0xff3030, SILVER = 0xb8bcc6;
   const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
   /** Bogie : longerons latéraux, ressorts, 2 essieux à 4 roues avec moyeux. */
@@ -1707,7 +1707,7 @@ export function vehicleGeo(kind, rng = makeRng(kind)) {
     }
   } else if (kind === 'van') {
     const col = rng.pick([0xf5f2ed, 0x3a6fd8, 0xe0503a, 0xf2b033, 0x3fa86b, 0x2f2b36, 0xc8ccd4]);
-    const type = rng.pick(['car', 'car', 'van', 'truck']);
+    const type = rng.pick(['car', 'car', 'van', 'truck']); camion = type === 'truck';
     const wheel = (x, z) => { g.cyl(0.018, 0.018, 0.014, 8, DK, { x, y: 0.018, z, rz: Math.PI / 2 }); g.cyl(0.008, 0.008, 0.016, 6, SILVER, { x, y: 0.018, z, rz: Math.PI / 2 }); };
     for (const [x, z] of [[-0.046, -0.055], [0.046, -0.055], [-0.046, 0.055], [0.046, 0.055]]) wheel(x, z);
     if (type === 'truck') {
@@ -1796,7 +1796,7 @@ export function vehicleGeo(kind, rng = makeRng(kind)) {
     for (let k = 0; k < 6; k++) g.box(0.004, 0.012, 0.004, 0x2a2730, { x: Math.cos(k) * 0.081, y: 0.8 + k * 0.01, z: Math.sin(k) * 0.081 });
     for (let k = 0; k < 4; k++) g.box(0.01, 0.14, 0.09, 0x3d3a44, { rx: 0, ry: k * Math.PI / 2, x: Math.sin(k * Math.PI / 2) * 0.1, z: Math.cos(k * Math.PI / 2) * 0.1 });
   }
-  return { body: g.build(), win: win.empty ? null : win.build() };
+  return { body: g.build(), win: win.empty ? null : win.build(), camion };
 }
 
 // Les aides de modelage et d'animation, pour les modèles d'époque écrits ailleurs (Empire.js)

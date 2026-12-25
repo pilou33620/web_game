@@ -29,6 +29,7 @@ const TYPES = {
   missile: { sys: 0, life: [1.2, 2.0], size: [0.05, 0.3], rise: 0.06, spread: 0.04, alpha: 0.6, col: 1, drift: 0.6 },
 };
 for (const k of ['steam', 'smoke', 'dark']) TYPES[k + '_q'] = { ...TYPES[k], size: TYPES[k].size.map(v => v * 0.3), life: TYPES[k].life.map(v => v * 0.6), rise: TYPES[k].rise * 0.45 }; // les fumées des miniatures (quartiers)
+TYPES.flamme = { ...TYPES.fire, life: [0.5, 1], size: [0.42, 0.1], rise: 0.7, spread: 0.12, heat: true }; // (les flammes d'un feu de forêt : Secours.js)
 TYPES.bounce.gravity = 7; TYPES.leaf.gravity = 0.9; TYPES.fire.heat = true;
 
 function makeSystem(n, additive) {

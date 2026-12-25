@@ -39,20 +39,22 @@ export class Ferries {
     this.liste = [];
   }
 
-  /** Un ferry par lien [iA, iB] (index de cases côtières de e.grid.cells) ; remplace les précédents. Rend le nombre de ferries posés
+  /** Un ferry par lien [iA, iB, { cle, n, v }] (index de cases côtières de e.grid.cells ; en option : de quoi le retrouver, n ferries, vitesse v) ; remplace les précédents. Rend le nombre de ferries posés
    *  (un lien sans chemin par la mer, entre deux lacs par exemple, est ignoré). */
   set(liens) {
     this.vider();
     const G = this.e.grid; if (!G) return 0;
     const B = this.e.buildings, body = B?.bodyMat.userData.plain || B?.bodyMat || new THREE.MeshLambertMaterial({ vertexColors: true }), winM = B?.winMat || body;
     this.geo ||= ferryGeo();
-    for (const [iA, iB] of liens || []) {
+    for (const [iA, iB, { cle, n = 1, v = 1 } = {}] of liens || []) {
       const pts = route(G, G.cells[iA], G.cells[iB]); if (!pts) continue;
       const curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
-      const g = new THREE.Group(), b = new THREE.Mesh(this.geo.body, body); b.castShadow = true; b.receiveShadow = true;
-      g.add(b, new THREE.Mesh(this.geo.win, winM)); this.group.add(g);
       const L = curve.getLength();
-      this.liste.push({ curve, L, u: 0, dir: 1, wait: ESCALE * (this.liste.length % 2 ? 0.3 : 1), g }); // (ils ne partent pas tous ensemble)
+      for (let j = 0; j < n; j++) {
+        const g = new THREE.Group(), b = new THREE.Mesh(this.geo.body, body); b.castShadow = true; b.receiveShadow = true;
+        g.add(b, new THREE.Mesh(this.geo.win, winM)); this.group.add(g);
+        this.liste.push({ curve, L, cle, v, u: j % 2, dir: j % 2 ? -1 : 1, wait: ESCALE * (this.liste.length % 2 ? 0.3 : 1), g }); // (ils ne partent pas tous ensemble ; deux ferries : un de chaque port)
+      }
     }
     this.update(0, 0);
     return this.liste.length;
@@ -66,7 +68,7 @@ export class Ferries {
     for (const f of this.liste) {
       if (f.wait > 0) f.wait -= dt;
       else {
-        const d = Math.min(f.u, 1 - f.u) * f.L, v = VITESSE * Math.min(1, Math.max(0.2, d / 1.5)); // il ralentit en approchant du quai
+        const d = Math.min(f.u, 1 - f.u) * f.L, v = VITESSE * f.v * Math.min(1, Math.max(0.2, d / 1.5)); // il ralentit en approchant du quai
         f.u += f.dir * v * dt / f.L;
         if (f.u >= 1 || f.u <= 0) { f.u = f.u >= 1 ? 1 : 0; f.dir *= -1; f.wait = ESCALE; }
       }

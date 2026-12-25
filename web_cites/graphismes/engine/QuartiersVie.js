@@ -13,12 +13,14 @@ import { geoDe, passant } from './models.js';
 import { QUARTIERS, ETATS, MOB } from './Quartiers.js';
 import { smoothstep } from './noise.js';
 import { BONUS } from './Liaisons.js';
+import { expo, jeux } from './GrandsEvenements.js'; // idees
 
 /** Les événements, et le quartier où chacun se joue. */
 export const EVENEMENTS = { match: 'divertissement', marche: 'centre', cortege: 'gouvernement', lancement: 'spatioport', fete: 'centre', noel: 'centre', carnaval: 'centre', musique: 'centre', epidemie: 'hopital' };
 const DUREES = { marche: 60, match: 16, cortege: 14, fete: 16, noel: 60, carnaval: 32, musique: 24, epidemie: 60 }; // secondes
 const RAYONS = { marche: 0.34, fete: 0.23, noel: 0.24, carnaval: 0.3, musique: 0.18 }; // la place que prend chaque fête (rayon)
 const TRICOLORE = [0x3a6fd8, 0xffffff, 0xff4a4a], VIFS = [0xff5a5a, 0xffd54a, 0x5ab4ff, 0x7aff8a, 0xff7ae0];
+Object.assign(EVENEMENTS, { jeux: 'divertissement', expo: 'centre' }); Object.assign(DUREES, { jeux: 60, expo: 60 }); RAYONS.expo = 0.28; // idees (les grands événements)
 /** Le jour du marché (jour % 7). */
 export const SAMEDI = 5;
 /** L'icône de chaque quartier dans la vue « carte ». */
@@ -158,6 +160,8 @@ export class QuartiersVie {
     else if (type === 'carnaval') { ev.chars = [0, 1, 2, 3].map(k => decor(p => char(p, k))); gens(30, VIFS, k => (s) => { const a = k * 0.42 + s * 0.12, d = k % 2 ? 0.3 : 0.17; return [Math.sin(a) * d, Math.cos(a) * d]; }); ev.confettis = this.confettis(g); }
     else if (type === 'musique') { scene(decor, this.lueur); ev.spots = [0, 1, 2].map(k => decor(p => p.cone(0.035, 0.3, 10, VIFS[k * 2], { y: -0.3 }), this.rayon ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }))); gens(40, VIFS, k => { const x = (k % 8 - 3.5) * 0.032, z = 0.03 + (k >> 3) * 0.032; return () => [x, z]; }); }
     else if (type === 'epidemie') { decor(tentes); gens(16, [0xffffff, 0x3a6fd8, 0x8a5a3a, 0x6bbf59], k => (s) => { const u = (k * 0.045 + s * 0.012) % 0.7; return [-0.33 + u, 0.625]; }); }
+    else if (type === 'jeux') { jeux(decor, this.lueur, gens); ev.feux = []; ev.nuit = true; } // idees
+    else if (type === 'expo') { expo(decor, this.lueur, gens); ev.feux = []; ev.nuit = true; } // idees
     this.actifs.push(ev);
     return true;
   }
@@ -210,7 +214,8 @@ export class QuartiersVie {
       this.repere(ev.it, ev.type, ev.g.matrix);
       for (const p of ev.gens) if (p.foule) { const [x, z, cache] = p.f(s), y = 0.025 + Math.abs(Math.sin(s * 9 + p.k)) * 0.004, k = cache ? 0 : 1; p.foule.setMatrixAt(p.i, M4.makeRotationY(s * 0.5 + p.k).scale(V3.set(k, k, k)).setPosition(x, y, z)); p.foule.instanceMatrix.needsUpdate = true; }
         else { const [x, z, cache] = p.f(s); p.m.visible = !cache; p.m.position.set(x, 0.025 + Math.abs(Math.sin(s * 9 + p.k)) * 0.004, z); p.m.rotation.y = s * 0.5 + p.k; }
-      if (ev.feux && s > (ev.type === 'match' ? 6 : 1) && s < ev.duree - 1 && Math.floor(s * 1.6) !== ev.dernier) { ev.dernier = Math.floor(s * 1.6); ev.feux.push(this.bouquet(ev.g, s, ev.couleurs)); } // un bouquet toutes les 0,6 s
+      while (ev.feux?.[0] && s - ev.feux[0].t0 > 1.7) { const { p } = ev.feux.shift(); ev.g.remove(p); p.geometry.dispose(); p.material.dispose(); } // idees (un bouquet éteint s'en va : la fête dure un mois)
+      if (ev.feux && !(ev.nuit && h > 5 && h < 21) && s > (ev.type === 'match' ? 6 : 1) && s < ev.duree - 1 && Math.floor(s * 1.6) !== ev.dernier) { ev.dernier = Math.floor(s * 1.6); ev.feux.push(this.bouquet(ev.g, s, ev.couleurs)); } // un bouquet toutes les 0,6 s
       if (ev.chars) ev.chars.forEach((m, k) => { const a = k * Math.PI / 2 + s * 0.12; m.position.set(Math.sin(a) * 0.235, 0.025, Math.cos(a) * 0.235); m.rotation.y = a + Math.PI / 2; });
       if (ev.confettis) { const pos = ev.confettis.p.geometry.attributes.position; ev.confettis.v.forEach(([x, y, z, u], i) => pos.setXYZ(i, x + Math.sin(s * 2 + i) * 0.02, 0.03 + (y + 4 - s * u) % 0.4, z)); pos.needsUpdate = true; }
       if (ev.spots) ev.spots.forEach((m, k) => { m.position.set((k - 1) * 0.07, 0.33, -0.09); m.rotation.set(-0.5 + Math.sin(s * 1.7 + k * 2) * 0.2, 0, Math.sin(s * 1.3 + k) * 0.35); });

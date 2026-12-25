@@ -339,7 +339,7 @@ function combat(m, ctx, ia, att, def, vers, de, type) {
 function frapper(m, ctx, ile, c, k, texte) {
   const q = ile.quartiers.find(x => x.c === c); if (!q || q.etat === 'ruine') return;
   const civil = loi(ile, 'defense_civile') ? 0.5 : 1;
-  if (q.type !== 'centre' && ctx.A() < 0.05 * civil) { q.etat = 'ruine'; delete q.degats; } else q.degats = Math.max(q.degats || 0, Math.round((2 + ctx.A() * 2) * civil) || 1);
+  if (q.type !== 'centre' && ctx.A() < 0.05 * civil && !TYPES[q.type].merveille) { q.etat = 'ruine'; delete q.degats; } else q.degats = Math.max(q.degats || 0, Math.round((2 + ctx.A() * 2) * civil) || 1);
   k.degats.push(c);
   ctx.N(`${texte} : ${TYPES[q.type].nom} ${q.etat === 'ruine' ? 'en ruine' : `endommagé (${q.degats} mois)`}`, 'mal', ile.id);
 }
