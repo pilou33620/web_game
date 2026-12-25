@@ -1,7 +1,7 @@
 // Refait les vignettes des quartiers (img/apercus/*.webp, 480 × 270) et leur liste (VUES, js/apercus.js) : le jeu lui-même, dans Chromium,
 // pose chaque quartier à chaque niveau, avec chaque spécialité et chaque paire qu'il propose (js/regles.js), et le photographie.
 // À relancer quand les modèles changent (graphismes/modeles).
-//   node outils/apercus.mjs [début du nom : seulement ces vues, sans toucher à la liste]
+//   node outils/apercus.mjs [débuts de noms, séparés par des virgules : seulement ces vues, sans toucher à la liste]
 import { createRequire } from 'module';
 import { createServer } from 'http';
 import { readFile, writeFile, readdir, unlink } from 'fs/promises';
@@ -19,7 +19,7 @@ await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 960, height: 540 } }), erreurs = [];
 p.on('pageerror', e => erreurs.push(String(e.stack || e))); p.setDefaultTimeout(120000);
 await p.goto(`http://127.0.0.1:${srv.address().port}/apercus`); await p.waitForFunction(() => window.vues);
-const vues = (await p.evaluate(() => window.vues)).filter(v => v.startsWith(seulement));
+const vues = (await p.evaluate(() => window.vues)).filter(v => seulement.split(',').some(d => v.startsWith(d)));
 for (const [k, v] of vues.entries()) {
   const url = await p.evaluate((v) => window.photo(v), v); await writeFile(join(SORTIE, v + '.webp'), Buffer.from(url.split(',')[1], 'base64'));
   if (k % 20 === 0) console.log(`${k + 1}/${vues.length} ${v}`);

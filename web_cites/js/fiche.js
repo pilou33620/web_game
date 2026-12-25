@@ -10,15 +10,17 @@ import { montrerOnglet } from './panneau.js';
 import { ficheAvenue, ficheRelais } from './transports.js'; // transports
 import { ficheBase, ficheDefense } from './militaire.js';
 import { ficheMaire } from './idees.js';
+import { ficheMerveille } from './merveilles.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
   const T = TYPES[q.type], v = S.valeurs(q, ile), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
   const ress = (obj, s = '') => Object.entries(obj).filter(([, x]) => x).map(([r, x]) => `${RES[r].icone} ${s}${fmt(x)}`).join(' ');
   const vue = q.etat === 'ruine' ? '' : apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), ile.nom);
-  let h = `${imgApercu(vue, 'apercu', T.nom)}<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
+  let h = `${imgApercu(vue, q.etape ? 'mini' : 'apercu', T.nom)}<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
+  ${T.merveille ? ficheMerveille(q, ile) : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small>${S.raisonNiveau3(q) ? `<br><span class="mal">Niveau 3 bloqué : ${S.raisonNiveau3(q)}.</span>` : ''}</div>` : ''}
   ${q.type === 'agricole' ? ficheAgricole(q, ile, v) : ''}
@@ -36,7 +38,7 @@ function ficheQuartier({ q, ile }) {
       else h += `<div class="slot doux">Emplacement ${k + 1} : ouvert au niveau ${k + 2}${T.croit ? ' (le quartier grandit quand la ville va bien)' : ''}</div>`;
     }
   }
-  if (moi && q.etat !== 'ruine') h += ficheArret(q);
+  if (moi && q.etat !== 'ruine' && !T.merveille) h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
   if (moi && q.etat !== 'ruine') h += ficheRelais(q); // transports
   if (q.type === 'militaire') h += ficheBase(q, ile);
@@ -102,6 +104,7 @@ $('#fiche').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const a = b.dataset.f;
   if (a === 'fermer') fermerFiche();
   else if (a === 'ameliorer') agir(depense(() => S.ameliorer(m, j, sel), `${TYPES[j.quartiers.find(q => q.c === sel)?.type]?.nom} : amélioration lancée`), 'Amélioration lancée');
+  else if (a === 'poursuivre') agir(depense(() => S.poursuivre(m, j), 'Étape suivante lancée'), 'Le chantier continue');
   else if (a === 'reconstruire') agir(() => S.reconstruire(m, j, sel), 'Reconstruction lancée');
   else if (a === 'reparer') agir(() => S.reparer(m, j, sel), 'Quartier réparé');
   else if (a === 'depolluer') agir(() => S.depolluer(m, j, sel), 'Dépollution lancée');

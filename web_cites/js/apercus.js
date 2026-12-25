@@ -32,7 +32,7 @@ const VUES = new Set([
   'residentiel__pavillons__ecole', 'residentiel__pavillons__luxe', 'residentiel__social', 'residentiel__social__ecole', 'residentiel__social__luxe',
   'residentiel__social__pavillons', 'residentiel_n1', 'residentiel_n2', 'residentiel_n3', 'securite__commissariat', 'securite__pompiers',
   'securite__pompiers__commissariat', 'securite_n1', 'securite_n2', 'securite_n3', 'spatioport_n1', 'spatioport_n2', 'spatioport_n3', 'theatre_n1',
-  'theatre_n2', 'theatre_n3', 'tourisme_n1', 'tourisme_n2', 'tourisme_n3', 'transports_n1', 'transports_n2', 'transports_n3'
+  'louvre_n3', 'observatoire_n3', 'pontdugard_n3', 'phare_n3', 'millau_n3', 'iter_n3', 'theatre_n2', 'theatre_n3', 'tourisme_n1', 'tourisme_n2', 'tourisme_n3', 'transports_n1', 'transports_n2', 'transports_n3'
 ]);
 
 /** Le nom d'une ville dans celui de sa vignette : « Clermont-Ferrand » → clermontferrand. */

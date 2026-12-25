@@ -34,6 +34,9 @@
   #palette h3:first-child { margin-top: 0; }
   #palette .outil { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; margin: 2px 0; padding: 4px 7px; }
   #palette .outil i { font-style: normal; width: 20px; text-align: center; } #palette .outil span { flex: 1; } #palette .outil b { font-weight: 600; color: var(--or); font-size: 12px; }
+  #palette .merveille { flex-wrap: nowrap; } #palette .merveille img.mini { float: none; width: 72px; margin: 0; } #palette .merveille small { display: block; opacity: 0.8; } #palette .merveille.on small { color: inherit; } #palette .merveille:disabled img { filter: grayscale(0.7); }
+  .etapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 4px 0 8px; } .etapes div { position: relative; overflow: hidden; padding: 6px 4px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); text-align: center; font-size: 12px; } .etapes b { display: block; } .etapes i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--or); } .etapes .fait b { color: #7fd88a; } .etapes .encours { outline: 1px solid var(--or); }
+  #fiche button.grand { width: 100%; min-height: 44px; margin: 6px 0; }
   #palette .desc { display: block; position: sticky; bottom: -8px; margin: 8px -8px -8px; padding: 8px; background: #1d2129; border-top: 1px solid var(--bord); border-radius: 0 0 var(--rayon) var(--rayon); } /* (en pied, collée en bas) */
   /* panneau de droite */
   #cote { top: var(--haut); right: 8px; bottom: 8px; width: 350px; display: flex; flex-direction: column; }
