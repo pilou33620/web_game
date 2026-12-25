@@ -198,7 +198,7 @@ export function createPlan(kit, makeLocal) {
        * D'abord les façades le long des rues et des quais, puis des rangs parallèles aux côtés, puis les trous ; enfin des arbres.
        */
       remplir(zone, styles, { arbres = 40, plante = 'arbre' } = {}) {
-        if (!rue && !cote) entrees();
+        if (!rue && !cote) { entrees(); placeDesFetes(); }
         let n = 0;
         const lot = (x, z, ry, st, w) => {
           if (zone(x, z) !== st.nom) return false;
@@ -238,6 +238,15 @@ export function createPlan(kit, makeLocal) {
         const passe = ([x, z]) => { const l = Math.hypot(x - D[0], z - D[1]), P = rect((x + D[0]) / 2, (z + D[1]) / 2, 0.056, l, Math.atan2(x - D[0], z - D[1])); return !lieux.some((o) => touche(P, o.P)) && !eaux.some((o) => touche(P, o.q)); };
         const buts = [...chaussees.slice(1).flatMap((p, i) => { const q = chaussees[i], l = Math.hypot(p[0] - q[0], p[1] - q[1]); return l > 1.2 ? [] : [0.25, 0.5, 0.75, 1].map((k) => [q[0] + (p[0] - q[0]) * k, q[1] + (p[1] - q[1]) * k]); })].filter(([x, z]) => N.every(([n, m]) => x * n + z * m < 0.7) && (x - D[0]) * a + (z - D[1]) * c < -0.05).sort((p, q) => Math.hypot(p[0] - D[0], p[1] - D[1]) - Math.hypot(q[0] - D[0], q[1] - D[1]));
         const but = buts.find((p) => Math.hypot(p[0] - D[0], p[1] - D[1]) < 0.75 && passe(p)) || [0.42, 0.52, 0.6].map((r) => [a * r, c * r]).find(passe) || [a * 0.68, c * 0.68]; v.rue([D, but], 0.044);
+      }
+    }
+    /** La place des fêtes : le plus grand rond encore libre, le plus au centre possible, pavé et gardé sans immeuble (QuartiersVie.js y joue les fêtes). */
+    function placeDesFetes() {
+      for (let r = 0.16; r >= 0.06; r -= 0.01) {
+        let best = null; for (let x = -0.66; x < 0.67; x += 0.02) for (let z = -0.74; z < 0.75; z += 0.02) { const d = Math.hypot(x, z); if ((!best || d < best[2]) && libre(disque(x, z, r))) best = [x, z, d]; }
+        if (!best) continue;
+        const [x, z] = best, t = T(x, z); pris.push(disque(x, z, r)); group.userData.fete = { x, z, r };
+        t.cyl(r - 0.004, r - 0.004, 0.003, 24, 0xe9e2d2); t.cyl(r * 0.62, r * 0.62, 0.0038, 24, 0xd8cdb6); t.cyl(r * 0.56, r * 0.56, 0.0046, 24, 0xefe9da); return;
       }
     }
     dessin(v);

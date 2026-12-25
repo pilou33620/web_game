@@ -8,6 +8,7 @@ import { specialitesDe, specialite } from './specialites.js';
 import * as G from './gestion.js';
 import * as Env from './environnement.js';
 import { catastrophes } from './catastrophes.js';
+import * as Epi from './epidemies.js';
 import * as P from './politique.js'; // politique
 import * as Mil from './militaire.js'; // militaire
 import * as IA from './ia/index.js';
@@ -16,6 +17,7 @@ import * as Dir from './ia/dirigeants.js'; // ia
 import * as Dip from './ia/diplomate.js'; // ia
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
+export { MESURES, lits, contamines, coutVaccin, portsFermes, suspendu } from './epidemies.js';
 export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere } from './gestion.js';
 export { UNITES, DEFENSES, MISSIONS, TYPES_UNITE, AGRESSIVITE, vueMilitaire, peutRecruter, coutUnite, maxUnites, unitesPour, peutLancer, lancerMission, rappeler, peutDeclarer, enGuerre, guerresDe, bloque, puissance, forceU, ameliorations, porteeDefense, forceDefense, defenseEn, coutAmeliorationDefense, ameliorerDefense, baseDe, soldats, entretien as entretienArmee } from './militaire.js'; // militaire
 
@@ -183,7 +185,7 @@ export function calculer(m, ile) {
   for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b);
   for (const l of ile.trains) t.entretien += entretienTrain(l); // (chaque bout paie l'entretien de la ligne)
   for (const q of ile.quartiers) if (q.arret) t.entretien += ARRETS[q.arret].entretien * G.budgetDe(ile, 'transports');
-  const actifsPop = Math.max(0, ile.pop * 0.55 - (ile.armee ? Mil.soldats(ile) : 0)); // militaire (les équipages des unités)
+  const actifsPop = Math.max(0, ile.pop * 0.55 * (1 - 0.8 * (ile.epidemie?.taux || 0)) - (ile.armee ? Mil.soldats(ile) : 0)); // militaire (les équipages des unités)
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
   const brut = new Map(); // production avant les besoins
@@ -205,7 +207,7 @@ export function calculer(m, ile) {
   const n2 = hab.filter(q => q.niveau === 2);
   t.educ = { sup: ile._qualifies, soin: partLog(q => q._eq.hopital), sansEcole: n2.filter(q => !q._eq.ecole).length, sansGrand: n2.filter(q => q._eq.ecole && !q._eq.campus && !q._eq.hopital).length, bridees: actifs.filter(q => pointeBridee(q, ile)).length };
   const imp = {}, exp = {}; for (const r in RES) { imp[r] = 0; exp[r] = 0; }
-  for (const c of m.contrats) { if (c.vers === ile.id) imp[c.res] += c.qte; if (c.de === ile.id) exp[c.res] += c.qte; }
+  for (const c of m.contrats) if (!Epi.suspendu(m, c)) { if (c.vers === ile.id) imp[c.res] += c.qte; if (c.de === ile.id) exp[c.res] += c.qte; }
   // les besoins (chimie de l'électronique, brevets…) : la part disponible bride la production de ceux qui en ont besoin
   const brutTot = {}; for (const r in RES) brutTot[r] = 0; for (const p of brut.values()) for (const [r, x] of Object.entries(p)) brutTot[r] += x;
   const part = {}; for (const r in RES) part[r] = t.besoin[r] ? clamp((brutTot[r] + imp[r] - exp[r]) / t.besoin[r], 0, 1) : 1;
@@ -346,6 +348,7 @@ export function transport(m, a, b, res) {
   if (m.militaire && Mil.enGuerre(m, a, b)) return { raison: 'En guerre', cout: 0 }; // militaire
   if (RES[res].reseau) return { raison: '', cout: lien(m, a, b, res) ? 0 : coutLien(m, a, b) };
   if (m.militaire && (Mil.bloque(m, a) || Mil.bloque(m, b))) return { raison: 'Port sous blocus', cout: 0 }; // militaire
+  if (Epi.portsFermes(m.iles[a]) || Epi.portsFermes(m.iles[b])) return { raison: 'Port fermé par l’épidémie', cout: 0 };
   if (!port(m.iles[a]) || !port(m.iles[b])) return { raison: 'Il faut un port en service sur les deux îles', cout: 0 };
   return { raison: '', cout: 0 };
 }
@@ -515,7 +518,7 @@ export const entretienFerry = (m, a, b) => Math.round(coutLien(m, a, b) / 50);
 /** Les lignes de l'île id (ou toutes) : [[a, b]…]. */
 export const lignes = (m, id) => m.ferries.map(k => k.split('|').map(Number)).filter(l => id == null || l.includes(id));
 /** La ligne a–b existe et ses deux ports sont en service. */
-export const ferry = (m, a, b) => m.ferries.includes(cle(a, b)) && port(m.iles[a]) && port(m.iles[b]) && !(m.militaire && (Mil.bloque(m, a) || Mil.bloque(m, b))); // militaire (blocus)
+export const ferry = (m, a, b) => m.ferries.includes(cle(a, b)) && port(m.iles[a]) && port(m.iles[b]) && !Epi.portsFermes(m.iles[a]) && !Epi.portsFermes(m.iles[b]) && !(m.militaire && (Mil.bloque(m, a) || Mil.bloque(m, b))); // militaire (blocus)
 export function ouvrirFerry(m, ile, autre) {
   const b = m.iles[autre]; if (!b || b === ile) return 'Île inconnue';
   if (m.ferries.includes(cle(ile.id, autre))) return 'La ligne existe déjà';
@@ -526,6 +529,8 @@ export function ouvrirFerry(m, ile, autre) {
   noter(m, `Ligne de ferry ouverte entre ${ile.nom} et ${b.nom}`, 'bon', [ile.id, autre].includes(m.joueur) ? m.joueur : -1);
   calculer(m, ile); calculer(m, b); return '';
 }
+/** Prend ou lève une mesure contre l'épidémie (MESURES : ports, confinement, vaccin). */
+export function mesure(m, ile, id, oui) { const r = Epi.prendreMesure(m, ile, id, oui); if (!r) for (const i of m.iles) calculer(m, i); return r; }
 export function fermerFerry(m, ile, autre) {
   const k = cle(ile.id, autre); if (!m.ferries.includes(k)) return 'Pas de ligne';
   m.ferries = m.ferries.filter(x => x !== k); calculer(m, ile); calculer(m, m.iles[autre]); return '';
@@ -556,9 +561,12 @@ export function avancer(m) {
   const env = Env.moisEnvironnement(m, () => alea(m)); // (environnement.js : stocks d'air et d'eau, sols, malades, CO₂, vent)
   Dip.plaintes(m, env.plaintes); // ia (le Diplomate les retient : × rancune, mémoire 24 mois)
   for (const n of env.notes) noter(m, n.texte, n.genre, n.ile);
+  Epi.epidemies(m, () => alea(m.aleaEpidemie ??= { alea: m.alea }), (texte, genre, ile) => noter(m, texte, genre, ile), // (son propre hasard : une partie sans épidémie se déroule comme avant)
+    (a, b) => (ferry(m, a.id, b.id) ? 'ferry' : m.contrats.some(c => !RES[c.res].reseau && cle(c.de, c.vers) === cle(a.id, b.id)) ? 'cargo' : ''));
   tourisme(m);
   // les contrats : on paie, on compte les mois
   for (const c of [...m.contrats]) {
+    if (Epi.suspendu(m, c)) continue; // (un port fermé par l'épidémie : ni livré, ni payé, ni compté)
     const a = m.iles[c.vers], v = m.iles[c.de], s = Math.round(c.qte * c.prix), coupe = transport(m, c.de, c.vers, c.res).raison; // (un port démoli ou perdu : rien ne passe plus)
     if (coupe) { m.contrats = m.contrats.filter(x => x !== c); if ([c.de, c.vers].includes(m.joueur)) noter(m, `Contrat ${RES[c.res].icone} avec ${nom(m, c.de === m.joueur ? c.vers : c.de)} rompu : ${coupe}`, 'mal'); calculer(m, a); calculer(m, v); continue; }
     a.tresor -= s; v.tresor += s; a.finances.contrats = (a.finances.contrats || 0) - s; v.finances.contrats = (v.finances.contrats || 0) + s;
@@ -587,7 +595,8 @@ function tourisme(m) {
   for (const i of m.iles) i.touristes = 0;
   const saison = G.effetsMeteo(m).tourisme; // (plus de départs l'été, moins l'hiver)
   for (const j of m.iles) {
-    const dest = m.iles.filter(i => i !== j && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), w = (i) => attr[i.id] ** 0.8 * (ferry(m, i.id, j.id) ? 2 : 1); // (rendement décroissant : la plus attirante ne prend pas tout ; un ferry double l'envie)
+    if (Epi.portsFermes(j)) continue;
+    const dest = m.iles.filter(i => i !== j && !Epi.portsFermes(i) && !embargo(m, i.id, j.id) && relation(m, i.id, j.id) > -30), w = (i) => attr[i.id] ** 0.8 * (ferry(m, i.id, j.id) ? 2 : 1); // (rendement décroissant : la plus attirante ne prend pas tout ; un ferry double l'envie)
     const tot = dest.reduce((s, i) => s + w(i), 0);
     if (tot > 0) for (const i of dest) i.touristes += j.pop * 0.03 * saison * w(i) / tot;
   }
@@ -601,7 +610,7 @@ function moisIle(m, ile) {
   const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
   F.impots = Math.round((ile.pop * 0.03 + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
   F.ventes = 0;
-  for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); // le surplus vendu au marché libre
+  for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) && !Epi.portsFermes(ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); // le surplus vendu au marché libre
   F.entretien = -Math.round(t.entretien);
   F.interets = ile.tresor < 0 ? Math.round(ile.tresor * 0.02) : 0;
   F.emprunts = G.prelever(ile); if (ile.evts.greve) F.impots = Math.round(F.impots * 0.8);
@@ -639,7 +648,7 @@ function moisIle(m, ile) {
     if (risque && q.etat === 'actif' && alea(m) < 0.002 * risque / (1 + (recu.securite || 0))) { q.etat = 'ruine'; ile.bonheur -= 8; noter(m, `Accident industriel : ${Tq.nom} détruit`, 'mal', ile.id); }
   }
   changer(m); calculer(m, ile); // (l'IA décide sur l'état de fin de mois)
-  P.mois(ile, m.mois, () => alea(m), (texte, genre) => noter(m, texte, genre, ile.id), { ia: ile.ia, stade: ile.quartiers.some(q => q.type === 'divertissement' && q.etat === 'actif'), tresor: ile.tresor, pop: ile.pop }); // politique
+  P.mois(ile, m.mois, () => alea(m), (texte, genre) => noter(m, texte, genre, ile.id), { ia: ile.ia, stade: ile.quartiers.some(q => q.type === 'divertissement' && q.etat === 'actif'), tresor: ile.tresor, pop: ile.pop, confinee: !!ile.mesures?.confinement, loi: ile.dirigeant?.cle === 'savante' && 'education_gratuite' }); // politique
 }
 
 // ── Les îles IA (ia/) ────────────────────────────────────────

@@ -30,7 +30,7 @@ export function normaliser(m) {
   m.meteo ??= 'clair'; m.alertes ??= []; m.evenements ??= [];
   if (m.militaire) normaliserMilitaire(m); // militaire (guerres, missions, menaces, armées)
   for (const ile of m.iles) {
-    ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= [];
+    ile.budget = { ...BUDGET_DEFAUT, ...ile.budget }; ile.prets ??= []; ile.evts ??= {}; ile.trains ??= []; ile.mesures ??= {};
     normaliserPolitique(ile); // politique (lois, opinion, mandat)
     for (const q of ile.quartiers) if (q.type === 'industrie' && q.specs?.includes('chai')) { // (une vieille sauvegarde : le chai a quitté l'industrie, le vignoble agricole le remplace)
       q.specs = q.specs.filter(x => x !== 'chai'); ile.tresor += CHAI_REMBOURSE;
@@ -67,6 +67,7 @@ export function ajuster(v, q, ile) {
   }
   if (q.degats > 0) { for (const k of ['transport', 'hotel', 'attrait', 'loisir', 'recherche']) v[k] *= 0.5; v.logement *= 0.8; for (const r in v.prod) v.prod[r] *= 0.5; }
   if (ile.evts?.greve) for (const r in v.prod) if (RES[r]?.produit) v.prod[r] *= 0.7;
+  if (ile.mesures?.confinement) { for (const r in v.prod) if (RES[r]?.produit) v.prod[r] *= 0.75; v.loisir *= 0.5; v.attrait *= 0.5; } // (épidémie : epidemies.js)
   if (ile.evts?.canicule) for (const r of ['elec', 'eau']) if (v.conso[r]) v.conso[r] *= 1.2;
   const M = ile._meteo; if (!M) return; // (la saison et la météo du mois : effetsMeteo, posé par calculer)
   for (const s of v.specs || []) if (s.base === 'energie' && M[s.id]) v.prod.elec = (v.prod.elec || 0) + (s.effets?.prod?.elec || 0) * (M[s.id] - 1); // (éolien, solaire)

@@ -57,7 +57,7 @@ function besoins() {
     B(isoles ? 2 : 0, '🛣️ Desserte', `${isoles} quartier${isoles > 1 ? 's' : ''} non relié${isoles > 1 ? 's' : ''} au centre-ville`, 'Reliez-les au centre-ville avec l’outil Route (R).', 'route'),
   ];
   const manques = l.filter(x => x.etat).sort((a, b) => b.etat - a.etat), autres = Object.entries(af).filter(([k]) => !pris.has(k)).map(([, txt]) => txt);
-  return `<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
+  return `${epidemie()}<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
   ${manques.map(x => `<div class="carte besoin${x.etat === 2 ? ' alerte' : ''}">${x.etat === 2 ? '❌' : '🟠'} <b>${x.nom}</b> : ${x.val}<br><small>→ ${esc(x.aide)}</small></div>`).join('')}
   ${autres.map(txt => `<div class="carte">⚠️ ${esc(txt)}</div>`).join('')}
   ${manques.length + autres.length ? '' : '<small class="bon">Rien ne manque : la ville tourne bien.</small>'}
@@ -66,6 +66,15 @@ function besoins() {
     <b style="color:var(--vert)">R</b> logements : ${mot(d.r)}<br><b style="color:var(--bleu)">C</b> commerces : ${mot(d.c)}<br><b style="color:var(--or)">I</b> industries : ${mot(d.i)}</small></div>
   <small>Une barre au-dessus du trait : ce type de zone est demandé, il grandira vite. En dessous : il y en a trop, il restera vide.</small>
   <h3>Saison et météo du mois</h3>${j._meteo.textes.map(x => `<div class="carte">${esc(x)}</div>`).join('') || '<small>Rien de particulier ce mois-ci.</small>'}`;
+}
+/** L'épidémie en cours (graphismes/ville/epidemies.js) : la vague, les malades et les lits, puis les trois mesures, avec leur effet et leur prix. */
+function epidemie() {
+  const V = m.epidemie, x = j.epidemie; if (!V) return '';
+  const n = S.contamines(j), lits = S.lits(j), ailleurs = m.iles.filter(i => i !== j && i.epidemie.taux).map(i => i.nom);
+  const ici = x.fini ? '<span class="bon">L’épidémie est finie chez vous.</span>' : !n ? 'Pas encore de malades chez vous.' : `<b>${fmt(n)} malades</b> (${Math.round(x.taux * 100)} %) pour ${fmt(lits)} lits${n > lits ? ' : <span class="mal">hôpitaux débordés, on meurt quatre fois plus</span>' : ''}`;
+  return `<h3>🦠 ${V.nom}</h3><div class="carte${n > lits ? ' alerte' : ''}">${ici}<br><small>${x.immun ? `${Math.round(x.immun * 100)} % d’immunisés · ` : ''}${x.morts ? `${fmt(x.morts)} morts · ` : ''}${ailleurs.length ? `aussi à ${ailleurs.map(esc).join(', ')}` : 'aucune autre île touchée'}</small></div>
+  ${x.fini ? '' : Object.entries(S.MESURES).map(([k, M]) => { const oui = !!j.mesures[k], impossible = k === 'vaccin' && !oui && !j.quartiers.some(q => q.type === 'hopital' && q.etat === 'actif');
+    return `<div class="carte ligne"><span>${M.icone} <b>${M.nom}</b>${k === 'vaccin' ? ` <small>(${fmt(S.coutVaccin(j))} €/mois)</small>` : ''}${oui ? ' <b class="bon">en cours</b>' : ''}<br><small><span class="bon">+</span> ${M.plus}<br><span class="mal">−</span> ${M.moins}</small></span><button data-mesure="${k}" aria-pressed="${oui}" ${impossible ? 'disabled title="Il faut un hôpital en service"' : ''}>${oui ? 'Arrêter' : 'Décider'}</button></div>`; }).join('')}`;
 }
 function ville() {
   const t = j._t, b = j.bonus || {}, traite = j.traite ?? 1;
@@ -92,7 +101,7 @@ function budget() {
   const F = j.finances, o = S.offreEmprunt(m, j, form.montant, form.duree);
   const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
   return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
-  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
+  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
   <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
   ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
   <h3>Emprunter</h3><div class="carte">
@@ -107,9 +116,9 @@ function commerce() {
   const prop = m.propositions.map(p => { const vend = p.de === p.auteur, tr2 = S.transport(m, p.de, p.vers, p.res);
     return `<div class="carte"><b>${esc(m.iles[p.auteur].nom)}</b> ${vend ? 'vous vend' : 'vous achète'} <b>${p.qte} ${RES[p.res].icone}</b>/mois à <b>${p.prix} €</b> pendant ${p.mois} mois<br><small>${RES[p.res].nom} · expire dans ${p.expire - m.mois} mois${tr2.cout ? ` · ${(p.paye ?? p.auteur) === m.joueur ? `câble à vos frais (${tr2.cout} €)` : `${esc(m.iles[p.auteur].nom)} pose le câble`}` : ''}</small><div class="ligne"><span></span><span><button data-accepter="${p.id}">Accepter</button> <button data-refuser="${p.id}">Refuser</button></span></div></div>`; }).join('');
   const mes = m.contrats.filter(c => c.de === j.id || c.vers === j.id).map(c => { const vend = c.de === j.id, a = m.iles[vend ? c.vers : c.de];
-    return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois)</small></span><button data-rompre="${c.id}" title="Rompre (relations −10)">✖</button></div>`; }).join('');
+    return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois)${S.suspendu(m, c) ? ' · <span class="mal">suspendu : port fermé par l’épidémie</span>' : ''}</small></span><button data-rompre="${c.id}" title="Rompre (relations −10)">✖</button></div>`; }).join('');
   const ferries = S.lignes(m, j.id).map(([a, b]) => { const x = m.iles[a === j.id ? b : a];
-    return `<div class="carte ligne"><span>⛴️ <b>${esc(x.nom)}</b><br><small>${S.ferry(m, a, b) ? 'en service' : '<span class="mal">à l’arrêt : un port est hors service</span>'} · entretien ${fmt(S.entretienFerry(m, a, b))} €/mois</small></span><button data-fermer-ferry="${x.id}">Fermer</button></div>`; }).join('');
+    return `<div class="carte ligne"><span>⛴️ <b>${esc(x.nom)}</b><br><small>${S.ferry(m, a, b) ? 'en service' : `<span class="mal">à l’arrêt : ${S.portsFermes(j) || S.portsFermes(x) ? 'port fermé par l’épidémie' : 'un port est hors service'}</span>`} · entretien ${fmt(S.entretienFerry(m, a, b))} €/mois</small></span><button data-fermer-ferry="${x.id}">Fermer</button></div>`; }).join('');
   const dejaF = S.lignes(m, j.id).some(l => l.includes(cible.id));
   return `<h3>Propositions des autres îles</h3>${prop || '<small>Aucune pour l’instant.</small>'}
   <h3>Vos contrats</h3>${mes || '<small>Aucun contrat.</small>'}
@@ -214,6 +223,7 @@ $('#contenu').onclick = (ev) => {
   else if (b.dataset.accepter) { if (!agir(() => S.accepterProposition(m, Number(b.dataset.accepter)), 'Contrat signé')) majCote(); } // (refusée : la proposition est retirée)
   else if (b.dataset.refuser) { S.refuserProposition(m, Number(b.dataset.refuser)); majTout(); }
   else if (b.dataset.rompre) { if (confirm('Rompre ce contrat ? Vos relations avec cette île baisseront.')) agir(() => { S.annulerContrat(m, Number(b.dataset.rompre)); return ''; }); }
+  else if (b.dataset.mesure) { const k = b.dataset.mesure, oui = !j.mesures[k]; agir(() => S.mesure(m, j, k, oui), `${S.MESURES[k].nom} : ${oui ? 'c’est décidé' : 'mesure levée'}`); }
   else if (b.dataset.tech) agir(() => S.choisirRecherche(j, b.dataset.tech));
 };
 
@@ -251,7 +261,7 @@ const genresTxt = (avis, signe) => Object.entries(avis).filter(([, x]) => x * si
 function politique() {
   const O = j._opinion, f = O.f, c = O.causes, bloque = j.mandat.bloque, n = P.avantElection(m.mois), M = f.manques;
   const manque = [['⚡ électricité', M.elec], ['💧 eau', M.eau], ['🏥 soins', M.soins], ['🎓 écoles', M.ecoles], ['🚗 bouchons', f.bouchons]].filter(([, x]) => x > 0.02).map(([nom, x]) => `${nom} ${pctOp(x)}`).join(', ');
-  const EVTS = { greve: '✊ grève', manif: '📢 manifestation', scandale: '📰 scandale', fete: '🎉 fête', match: '⚽ match', guerre: '⚔️ guerre', opposition: '📣 l’opposition dénonce la guerre', victoire: '🎖️ victoire', defaite: '💔 défaite' };
+  const EVTS = { greve: '✊ grève', manif: '📢 manifestation', scandale: '📰 scandale', fete: '🎆 fête nationale', noel: '🎄 marché de Noël', carnaval: '🎭 carnaval', musique: '🎵 fête de la musique', epidemie: '🦠 épidémie', match: '⚽ match', guerre: '⚔️ guerre', opposition: '📣 l’opposition dénonce la guerre', victoire: '🎖️ victoire', defaite: '💔 défaite' };
   const loi = (id, L) => { const vote = j.lois.includes(id), pop = P.popularite(id, O.poids);
     return `<div class="carte loi${vote ? ' vote' : ''}"><div class="ligne"><b>${L.icone} ${esc(L.nom)}</b><span>${fmt(P.coutLoi(id, j.pop))} €/mois</span></div>
     <small>${esc(L.desc)}<br>👍 ${genresTxt(L.avis, 1)} · 👎 ${genresTxt(L.avis, -1)} · chez vous ${ptsOp(pop)}</small>

@@ -5,6 +5,7 @@
 import { RES } from '../donnees.js';
 import { protegeDigue } from '../gestion.js';
 import { volcanDe } from '../catastrophes.js';
+import { MESURES, lits, contamines, coutVaccin, prendreMesure } from '../epidemies.js';
 import { occupation, desservis, construire, specialiser, choixSpecialites, signer, transport, prixIA, relation, embargo, demolir, techsDispo, dist } from '../simulation.js';
 import * as U from './urbaniste.js';
 import { genes, reserve, peutDepenser, penser } from './dirigeants.js';
@@ -22,6 +23,7 @@ export const reserveCrise = (m, ile) => (annonce(m, ile, 'eruption') ? 5000 : 0)
 /** Les budgets de crise : santé à 120 % pendant la canicule, +10 % au service des réseaux pendant une grève (production en baisse). */
 export function budgetCrise(m, ile) {
   if (ile.evts?.canicule) return { sante: 1.2, raison: 'Canicule : budget santé à 120 %' };
+  if (ile.epidemie?.taux >= 0.03) return { sante: 1.2, raison: 'Épidémie : budget santé à 120 %' };
   if (ile.evts?.greve) return { reseaux: 1.1, raison: 'Grève : +10 % au service touché' };
   return {};
 }
@@ -73,6 +75,14 @@ function batir(m, ile, type, pourquoi) {
   const e = construire(m, ile, type, c); penser(m, ile, 'crise', `${pourquoi} : ${type === 'securite' ? 'police-pompiers' : type} ${e ? `refusé (${e})` : 'en chantier'}`, !!e); return !e;
 }
 
+/** L'épidémie : les prudents ferment leurs ports dès l'alerte (jamais le Marchand), on confine quand les hôpitaux débordent, on vaccine si le trésor suit. */
+function epidemie(m, ile, g) {
+  const e = ile.epidemie, M = ile.mesures || {}; if (!m.epidemie || e.fini) return;
+  const voulu = { ports: g.commerce < 0.8 && (e.taux ? e.taux > 0.05 : g.prudence >= 0.7),
+    confinement: g.prudence >= 0.4 && e.taux > (M.confinement ? 0.03 : 0.08) && (M.confinement || contamines(ile) > lits(ile)),
+    vaccin: e.immun < 0.7 && (e.taux > 0 || g.prudence >= 0.7) && peutDepenser(m, ile, 3 * coutVaccin(ile)) };
+  for (const id in voulu) if (voulu[id] !== !!M[id] && !prendreMesure(m, ile, id, voulu[id])) penser(m, ile, 'crise', `${m.epidemie.nom} : ${MESURES[id].nom.toLowerCase()}${voulu[id] ? '' : ', c’est fini'}`);
+}
 /** Le mois de la Gestion de crise (avant le Trésorier). Pose ile._menace pour le Stratège. */
 export function crise(m, ile) {
   const g = genes(m, ile), C = m.carte.cases;
@@ -80,6 +90,7 @@ export function crise(m, ile) {
   const vues = new Set((m.evenements || []).filter(e => e.ile === ile.id && CRISES.has(e.type)).map(e => e.type));
   if (vues.size || ile.crises) ile.crises = [...(ile.crises || []).filter(x => m.mois - x <= 24), ...[...vues].map(() => m.mois)];
   ile._menace = menace(m, ile);
+  epidemie(m, ile, g);
   // avant : les crises annoncées (tous), puis la prévention selon la prudence
   if (annonce(m, ile, 'crue')) for (let k = 0; k < 2 && digue(m, ile, 'bordFleuve', 'Crue annoncée'); k++);
   if (annonce(m, ile, 'canicule')) {

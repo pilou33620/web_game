@@ -157,7 +157,7 @@ addEventListener('beforeunload', sauvegarder); addEventListener('pagehide', sauv
 
 function moisSuivant() {
   const avant = m.journal.length ? m.journal[0] : null, niv = new Map(j?.quartiers.map(q => [q.c, q.niveau]));
-  S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes();
+  S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
     const ev = [...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
@@ -172,6 +172,7 @@ function moisSuivant() {
   const gouv = j.quartiers.find(q => q.type === 'gouvernement' && q.etat === 'actif'); // (le cortège part de la place du gouvernement)
   if ((j.evts.greve || j.evts.manif) && gouv) e.quartiersVie.evenement('cortege', grid.cells[gouv.c]);
   else if (j.evts.match) e.quartiersVie.evenement('match'); // (le match de la simulation : politique.js)
+  if (m.evenements.some(x => x.type === 'epidemie' && x.ile === j.id)) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } // (les premiers malades : les mesures à prendre)
   if (j.mandat.mois === m.mois) { montrerOnglet('politique'); $('#contenu').scrollTop = 0; } // (le soir des élections : le résultat)
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le découvert de ${esc(j.nom)} a dépassé le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
@@ -190,6 +191,16 @@ function jouerCatastrophes() {
     else if (x.type === 'seisme') { const c = cell(x.c); for (let k = 0; k < 14; k++) e.particles.emit('dust', c.x + (Math.random() - 0.5), c.h + 0.1, c.z + (Math.random() - 0.5)); } // (un nuage de gravats)
   }
   if (noyes.length) K.vague(noyes);
+}
+/** La fête du mois au centre-ville (P.FETES) et l'hôpital de campagne d'une épidémie : chez le joueur, et sur l'île que regarde la caméra. */
+const HEURE = { carnaval: 0.38, musique: 0.75 }; // (à quel moment du mois, qui dure un jour : le défilé le matin, le concert le soir ; les autres dès minuit)
+function jouerFetes() {
+  const T = e.rig.target, mois = DUREE_MOIS / Math.max(1, vitesse), loin = (i) => { const c = grid.cells[i.quartiers[0].c]; return Math.hypot(c.x - T.x, c.z - T.z); };
+  for (const i of new Set([j, m.iles.reduce((a, b) => (loin(b) < loin(a) ? b : a))])) {
+    if (!i) continue; const f = P.FETES[m.mois % 12]?.[0], q = (type) => i.quartiers.find(q => q.type === type && q.etat === 'actif'), c = q('centre'), h = q('hopital');
+    if (c && i.evts[f]) e.quartiersVie.evenement(f, grid.cells[c.c], { delai: (HEURE[f] || 0) * mois, ...(f === 'noel' && { duree: mois }) });
+    if (h && i.epidemie?.taux) e.quartiersVie.evenement('epidemie', grid.cells[h.c], { duree: mois + 1 });
+  }
 }
 function fin(html) { $('#finTexte').innerHTML = html; $('#fin').classList.add('on'); vitesse = 0; majVitesse(); }
 
@@ -439,9 +450,10 @@ function majBarre() {
   $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air${j._meteo.textes.map(x => '\n' + x).join('')}`;
   $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
   // les alertes et les événements en cours
-  const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation', fete: '🎉 Fête', match: '⚽ Match', scandale: '📰 Scandale', opposition: '📣 Opposition', victoire: '🎖️ Victoire', defaite: '💔 Défaite' }; // (la guerre : pastille à part)
+  const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation', fete: '🎆 Fête nationale', noel: '🎄 Marché de Noël', carnaval: '🎭 Carnaval', musique: '🎵 Fête de la musique', match: '⚽ Match', scandale: '📰 Scandale', opposition: '📣 Opposition', victoire: '🎖️ Victoire', defaite: '💔 Défaite' }; // (la guerre : pastille à part)
   $('#pAlertes').innerHTML = m.alertes.filter(a => a.iles.includes(j.id)).map(a => `<span class="pill mal" title="${ALERTE(a)[1]}">⚠️ ${ALERTE(a)[0]} dans ${a.mois - m.mois} mois</span>`).join('')
     + Object.entries(j.evts).filter(([k]) => EV[k]).map(([k, n]) => `<span class="pill moyen">${EV[k]} · ${n} mois</span>`).join('')
+    + (m.epidemie && !j.epidemie.fini ? `<button class="pill ${j.epidemie.taux ? 'mal' : 'moyen'}" id="pEpidemie" title="Les mesures : onglet 🧭 Besoins">🦠 ${m.epidemie.nom} ${j.epidemie.taux ? `· ${(j.epidemie.taux * 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % de malades` : 'dans l’archipel'}</button>` : '')
     + (m.militaire ? S.guerresDe(m, j.id).map(g => `<span class="pill mal" title="Onglet ⚔️ Armée">⚔️ Guerre : ${esc(m.iles[g.a === j.id ? g.b : g.a].nom)}</span>`).join('') + m.menaces.filter(x => x.ile === j.id).map(x => `<span class="pill mal">🏴‍☠️ ${x.type === 'pirates' ? 'Pirates' : 'Envahisseurs'}</span>`).join('') : '');
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
@@ -452,6 +464,7 @@ const ALERTE = (a) => a.type === 'tempete' ? ['Tempête', 'Elle peut endommager 
 const RCI = [['r', 'R', 'var(--vert)', 'Résidentiel'], ['c', 'C', 'var(--bleu)', 'Commerce'], ['i', 'I', 'var(--or)', 'Industrie']];
 const jauges = (d) => RCI.map(([k, l, coul, nom]) => { const v = d[k], h = Math.abs(v) * 50; return `<span class="l" style="color:${coul}">${l}</span><span class="j" title="${nom} : ${v > 0.15 ? 'demandé' : v < -0.15 ? 'en trop' : 'équilibré'}"><b style="background:${coul};height:${h}%;${v >= 0 ? 'bottom' : 'top'}:50%"></b></span>`; }).join('');
 $('#pRCI').onclick = () => montrerOnglet('besoins');
+$('#pAlertes').onclick = (ev) => { if (ev.target.closest('#pEpidemie')) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } };
 
 // ── La carte du voisinage (et de l'environnement) ────────────
 const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', defenses: '🛡️ Défenses (portée)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };

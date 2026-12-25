@@ -11,10 +11,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** duree : mois entre deux élections · majorite : score à atteindre · impots : recettes d'impôts perdues pendant un mandat bloqué. */
 export const MANDAT = { duree: 48, majorite: 50, impots: 0.15 };
 /** Ce que vaut chaque événement en cours, en points d'opinion. */
-export const EVENEMENTS = { greve: -8, manif: -5, scandale: -10, fete: 4, match: 3, guerre: -5, opposition: -4, victoire: 4, defaite: -6 }; // militaire (guerre…defaite : militaire.js)
+export const EVENEMENTS = { greve: -8, manif: -5, scandale: -10, fete: 4, noel: 3, carnaval: 2, musique: 2, epidemie: -5, match: 3, guerre: -5, opposition: -4, victoire: 4, defaite: -6 }; // militaire (guerre…defaite : militaire.js)
 const SCANDALES = ['un adjoint a payé ses vacances avec le budget des parcs', 'des marchés publics truqués au port', 'le maire arrosait son golf pendant la sécheresse',
   'des emplois fictifs à la mairie', 'un pont inauguré deux fois, jamais terminé'];
 
+/** Les fêtes de l'année, par mois (0 : janvier) : [événement, ce que dit le journal]. Le jeu les montre au centre-ville (QuartiersVie.js). */
+export const FETES = { 1: ['carnaval', 'Carnaval : chars et confettis dans les rues'], 5: ['musique', 'Fête de la musique : on danse au centre-ville'], 6: ['fete', 'Fête nationale : bals et feux d’artifice'], 11: ['noel', 'Marché de Noël : chalets et grand sapin au centre-ville'] };
 /** Les valeurs par défaut (nouvelle partie ou ancienne sauvegarde). */
 export function normaliser(ile) { ile.lois ??= []; ile.opinion ??= 55; ile.mandat ??= { bloque: false }; }
 
@@ -78,12 +80,13 @@ export const avantElection = (mois) => MANDAT.duree - (mois % MANDAT.duree);
 // ── Le mois ──────────────────────────────────────────────────
 /** Le mois politique d'une île, après son bilan (ile._opinion = opinion(…), calculé par le jeu) : fête, match, scandale ;
  *  l'opinion se rapproche de sa cible ; élection tous les MANDAT.duree mois ; une île de l'IA vote ou abroge.
- *  A() : le hasard du jeu ; N(texte, genre) : son journal ; o : { ia, stade (un stade où jouer un match), tresor, pop }. */
+ *  A() : le hasard du jeu ; N(texte, genre) : son journal ; o : { ia, stade (un stade où jouer un match), confinee (ni fête ni match), loi (celle que le dirigeant de l'IA vote d'abord), tresor, pop }. */
 export function mois(ile, mois, A, N, o = {}) {
   const E = (ile.evts ??= {}); let neufs = 0;
   const evt = (k, n, texte, genre) => { if (E[k]) return; E[k] = n; neufs += EVENEMENTS[k]; if (texte) N(texte, genre); };
-  if (mois % 12 === 6) evt('fete', 1, 'Fête nationale : bals et feux d’artifice, opinion +4', 'bon');
-  if (o.stade && A() < 0.2) evt('match', 1, 'Grand match au stade : la ville vibre, opinion +3', 'bon');
+  const F = FETES[mois % 12];
+  if (F && !o.confinee) evt(F[0], 1, `${F[1]}, opinion +${EVENEMENTS[F[0]]}`, 'bon');
+  if (o.stade && !o.confinee && A() < 0.2) evt('match', 1, 'Grand match au stade : la ville vibre, opinion +3', 'bon');
   if (A() < 0.012) evt('scandale', 3, `Scandale : ${SCANDALES[Math.floor(A() * SCANDALES.length)]} ; opinion −10 pendant 3 mois`, 'mal');
   const cible = clamp((ile._opinion?.cible ?? ile.opinion) + neufs, 0, 100); // (les événements nés ce mois-ci comptent tout de suite)
   ile.opinion = Math.round((ile.opinion + (cible - ile.opinion) * 0.25) * 10) / 10;
@@ -97,6 +100,7 @@ export function mois(ile, mois, A, N, o = {}) {
   // l'IA : dans le rouge, elle abroge la loi la plus chère ; riche, elle vote une fois l'an (2 lois au plus) la plus populaire chez elle
   if ((o.tresor ?? 0) < 0 && ile.lois.length) { abroger(ile, [...ile.lois].sort((a, b) => coutLoi(b, 1e4) - coutLoi(a, 1e4))[0]); return; }
   if (ile.mandat.bloque || ile.lois.length >= 2 || mois < 12 || mois % 12 !== 3) return;
+  if (o.loi && !ile.lois.includes(o.loi) && (o.tresor ?? 0) > 12 * coutLoi(o.loi, o.pop || 0) + 5000) { voter(ile, o.loi); return; } // (la loi de cœur du dirigeant d'abord)
   const choix = Object.keys(LOIS).filter(id => !LOIS[id].militaire && !ile.lois.includes(id) && (o.tresor ?? 0) > 12 * coutLoi(id, o.pop || 0) + 5000 && popularite(id, ile._opinion?.poids) > 1)
     .sort((a, b) => popularite(b, ile._opinion?.poids) - popularite(a, ile._opinion?.poids))[0]; // militaire (les lois de défense : militaire.js)
   if (choix) voter(ile, choix);

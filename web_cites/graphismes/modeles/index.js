@@ -82,6 +82,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     /** Un quartier où l'on ne roule pas d'un côté à l'autre (sauf les bus) : on y entre, et on fait demi-tour. */
     impasse: (it) => { const f = tour(it); return !!f && f.r !== 0.706; }, place: (c, v) => raccords.place(c, v),
     /** La hauteur du modèle posé sur la case c (0 : dessiné par le moteur). */
+    /** Le repère d'un quartier dessiné ici, et la place des fêtes d'un centre-ville { x, z, r } (les événements de QuartiersVie.js) ; null : le moteur le dessine. */
+    repere: (it) => { const q = quartiers.get(it.cell.i); return q ? { m: matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), fete: q.p.t.src.userData.fete } : null; },
     hauteur: (c) => { const q = quartiers.get(c.i); return q ? new THREE.Box3().setFromObject(q.p.t.src).max.y : 0; },
     poses: () => nPoses, types: () => new Set([...utilises, ...[...types.keys()].map(k => k.replace(/^(quartier|q)_/, '').replace(/_\d+$/, ''))]).size,
   };

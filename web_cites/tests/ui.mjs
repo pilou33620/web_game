@@ -390,6 +390,22 @@ const pol = await p.evaluate(() => {
 ok(pol.panneau && pol.taille >= 40 && pol.vote && pol.cout < 0 && pol.budget && pol.abroge && pol.calque === 'opinion' && pol.bloque, 'politique : ' + JSON.stringify(pol));
 await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-politique.png` });
 
+// l'épidémie : la pastille ouvre l'onglet Besoins, où l'on prend et lève les mesures ; l'hôpital de campagne et les fêtes de l'année à l'image
+const epi = await p.evaluate(() => {
+  const M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), V = hexa.quartiersVie, r = {};
+  const type = (t) => V.actifs.some(a => a.type === t && a.it.cell.i === j().quartiers.find(q => q.type === (t === 'epidemie' ? 'hopital' : 'centre') && q.etat === 'actif')?.c);
+  const C = M().carte.cases, { S } = window.cites; if (!j().quartiers.some(q => q.type === 'hopital' && q.etat === 'actif')) { const c = C.findIndex((x, i) => x.ile === j().id && x.sol && !x.eau && !S.quartierEn(M(), i) && !hexa.grid.cells[i].building && !hexa.grid.cells[i].road); j().quartiers.push({ type: 'hopital', c, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }); M()._occ = null; S.calculer(M(), j()); hexa.ville.poser(hexa.grid.cells[c], 'hopital', { etat: 'niveau1' }); }
+  M().mois = 58; for (const i of M().iles) i.epidemie = { taux: 0, immun: 0, morts: 0, pic: 0 }; j().epidemie.taux = 0.1; M().epidemie = { nom: 'Grippe', r: 2.1, debut: 58, origine: j().id };
+  window.cites.moisSuivant(); $('#onglets [data-onglet="journal"]').click(); $('#pEpidemie').click();
+  r.pastille = $('#pEpidemie').textContent; r.onglet = $('#onglets .on')?.dataset.onglet; r.carte = /malades.*lits/.test($('#contenu').textContent); r.tentes = type('epidemie'); r.noel = !!j().evts.noel && type('noel');
+  r.taille = Math.round($('#contenu [data-mesure="ports"]').getBoundingClientRect().height); $('#contenu [data-mesure="ports"]').click(); r.ports = j().mesures.ports === true && $('#contenu [data-mesure="ports"]').getAttribute('aria-pressed') === 'true';
+  $('#contenu [data-mesure="vaccin"]').click(); window.cites.moisSuivant(); $('#onglets [data-onglet="budget"]').click(); r.vaccin = j().finances.vaccin < 0 && /Vaccination/.test($('#contenu').textContent);
+  $('#onglets [data-onglet="besoins"]').click(); $('#contenu [data-mesure="ports"]').click(); r.leve = !j().mesures.ports; $('#contenu').scrollTop = 0; return r;
+});
+ok(/Grippe · \d+ % de malades/.test(epi.pastille) && epi.onglet === 'besoins' && epi.carte && epi.tentes && epi.noel && epi.taille >= 40 && epi.ports && epi.vaccin && epi.leve, 'épidémie et fêtes : ' + JSON.stringify(epi));
+await p.waitForTimeout(800); await p.screenshot({ path: `${out}/ui-epidemie.png` });
+await p.evaluate(() => { const m = window.cites.monde; delete m.epidemie; for (const i of m.iles) { delete i.epidemie; i.mesures = {}; } }); // (la suite des contrôles, sans elle)
+
 // le menu Graphismes : un préréglage s'applique tout de suite (ce qui le peut) et s'enregistre ; une option à part donne « Personnalisé »
 const graph = await p.evaluate(() => {
   const $ = (s) => document.querySelector(s), r = {}, G = () => JSON.parse(localStorage.getItem('web_cites:graphismes'));

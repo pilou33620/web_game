@@ -105,8 +105,8 @@ export class Ville {
   /** Ajoute une spécialité au quartier (deux au plus ont un dessin), ou la retire. */
   ajouterSpecialite(cell, id) { const q = this.quartier(cell); return !!q && !!this.poser(cell, q.base, { etat: q.etat, specialites: [...new Set([...q.specialites, id])] }); }
   retirerSpecialite(cell, id) { const q = this.quartier(cell); return !!q && !!this.poser(cell, q.base, { etat: q.etat, specialites: q.specialites.filter(x => x !== id) }); }
-  /** Joue un événement de vie : 'match', 'marche', 'cortege', 'lancement' (EVENEMENTS de QuartiersVie.js), sur la case ou le premier quartier qui convient. */
-  evenement(type, cell) { return this.e.quartiersVie.evenement(type, cell); }
+  /** Joue un événement de vie : 'match', 'marche', 'noel'… (EVENEMENTS de QuartiersVie.js), sur la case ou le premier quartier qui convient, temps { delai, duree } en secondes. */
+  evenement(type, cell, temps) { return this.e.quartiersVie.evenement(type, cell, temps); }
   /** Pose (oui) ou retire une route sur la case ; retirée, la nature y repousse (sauf sous un quartier). */
   route(cell, oui = true) {
     if (!!cell.road === oui) return;
