@@ -69,8 +69,8 @@ const CHAPITRES = [
       ['Me porter candidat', () => { onglet('archipel'); $('#gCandidater')?.click(); }, m.grand?.candidats.includes(j.id)]]],
   ['🎩 Maires', 'Facultatif : un maire améliore son quartier tout seul, dans le budget que tu fixes.', () => { basculer('sans-cote', true); maire(); },
     () => [['Voir le maire du campus', maire]]],
-  ['🏘️ Quartiers', 'La rue entre jusqu’au cœur du quartier. Les zones techniques ont un petit parking à l’entrée.', () => { basculer('sans-cote', true); entree('energie'); },
-    () => Object.entries({ energie: 'Énergie', industrie: 'Industrie', aqueduc: 'Château d’eau', epuration: 'Épuration', residentiel: 'Logements', commerce: 'Commerces', port: 'Port', tourisme: 'Tourisme' }).filter(([t]) => desservi(t)).map(([t, nom]) => [nom, () => entree(t)])],
+  ['🏘️ Quartiers', 'Les rues se rejoignent au cœur du quartier, bordées d’arbres selon le lieu : platanes à la ferme, cerisiers aux logements, palmiers à la plage.', () => { basculer('sans-cote', true); entree('agricole'); },
+    () => Object.entries({ agricole: 'Ferme', residentiel: 'Logements', commerce: 'Commerces', reserve: 'Réserve', energie: 'Énergie', industrie: 'Industrie', aqueduc: 'Château d’eau', epuration: 'Épuration', port: 'Port', tourisme: 'Tourisme' }).filter(([t]) => desservi(t)).map(([t, nom]) => [nom, () => entree(t)])],
 ];
 /** Un quartier de ce type au bord d'une route, vu de près. */
 const desservi = (type) => { const R = new Set(j.routes); return j.quartiers.filter(q => q.type === type && q.etat === 'actif' && carte.cases[q.c].v.some(n => R.has(n))).sort((a, b) => b.niveau - a.niveau)[0]; };
