@@ -333,6 +333,7 @@ export class Vehicles {
 
   update(dt, t) {
     this.e.roads?.suivreVoies?.(); // (avant Liaisons, qui lit le tracé des routes)
+    this.e.rails?.cablerVues?.(); this.e.trams?.cablerVues?.();
     // Trains : aller-retour avec arrêt en gare
     for (const tr of this.trains) {
       const E = ECART * (tr.k || 1), u0 = Math.min(0.5, (tr.parts.length - 1) * E / tr.L); // (la tête parcourt [u0, 1] : la rame entière reste sur la voie)

@@ -9,6 +9,16 @@
 import * as THREE from '../three/three.module.js';
 import { TEX, TEX_PARS as TX_PARS, TEX_CHOIX, texGLSL, TEX_RUGO, TEX_NORMALE } from './Textures.js';
 
+/** La géométrie g pour la carte graphique : ses normales sur 4 octets au lieu de 12 et, avec couleurs, ses couleurs aussi (positions partagées avec g, qui garde ses
+ *  couleurs en flottants : on les lit pour les sols). 20 octets par sommet au lieu de 36 : sur l'archipel, des centaines de Mo, comptés deux fois (mémoire et GPU). */
+export function compacter(g, couleurs = true) {
+  const { position, normal, color } = g.attributes, n = position.count, o = new THREE.BufferGeometry();
+  const quatre = (a, T, k) => { if (a.itemSize === 4) return a; const s = a.array, d = new T(4 * n); for (let i = 0; i < n; i++) { d[4 * i] = Math.round(s[3 * i] * k); d[4 * i + 1] = Math.round(s[3 * i + 1] * k); d[4 * i + 2] = Math.round(s[3 * i + 2] * k); d[4 * i + 3] = k; } return new THREE.BufferAttribute(d, 4, true); };
+  for (const k in g.attributes) o.setAttribute(k, g.attributes[k]);
+  o.setAttribute('normal', quatre(normal, Int8Array, 127)); if (couleurs) o.setAttribute('color', quatre(color, Uint8ClampedArray, 255));
+  o.setIndex(g.index); return o;
+}
+
 const blankFow = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 blankFow.needsUpdate = true;
 

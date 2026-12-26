@@ -173,17 +173,23 @@ export class QuartiersVie {
     x.fillStyle = 'rgba(255,255,255,0.92)'; x.beginPath(); x.arc(48, 48, 44, 0, 6.283); x.fill();
     x.font = '56px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ICONES[id] || '◆', 48, 52);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-    return (this.icones[id] = new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false }));
+    const m = this.icones[id] = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false });
+    m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); mvPosition.xy += position.xy;\n  gl_Position = projectionMatrix * mvPosition;'); }; // (face à la caméra, comme un Sprite)
+    m.customProgramCacheKey = () => 'icone'; return m;
   }
+  /** Un hexagone coloré et une icône par quartier : tous les hexagones en un dessin, et un par sorte d'icône (deux par quartier : des milliers d'appels sur l'archipel). */
   refaireCarte() {
     this.sale = false;
-    for (const o of [...this.carte.children]) { this.carte.remove(o); o.geometry?.dispose(); if (o.isMesh) o.material.dispose(); }
-    for (const it of this.quartiers()) {
-      const id = CATALOG[it.type].quartier, y = it.cell.h + 0.75;
-      const hex = new THREE.Mesh(new THREE.CircleGeometry(0.93, 6, Math.PI / 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COULEUR[id] ?? 0xffffff, transparent: true, depthWrite: false }));
-      hex.position.set(it.cell.x, y, it.cell.z); hex.renderOrder = 5;
-      const ic = new THREE.Sprite(this.icone(id)); ic.scale.setScalar(0.85); ic.position.set(it.cell.x, y + 0.05, it.cell.z); ic.renderOrder = 6;
-      this.carte.add(hex, ic);
+    for (const o of [...this.carte.children]) { this.carte.remove(o); o.dispose(); }
+    const par = new Map(), Q = this.quartiers(); if (!Q.length) return;
+    for (const it of Q) { const id = CATALOG[it.type].quartier; (par.get(id) || par.set(id, []).get(id)).push(it.cell); }
+    this.hex ||= new THREE.CircleGeometry(0.93, 6, Math.PI / 6).rotateX(-Math.PI / 2); this.carre ||= new THREE.PlaneGeometry(0.85, 0.85);
+    this.hexMat ||= new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }); const M = new THREE.Matrix4(), C = new THREE.Color();
+    const lot = (geo, mat, n, ordre) => { const o = new THREE.InstancedMesh(geo, mat, n); o.frustumCulled = false; o.renderOrder = ordre; this.carte.add(o); return o; };
+    const H = lot(this.hex, this.hexMat, Q.length, 5); let k = 0;
+    for (const [id, cases] of par) {
+      const I = lot(this.carre, this.icone(id), cases.length, 6);
+      cases.forEach((c, i) => { const y = c.h + 0.75; H.setMatrixAt(k, M.makeTranslation(c.x, y, c.z)); H.setColorAt(k++, C.set(COULEUR[id] ?? 0xffffff)); I.setMatrixAt(i, M.makeTranslation(c.x, y + 0.05, c.z)); });
     }
   }
 
@@ -202,10 +208,9 @@ export class QuartiersVie {
       if (voulu > it.variant + 1) { it.apres = it.variant + 1; it.variant = ETATS.indexOf('chantier'); it.fin = t + 4; it.born = t; this.e.buildings.dirty.add(it.type); this.e.emit('buildings', { changed: it }); }
     }
     // vue « carte » : apparaît en fondu quand on s'éloigne
-    if (this.sale) this.refaireCarte();
     const f = this.vueCarte ? smoothstep(45, 75, this.e.rig?.dist ?? 0) : 0;
     this.carte.visible = f > 0.01;
-    if (this.carte.visible) for (const o of this.carte.children) { if (o.isSprite) o.material.opacity = f; else o.material.opacity = f * 0.85; }
+    if (this.carte.visible) { if (this.sale) this.refaireCarte(); for (const o of this.carte.children) o.material.opacity = o.material === this.hexMat ? f * 0.85 : f; }
     // événements en cours
     for (const ev of [...this.actifs]) {
       const s = t - ev.t0;

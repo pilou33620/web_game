@@ -6,7 +6,7 @@ import { CORNERS, DIRS, SQRT3, hexToWorld } from './hex.js';
 import { Reflector } from '../three/examples/jsm/objects/Reflector.js';
 import { BIOMES } from './biomes.js';
 import { makeRng, smoothstep } from './noise.js';
-import { U, surfaceMaterial, NOISE_GLSL, ATMOS_PARS, atmosGLSL, EAU_GLSL } from './shared.js';
+import { U, surfaceMaterial, NOISE_GLSL, ATMOS_PARS, atmosGLSL, EAU_GLSL, compacter } from './shared.js';
 import { textures } from './Textures.js';
 
 const BOTTOM = -3.2;   // base des piliers en bordure de carte
@@ -219,7 +219,7 @@ export class Terrain {
     }
     if (col) { col.needsUpdate = true; return; }
     const geo = mb.build(), N = geo.attributes.normal; for (const [a, b] of plates) for (let i = a; i < b; i++) N.setXYZ(i, 0, 1, 0);
-    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh = new THREE.Mesh(compacter(geo, false), this.material); // (couleurs en flottants : la saison les repeint sur place)
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.name = 'pillars';

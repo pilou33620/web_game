@@ -12,7 +12,7 @@ import * as THREE from '../three/three.module.js';
 import { Geo, STYLE } from './models.js';
 import { quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { routeLiee } from './hex.js';
-import { SAISON } from './shared.js';
+import { SAISON, compacter } from './shared.js';
 
 const R3 = Math.sqrt(3) / 2, SIX = Math.PI / 3;
 export const TRAM = 0.028; // (l'écart des deux voies du tram à l'axe)
@@ -182,7 +182,7 @@ export function tracerAvenues(roads) {
       N.poteaux.push({ x: bx, y: y + 0.038, z: bz, ry: Math.atan2(t[1] * s, -t[0] * s), l: av ? large * 2 : large * 1.3, feux: [-1, 1].map(q => [bx + rx * s * 0.004 + t[0] * q * 0.008, y + 0.084, bz + rz * s * 0.004 + t[1] * q * 0.008]) });
     }
   }
-  if (!geo.empty) { const m = new THREE.Mesh(geo.build(), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(m); }
+  if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(m); }
   if (!lum.empty) roads.group.add(new THREE.Mesh(lum.build(), roads.winMat));
   (roads.passages ||= new Passages(e, roads.decorMat)).refaire(passages);
 }

@@ -16,7 +16,7 @@ import { mergeGeometries } from '../three/examples/jsm/utils/BufferGeometryUtils
 import { CATALOG } from '../engine/Buildings.js';
 import { hexDistance } from '../engine/hex.js';
 import { makeRng } from '../engine/noise.js';
-import { U, SAISON, patchSurface } from '../engine/shared.js';
+import { U, SAISON, patchSurface, compacter } from '../engine/shared.js';
 import { createCatalogue } from './quartiers/catalogue.js';
 import { createTreeLibrary, CATALOG as ARBRES } from './arbres/arbres_forets.js';
 import { CHOIX, DUOS } from './choix.js';
@@ -131,13 +131,19 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   function inscrire(b, geo) {
     const n = geo.attributes.position.count;
     if (b.unusedVertexCount < n) b.setGeometrySize(Math.max(Math.ceil(b._maxVertexCount * 1.25), b._maxVertexCount + n), 0); // (d'un quart, et non du double : la place vide se paie deux fois, en mémoire et sur la carte graphique)
-    return b.addGeometry(geo); // (sans garder geo, copiée dans le lot)
+    return b.addGeometry(compacter(geo)); // (sans garder geo, copiée dans le lot)
   }
   /** Un modèle prêt à poser : ses maillages inscrits dans les lots, et ses pièces animées (copiées à chaque pose). */
   function preparer(src) {
     src.updateMatrixWorld(true);
     const garde = new Set(); src.traverse(o => { if (ANIMES.has(o.name)) garde.add(o); });
-    return { src, garde, parts: fusionner(src, garde).map(({ geo, mat, petit }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit }; }) };
+    const parts = fusionner(src, garde).map(({ geo, mat, petit }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit }; });
+    // la source ne sert plus qu'à lire son sol (raccords, passants) : positions et couleurs suffisent (les pièces animées, dessinées telles quelles, gardent tout)
+    src.traverse((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p && p !== src; p = p.parent) if (garde.has(p)) return;
+      const { position, color } = o.geometry.attributes, g = new THREE.BufferGeometry(); g.setAttribute('position', position); if (color) g.setAttribute('color', color); g.setIndex(o.geometry.index); o.geometry = g;
+    });
+    return { src, garde, parts };
   }
   const types = new Map();
   const type = (cle, fabrique) => types.get(cle) || types.set(cle, preparer(fabrique())).get(cle);

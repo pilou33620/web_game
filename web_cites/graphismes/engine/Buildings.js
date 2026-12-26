@@ -5,7 +5,7 @@ import * as THREE from '../three/three.module.js';
 import { MODELS, Geo, vehicleGeo, PAL, STYLE, bench, rot } from './models.js';
 import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
-import { surfaceMaterial, U, SAISON, feuillage } from './shared.js';
+import { surfaceMaterial, U, SAISON, feuillage, compacter } from './shared.js';
 import { CORNERS, HEX_INNER as HEX_IN, routeLiee } from './hex.js';
 import { textures } from './Textures.js';
 import { tracerAvenues, signatureVoies, TRAM, YTRAM } from './Avenues.js';
@@ -73,7 +73,7 @@ class Lot {
   }
   /** Une géométrie du lot, avec l'interface de l'InstancedMesh qu'elle remplace : setMatrixAt(i, m) et count. */
   add(geo) {
-    const L = this, n = geo.attributes.position.count, ids = [];
+    const L = this, n = geo.attributes.position.count, ids = [], C = compacter(geo); geo.setAttribute('normal', C.attributes.normal); geo = C; // (le modèle garde ses couleurs en flottants, pas ses normales)
     // une place libérée où elle tient (la plus juste) : seule cette plage part au GPU ; optimize, qui déplace et renvoie tout ce qui suit le premier trou, figeait l'image
     let k = -1; L.libres.forEach(([, p], i) => { if (p >= n && (k < 0 || p < L.libres[k][1])) k = i; });
     let g, place = n;
@@ -167,7 +167,7 @@ export class Buildings {
     this.buildModels();
     this.rocketGeo = vehicleGeo('fusee');
     this.rocketGeo.body.scale(1.5, 1.5, 1.5); // fusée imposante, comme sur les captures
-    engine.on?.('roads', () => this.relier()); engine.on?.('buildings', () => this.relier()); // (mode dense : un voisin a changé)
+    engine.on?.('roads', () => this.relier()); engine.on?.('buildings', (ev) => { const it = ev?.added || ev?.removed || ev?.changed; this.relier(it && [it, ...it.cell.n.map(n => n?.building)]); }); // (mode dense : un voisin a changé)
   }
 
   /** Les côtés du quartier it reliés à une route ou à un quartier traversable de plain-pied, dans le repère
@@ -188,9 +188,9 @@ export class Buildings {
     return l;
   }
 
-  /** Refait les quartiers dont les côtés reliés ont changé (une route ou un quartier voisin posé ou enlevé). */
-  relier() {
-    for (const it of this.items.values()) if (CATALOG[it.type]?.liens) { const l = this.liensDe(it); if (l !== it.liens) { it.liens = l; this.dirty.add(it.type); } }
+  /** Refait les quartiers dont les côtés reliés ont changé (une route ou un quartier voisin posé ou enlevé) ; liste : ceux à revoir (tous par défaut ; un quartier qui change ne touche que ses voisins). */
+  relier(liste = this.items.values()) {
+    for (const it of liste) if (it && this.items.get(it.cell.i) === it && CATALOG[it.type]?.liens) { const l = this.liensDe(it); if (l !== it.liens) { it.liens = l; this.dirty.add(it.type); } }
   }
 
   buildModels() {
@@ -756,7 +756,7 @@ export class Roads {
     }
     const reunir = (k) => { const n = lots.reduce((a, l) => a + l[k][0].length, 0), G = new THREE.BufferGeometry(); if (!n) return null; ['position', 'normal', 'color'].forEach((nom, i) => { const A = new Float32Array(n); let o = 0; for (const l of lots) { A.set(l[k][i], o); o += l[k][i].length; } G.setAttribute(nom, new THREE.BufferAttribute(A, 3)); }); return G; };
     const corps = reunir('g'), vitres = reunir('w');
-    if (corps) { const o = new THREE.Mesh(corps, this.decorMat); o.castShadow = o.receiveShadow = true; this.decor.add(o); }
+    if (corps) { const o = new THREE.Mesh(compacter(corps), this.decorMat); o.castShadow = o.receiveShadow = true; this.decor.add(o); }
     if (vitres) this.decor.add(new THREE.Mesh(vitres, this.winMat));
   }
 
@@ -978,7 +978,7 @@ export class Roads {
         }
       }
     }
-    if (body.p.length) { const m = new THREE.Mesh(body.build(), this.mat); m.receiveShadow = true; this.group.add(m); }
+    if (body.p.length) { const m = new THREE.Mesh(compacter(body.build()), this.mat); m.receiveShadow = true; this.group.add(m); }
     if (neon.p.length) this.group.add(new THREE.Mesh(neon.build(), this.neonMat));
     this.lampadaires();
     // Marquages STOP
@@ -1024,15 +1024,19 @@ export class Rails {
     this.mat = surfaceMaterial({ snow: true, roughness: 0.9 });
     this.group = new THREE.Group(); this.group.name = this.tram ? 'trams' : 'rails';
     engine.scene.add(this.group);
-    this.lines = [];
+    this.lines = []; this.vieilles = new Map(); // (vieilles : les lignes retirées par clear, reprises telles quelles si add les redemande)
     engine.on?.('roads', () => this.suivreRoutes());
-    engine.on?.('buildings', () => { for (const l of this.lines) if (l.fils && l.gares !== this.niveauxGares(l)) this.cabler(l); }); // (une gare agrandie : les poteaux sortent de sa verrière)
+    engine.on?.('buildings', () => { for (const l of this.lines) if (l.electrique && !l.sale && l.gares !== this.niveauxGares(l)) this.cabler(l); }); // (une gare agrandie : les poteaux sortent de sa verrière)
     engine.on?.('frame', () => { const vu = !(engine.rig?.dist > 16); for (const l of this.lines) if (l.fils) l.fils.visible = vu; });
   }
   /** Retire toutes les lignes (et rend leurs cases : cell.rail = false). */
   clear() {
-    for (const o of [...this.group.children]) { this.group.remove(o); o.geometry?.dispose(); }
-    for (const l of this.lines) { this.decabler(l); for (const c of l.cells) c[this.drapeau] = false; }
+    this.oublier(); this.group.clear();
+    for (const l of this.lines) {
+      const k = l.cells.map(c => c.i).join(); for (const c of l.cells) c[this.drapeau] = false;
+      if (this.vieilles.has(k)) { this.jeter(l); continue; } // (deux fois la même ligne)
+      l.ancien = l.fils || l.ancien; l.fils = null; l.electrique = l.sale = false; this.vieilles.set(k, l);
+    }
     this.lines = [];
     this.e.emit?.('rails');
   }
@@ -1041,14 +1045,18 @@ export class Rails {
    *  route traverse dans le même sens, la voie longe la chaussée côté intérieur au lieu de la croiser. Voie à l'échelle des routes fines. */
   add(cells) {
     for (const c of cells) c[this.drapeau] = true;
-    const line = { cells }; this.lines.push(line); this.dessiner(line);
+    const k = cells.map(c => c.i).join(), line = this.vieilles.get(k) || { cells }; this.vieilles.delete(k); if (line.mesh) this.group.add(line.mesh);
+    this.lines.push(line); this.dessiner(line);
     this.e.emit?.('rails'); // (le décor des routes laisse la place au rail)
     return line;
   }
+  jeter(l) { l.mesh?.geometry.dispose(); for (const f of [l.fils, l.ancien]) for (const o of f?.children || []) o.geometry.dispose(); }
+  /** Jette pour de bon les lignes retirées que personne n'a reprises. */
+  oublier() { for (const l of this.vieilles.values()) this.jeter(l); this.vieilles.clear(); }
   /** Les routes ont changé : les voies qui les longent suivent (les trains gardent leur place sur la ligne). */
   suivreRoutes() {
     for (const l of this.lines) {
-      const avant = l.curve; this.group.remove(l.mesh); l.mesh.geometry.dispose(); this.dessiner(l);
+      const avant = l.curve; this.dessiner(l);
       for (const t of this.e.vehicles?.trains || []) if (t.curve === avant) { t.curve = l.curve; t.L = l.curve.getLength(); }
     }
     if (this.lines.length) this.e.emit?.('rails');
@@ -1104,6 +1112,10 @@ export class Rails {
       }
     }
     pts.length = 0; pts.push(...fin);
+    // le même tracé que la dernière fois : la voie reste, seuls les poteaux sont à revoir (une route a pu changer à côté)
+    const cle = this.e.roads?.style + pts.map(p => `${p.x.toFixed(4)},${p.y.toFixed(4)},${p.z.toFixed(4)},${(p.f || 0).toFixed(3)}`).join(' ');
+    if (line.cle === cle) { if (line.electrique) this.cabler(line); return; }
+    line.cle = cle; if (line.mesh) { this.group.remove(line.mesh); line.mesh.geometry.dispose(); }
     const curve = line.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
     const L = curve.getLength(), n = Math.ceil(L / 0.025), F = line.ecart = pts.some(p => p.f) ? (u) => { const x = curve.getUtoTmapping(u) * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(x)); return mixer(pts[i].f, pts[i + 1].f, x - i) * TRAM; } : null; // (l'écart de chacune des deux voies à l'axe)
     const mb = new MeshBuilder();
@@ -1134,7 +1146,7 @@ export class Rails {
       }
       prev = { p, s: side, haut, f };
     }
-    const m = line.mesh = new THREE.Mesh(mb.build(), this.mat); m.receiveShadow = true;
+    const m = line.mesh = new THREE.Mesh(compacter(mb.build()), this.mat); m.receiveShadow = true;
     this.group.add(m);
     if (line.electrique) this.cabler(line);
   }
@@ -1142,15 +1154,22 @@ export class Rails {
   decabler(line) { if (!line.fils) return; this.group.remove(line.fils); for (const o of line.fils.children) o.geometry.dispose(); line.fils = null; }
   /** La caténaire d'une ligne où roule une rame à pantographe (Vehicles.addTrain) : le fil de contact, juste au-dessus du pantographe, le câble porteur,
    *  ses pendules et les poteaux : à côté de la voie du train, entre les deux voies du tram ; jamais sur une chaussée, un passage à niveau ni un bâtiment. */
-  cabler(line) {
-    this.decabler(line); line.electrique = true; line.gares = this.niveauxGares(line);
+  cabler(line) { line.electrique = line.sale = true; if (!line.fils && line.ancien) { line.fils = line.ancien; line.ancien = null; this.group.add(line.fils); } } // (faite par cablerVues ; l'ancienne reste en attendant)
+  /** Fait les caténaires à refaire près de la caméra, ~4 ms par image (on ne les voit que de près, et l'archipel en a des centaines) ; tout : toutes, tout de suite. */
+  cablerVues(tout = !this.e.rig) {
+    if (this.vieilles.size) this.oublier();
+    const R = this.e.rig, t0 = performance.now(); if (!tout && R.dist > 16) return;
+    for (const l of this.lines) if (l.sale && (tout || l.cells.some(c => Math.hypot(c.x - R.target.x, c.z - R.target.z) < 25))) { this.poserFils(l); if (!tout && performance.now() - t0 > 4) return; }
+  }
+  poserFils(line) {
+    this.decabler(line); line.sale = false; line.gares = this.niveauxGares(line);
     const { curve, ecart: F } = line, L = curve.getLength(), k = this.tram ? 0.5 : 1, R = this.e.roads, geo = new Geo();
     const lieu = (d) => { const u = clamp(d / L, 0, 1), p = curve.getPointAt(u), t = curve.getTangentAt(u), l = Math.hypot(t.x, t.z) || 1; return { d, p, nx: -t.z / l, nz: t.x / l, f: F ? F(u) : 0 }; };
     const surRoute = (c, x, z) => { // (le tram roule au milieu de son avenue : elle ne compte pas)
       const T = c.road && R?.traces.get(c); if (!T) return false; if (T.niveaux?.some(N => Math.hypot(N.x - x, N.z - z) < N.d + 0.02)) return true;
       return T.pieces.some((P, i) => { if (this.tram && T.tronçons?.[i]?.tram) return false; const D = (T.demis?.[i] ?? demiLargeurRoute() + BORDURE_ROUTE) + 0.012; return P.some((q, j) => { const a = P[Math.max(0, j - 1)], dx = q[0] - a[0], dz = q[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < D; }); });
     };
-    const autres = this.lines.slice(0, this.lines.indexOf(line)).flatMap(l => (l.fils ? l.poteaux : [])); // (deux lignes sur la même avenue partagent leurs poteaux)
+    const autres = this.lines.flatMap(l => (l !== line && l.fils ? l.poteaux : [])); // (deux lignes sur la même avenue partagent leurs poteaux)
     const poteau = (o) => { // sa place à la hauteur de la voie, ou null
       if (autres.some(q => Math.hypot(q.p.x - o.p.x, q.p.z - o.p.z) < 0.3)) return null;
       if (this.tram) { const c = this.e.grid.at(o.p.x, o.p.z); return o.f < TRAM * 0.65 || !c || surRoute(c, o.p.x, o.p.z) ? null : { ...o, x: o.p.x, z: o.p.z, sol: o.p.y }; }
@@ -1164,7 +1183,7 @@ export class Rails {
     const { P, v } = catenaire(geo, { L, lieu, poteau, k, deux: !!F, centre: this.tram });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     line.poteaux = P; line.fils = new THREE.Group(); line.fils.name = 'catenaire'; line.fils.add(new THREE.LineSegments(g, FILS));
-    if (!geo.empty) { const m = new THREE.Mesh(geo.build(), this.mat); m.castShadow = m.receiveShadow = true; line.fils.add(m); }
+    if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), this.mat); m.castShadow = m.receiveShadow = true; line.fils.add(m); }
     this.group.add(line.fils);
   }
 }

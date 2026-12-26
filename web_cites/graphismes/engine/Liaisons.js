@@ -15,7 +15,7 @@ import { CATALOG, quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buil
 import { CORNERS, HEX_INNER, routeLiee } from './hex.js';
 import { clamp, makeRng } from './noise.js';
 import { palDe, rueDe } from './Quartiers.js';
-import { surfaceMaterial, SAISON, feuillage } from './shared.js';
+import { surfaceMaterial, SAISON, feuillage, compacter } from './shared.js';
 
 const PAR_CAT = { ville: 'ville', habitat: 'ville', commerce: 'ville', services: 'ville', artisanat: 'ville', admin: 'ville', batiments: 'ville', agri: 'champ', industrie: 'industrie' };
 /** La famille d'un type du catalogue (def.lien, sinon d'après sa catégorie), ou undefined s'il ne se raccorde à rien. */
@@ -211,7 +211,7 @@ export class Liaisons {
     this.lotsG = []; this.lotsW = []; this.banlieues(g, win); // (lotsG, lotsW : les banlieues reprises telles quelles, ajoutées à la géométrie sans repasser par des tableaux)
     for (const [x, y, z, k, f, grand, moderne] of coins) if (!pris.has(cle(x, z))) decor(g, win, f, x, y + 0.02, z, k, grand, moderne); // au cœur des îlots : un jardin
     const reunir = (G, lots) => { const T = [G.pos, G.nor, G.col], o = new THREE.BufferGeometry(); ['position', 'normal', 'color'].forEach((nom, i) => { const A = new Float32Array(T[i].length + lots.reduce((n, l) => n + l[i].length, 0)); A.set(T[i]); let k = T[i].length; for (const l of lots) { A.set(l[i], k); k += l[i].length; } o.setAttribute(nom, new THREE.BufferAttribute(A, 3)); }); return o; };
-    if (!g.empty || this.lotsG.length) { const m = new THREE.Mesh(reunir(g, this.lotsG), this.mat); m.castShadow = m.receiveShadow = true; this.group.add(m); }
+    if (!g.empty || this.lotsG.length) { const m = new THREE.Mesh(compacter(reunir(g, this.lotsG)), this.mat); m.castShadow = m.receiveShadow = true; this.group.add(m); }
     if (!win.empty || this.lotsW.length) this.group.add(new THREE.Mesh(reunir(win, this.lotsW), B.winMat));
     this.lotsG = this.lotsW = null;
   }
