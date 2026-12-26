@@ -32,10 +32,13 @@ export function paletteMerveilles(choisi) {
   return h;
 }
 /** Le pied de palette de la merveille choisie : où la poser, ce qu'elle apporte. */
-export const descMerveille = (k) => `${TYPES[k].enjambe ? 'À poser sur une rivière, entre deux rives. ' : TYPES[k].cote ? 'À poser sur la côte. ' : ''}${TYPES[k].desc} Première étape : ${fmt(TYPES[k].cout)} €.`;
+const OU = (M) => (M.viaduc ? 'À poser sur une rivière, entre deux rives ; les voitures y passent dès qu’une route arrive à chaque bout.' : M.enjambe ? 'À poser sur une rivière, entre deux rives.' : M.cote ? 'À poser sur la côte.'
+  : M.eau ? 'À poser au bord de la mer ou d’une rivière.' : M.relief ? 'À poser contre une montagne, loin des lumières de la ville.' : 'À poser à deux cases du centre-ville au plus.');
+export const descMerveille = (k) => `${OU(S.MERVEILLES[k])} ${TYPES[k].desc} Première étape : ${fmt(TYPES[k].cout)} €.`;
 /** La fiche : les quatre étapes, ce que demande le chantier, le bouton de la suivante ; la course. */
 export function ficheMerveille(q, ile) {
   const M = S.MERVEILLES[q.type], moi = ile === j; let h = `<div>✨ ${esc(M.effet[0].toUpperCase() + M.effet.slice(1))}.</div>`;
+  if (q.etat === 'actif' && TYPES[q.type].viaduc && !S.viaducRelie(m, q)) h += '<p class="mal">🛣️ Il manque une route à un bout : aucune voiture ne passe. Prolongez la route au pied du viaduc.</p>';
   if (q.etat === 'chantier') {
     const E = S.ETAPES[q.etape - 1], fini = !q.mois;
     h += `<h3>Le chantier <small>${Math.round(S.avancement(q) * 100)} %</small></h3><div class="etapes">${S.ETAPES.map((x, i) => `<div class="${i + 1 < q.etape || (i + 1 === q.etape && fini) ? 'fait' : i + 1 === q.etape ? 'encours' : ''}"><b>${i + 1 < q.etape || (i + 1 === q.etape && fini) ? '✔' : i + 1}</b><span>${x.nom}</span><i style="width:${i + 1 < q.etape ? 100 : i + 1 === q.etape ? 100 - q.mois / S.MOIS_ETAPE * 100 : 0}%"></i></div>`).join('')}</div>`;

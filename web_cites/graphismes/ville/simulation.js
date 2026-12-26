@@ -17,6 +17,7 @@ import * as Tr from './transports.js'; // transports
 import * as P from './politique.js'; // politique
 import * as Mil from './militaire.js'; // militaire
 import * as Mer from './merveilles.js'; // merveilles
+import { axesPont } from '../engine/hex.js';
 import * as IA from './ia/index.js';
 import { attribuer } from './ia/dirigeants.js'; // ia
 import * as Dir from './ia/dirigeants.js'; // ia
@@ -25,7 +26,7 @@ export { coutDepollution, pollutionCases, environnementEn, etat as environnement
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
 export { EXERCICE, aEvacuer, amisSinistres, couverture, coutExercice, danger, entraine, equipes, evacue, evacuer, menaces, raisonAide } from './secours.js';
 export { FREQUENCES, BILLETS, CAMIONS, AVENUE, RELAIS, LIGNES, cleLigne, frequenceDe, avenues, coutAvenue, peutElargir, elargir, camionsEn, peutRelais, poserRelais, retirerRelais, reglerBillet, reglerCamions, reglerFrequence } from './transports.js'; // transports
-export { MERVEILLES, ETAPES, MOIS_ETAPE, coutEtape, merveilleDe, possibles, avancement, course, refus as refusMerveille, peutPoursuivre, poursuivre, manqueTxt } from './merveilles.js'; // merveilles
+export { MERVEILLES, ETAPES, MOIS_ETAPE, coutEtape, merveilleDe, possibles, avancement, course, refus as refusMerveille, peutPoursuivre, poursuivre, manqueTxt, viaducRelie } from './merveilles.js'; // merveilles
 export { MESURES, lits, contamines, coutVaccin, portsFermes, suspendu } from './epidemies.js';
 export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere } from './gestion.js';
 export { UNITES, DEFENSES, MISSIONS, TYPES_UNITE, AGRESSIVITE, vueMilitaire, peutRecruter, coutUnite, maxUnites, unitesPour, peutLancer, lancerMission, rappeler, peutDeclarer, enGuerre, guerresDe, bloque, puissance, forceU, ameliorations, porteeDefense, forceDefense, defenseEn, coutAmeliorationDefense, ameliorerDefense, baseDe, soldats, entretien as entretienArmee } from './militaire.js'; // militaire
@@ -74,7 +75,8 @@ export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
     sol: c.h >= 0 && c.h <= 0.5 && !c.mont && !fleuve(c), cote: !!c.coast, fleuve: fleuve(c), mer: c.h < 0, fertile: FERTILES.includes(c.biome), volcan: !!c.volcan || c === grid.volcano, v: c.n.filter(Boolean).map(n => n.i) }));
   for (const c of cases) c.bordFleuve = c.v.some(i => cases[i].fleuve);
   for (const c of cases) c.foret = grid.cells[c.i].biome === 'forest' || grid.cells[c.i].biome === 'jungle'; // (les feux de forêt : feux.js)
-  for (const c of cases) if (c.fleuve) { const g = grid.cells[c.i], k = g.n.flatMap((n, i) => (n && fleuve(n) ? [i] : [])); c.enjambe = g.h >= 0 && g.h <= 0.5 && !g.mont && k.length === 2 && ![1, 5].includes(k[1] - k[0]) && g.n.every(n => n && n.h >= 0); } // merveilles (un pont géant y tient : le fleuve entre d'un côté et sort en face, deux rives de terre)
+  for (const c of cases) if (c.fleuve) { const g = grid.cells[c.i], k = g.n.flatMap((n, i) => (n && fleuve(n) ? [i] : [])); c.enjambe = g.h >= 0 && g.h <= 0.5 && !g.mont && k.length === 2 && ![1, 5].includes(k[1] - k[0]) && g.n.every(n => n && n.h >= 0); if (c.enjambe) c.axes = axesPont(g, fleuve); } // merveilles (un pont géant y tient : le fleuve entre d'un côté et sort en face, deux rives de terre)
+  for (const c of cases) c.piedMont = c.sol && c.v.some(i => grid.cells[i].h > 0.5 || grid.cells[i].mont); // merveilles (l'observatoire)
   return { cases, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i), volcans: cases.filter(c => c.ile === k && c.volcan).map(c => c.i) })) };
 }
 
@@ -129,7 +131,7 @@ export const quartierEn = (m, c) => occupation(m).get(c);
 /** Les cases reliées au centre-ville par des quartiers et des routes de l'île (les autres ne fonctionnent pas : « non desservi »). */
 export function desservis(m, ile) {
   const C = m.carte.cases, occ = occupation(m), vu = new Set([ile.quartiers[0].c]), file = [ile.quartiers[0].c];
-  while (file.length) for (const n of C[file.pop()].v) { const o = occ.get(n); if (o?.ile === ile && !o.defense && !vu.has(n)) { vu.add(n); file.push(n); } } // militaire (une défense ne relie rien)
+  while (file.length) { const c = file.pop(); for (const n of C[c].v) { const o = occ.get(n); if (o?.ile === ile && !o.defense && !vu.has(n) && Mer.communique(m, c, n)) { vu.add(n); file.push(n); } } } // militaire (une défense ne relie rien) ; merveilles (un viaduc, par ses deux bouts)
   return vu;
 }
 
@@ -293,6 +295,7 @@ export function peutConstruire(m, ile, type, c) {
   const sol = Env.raisonSol(m, type, c); if (sol) return sol;
   if (T.cote && !C.cote) return 'Doit être sur la côte';
   if (T.fleuve && !C.bordFleuve) return 'Doit être au bord d’un fleuve';
+  if (T.merveille) { const r = Mer.terrain(m, ile, type, C); if (r) return r; } // merveilles
   if (T.fertile && !C.fertile) return 'Terre non fertile : un quartier agricole se pose sur la prairie, l’herbe ou la savane (calque « Fertilité »)';
   if (T.unique && ile.quartiers.some(q => q.type === type)) return 'Un seul par île';
   if (type === 'camp' && !Mil.baseDe(ile)) return 'Il faut d’abord une base militaire'; // militaire
@@ -495,7 +498,7 @@ function reseau(m, ile, serv, genres, vus) { // (vus : les chemins déjà cherch
   const chemins = (a) => { // (Dijkstra depuis a, file par seaux de distance : une route coûte 1, la traversée d'un quartier 2)
     const d = new Map([[a, 0]]), de = new Map(), seaux = [[a]];
     for (let x = 0; x < seaux.length; x++) for (const c of seaux[x] || []) if (d.get(c) === x) for (const n of C[c].v) {
-      const y = x + (occ.get(n)?.q ? 2 : 1); if (serv.has(n) && y < (d.get(n) ?? Infinity)) { d.set(n, y); de.set(n, c); (seaux[y] ||= []).push(n); }
+      const y = x + (occ.get(n)?.q ? 2 : 1); if (serv.has(n) && y < (d.get(n) ?? Infinity) && Mer.communique(m, c, n)) { d.set(n, y); de.set(n, c); (seaux[y] ||= []).push(n); }
     }
     return { d, de };
   };

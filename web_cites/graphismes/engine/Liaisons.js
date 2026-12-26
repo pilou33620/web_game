@@ -226,7 +226,7 @@ export class Liaisons {
   banlieues(g, win) {
     const grid = this.e.grid, V = this.e.vegetation, n = this.n;
     const def = (c) => { const d = c?.building && CATALOG[c.building.type]; return d?.cat === 'quartiers' ? d : null; };
-    const epQ = (c) => def(c)?.epoque, idQ = (c) => def(c)?.quartier;
+    const epQ = (c) => (def(c)?.nu ? null : def(c)?.epoque), /* (nu : un pont géant sur sa rivière, pas un quartier à prolonger) */ idQ = (c) => def(c)?.quartier;
     const plat = (a, b) => Math.abs(a.h - b.h) < 0.05, dir = (i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)];
     n.banlieues = 0; n.bonus = 0; this.pavillons = []; // pavillons : les maisons de banlieue posées ({ c : la case, coins }), pour les tests
     // ── raccords entre quartiers voisins (une arête : une fois), et l'angle commun à trois quartiers

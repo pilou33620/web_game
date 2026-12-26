@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { mergeGeometries } from '../three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CATALOG } from '../engine/Buildings.js';
+import { CATALOG, axeDuPont } from '../engine/Buildings.js';
 import { hexDistance } from '../engine/hex.js';
 import { makeRng } from '../engine/noise.js';
 import { U, SAISON, patchSurface, compacter } from '../engine/shared.js';
@@ -24,7 +24,7 @@ import { fusionnerForet, fusionnerPlante, fusionnerQuartier } from './fusion.js'
 import { creerRaccords } from './raccords.js';
 import { creerVoies, angleGare } from './voies.js';
 import { creerGens } from './gens.js';
-import { suivreTrajet, ruesAnneau } from './quartiers/villes_plan.js';
+import { suivreTrajet, ruesAnneau, Y } from './quartiers/villes_plan.js';
 import { retoucher, DROITS } from './retouches.js';
 import { creerMerveilles } from './merveilles_jeu.js';
 export { lignesDeTram } from './voies.js';
@@ -84,6 +84,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     retoucher(type, v, mod) { retoucher(type, v, mod); const f = v <= 2 && CATALOG[type]?.traverse && (centre(type) ? { r: 0.765 } : tour({ type, variant: v })); if (f) mod.rues = TOURS[f.r]; },
     /** Un quartier où l'on ne roule pas d'un côté à l'autre (sauf les bus) : on y entre, et on fait demi-tour. */
     impasse: (it) => { const f = tour(it); return !!f && f.r !== 0.706; }, place: (c, v) => raccords.place(c, v),
+    /** La route du viaduc posé sur la case c, vue de la carte et parcourue depuis sa voisine a : [x, z, y]… ; null : ce n'en est pas un. */
+    viaduc(c, a) { const q = quartiers.get(c.i), R = q?.p.t.src.userData.route; if (!R) return null; const co = Math.cos(q.it.rot), si = Math.sin(q.it.rot), P = R.map(([x, z, y]) => [c.x + x * co + z * si, c.z - x * si + z * co, HAUT(c) + Y + y]), d = (p) => Math.hypot(p[0] - (c.x + a.x) / 2, p[1] - (c.z + a.z) / 2); return d(P[0]) <= d(P.at(-1)) ? P : P.reverse(); },
     /** La hauteur du modèle posé sur la case c (0 : dessiné par le moteur). */
     /** Le repère d'un quartier dessiné ici, et la place des fêtes d'un centre-ville { x, z, r } (les événements de QuartiersVie.js) ; null : le moteur le dessine. */
     repere: (it) => { const q = quartiers.get(it.cell.i); return q ? { m: matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), fete: q.p.t.src.userData.fete } : null; },
@@ -217,6 +219,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const occupee = (c) => !!(c.road || c.building || c.rail);
 
   // ── Les quartiers : synchronisés avec ceux du moteur
+  /** Ce qu'une merveille posée sur sa rivière doit savoir de sa case, dans son repère : le cours de l'eau, la hauteur du sol à ses deux bouts (un viaduc : tourné vers ses routes). */
+  const surPlace = ({ cell: c, rot }) => { const co = Math.cos(rot), si = Math.sin(rot), k = CATALOG[c.building.type].pont ? axeDuPont(c) : -1; return { cours: e.rivers.lits.get(c.i)?.map(([x, z, y, w]) => [(x - c.x) * co - (z - c.z) * si, (x - c.x) * si + (z - c.z) * co, y - HAUT(c), w]), bouts: k < 0 ? null : [c.n[k].h - c.h, c.n[k + 3].h - c.h] }; };
   const poserQuartier = (id, it) => {
     utilises.add(id);
     if (CHOIX[id] === 'fusion') {
@@ -226,7 +230,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       p.fumees = (t.src.userData.fumees || []).map(f => ({ type: f.type, rate: f.rate, acc: rng(), pos: new THREE.Vector3(f.x, f.y, f.z).applyMatrix4(m) }));
       return p;
     }
-    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || ''}_${nu ? it.cell.i : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(nu && { cours: e.rivers.lits.get(it.cell.i)?.map(([x, z, y, w]) => [x - it.cell.x, z - it.cell.z, y - HAUT(it.cell), w]) }) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
+    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || ''}_${nu ? `${it.cell.i}_${it.rot}` : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(nu && surPlace(it)) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
     p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
   };
@@ -242,6 +246,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       const id = modeleDe(it); if (!id) continue;
       const f = cat.builders[id]; if (f?.cote && f.refait) mer.add(it.cell);
       if (f?.gare) { const a = angleGare(e, it.cell); if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; tourner = true; } }
+      if (CATALOG[it.type].pont) { const k = axeDuPont(it.cell), a = k > 0 ? -k * PI3 : 0; if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; } }
       const i = it.cell.i, cle = id + (f?.parNiveau ? it.variant : '') + '|' + it.rot, q = quartiers.get(i); vus.add(i);
       if (q?.cle === cle) { q.it = it; continue; }
       if (aPoser < 12 && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)

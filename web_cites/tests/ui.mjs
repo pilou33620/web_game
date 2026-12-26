@@ -121,7 +121,8 @@ if (joue('merveilles')) {
   await p.waitForTimeout(1500);
   const r = await p.evaluate(() => {
     const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), o = {}, q = () => S.merveilleDe(j()), etat = () => hexa.ville.quartier(hexa.grid.cells[q().c]);
-    j().tresor = 900000; const a = M().iles.find(i => i.nom === 'Lyon'); a.tresor = 900000; S.construire(M(), a, 'millau', libre(a, c => !S.peutConstruire(M(), a, 'millau', c.i)));
+    j().tresor = 900000; const a = M().iles.find(i => i.nom === 'Lyon'); a.tresor = 900000; const X = M().carte.cases, w = M().carte.iles[a.id].cases.find(c => !S.peutConstruire(M(), a, 'millau', c)); for (const k of [0, 3]) S.poserRoute(M(), a, X[w].v[X[w].axes[0] + k]); S.construire(M(), a, 'millau', w); // (et ses deux routes)
+   
     window.cites.moisSuivant();
     const l = [...document.querySelectorAll('#palette .merveille')]; o.palette = l.map(b => b.dataset.type).join() === 'pontdugard,millau,iter' && l.every(b => b.querySelector('img')) && l[2].disabled && !l[0].disabled; o.course = /Lyon/.test(l[1].textContent);
     $('#palette [data-type="pontdugard"]').click(); o.desc = /rivière/.test($('#palette .desc').textContent);
@@ -139,6 +140,13 @@ if (joue('merveilles')) {
     o.achevee = q.etat === 'actif' && m.merveilles[0]?.type === 'pontdugard' && hexa.ville.quartier(hexa.grid.cells[q.c]).etat === 'niveau3'; o.eau = j.ratio.eau >= 1.09; o.fete = /à vous/.test(document.querySelector('.postale')?.textContent) && !!document.querySelector('.postale img');
     o.camera = Math.hypot(hexa.rig.target.x - hexa.grid.cells[q.c].x, hexa.rig.target.z - hexa.grid.cells[q.c].z) < 4; return o; }));
   await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/merveilles-achevee.png` });
+  // le viaduc de Lyon, achevé : une route arrive à chaque bout, les voitures passent d'une rive à l'autre par le haut ; au rechargement, les ponts restent sur leur rivière
+  Object.assign(r, await p.evaluate(() => { const { S } = window.cites, m = window.cites.monde, C = m.carte.cases, a = m.iles.find(i => i.nom === 'Lyon'), q = S.merveilleDe(a), k = C[q.c].axes[0], v = [k, k + 3].map(i => C[q.c].v[i]);
+    q.etat = 'actif'; delete q.etape; q.mois = 0; S.calculer(m, a); window.cites.moisSuivant(); const t = hexa.grid.cells[q.c]; hexa.rig.focus(t.x, t.z, 6); return { routes: v.every(c => S.quartierEn(m, c)?.route) && S.viaducRelie(m, q) }; }));
+  await p.waitForTimeout(3500); await p.screenshot({ path: `${out}/merveilles-viaduc.png` });
+  Object.assign(r, await p.evaluate(async () => { const { S } = window.cites, m = window.cites.monde, C = m.carte.cases, G = hexa.grid.cells, V = hexa.vehicles, q = S.merveilleDe(m.iles.find(i => i.nom === 'Lyon')), c = G[q.c], k = C[q.c].axes[0], [x, y] = [c.n[k], c.n[k + 3]], o = {}, aller = V.chemin(c, x, y).P, bout = (p, n) => Math.hypot(p[0] - (c.x + n.x) / 2, p[1] - (c.z + n.z) / 2);
+    o.traverse = V.passe(x, c) && V.passe(c, y) && V.passe(c, x) && V.passe(y, c) && c.n.filter(n => V.passe(c, n)).length === 2; o.pont = bout(aller[0], x) < 0.05 && bout(aller.at(-1), y) < 0.05 && Math.max(...aller.map(p => p[2])) - c.h > 0.3 && aller[0][2] - c.h < 0.1;
+    const { completerSauvegarde } = await import('/js/brest.js'), n = JSON.parse(completerSauvegarde(S.sauver(m), m.carte, S)); o.recharge = n.iles.every((i, z) => i.quartiers.every((b, w) => b.c === m.iles[z].quartiers[w].c)); return o; }));
   for (const [k, v] of Object.entries(r)) if (k !== 'manque') ok(v, `merveilles : ${k} ${JSON.stringify(r)}`);
   merveilles = r; await p.context().close();
 }

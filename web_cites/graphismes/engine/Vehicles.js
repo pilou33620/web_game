@@ -314,6 +314,7 @@ export class Vehicles {
   /** Le chemin dans la case c, de a (null : du milieu) à b : { P : [x, z, y]…, s, L }. */
   chemin(c, a, b) {
     const T = c.road && b !== c && trajet(this.e.roads, c, a, b); if (T) return T;
+    const V = c.building && (a || b) !== c && this.e.modeles?.viaduc?.(c, a || b); if (V) return this.surViaduc(V, a, b);
     const M = c.building && this.e.modeles, q = M?.place && a === b && a ? M.place(c, a) : null; if (q) return this.demiTour(c, a, q);
     const W = demiLargeurRoute(), y = c.h + 0.026 - YAUTO, tour = M?.traversee && a && b && a !== b && M.traversee(c, a, b), va = (P, v) => P && Math.hypot(P.at(-1)[0] - (c.x + v.x) / 2, P.at(-1)[1] - (c.z + v.z) / 2) < 0.3 && P, /* (un quartier sans rue de ce côté : tout droit, pas jusqu'à la rue d'un autre) */ vers = (v) => (v && v !== c && va(this.rueVers(c, v), v)) || [[c.x, c.z], [(c.x + (v || c).x) / 2, (c.z + (v || c).z) / 2]], A = a ? vers(a) : [], B = vers(b), n = A.findIndex((p, i) => !B[i] || Math.hypot(p[0] - B[i][0], p[1] - B[i][1]) > 1e-3), tronc = a !== b && n > 1 ? n - 1 : 0, /* (deux rues qui partent ensemble le long d'un anneau : jusqu'à leur séparation) */ pts = (tour || [...A.slice(tronc).reverse(), ...B.slice(tronc)]).filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-3);
     if (pts.length < 2) pts.push([pts[0][0] + 0.01, pts[0][1]]);
@@ -322,6 +323,11 @@ export class Vehicles {
       const d = (p) => ((p[0] - c.x) * (v.x - c.x) + (p[1] - c.z) * (v.z - c.z)) / Math.hypot(v.x - c.x, v.z - c.z), A = P[j], B = P[i], u = (0.77 - d(A)) / (d(B) - d(A)); B[2] += v.h - c.h; if (u > 0.05 && u < 0.95) P.splice(Math.max(i, j), 0, [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, y]);
     }
     return this.mesure(P);
+  }
+  /** D'un bout à l'autre du viaduc par sa route V (vue de a, ou de b sans a), sur la voie de droite ; sans a, depuis le milieu ; de a à a (le terminus d'un bus), demi-tour au milieu. */
+  surViaduc(V, a, b) {
+    const o = demiLargeurRoute() / 2, droite = (L) => L.map((p, i) => { const q = L[Math.max(0, i - 1)], r = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * o, p[1] + (r[0] - q[0]) / l * o, p[2] + 0.002 - YAUTO]; }), m = V.length >> 1;
+    if (!a) return this.mesure(droite(V.slice(0, m + 1).reverse())); return this.mesure(a === b ? [...droite(V.slice(0, m + 1)), ...droite(V.slice(0, m + 1).reverse())] : droite(V));
   }
   mesure(P) { const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, s, L: Math.max(0.02, s.at(-1)) }; }
   /** Entrer dans la case c depuis v, tourner autour de la petite place au bout de l'accès (à r du centre, en décrivant un rond de rayon R) et ressortir. */

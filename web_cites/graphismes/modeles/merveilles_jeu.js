@@ -16,8 +16,9 @@ const ETAPES = { 4: 0.05, 1: 0.36, 2: 0.7, 6: 1 }; // (par it.variant + 1 : la h
 /** o : ce que villes_plan.js pose dessous ; base : la hauteur où commence le bâti (un rocher) ; engin : le type du moteur dont elle suit les règles de pose. */
 const TERRE = [[[-1.3, -1.3], [1.3, -1.3], [1.3, 0.14], [-1.3, 0.14]]];
 const JEU = {
-  louvre: { o: { rue: true } }, observatoire: { o: { rue: true } }, millau: { o: { rue: true } }, iter: { o: { rue: true } },
+  louvre: { o: { rue: true } }, observatoire: { o: { rue: true } }, iter: { o: { rue: true } },
   pontdugard: { o: { nu: true }, def: { nu: true, traverse: false, liens: false } },
+  millau: { o: { nu: true }, def: { nu: true, pont: true, traverse: false, liens: false } },
   phare: { o: { cote: true, terre: TERRE }, base: 0.14, def: { rule: 'coast', quai: 0, traverse: false, liens: false } },
 };
 for (const [id, { def }] of Object.entries(JEU)) { const t = `moderne_q_${id}`; CATALOG[t] = { ...CATALOG.moderne_q_parc, name: MERVEILLES[id].nom, quartier: id, merveille: true, ...def }; MODELS[t] = MODELS.moderne_q_parc; } // (sans src/modeles, un parc)
@@ -76,11 +77,11 @@ function chantier(v, dessin, part, base, colorize) {
   place(0.06, 0.5, part < 1 ? 5 : 2).forEach(([x, z], i) => { const t = v.T(x, z, i * 1.3, 1, Y + sol(x, z)); if (i === 0) for (const k of [0, 1]) { t.box(0.07, 0.026, 0.03, k ? 0x5a86b8 : 0xf4f1ea, { y: k * 0.028 }); t.box(0.012, 0.012, 0.031, 0x3c4250, { x: 0.015, y: k * 0.028 + 0.009 }); } else if (i === 1) { t.box(0.05, 0.022, 0.026, JAUNE, { x: -0.01, y: 0.01 }); t.box(0.018, 0.024, 0.024, 0xf4f1ea, { x: 0.028, y: 0.006 }); for (const a of [-0.02, 0.026]) t.box(0.01, 0.01, 0.028, 0x2c2c30, { x: a }); } else if (i === 2) for (let k = 0; k < 6; k++) t.box(0.06, 0.007, 0.014, PLANCHE, { y: Math.floor(k / 2) * 0.008, z: (k % 2) * 0.016 }); else t.cone(0.045, 0.036, 8, i % 2 ? 0xb09068 : 0x9a8f80); });
   for (const a of arbres) v.remplir(...a);
 }
-/** Les constructeurs (comme ceux de quartiers_refaits.js) ; opts.niveau : it.variant + 1 ; opts.cours : le cours de la rivière, dans le repère de la case. */
+/** Les constructeurs (comme ceux de quartiers_refaits.js) ; opts.niveau : it.variant + 1 ; opts.cours : le cours de la rivière, dans le repère du modèle ; opts.bouts : la hauteur des cases aux deux bouts d'un viaduc. */
 export function creerMerveilles(cat) {
   const { centre } = createPlan(cat.kit, cat.makeLocal), out = {};
   for (const [id, { o, base = 0 }] of Object.entries(JEU)) {
-    const m = MERVEILLES[id], f = (seed = 1, opts = {}) => centre(id, (v) => { v.cours = opts.cours || [-0.87, -0.4, 0, 0.4, 0.87].map((z) => [0, z, -0.012, 0.13]); const part = ETAPES[opts.niveau]; if (part) chantier(v, m.dessin, part, base, cat.kit.colorize); else m.dessin(v); }, seed, opts, { ...o, sol: m.sol });
+    const m = MERVEILLES[id], f = (seed = 1, opts = {}) => { let route; const g = centre(id, (v) => { v.terre = !opts.cours; v.bouts = opts.bouts || [0, 0]; v.cours = opts.cours || [-0.87, -0.4, 0, 0.4, 0.87].map((z) => [0, z, -0.012, 0.13]); const part = ETAPES[opts.niveau]; if (part) chantier(v, m.dessin, part, base, cat.kit.colorize); else m.dessin(v); route = v.route; }, seed, opts, { ...o, sol: m.sol }); g.userData.route = route; return g; };
     out[id] = Object.assign(f, { refait: true, merveille: true, parNiveau: true, anneau: !!o.rue, cote: !!o.cote, nu: !!o.nu });
   }
   return out;

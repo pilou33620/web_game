@@ -6,7 +6,7 @@ import { MODELS, Geo, vehicleGeo, PAL, STYLE, bench, rot } from './models.js';
 import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
 import { surfaceMaterial, U, SAISON, feuillage, compacter } from './shared.js';
-import { CORNERS, HEX_INNER as HEX_IN, routeLiee } from './hex.js';
+import { CORNERS, HEX_INNER as HEX_IN, routeLiee, axePont, axesPont } from './hex.js';
 import { textures } from './Textures.js';
 import { tracerAvenues, signatureVoies, TRAM, YTRAM } from './Avenues.js';
 
@@ -556,11 +556,17 @@ export const LARGEUR_ROUTE = { herbe: 0.025, autre: 0.025 };
 export const BORDURE_ROUTE = 0.008;
 export const demiLargeurRoute = () => STYLE.plots === 'herbe' ? LARGEUR_ROUTE.herbe : LARGEUR_ROUTE.autre;
 
+/** Un viaduc (CATALOG.pont) posé sur la case c va de son côté k à son côté k + 3, là où arrivent les routes (-1 : nulle part) ; on n'y entre que par ces deux bouts. */
+export const axeDuPont = (c) => axePont(axesPont(c), (k) => (c.n[k].road ? 2 : c.n[k].building ? 1 : 0));
+const estPont = (c) => !!CATALOG[c?.building?.type]?.pont, auBout = (p, v) => { const k = axeDuPont(p); return k >= 0 && (p.n[k] === v || p.n[k + 3] === v); };
+const pontOuvert = (c) => { const k = axeDuPont(c); return c.building.variant === 2 && k >= 0 && !!c.n[k].road && !!c.n[k + 3].road; }; // (achevé, une route à chaque bout)
+/** Passe-t-on à niveau de a à b ? (un viaduc : sa rampe rattrape la marche) */
+const dePlainPied = (a, b) => (estPont(a) || estPont(b) ? Math.abs(a.h - b.h) < 0.3 && [[a, b], [b, a]].every(([p, v]) => !estPont(p) || auBout(p, v)) : Math.abs(a.h - b.h) < 0.05);
 /** Les voitures peuvent-elles aller de a à b ? Par la route, ou à travers un quartier dont les rues sortent par chaque bord (CATALOG.traverse). */
-const traverse = (c) => !!c?.building && !!CATALOG[c.building.type]?.traverse && c.building.variant <= 2;
-export const voie = (a, b) => routeLiee(a, b) || (!!b && (a.road || traverse(a)) && (b.road || traverse(b)) && (traverse(a) || traverse(b)) && Math.abs(a.h - b.h) < 0.05);
+const traverse = (c) => (estPont(c) ? pontOuvert(c) : !!c?.building && !!CATALOG[c.building.type]?.traverse && c.building.variant <= 2);
+export const voie = (a, b) => routeLiee(a, b) || (!!b && (a.road || traverse(a)) && (b.road || traverse(b)) && (traverse(a) || traverse(b)) && dePlainPied(a, b));
 /** La case voisine nb porte-t-elle un quartier (Quartiers.js) de plain-pied avec c ? */
-export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.type]?.cat === 'quartiers' && Math.abs(nb.h - c.h) < 0.05;
+export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.type]?.cat === 'quartiers' && dePlainPied(c, nb);
 
 /** Distance du point (x, z) au segment [x0, z0, x1, z1]. */
 const dSeg = (x, z, [x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); };
@@ -571,7 +577,7 @@ const BOCAGE = new Set(['grass', 'meadow', 'savanna', 'swamp']); // les sols où
 export const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xe8e04a, 0x9fd35a], [0x8a6a3a, 0x9fd35a]],
   [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]];
 const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
-  && c.n.some(v => quartierVoisin(c, v) && CATALOG[v.building.type].epoque && (v.building.variant === 1 || v.building.variant === 2));
+  && c.n.some(v => quartierVoisin(c, v) && CATALOG[v.building.type].epoque && !CATALOG[v.building.type].nu && (v.building.variant === 1 || v.building.variant === 2));
 
 const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
 const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 cm) : à la mesure des rues fines, la tête au-dessus de la voie

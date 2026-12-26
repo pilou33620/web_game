@@ -72,7 +72,7 @@ export function deplacerVilles(m, carte) {
   const C = carte.cases, ecart = (a, b) => hexDistance(C[a], C[b]);
   m.iles.forEach((ile, k) => {
     const centre = ile.quartiers[0], ancien = centre.c, neuf = carte.iles[k].centre, defenses = ile.armee?.defenses || [], poses = [...ile.quartiers, ...defenses], va = new Map();
-    const praticable = (c) => C[c].ile === k && (C[c].sol || C[c].fleuve), perdu = (o) => o !== centre && !C[o.c].sol;
+    const praticable = (c) => C[c].ile === k && (C[c].sol || C[c].fleuve), perdu = (o) => o !== centre && !C[o.c].sol && !(TYPES[o.type]?.enjambe && C[o.c].enjambe); // (un pont géant est chez lui sur la rivière)
     if (ancien === neuf && !poses.some(perdu) && !ile.routes.some(c => !praticable(c))) return;
     const relies = () => { const occ = new Set([...ile.quartiers.map(q => q.c), ...ile.routes]), vu = new Set([centre.c]); for (const c of vu) for (const n of C[c].v) if (occ.has(n)) vu.add(n); return vu; };
     const avant = relies(), servis = ile.quartiers.filter(q => avant.has(q.c));
