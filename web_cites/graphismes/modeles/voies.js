@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 import { CATALOG } from '../engine/Buildings.js';
 import { ruesTraversee } from './quartiers/villes_plan.js';
+import { RONDE, libre } from './acces.js';
 
 const SIX = Math.PI / 3, reste = (k) => ((k % 6) + 6) % 6;
 const cote = (c, v) => reste(c.n.indexOf(v) + Math.round((c.building.rot || 0) / SIX)); // (le côté de la case, dans le repère du modèle)
@@ -26,8 +27,8 @@ export const creerVoies = (tour) => ({
     if (a && b) return monde(c, ruesTraversee(cote(c, a), cote(c, b), f.r));
     const k = cote(c, a || b), bout = ruesTraversee(k, k + 1, f.r).slice(0, 3); return monde(c, a ? bout : bout.reverse()); // (terminus : un peu plus loin sur l'anneau)
   },
-  /** Une voiture, d'un côté à l'autre du quartier : la rue en anneau, ou celle du bus (raccords.js). */
-  traversee: (c, a, b) => { const f = c.building && tour(c.building); return f ? monde(c, ruesTraversee(cote(c, a), cote(c, b), f.r)) : null; },
+  /** Une voiture, d'un côté à l'autre du quartier : la rue en anneau, celle autour de la place centrale, ou celle du bus (raccords.js). */
+  traversee: (c, a, b) => { const f = c.building && tour(c.building); if (!f) return null; const A = cote(c, a), B = cote(c, b); return monde(c, ruesTraversee(A, B, f.ronde && libre(f.ronde, A) && libre(f.ronde, B) ? RONDE : f.r)); },
   parGare(c, a, b) {
     if (!c.building || !(a || b) || !tour(c.building)?.gare) return null;
     return monde(c, [...(a ? entree(cote(c, a)) : []), ...(b ? entree(cote(c, b)).reverse() : [])].filter((p, i, l) => !i || p[0] !== l[i - 1][0] || p[1] !== l[i - 1][1]));

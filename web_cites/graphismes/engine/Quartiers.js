@@ -412,7 +412,7 @@ export const DECOR = {
   canal: (m, ep) => canal(m, ep),
   barrage: (m, ep) => barrage(m, ep),
   foret: (m, ep, rng) => {
-    for (let k = 0; k < 40; k++) { const a = rng() * 6.283, r = 0.15 + Math.sqrt(rng()) * 0.65, x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.abs(x) < 0.55 && Math.abs(z) < 0.45 && ep !== 'gaulois' && ep !== 'romain' && Math.abs(x - (ep === 'moderne' ? 0.25 : 0)) < 0.2) continue; arbre(m, x, z, ep, rng, 1.2 + rng() * 0.6); }
+    for (let k = 0; k < 40; k++) { const a = rng() * 6.283, r = 0.15 + Math.sqrt(rng()) * 0.65, x = Math.sin(a) * r, z = Math.cos(a) * r; if (ep === 'moderne' && [1, 3, 5].some((j) => Math.abs(x * Math.cos(j * Math.PI / 6) - z * Math.sin(j * Math.PI / 6)) < 0.11)) continue; /* (une route peut entrer par chaque côté) */ if (Math.abs(x) < 0.55 && Math.abs(z) < 0.45 && ep !== 'gaulois' && ep !== 'romain' && Math.abs(x - (ep === 'moderne' ? 0.25 : 0)) < 0.2) continue; arbre(m, x, z, ep, rng, 1.2 + rng() * 0.6); }
     rue(m, 'gaulois', -0.85, 0.1, -0.3, 0.05, 0.05); rue(m, 'gaulois', -0.3, 0.05, 0.1, -0.35, 0.05); rue(m, 'gaulois', 0.1, -0.35, 0.55, -0.6, 0.05); // le sentier
     for (let k = 0; k < 2; k++) anime(m, taille(CERF(), MOB), tour6(0.32 + k * 0.12, k ? 1 : -1), 0.02, { loop: true }, k * 9);
     if (ep === 'gaulois') menhirs(m, ep, 0, 0, 0.12, 5);

@@ -244,10 +244,12 @@ function vedette(E,M,bases,cfg={},second=null){
 const morceauxDe=(L)=>L.flatMap(({geo,cle})=>morceaux(geo,cle));
 
 // ── Les réglages, par modèle ──
+const TELS_QUELS=/^(aqueduc_n3|epuration_n[23]|dessalement_n3)$/; // (le dessin du moteur tel quel, sans ses rues : celles du jeu y entrent, voir acces.js)
 const SECTEURS=new Set(['industrie','energie','dessalement','epuration']);
 function reglage(id){
   const f=id.split('_')[0];
   if(!/_n\d$/.test(id)) return {vedette:true,...(f==='residentiel'&&{ordinaires:9}),...(id==='residentiel_social'&&{rayon:0.26,max:0.9,min:0.5}),...(/ecoquartier/.test(id)&&{panneaux:true,gazon:true}),...(id==='energie_solaire'&&{seul:true})};
+  if(TELS_QUELS.test(id)) return {mode:'moteur'};
   if(f==='aqueduc') return {mode:'secteurs',coeur:true};
   if(f==='residentiel') return {mode:'secteurs',friches:true,arbres:14};
   if(f==='commerce') return {mode:'secteurs'};
@@ -291,8 +293,9 @@ export function aligner(L){
 export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,deux=false}){
   const cfg=reglage(id.split('+')[0]),cote=CATALOG[type].rule==='coast'; FACES=cote?EAU:TERRE; if(deux)cfg.secteursE=[90,30,-30,-90,-150,150];
   const [id1,suite]=id.split('+'),id2=suite&&id1.split('_')[0]+'_'+suite; // (« industrie_electronique+robotique » : les pièces maîtresses des deux modèles, côte à côte)
-  const brut=duModele(creer(id1)),LE=memo(`${type}:${variant}:${details}:${!!cfg.souder}`,()=>{const D=duMoteur(type,variant,details),L=lire(D,!!cfg.souder,0.5);L.fumees=D.fumees;return cote?aligner(L):L;}); let r=null,A=new THREE.Matrix4(),tour=0;
-  if(cfg.vedette){
+  const brut=cfg.mode==='moteur'?[]:duModele(creer(id1)),LE=memo(`${type}:${variant}:${details}:${!!cfg.souder}`,()=>{const D=duMoteur(type,variant,details),L=lire(D,!!cfg.souder,0.5);L.fumees=D.fumees;return cote?aligner(L):L;}); let r=null,A=new THREE.Matrix4(),tour=0;
+  if(cfg.mode==='moteur')r={gardes:LE.bat,modele:[],moteur:[...LE.sol,...LE.plats,...LE.bat.flatMap(b=>b.ms)].map(m=>({...m,off:null}))};
+  else if(cfg.vedette){
     const base=id.split('_')[0],bases=memo('base:'+base,()=>morceauxDe([1,2,3].map(n=>`${base}_n${n}`).filter(existe).flatMap(x=>duModele(creer(x)))).map(({x0,x1,z0,z1})=>({x0,x1,z0,z1})));
     r=vedette(LE,lire(brut,true,0.25),bases,id2?{...cfg,centre:[-0.33,0.08],rayon:0.34,max:1.15,min:0.45,ordinaires:4}:cfg,id2&&{M:lire(duModele(creer(id2)),true,0.25),bases,cfg:{...reglage(id2),min:0.45},centre:[0.33,-0.08]});
   } else {
@@ -312,7 +315,7 @@ export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,d
   },I=new THREE.Matrix4();
   for(const p of r.moteur)poser(p,mats[p.cle],0,I,p.petit);
   for(const p of r.modele)poser(p,p.cle,r.dy+0.002,A);
-  G.userData.fumees=fumees; return G;
+  G.userData.fumees=fumees; G.userData.place=!!CATALOG[type].liens; return G; // (place : une place centrale, dont une rue peut faire le tour)
 }
 
 // ── La nature ──

@@ -22,6 +22,8 @@ import { createTreeLibrary, CATALOG as ARBRES } from './arbres/arbres_forets.js'
 import { CHOIX, DUOS } from './choix.js';
 import { fusionnerForet, fusionnerPlante, fusionnerQuartier } from './fusion.js';
 import { creerRaccords } from './raccords.js';
+import { couloirs, PARC, ENTREE } from './acces.js';
+import { geoDe } from '../engine/models.js';
 import { creerVoies, angleGare } from './voies.js';
 import { creerGens } from './gens.js';
 import { suivreTrajet, ruesAnneau, Y } from './quartiers/villes_plan.js';
@@ -76,7 +78,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   // rue en anneau, sinon par son bord ; un centre-ville n'est pas tourné (le nord en haut : ses fleuves et sa mer sont en face de ceux de la carte)
   const etapeDe = (it) => CATALOG[it.type].quartier === 'centre' && villes.find(v => v.cell === it.cell)?.etape || 0; // (la ville grandit, 1 à 7 ; 0 : entière)
   const TOURS = { 0.706: ruesAnneau(0.706), 0.765: ruesAnneau(0.765) }, centre = (type) => villes.length > 0 && CATALOG[type].quartier === 'centre';
-  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id]; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare } : null; };
+  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id]; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare, ronde: it.cell && quartiers.get(it.cell.i)?.p.t.ronde && quartiers.get(it.cell.i).p.t.fin } : null; };
   e.modeles = {
     modeleDe, ...creerVoies(tour), monde,
     /** Le centre-ville de la case passe à l'étape n (1 à 7, voir stades.js) : il est redessiné, et sort de terre. */
@@ -139,19 +141,19 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     return b.addGeometry(compacter(geo)); // (sans garder geo, copiée dans le lot)
   }
   /** Un modèle prêt à poser : ses maillages inscrits dans les lots, et ses pièces animées (copiées à chaque pose). */
-  function preparer(src) {
+  function preparer(src, eau) { // (eau : un quartier, au bord de l'eau ou non ; s'il n'a pas de rue, une y entre du côté de chaque route : acces.js)
     src.updateMatrixWorld(true);
     const garde = new Set(); src.traverse(o => { if (ANIMES.has(o.name)) garde.add(o); });
-    const parts = fusionner(src, garde).map(({ geo, mat, petit }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit }; });
+    const F = fusionner(src, garde), mer = src.userData.entree === null && eau, A = eau === undefined || (src.userData.entree !== undefined && !mer) || src.userData.champs ? null : couloirs(F, eau, src.userData.place, false, mer), parts = (A?.parts || F).map(({ geo, mat, petit, masque = 0 }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit, masque }; });
     // la source ne sert plus qu'à lire son sol (raccords, passants) : positions et couleurs suffisent (les pièces animées, dessinées telles quelles, gardent tout)
     src.traverse((o) => {
       if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p && p !== src; p = p.parent) if (garde.has(p)) return;
       const { position, color } = o.geometry.attributes, g = new THREE.BufferGeometry(); g.setAttribute('position', position); if (color) g.setAttribute('color', color); g.setIndex(o.geometry.index); o.geometry = g;
     });
-    return { src, garde, parts };
+    return { src, garde, parts, eau, fin: A?.fin, ronde: A?.ronde, parcs: A?.parcs, masque: A?.masque, ouvrir };
   }
   const types = new Map();
-  const type = (cle, fabrique) => types.get(cle) || types.set(cle, preparer(fabrique())).get(cle);
+  const type = (cle, fabrique, eau) => types.get(cle) || types.set(cle, preparer(fabrique(), eau)).get(cle);
   const matrice = (x, y, z, ry = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(s, s, s));
 
   const raccords = creerRaccords(e, monde), gens = e.modeles.gens = creerGens(e, monde);
@@ -165,13 +167,13 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     return S;
   }
   function poser(t, m, { niv = BATI, cell = null } = {}) {
-    const p = { m, parts: [], S: null, cell, anim: [], veg: niv === VEG };
+    const p = { m, parts: [], S: null, cell, anim: [], veg: niv === VEG, rues: 0 }; // (rues : les côtés par où une rue entre, un bit chacun)
     if (niv !== BATI || t.parts.some(x => x.petit)) { p.S = secteur(m.elements[12], m.elements[14]); p.S.poses.add(p); if (p.veg) p.S.veg++; }
-    for (const { b, gid, petit } of t.parts) {
+    for (const { b, gid, petit, masque = 0 } of t.parts) {
       if (b.instanceCount >= b.maxInstanceCount) b.setInstanceCount(b.maxInstanceCount * 2);
       const id = b.addInstance(gid), nv = petit || (niv === VEG && b.userData.petit) ? PETIT : niv;
       b.setMatrixAt(id, m); if (p.S) b.setVisibleAt(id, nv <= p.S.etat);
-      p.parts.push([b, id, nv]);
+      p.parts.push([b, id, nv, masque]);
     }
     if (t.garde.size) { // les pièces animées, copiées et placées dans le monde
       const inv = t.src.matrixWorld.clone().invert(), rel = new THREE.Matrix4();
@@ -183,6 +185,12 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     }
     if (cell) (parCase.get(cell.i) || parCase.set(cell.i, new Set()).get(cell.i)).add(p);
     nPoses++; return p;
+  }
+  /** Les côtés par où une rue entre dans le quartier posé p ont changé : ce qui était sur son passage s'efface ou revient. */
+  function ouvrir(p, t, rues) {
+    if (p.rues === rues) return; p.rues = rues;
+    for (const [b, id, nv, masque] of p.parts) if (masque) b.setVisibleAt(id, (!p.S || nv <= p.S.etat) && !(masque & rues));
+    [...t.garde].forEach((o, i) => { const c = p.anim[i], q = t.masque(o.position.x, o.position.z); if (q & rues) c.removeFromParent(); else if (!c.parent) monde.add(c); });
   }
   function retirer(p) {
     for (const [b, id] of p.parts) b.deleteInstance(id); p.parts = [];
@@ -229,20 +237,35 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     if (CHOIX[id] === 'fusion') {
       const v = it.cell.i % VARIANTES_F, deux = (CATALOG[it.type].specialites || []).length > 1;
       const t = type(`fusion_${id}_${it.type}_${it.variant}_${v}`, () => fusionnerQuartier({ id, type: it.type, variant: it.variant, deux, details: B.details, existe: (x) => IDS.has(x),
-        creer: (x) => cat.createById(x, 7 + v * 131, { includeBase: false }), mats: { body: B.bodyMat, win: B.winMat, neon: B.neonMat } })), m = matrice(it.cell.x, it.cell.h, it.cell.z, it.rot), p = poser(t, m); t.fusion = true; p.t = t;
-      p.fumees = (t.src.userData.fumees || []).map(f => ({ type: f.type, rate: f.rate, acc: rng(), pos: new THREE.Vector3(f.x, f.y, f.z).applyMatrix4(m) }));
+        creer: (x) => cat.createById(x, 7 + v * 131, { includeBase: false }), mats: { body: B.bodyMat, win: B.winMat, neon: B.neonMat } }), CATALOG[it.type].rule === 'coast'), m = matrice(it.cell.x, it.cell.h, it.cell.z, it.rot), p = poser(t, m); t.fusion = true; p.t = t;
+      p.fumees = (t.src.userData.fumees || []).map(f => ({ type: f.type, rate: f.rate, acc: rng(), masque: t.masque?.(f.x, f.z), pos: new THREE.Vector3(f.x, f.y, f.z).applyMatrix4(m) }));
       return p;
     }
     const etape = etapeDe(it);
-    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || etape || ''}_${nu ? `${it.cell.i}_${it.rot}` : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(etape && { etape }), ...(nu && surPlace(it)) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
+    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || etape || ''}_${nu ? `${it.cell.i}_${it.rot}` : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(etape && { etape }), ...(nu && surPlace(it)) }), CATALOG[it.type].rule === 'coast'), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
     p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
+  };
+  /** Les parkings à l'entrée des zones techniques (raccords.js) : l'enrobé, ses cinq places et quelques voitures. */
+  const parkings = new Map(), TEINTES = [0xd8433a, 0xf0f0ec, 0x3a6fd8, 0xf2a03a, 0x2f3446, 0x4a9a5a];
+  const garer = () => {
+    const voulus = new Map(raccords.parcs.map((q) => [q.cle, q])); for (const [cle, p] of parkings) if (!voulus.has(cle)) { retirer(p); parkings.delete(cle); }
+    for (const [cle, { x, y, z, ry, v }] of voulus) if (!parkings.has(cle)) parkings.set(cle, poser(type('parking_' + v, () => new THREE.Mesh(geoDe((g) => { // (la rue est du côté des z négatifs)
+      const [L, P] = PARC; g.box(L, 0.002, P, 0x3a3d48); g.box(L + 0.012, 0.0015, P + 0.012, 0xe9e4d8, { z: 0.006 }); for (let k = 0; k <= 5; k++) g.box(0.003, 0.0026, P * 0.62, 0xf0ece4, { x: (k / 5 - 0.5) * (L - 0.004), z: P * 0.18 });
+      for (let k = 0; k < 5; k++) if ((k * 2 + v) % 5 < 3 + (v & 1)) { const q = { x: ((k + 0.5) / 5 - 0.5) * L, z: P * 0.18 }; g.box(0.02, 0.008, 0.04, TEINTES[(k * 2 + v * 3) % 6], { ...q, y: 0.004 }); g.box(0.018, 0.007, 0.02, 0x2f3446, { ...q, y: 0.012 }); }
+    }), B.bodyMat)), matrice(x, y, z, ry)));
   };
   // un quartier bâti ou amélioré sort de terre, comme ceux du moteur (it.born)
   const pousses = new Map(), POUSSE = 0.9, MP = new THREE.Matrix4(), MH = new THREE.Matrix4();
   const pousser = (p, h) => { MP.multiplyMatrices(p.m, MH.makeScale(1, h, 1)); for (const [b, id] of p.parts) b.setMatrixAt(id, MP); for (const o of p.anim) o.visible = h >= 1; };
   let sale = true, enJeu = false, tourner = false, casesMer = new Set(); // (casesMer : les quartiers de bord de mer dont le modèle laisse entrer la mer, voir Terrain.avecMer)
   e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { sale = true; }); let herbe = e.terrain?.season; e.on('frame', () => { if (e.terrain && e.terrain.season !== herbe) { herbe = e.terrain.season; sale = true; } }); e.on('bus', () => { sale = true; }); // (liaisons : la banlieue a changé)
+  /** Un quartier présente à ses routes ses côtés ouverts : s'il le faut, il tourne d'un ou plusieurs côtés. */
+  const seTourner = (it, t) => {
+    if (!t?.ronde || t.eau) return false; const R = it.cell.n.flatMap((v, k) => (v?.road ? [k] : [])), s = Math.round(it.rot / PI3) + 12;
+    const j = [0, 1, 2, 3, 4, 5].find((j) => R.every((k) => t.fin[(k + s + j) % 6] <= ENTREE)); if (!j) return false;
+    it.rot += j * PI3; for (const x of e.vehicles.cars) x.sa = null; return true;
+  };
   function synchroniser() {
     sale = false; let assembles = 0;
     const vus = new Set(), mer = new Set(), aPoser = enJeu ? [...B.items.values()].filter(it => modeleDe(it) && !quartiers.has(it.cell.i)).length : 99;
@@ -252,15 +275,16 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       if (f?.gare) { const a = angleGare(e, it.cell); if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; tourner = true; } }
       if (f?.champs) { const k = it.cell.n.findIndex((v) => v?.road), a = k < 0 ? it.rot : k > 0 ? -k * PI3 : 0; if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; } } // (le chemin de la ferme prolonge la route)
       if (CATALOG[it.type].pont) { const k = axeDuPont(it.cell), a = k > 0 ? -k * PI3 : 0; if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; } }
-      const i = it.cell.i, cle = id + (f?.parNiveau ? it.variant : '') + '|' + it.rot + '|' + etapeDe(it), q = quartiers.get(i); vus.add(i);
+      seTourner(it, quartiers.get(it.cell.i)?.p.t);
+      const i = it.cell.i, cleDe = () => id + (f?.parNiveau ? it.variant : '') + '|' + it.rot + '|' + etapeDe(it), cle = cleDe(), q = quartiers.get(i); vus.add(i);
       if (q?.cle === cle) { q.it = it; continue; }
       if (aPoser < 12 && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
       if (q) retirer(q.p);
-      const nT = types.size, p = poserQuartier(id, it); if (types.size > nT) assembles++; quartiers.set(i, { cle, p, it, fumees: p.fumees }); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
+      const nT = types.size; let p = poserQuartier(id, it); if (types.size > nT) assembles++; if (seTourner(it, p.t)) { retirer(p); p = poserQuartier(id, it); } quartiers.set(i, { cle: cleDe(), p, it, fumees: p.fumees }); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
-    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })));
+    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null, p: quartiers.get(it.cell.i)?.p }))); garer();
     gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && !CATALOG[it.type].nu && (it.variant <= 3 || CATALOG[it.type].merveille)).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
     // la nature et le décor quittent une case bâtie ou traversée par une route, et reviennent quand elle se libère
@@ -370,7 +394,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     for (const S of secteurs.values()) {
       const etat = etatDe(S); if (etat === S.etat) continue;
       S.etat = etat;
-      for (const p of S.poses) for (const [b, id, nv] of p.parts) b.setVisibleAt(id, nv <= etat);
+      for (const p of S.poses) for (const [b, id, nv, masque] of p.parts) b.setVisibleAt(id, nv <= etat && !(masque & p.rues));
     }
     for (const cle in e.vegetation.secteurs) {
       const ms = e.vegetation.secteurs[cle], S = secteurs.get(cle.split('|')[1]), vu = !(S?.veg > 0 && S.etat >= VEG);
@@ -386,7 +410,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       if (sale) { synchroniser(); if (defriche) { defriche = false; e.vegetation.rebuild(); } }
       lod(); gens.update(dt, t);
       for (const [p, ne] of pousses) { const u = (t - ne) / POUSSE, v = u - 1; if (u >= 1 || !p.parts.length) { pousses.delete(p); if (p.parts.length) pousser(p, 1); } else pousser(p, Math.max(0.02, 1 + 2.7 * v ** 3 + 1.7 * v ** 2)); } // (un petit rebond)
-      for (const q of quartiers.values()) for (const f of q.fumees || VIDE) { f.acc += dt * f.rate; while (f.acc >= 1) { f.acc -= 1; e.particles?.emit(f.type, f.pos.x, f.pos.y, f.pos.z); } } // (les cheminées des fusions, comme celles du moteur)
+      for (const q of quartiers.values()) for (const f of q.fumees || VIDE) if (!(f.masque & q.p.rues)) { f.acc += dt * f.rate; while (f.acc >= 1) { f.acc -= 1; e.particles?.emit(f.type, f.pos.x, f.pos.y, f.pos.z); } } // (les cheminées des fusions, comme celles du moteur)
       for (const f of fumerolles) if (!occupee(f.c) && (f.acc += dt * 0.7) >= 1) { f.acc -= 1; e.particles?.emit('smoke', f.pos.x, f.pos.y, f.pos.z); }
       const n = U.uNight.value; cat.kit.nuit(n); lib.nuit(n);
       if (SAISON.v !== saison) { saison = SAISON.v; cat.kit.saison(saison); lib.saison(saison); }

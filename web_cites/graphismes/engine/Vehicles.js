@@ -333,8 +333,8 @@ export class Vehicles {
   /** Entrer dans la case c depuis v, tourner autour de la petite place au bout de l'accès (à r du centre, en décrivant un rond de rayon R) et ressortir. */
   demiTour(c, v, [r, R]) {
     const l = Math.hypot(v.x - c.x, v.z - c.z), nx = (v.x - c.x) / l, nz = (v.z - c.z) / l, o = demiLargeurRoute() / 2, y = c.h + 0.03 - YAUTO, bord = v.road ? Math.max(v.h, c.h) + 0.0165 - YAUTO : Math.max(v.h, c.h) + 0.031 - YAUTO;
-    const m = Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (0.25 + i * 1.5 / 8); return [r + Math.cos(a) * R, -Math.sin(a) * R, y]; });
-    return this.mesure([[0.88, -o, bord], [0.806, -o, y], ...m, [0.806, o, y], [0.88, o, bord]].filter(([d], i, L) => i === 0 || i === L.length - 1 || d < 0.83).map(([d, w, h]) => [c.x + nx * d - nz * w, c.z + nz * d + nx * w, h]));
+    const m = R > 0.1 ? [[R + o, -o, y], ...Array.from({ length: 6 }, (_, i) => { const a = (i + 0.5) * Math.PI / 3, q = (R + o) * 1.1547; return [Math.cos(a) * q, -Math.sin(a) * q, y]; }), [R + o, o, y]] /* (la rue autour d'une place centrale) */ : Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (0.25 + i * 1.5 / 8); return [r + Math.cos(a) * R, -Math.sin(a) * R, y]; });
+    return this.mesure([[0.88, -o, bord], [0.806, -o, y], ...m, [0.806, o, y], [0.88, o, bord]].filter(([d], i, L) => i === 0 || i === L.length - 1 || d < 0.83).flatMap((p, i, L) => { const q = L[i - 1]; if (!q) return [p]; const n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / 0.1); return Array.from({ length: n }, (_, j) => p.map((x, k) => q[k] + (x - q[k]) * (j + 1) / n)); }).map(([d, w, h]) => [c.x + nx * d - nz * w, c.z + nz * d + nx * w, h]));
   }
 
   update(dt, t) {
