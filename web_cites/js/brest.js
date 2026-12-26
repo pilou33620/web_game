@@ -55,7 +55,7 @@ export function ajouterBrest(g) {
 export function completerSauvegarde(texte, carte, S) {
   const m = JSON.parse(texte), n = m.iles?.length ?? 0;
   if (!n) return texte;
-  const neuf = JSON.parse(S.sauver(S.creerMonde(carte, m.joueur, m.alea || 1, { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire })));
+  const neuf = JSON.parse(S.sauver(S.creerMonde(carte, m.joueur, m.alea || 1, { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire, stades: m.stades })));
   for (let k = n; k < carte.iles.length; k++) {
     const ile = neuf.iles[k]; delete ile.dirigeant; m.iles.push(ile); // (son dirigeant : tiré au chargement, comme pour une partie d'avant les dirigeants)
     for (let a = 0; a < k; a++) m.rel[S.cle(a, k)] ??= neuf.rel[S.cle(a, k)] ?? 0;

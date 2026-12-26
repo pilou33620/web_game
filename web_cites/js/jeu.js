@@ -25,7 +25,7 @@ import { ajouterBrest } from './brest.js'; // (la quatorzième île)
 import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js'; // (les fleuves et la mer dans les centres-villes)
 import { corrigerJournal, retirerSpecialites } from './regles.js'; // (les règles propres à ce jeu, en place dès l'import)
 import { installerModeles, lignesDeTram } from '../graphismes/modeles/index.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles ; les trams des quartiers de transports)
-import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, signe } from './commun.js';
+import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_LUMIERE, CLE_STYLE, CLE_TUTO, COULEURS, CYCLE_JOUR, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, signe } from './commun.js';
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
@@ -34,16 +34,28 @@ import { camionsVus, elargir, installerSuivi, vueFerry, vueLigne } from './trans
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
 import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
+import { annoncer, nomEtape, progres } from './etapes.js';
 import { jouerGrand, pastilleGrand } from './idees.js';
 addEventListener('error', (ev) => { // une erreur avant la fin du chargement : le dire, au lieu de rester sur « Préparation de l'archipel »
   const c = $('#chargement'); if (!c) return; c.style.flexDirection = 'column'; c.style.gap = '12px'; c.style.textAlign = 'center';
   c.innerHTML = `Le chargement a échoué : ${esc(ev.message || 'erreur inconnue')}<br><button id="chargementReessayer">Réessayer avec des graphismes plus légers</button>`;
   $('#chargementReessayer').onclick = () => location.reload();
 });
-/** L'horloge unique : l'heure de la journée en cours (0-24), d'après l'avancement du mois. */
-const heure = () => acc / DUREE_MOIS * 24;
-/** La date de la barre : le mois et l'heure de l'horloge, par dix minutes. */
-const dateHeure = () => { const h = heure(); return `📅 ${dateTxt(m.mois)} · 🕐 ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`; };
+// ── Le temps : la date avance jour par jour avec le mois ; le jour et la nuit ont leur propre horloge, bien plus lente ──
+const dateJour = () => `📅 ${1 + Math.floor(acc / DUREE_MOIS * new Date(2030 + Math.floor(m.mois / 12), m.mois % 12 + 1, 0).getDate())} ${dateTxt(m.mois)}`;
+let horloge = CYCLE_JOUR * 0.22, lumiere = localStorage.getItem(CLE_LUMIERE) || 'auto', heureVue = 10; // (lumiere : 'auto', toujours 'jour' ou toujours 'nuit')
+/** L'heure de la lumière du moteur (lever à 6 h, coucher à 18 h) : la nuit dure un quart du cycle, un peu moins l'été, un peu plus l'hiver. */
+function heureLumiere() {
+  if (!m?.banc && lumiere !== 'auto') return lumiere === 'jour' ? 11 : 0;
+  const jour = 0.75 + 0.06 * Math.cos(2 * Math.PI * (m.mois % 12 + acc / DUREE_MOIS - 5.67) / 12), p = horloge / CYCLE_JOUR % 1;
+  const u = 2 * p / jour - 1; // (l'aube et le couchant passent vite, la pleine lumière dure)
+  return p < jour ? 12 + 6 * Math.sign(u) * Math.abs(u) ** 1.5 : (18 + 12 * (p - jour) / (1 - jour)) % 24;
+}
+/** La météo du moment à l'écran et dans la barre : averses et éclaircies se suivent au fil du mois (S.cielA). */
+function majCiel() {
+  const t = S.cielA(m, acc / DUREE_MOIS); if (e.weather.current !== t) e.weather.set(t);
+  const el = $('#meteoTxt'), x = (METEO[t] || '☀️').split(' ')[0]; if (el.textContent !== x) el.textContent = x;
+}
 
 // ── Le moteur ────────────────────────────────────────────────
 const grid = carteArchipel({ terrasses: true });
@@ -52,7 +64,7 @@ const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { qual
 window.hexa = e; raccorderEaux(e);
 const carte = S.carteDepuisGrille(grid, ILES);
 installerModeles(e, ILES, { graine: 'archipel' });
-e.ambiance.setHour(10); e.ambiance.speed = 0;
+e.ambiance.setHour(10); e.ambiance.speed = 0; e.ambiance.clairDeLune = 1; // (la nuit, on voit encore la ville pour jouer)
 const bulleCam = e.rig.bulle(); // bulle d'orientation à gauche du panneau (--sr) : glisser pour incliner, toucher pour la vue de dessus
 
 // le curseur : le contour de la case visée
@@ -105,7 +117,7 @@ function synchroniser() {
   const Vi = e.ville, vus = new Set();
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
-      const cell = grid.cells[q.c]; vus.add(q.c);
+      const cell = grid.cells[q.c]; vus.add(q.c); if (q.type === 'centre') e.modeles.etape(cell, q.rang || 0);
       Vi.poser(cell, q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: TYPES[q.type].merveille ? etatVu(q) : q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
@@ -121,7 +133,7 @@ function synchroniser() {
   if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
   else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) Ve.group.remove(c.g); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
   // la météo, la pollution et le vent, les ferries : l'état du mois (pas à chaque image)
-  if (e.weather.current !== m.meteo) e.weather.set(m.meteo);
+  majCiel();
   const saison = S.SAISONS.indexOf(S.saison(m.mois % 12)); if (SAISON.v !== saison) setSaison(e, saison); // (quatre fois par an, et au chargement : feuillage, champs, terrain, décor des routes)
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b]), vueFerry(m.iles[a], m.iles[b])]), k = JSON.stringify(f);
@@ -156,7 +168,7 @@ function demarrer(monde) {
   document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); disposer();
   for (const o of $('#sCalque').options) if (o.value === 'defenses') o.hidden = !m.militaire;
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
-  acc = DUREE_MOIS / 3; // (on commence à 8 h du matin)
+  acc = 0; horloge = CYCLE_JOUR * 0.22; heureVue = 10; // (on commence le matin)
   creerNoms(); majTout(); vitesse = 1; majVitesse();
 }
 let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
@@ -174,8 +186,9 @@ function moisSuivant() {
     if (m.mois >= m.fin) podium();
     return;
   }
-  for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) message(x.texte, x.genre);
-  for (const q of j.quartiers.filter(q => q.etat === 'actif' && niv.has(q.c) && q.niveau > niv.get(q.c)).slice(0, 2)) // (deux au plus par mois)
+  const etape = m.evenements.find(x => x.type === 'stade' && x.ile === j.id); if (etape) annoncer(etape.stade);
+  for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) if (!etape || !x.texte.startsWith('🎉')) message(x.texte, x.genre); // (l'étape a déjà sa carte)
+  for (const q of j.quartiers.filter(q => q.etat === 'actif' && !q.rang && niv.has(q.c) && q.niveau > niv.get(q.c)).slice(0, 2)) // (deux au plus par mois)
     postale(apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), j.nom), `${icone(q.type)} ${TYPES[q.type].nom} : niveau ${q.niveau} !`);
   for (const f of acheveesCeMois()) if (f.ile === j.id) { // (la vôtre : une carte postale, la caméra y va, sans fiche par-dessus)
     const c = grid.cells[f.c]; postale(apercu(f.type), `✨ ${TYPES[f.type].nom} est à vous !`); e.rig.focus(c.x, c.z, 7); e.rig.goalTilt = 0.6; fermerFiche();
@@ -205,12 +218,11 @@ function jouerCatastrophes() {
   if (noyes.length) K.vague(noyes);
 }
 /** La fête du mois au centre-ville (P.FETES) et l'hôpital de campagne d'une épidémie : chez le joueur, et sur l'île que regarde la caméra. */
-const HEURE = { carnaval: 0.38, musique: 0.75 }; // (à quel moment du mois, qui dure un jour : le défilé le matin, le concert le soir ; les autres dès minuit)
 function jouerFetes() {
   const T = e.rig.target, mois = DUREE_MOIS / Math.max(1, vitesse), loin = (i) => { const c = grid.cells[i.quartiers[0].c]; return Math.hypot(c.x - T.x, c.z - T.z); };
   for (const i of new Set([j, m.iles.reduce((a, b) => (loin(b) < loin(a) ? b : a))])) {
     if (!i) continue; const f = P.FETES[m.mois % 12]?.[0], q = (type) => i.quartiers.find(q => q.type === type && q.etat === 'actif'), c = q('centre'), h = q('hopital');
-    if (c && i.evts[f]) e.quartiersVie.evenement(f, grid.cells[c.c], { delai: (HEURE[f] || 0) * mois, ...(f === 'noel' && { duree: mois }) });
+    if (c && i.evts[f]) e.quartiersVie.evenement(f, grid.cells[c.c], { ...(f === 'noel' && { duree: mois }) });
     if (h && i.epidemie?.taux) e.quartiersVie.evenement('epidemie', grid.cells[h.c], { duree: mois + 1 });
     jouerGrand(i, mois); // idees
   }
@@ -248,17 +260,24 @@ function podium() {
   ${m.militaire ? `<p class="doux">${m.annales.guerres} guerre${m.annales.guerres > 1 ? 's' : ''}, ${m.annales.conquetes} quartier${m.annales.conquetes > 1 ? 's' : ''} conquis, ${m.annales.repoussees} attaque${m.annales.repoussees > 1 ? 's' : ''} de pirates ou d’envahisseurs repoussée${m.annales.repoussees > 1 ? 's' : ''}.</p>` : ''}
   <p><button id="pAccueil">🏠 Accueil</button> <button id="pRelancer" class="on">🔁 Relancer (nouvelle graine)</button></p>`);
   $('#pAccueil').onclick = () => { m = null; location.reload(); };
-  $('#pRelancer').onclick = () => regarder(graineDe(''), { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire }, m.fin);
+  $('#pRelancer').onclick = () => regarder(graineDe(''), { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire, stades: m.stades }, m.fin);
 }
 
 e.on('frame', (dt) => {
-  if (m) { const d = dateHeure(), el = $('#pDate'); if (el.textContent !== d) el.textContent = d; e.ambiance.setHour(S.lumiere(heure(), m.mois % 12 + acc / DUREE_MOIS)); } // (la lumière suit l'horloge)
+  if (m) {
+    const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) el.textContent = d; majCiel();
+    heureVue += (((heureLumiere() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); e.ambiance.setHour(heureVue); // (en douceur quand on change de mode)
+  }
   if (!m || !vitesse) return;
-  acc += Math.min(dt, 0.25) * vitesse;
+  const pas = Math.min(dt, 0.25) * vitesse; acc += pas; horloge += pas;
   if (acc >= DUREE_MOIS) { acc = 0; moisSuivant(); }
 });
-function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); } // (la lumière suit l'horloge du jeu : voir e.on('frame'))
+function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); }
 for (const b of document.querySelectorAll('#barre [data-v]')) b.onclick = () => { vitesse = Number(b.dataset.v); majVitesse(); };
+const LUMIERES = { auto: ['🌗', 'Jour et nuit : ils alternent'], jour: ['☀️', 'Toujours le jour'], nuit: ['🌙', 'Toujours la nuit'] };
+function majLumiere() { const [i, t] = LUMIERES[lumiere] || LUMIERES[lumiere = 'auto'], b = $('#bLumiere'); b.textContent = i; b.title = t + ' (touchez pour changer)'; b.setAttribute('aria-label', t); }
+$('#bLumiere').onclick = () => { const L = Object.keys(LUMIERES); lumiere = L[(L.indexOf(lumiere) + 1) % 3]; majLumiere(); message(LUMIERES[lumiere][1]); try { localStorage.setItem(CLE_LUMIERE, lumiere); } catch { /* stockage plein */ } };
+majLumiere();
 
 // ── Les noms des îles ────────────────────────────────────────
 const noms = [];
@@ -407,17 +426,17 @@ function majPalette() {
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
     h += `<h3>${titre}</h3>`; if (cat === 'merveilles') { h += paletteMerveilles(outil.type); if (TYPES[outil.type]?.merveille) desc = descMerveille(outil.type); continue; }
     for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat) {
-      const verrou = T.tech && !j.techs.includes(T.tech), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
-      const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${T.fertile ? ' Sur terre fertile (calque « Fertilité »).' : ''}${verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
-      h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${verrou || fait ? 'disabled' : ''} title="${esc(titreB)}"><i>${verrou ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${trop ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
+      const attend = S.verrou(j, k), verrou = attend || (T.tech && !j.techs.includes(T.tech)), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
+      const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${T.fertile ? ' Sur terre fertile (calque « Fertilité »).' : ''}${attend ? ` ${attend}.` : verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
+      h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${verrou || fait ? 'disabled' : ''} title="${esc(titreB)}"><i>${verrou ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${trop && !attend ? 'mal' : ''}">${attend ? `👥 ${fmt(S.STADES[S.stadeDe(k) - 1].pop)}` : fmt(T.cout)}</b></button>`;
       if (outil.type === k) { desc = titreB; vue = imgApercu(apercu(k, 1, [], j.nom), 'apercu', T.nom); }
     }
   }
   if (m.militaire) { // militaire : la base, le camp et les défenses
     const fait = !!S.baseDe(j); h += '<h3>⚔️ Défense</h3>';
     for (const [k, T] of Object.entries(TYPES)) if (T.militaire) {
-      const bati = j.quartiers.some(q => q.type === k), titre = `${T.desc}${bati ? ' Déjà bâti.' : ''}`;
-      h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${bati || (k === 'camp' && !fait) ? 'disabled' : ''} title="${esc(titre)}"><i>${icone(k)}</i><span>${esc(T.nom)}</span><b class="${j.tresor < T.cout ? 'mal' : ''}">${fmt(T.cout)}</b></button>`;
+      const bati = j.quartiers.some(q => q.type === k), attend = S.verrou(j, k), titre = `${T.desc}${bati ? ' Déjà bâti.' : ''}${attend ? ` ${attend}.` : ''}`;
+      h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${bati || attend || (k === 'camp' && !fait) ? 'disabled' : ''} title="${esc(titre)}"><i>${attend ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${j.tresor < T.cout && !attend ? 'mal' : ''}">${attend ? `👥 ${fmt(S.STADES[S.stadeDe(k) - 1].pop)}` : fmt(T.cout)}</b></button>`;
       if (outil.type === k) { desc = titre; vue = imgApercu(apercu(k, 1, [], j.nom), 'apercu', T.nom); }
     }
     for (const [k, D] of Object.entries(S.DEFENSES)) {
@@ -451,13 +470,14 @@ function poserTrains(lignes, trams, bus, vT = [], vR = [], vB = []) { // (vT, vR
 
 // ── La barre du haut ─────────────────────────────────────────
 function majBarre() {
-  if (!j) { $('#pIle').innerHTML = `👀 Les IA jouent · podium en ${dateTxt(m.fin)}`; $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round((m.vent?.force || 0) * 100) + ' %'; return; }
+  if (!j) { $('#pIle').innerHTML = `👀 Les IA jouent · podium en ${dateTxt(m.fin)}`; $('#forceVent').textContent = Math.round((m.vent?.force || 0) * 100) + ' %'; return; }
   const r = j.ratio, t = j._t, F = j.finances, solde = Object.values(F).reduce((s, x) => s + (x || 0), 0);
   const pill = (id, html, mal, moyen) => { const el = $(id); el.innerHTML = html; el.className = 'pill' + (mal ? ' mal' : moyen ? ' moyen' : ''); };
   pill('#pIle', `🏝️ ${esc(j.nom)}`);
-  pill('#pDate', dateHeure());
+  pill('#pDate', dateJour());
   pill('#pTresor', `💰 ${fmt(j.tresor)} € <small>${signe(solde)}</small>`, j.tresor < 0, solde < 0);
-  pill('#pPop', `👥 ${fmt(j.pop)}`);
+  pill('#pPop', `👥 ${fmt(j.pop)}${j.stade ? ` <small>${nomEtape(j)}</small>` : ''}`); $('#pPop').style.setProperty('--p', `${Math.round((progres(j) ?? 0) * 100)}%`);
+  $('#pPop').title = !j.stade ? 'Habitants' : `Habitants · étape ${j.stade} sur ${S.STADES.length} : ${nomEtape(j)}${S.STADES[j.stade] ? `, ${S.STADES[j.stade].nom} à ${fmt(S.STADES[j.stade].pop)} habitants` : ''} (onglet Ville)`;
   pill('#pBonheur', `${j.bonheur >= 70 ? '😄' : j.bonheur >= 45 ? '🙂' : j.bonheur >= 25 ? '😟' : '😡'} ${Math.round(j.bonheur)}`, j.bonheur < 30, j.bonheur < 50);
   for (const [id, res] of [['#pElec', 'elec'], ['#pEau', 'eau'], ['#pDechets', 'dechets']]) { const b = j.bilan[res]; pill(id, `${RES[res].icone} ${fmt(b.prod + b.imp)}/${fmt(b.conso + b.exp)}`, r[res] < 1, r[res] < 1.1); }
   pill('#pTrafic', `🚗 ${Math.round(t.congestion * 100)} %`, t.congestion > 1.1, t.congestion > 0.9);
@@ -466,7 +486,7 @@ function majBarre() {
   // la météo et le vent (la flèche tourne avec la caméra, voir la boucle des noms)
   const v = m.vent || { angle: 0, force: 0 }, d = VENTS[Math.round(((v.angle + Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8];
   $('#pMeteo').title = `${(METEO[m.meteo] || '').slice(3)} · vent ${d}, force ${Math.round(v.force * 100)} % : il pousse les fumées et la pollution de l’air${j._meteo.textes.map(x => '\n' + x).join('')}`;
-  $('#meteoTxt').textContent = (METEO[m.meteo] || '☀️').split(' ')[0]; $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
+  $('#forceVent').textContent = Math.round(v.force * 100) + ' %';
   // les alertes et les événements en cours
   const EV = { canicule: '🥵 Canicule', greve: '✊ Grève', manif: '📢 Manifestation', fete: '🎆 Fête nationale', noel: '🎄 Marché de Noël', carnaval: '🎭 Carnaval', musique: '🎵 Fête de la musique', match: '⚽ Match', scandale: '📰 Scandale', opposition: '📣 Opposition', victoire: '🎖️ Victoire', defaite: '💔 Défaite' }; // (la guerre : pastille à part)
   $('#pAlertes').innerHTML = m.alertes.filter(a => a.iles.includes(j.id)).map(a => `<span class="pill mal" title="${ALERTE(a)[1]}">⚠️ ${ALERTE(a)[0]} dans ${a.mois - m.mois} mois</span>`).join('')
@@ -620,7 +640,8 @@ async function testerPerformances() {
   $('#bPasser').onclick = () => location.reload(); // premier lancement : Haute, déjà enregistré ; depuis le menu : les réglages restent
   // la ville : des quartiers au niveau 3 sur toutes les cases constructibles à 7 cases du centre de la plus grande île, une route sur cinq
   const k = carte.iles.reduce((b, v, i) => (v.cases.length > carte.iles[b].cases.length ? i : b), 0), C = carte.cases;
-  m = S.creerMonde(carte, k, 1); m.banc = true; m.meteo = 'nuageux'; j = m.iles[k]; vitesse = 0; acc = DUREE_MOIS * 16 / 24;
+  m = S.creerMonde(carte, k, 1); m.banc = true; m.meteo = 'nuageux'; j = m.iles[k]; vitesse = 0; acc = 0; horloge = CYCLE_JOUR * 0.62; // (la fin d'après-midi)
+ 
   const centre = C[j.quartiers[0].c], TY = ['residentiel', 'commerce', 'residentiel', 'industrie', 'residentiel', 'commerce', 'campus', 'tourisme', 'hopital', 'parc'];
   carte.iles[k].cases.map(c => C[c]).filter(c => c.sol && c.i !== centre.i && S.dist(c, centre) <= 7).forEach((c, n) => {
     if (n % 5 === 4) j.routes.push(c.i); else j.quartiers.push({ type: TY[n % TY.length], c: c.i, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0 });

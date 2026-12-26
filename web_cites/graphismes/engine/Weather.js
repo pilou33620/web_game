@@ -32,15 +32,15 @@ function fallMaterial(kind) {
   const isPts = kind !== 'line';
   return new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(1, 1, 1) }, uOpacity: { value: 0 }, uScale: { value: 500 }, uSize: { value: 0.07 } }]),
-    vertexShader: `uniform float uScale, uSize;
+    vertexShader: `uniform float uScale, uSize; varying float vA;
       #include <fog_pars_vertex>
-      void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+      void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; vA = ${isPts ? '1.0' : 'float(1 - gl_VertexID % 2)'}; // (un trait s'efface vers le haut)
         ${isPts ? 'gl_PointSize = clamp(uSize * uScale / -mvPosition.z, 1.5, 14.0);' : ''}
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uOpacity;
+    fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying float vA;
       #include <fog_pars_fragment>
-      void main(){ float a = uOpacity;
+      void main(){ float a = uOpacity * vA;
         ${isPts ? 'float d = length(gl_PointCoord - 0.5); a *= smoothstep(0.5, 0.2, d);' : ''}
         if (a < 0.01) discard;
         gl_FragColor = vec4(uColor, a);
@@ -238,7 +238,7 @@ export class Weather {
         const sx = R.seed[i * 3], sz = R.seed[i * 3 + 2];
         const y = wrap(R.seed[i * 3 + 1] * H - t * sp * (0.9 + sx * 0.2), H);
         const x = cx + wrap(sx * L2 + (H - y) * wx * slant / sp, L2) - B, z = cz + wrap(sz * L2 + (H - y) * wz * slant / sp, L2) - B;
-        const L = 0.45;
+        const L = 0.34;
         R.pos.set([x, y, z, x - wx * slant / sp * L, y + L, z - wz * slant / sp * L], i * 6);
       }
       R.done();

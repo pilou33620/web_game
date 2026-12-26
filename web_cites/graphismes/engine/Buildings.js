@@ -576,8 +576,10 @@ const BOCAGE = new Set(['grass', 'meadow', 'savanna', 'swamp']); // les sols où
  *  des paires de couleurs (lanières alternées), pour le bocage du décor des routes et le quartier agricole (Agricole.js). */
 export const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xe8e04a, 0x9fd35a], [0x8a6a3a, 0x9fd35a]],
   [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]];
+/** Une ferme moderne : la campagne, pas de lotissement contre ses champs. */
+export const champs = (c) => { const d = CATALOG[c.building?.type]; return d?.quartier === 'agricole' && d.epoque === 'moderne'; };
 const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
-  && c.n.some(v => quartierVoisin(c, v) && CATALOG[v.building.type].epoque && !CATALOG[v.building.type].nu && (v.building.variant === 1 || v.building.variant === 2));
+  && c.n.some(v => quartierVoisin(c, v) && !champs(v) && CATALOG[v.building.type].epoque && !CATALOG[v.building.type].nu && (v.building.variant === 1 || v.building.variant === 2));
 
 const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
 const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 cm) : à la mesure des rues fines, la tête au-dessus de la voie

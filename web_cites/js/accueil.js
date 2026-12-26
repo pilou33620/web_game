@@ -22,7 +22,7 @@ function majSauvegardes() { $('#mSauvegardes').innerHTML = sauvegardesHtml(!!j);
 function clicSauvegarde(ev) {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.sauver) { if (localStorage.getItem(b.dataset.sauver) && !confirm('Écraser cette sauvegarde ?')) return; try { localStorage.setItem(b.dataset.sauver, S.sauver(m)); message('Partie sauvegardée', 'bon'); } catch { message('Stockage plein : supprimez une sauvegarde', 'mal'); } }
-  else if (b.dataset.charger) { const x = localStorage.getItem(b.dataset.charger); if (x && (!m || confirm('Charger cette sauvegarde ? Ce qui n’est pas sauvegardé sera perdu.'))) try { demarrer(S.charger(completerSauvegarde(x, carte, S), carte)); } catch { message('Sauvegarde illisible', 'mal'); } return; }
+  else if (b.dataset.charger) { const x = localStorage.getItem(b.dataset.charger); if (x && (!m || confirm('Charger cette sauvegarde ? Ce qui n’est pas sauvegardé sera perdu.'))) try { demarrer(S.charger(completerSauvegarde(x, carte, S), carte, { stades: true })); } catch { message('Sauvegarde illisible', 'mal'); } return; }
   else if (b.dataset.supprimer && confirm('Supprimer cette sauvegarde ?')) localStorage.removeItem(b.dataset.supprimer);
   majSauvegardes();
 }
@@ -37,7 +37,7 @@ const diffTxt = (k) => { const R = REGLAGES[k] || REGLAGES.normal, D = S.DIFFICU
   return `Vous : ${fmt(D.tresor)} € au départ. Les IA, sans aucun bonus caché : hasard ±${Math.round(R.hasard * 100)} % sur leurs choix, prévision sur ${R.horizon} mois, ${ACTIONS_TXT[k] || ''}, agressivité ×${R.agressivite.toLocaleString('fr-FR')}, ${R.adaptation ? `adaptation aux voisins${R.adaptation > 1 ? ' ×' + R.adaptation.toLocaleString('fr-FR') : ''}` : 'sans adaptation aux voisins'}${R.pause ? `, un mois de pause sur ${R.pause}` : ''}.`; };
 function accueil() {
   const sauve = localStorage.getItem(CLE);
-  if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => { try { demarrer(S.charger(completerSauvegarde(sauve, carte, S), carte)); } catch { message('Sauvegarde illisible', 'mal'); } }; }
+  if (sauve && resume(CLE)) { $('#reprendre').innerHTML = `<p><button id="bReprendre" class="on">▶ Reprendre la partie : ${esc(resume(CLE))}</button></p>`; $('#bReprendre').onclick = () => { try { demarrer(S.charger(completerSauvegarde(sauve, carte, S), carte, { stades: true })); } catch { message('Sauvegarde illisible', 'mal'); } }; }
   else if (sauve) message('Sauvegarde automatique illisible', 'mal'); // (gardée telle quelle : la prochaine partie la remplacera)
   majSauvegardes();
   $('#aDifficulte').innerHTML = Object.entries(S.DIFFICULTES).map(([k, D]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${D.nom} (${fmt(D.tresor)} € au départ)</option>`).join('');
@@ -49,16 +49,16 @@ function accueil() {
   }).join('');
   $('#choixIles').onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b || (resume(CLE) && !confirm('Une partie est en cours : la remplacer ?'))) return;
-    const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked });
+    const graine = graineDe($('#aGraine').value.trim()), monde = S.creerMonde(carte, Number(b.dataset.ile), graine, { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked, stades: $('#aEtapes').checked });
     monde.graine = graine; demarrer(monde);
   };
   const premier = !localStorage.getItem(CLE_TUTO) && !sauve; $('#aTuto').classList.toggle('on', premier); // (première visite : le tutoriel en avant)
   $('#aTuto').onclick = () => {
     if (resume(CLE) && !confirm('Une partie est en cours : la remplacer par le tutoriel ?')) return;
     const ile = carte.iles.findIndex(v => v.nom === 'Bordeaux'), graine = graineDe('tutoriel');
-    const monde = S.creerMonde(carte, ile, graine, { difficulte: 'facile', catastrophes: 'aucune', militaire: false }); monde.graine = graine; demarrer(monde); tuto.lancer();
+    const monde = S.creerMonde(carte, ile, graine, { difficulte: 'facile', catastrophes: 'aucune', militaire: false, stades: true }); monde.graine = graine; demarrer(monde); tuto.lancer();
   };
-  $('#aSpectateur').onclick = () => regarder(graineDe($('#aGraine').value.trim()), { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked }, 12 * Number($('#aDuree').value));
+  $('#aSpectateur').onclick = () => regarder(graineDe($('#aGraine').value.trim()), { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked, stades: $('#aEtapes').checked }, 12 * Number($('#aDuree').value));
   $('#accueil').classList.add('on');
   const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
 }

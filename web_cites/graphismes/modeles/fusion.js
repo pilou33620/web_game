@@ -244,15 +244,14 @@ function vedette(E,M,bases,cfg={},second=null){
 const morceauxDe=(L)=>L.flatMap(({geo,cle})=>morceaux(geo,cle));
 
 // ── Les réglages, par modèle ──
-const SECTEURS=new Set(['industrie','agricole','energie','dessalement','epuration']);
+const SECTEURS=new Set(['industrie','energie','dessalement','epuration']);
 function reglage(id){
   const f=id.split('_')[0];
-  if(!/_n\d$/.test(id)) return {vedette:true,...(id==='agricole_irrigation'&&{bassin:true}),...(f==='residentiel'&&{ordinaires:9}),...(id==='residentiel_social'&&{rayon:0.26,max:0.9,min:0.5}),...(/ecoquartier|agricole_bio/.test(id)&&{panneaux:true,gazon:true}),...(id==='energie_solaire'&&{seul:true})};
+  if(!/_n\d$/.test(id)) return {vedette:true,...(f==='residentiel'&&{ordinaires:9}),...(id==='residentiel_social'&&{rayon:0.26,max:0.9,min:0.5}),...(/ecoquartier/.test(id)&&{panneaux:true,gazon:true}),...(id==='energie_solaire'&&{seul:true})};
   if(f==='aqueduc') return {mode:'secteurs',coeur:true};
   if(f==='residentiel') return {mode:'secteurs',friches:true,arbres:14};
   if(f==='commerce') return {mode:'secteurs'};
   if(id==='dessalement_n1') return {mode:'secteurs',force:1,hautes:true,avec:b=>Math.hypot(b.x-0.08,b.z-0.22)<0.17,filtreE:b=>!(b.x>-0.29&&b.x<0.05&&b.z>-0.12&&b.z<0.285)}; // (les membranes du modèle entières, à la place de celles du moteur)
-  if(id==='agricole_n3') return {mode:'secteurs',force:1,hautes:true,tolP:0.06};
   if(SECTEURS.has(f)) return {mode:'secteurs',force:1,hautes:true,...(id==='industrie_n3'&&{sansEolienne:true})};
   if(f==='port') return {mode:'phare',souder:true};
   return {mode:'phare'};

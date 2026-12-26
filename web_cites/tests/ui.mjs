@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -35,6 +35,29 @@ const OUTILS = () => {
   };
   window.libre = (ile, filtre = () => true) => { const { monde: m, S } = window.cites, C = m.carte.cases; for (const q of [...ile.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === ile.id && C[n].sol && !S.quartierEn(m, n) && filtre(C[n])) return n; };
 };
+
+// ── Les étapes de la ville (cadenas, annonce, prime), la date jour par jour, le bouton du jour et de la nuit, une averse en cours de mois
+if (joue('etapes')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
+  await p.evaluate(() => { localStorage.removeItem('web_cites:lumiere'); document.querySelector('#aCatastrophes').value = 'aucune'; document.querySelector('#aGraine').value = '5'; document.querySelector('#choixIles button:nth-child(9)').click(); document.querySelector('#barre [data-v="0"]').click(); });
+  await p.waitForTimeout(1500); const heure = () => p.evaluate(() => hexa.ambiance.hour), bouton = (t) => p.evaluate((t) => { const b = document.querySelector('#bLumiere'); b.click(); return b.textContent === t; }, t);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), B = (k) => $(`#palette [data-type="${k}"]`), o = {}, tresor = j.tresor;
+    o.depart = j.stade === 1 && /Hameau/.test($('#pPop').textContent) && B('port').disabled && B('port').textContent.includes('🔒') && /Village/.test(B('port').title) && !B('energie').disabled;
+    o.date = /^📅 1 janvier 2030$/.test($('#pDate').textContent);
+    $('#onglets [data-onglet="ville"]').click(); o.carte = /étape 1 sur 7/.test($('#etape').textContent) && !!$('#etape progress');
+    j.pop = 1900; window.cites.moisSuivant(); const a = $('#annonce');
+    o.annonce = j.stade === 2 && /devient un village/.test(a.textContent) && /Port/.test(a.textContent) && a.getBoundingClientRect().top >= $('#barre').getBoundingClientRect().bottom; o.prime = j.tresor > tresor + 4000 && !B('port').disabled;
+    $('#onglets [data-onglet="budget"]').click(); o.budget = /Prime d’étape/.test($('#contenu').textContent);
+    a.querySelector('[data-fermer]').click(); o.fermee = !$('#annonce'); return o;
+  });
+  await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/etapes.png` });
+  o.jour = await bouton('☀️') && await p.waitForFunction(() => Math.abs(hexa.ambiance.hour - 11) < 0.3).then(() => true, () => false);
+  o.nuit = await bouton('🌙') && await p.waitForFunction(() => Math.min(hexa.ambiance.hour, 24 - hexa.ambiance.hour) < 0.3).then(() => true, () => false);
+  await p.evaluate(() => { const m = window.cites.monde; m.ciel = { cle: `${m.mois}|${m.meteo}`, parts: [['pluie', 1]] }; }); o.averse = await p.waitForFunction(() => hexa.weather.current === 'pluie' && document.querySelector('#meteoTxt').textContent === '🌧️').then(() => true, () => false);
+  for (const [k, v] of Object.entries(o)) ok(v, `étapes : ${k} ${JSON.stringify(o)} ${await heure()}`);
+  await p.context().close();
+}
 
 // ── Les IA des îles : le conseiller (3 conseils, choix du style), l'onglet Commerce (dirigeant, agenda), le panneau « ce que pense l'île »,
 // le spectateur (dirigeants au classement). Vaut avec ou sans les IA de décision (replis : besoins, agenda du dirigeant).
@@ -117,7 +140,7 @@ let merveilles;
 if (joue('merveilles')) {
   const p = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
   await p.evaluate(OUTILS);
-  await p.evaluate(() => { document.querySelector('#aGraine').value = '77'; [...document.querySelectorAll('#choixIles button')].find(x => /Montpellier/.test(x.textContent)).click(); });
+  await p.evaluate(() => { document.querySelector('#aEtapes').checked = false; document.querySelector('#aGraine').value = '77'; [...document.querySelectorAll('#choixIles button')].find(x => /Montpellier/.test(x.textContent)).click(); });
   await p.waitForTimeout(1500);
   const r = await p.evaluate(() => {
     const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), o = {}, q = () => S.merveilleDe(j()), etat = () => hexa.ville.quartier(hexa.grid.cells[q().c]);
@@ -159,7 +182,7 @@ if (joue('militaire')) {
   await p.evaluate(OUTILS);
   const accueil = await p.evaluate(() => { const c = document.querySelector('#aMilitaire'); c.checked = true; return !!c && /Mode militaire/.test(c.parentElement.textContent); });
   await p.screenshot({ path: `${out}/militaire-accueil.png` });
-  await p.evaluate(() => { document.querySelector('#aGraine').value = '4242'; document.querySelector('#choixIles button:nth-child(9)').click(); });
+  await p.evaluate(() => { document.querySelector('#aEtapes').checked = false; document.querySelector('#aGraine').value = '4242'; document.querySelector('#choixIles button:nth-child(9)').click(); });
   await p.waitForTimeout(1500);
   const r = await p.evaluate(async () => {
     const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), o = {};
@@ -364,7 +387,7 @@ if (!joue('bureau')) {
 // ── Bureau ───────────────────────────────────────────────────
 const p = await ouvrir({ viewport: { width: 1440, height: 860 } });
 await p.evaluate(OUTILS);
-await p.evaluate(() => { localStorage.removeItem('web_cites:conseiller'); document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aCatastrophes').value = 'frequentes'; document.querySelector('#aGraine').value = '12345'; document.querySelector('#choixIles button:nth-child(9)').click(); });
+await p.evaluate(() => { localStorage.removeItem('web_cites:conseiller'); document.querySelector('#aEtapes').checked = false; document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aCatastrophes').value = 'frequentes'; document.querySelector('#aGraine').value = '12345'; document.querySelector('#choixIles button:nth-child(9)').click(); });
 await p.waitForTimeout(1500);
 const debut = await p.evaluate(() => { const m = window.cites.monde, j = m.iles[m.joueur]; return { diff: m.difficulte, cata: m.catastrophes, graine: m.graine, tresor: j.tresor, conseil: document.querySelector('#conseil.on #conseilTxt')?.textContent || '' }; });
 ok(debut.diff === 'difficile' && debut.graine === 12345 && debut.tresor === 20000, 'accueil : difficulté et graine ' + JSON.stringify(debut));
@@ -436,7 +459,7 @@ const gestion = await p.evaluate(async () => {
   $('#palette [data-outil="inspecter"]').click(); taper(fe); r.ficheFerme = /Récolte du mois/.test($('#fiche').textContent);
   // météo : celle de la simulation, chaque mois
   r.meteo = [];
-  for (let k = 0; k < 4; k++) { window.cites.moisSuivant(); r.meteo.push(hexa.weather.current === M().meteo); }
+  for (let k = 0; k < 4; k++) { window.cites.moisSuivant(); r.meteo.push(hexa.weather.current === S.cielA(M(), 0)); } // (la météo du début du mois)
   r.meteo = r.meteo.every(Boolean) && $('#meteoTxt').textContent.length > 0;
   return r;
 });

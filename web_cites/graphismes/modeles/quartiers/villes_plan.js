@@ -43,7 +43,7 @@ const lisser = (P, W) => {
 };
 
 /** La part d'un polygone convexe où x·a + z·c ≤ lim. */
-const demi = (P, a, c, lim) => {
+export const demi = (P, a, c, lim) => {
   const q = [];
   for (let i = 0; i < P.length; i++) {
     const A = P[i], B = P[(i + 1) % P.length], u = A[0] * a + A[1] * c - lim, v = B[0] * a + B[1] * c - lim;
@@ -118,10 +118,14 @@ export function createPlan(kit, makeLocal) {
   /**
    * Un centre-ville. dessin(v) reçoit le plan v et y pose, dans l'ordre : eau, rues, ponts, lieux, puis v.remplir.
    * sol : la teinte du pavé. terre : pour une ville côtière, les polygones convexes de son sol (le reste est la mer ; opts.mer false : celle du jeu).
+   * champs : une ferme : de l'herbe jusqu'au bord, ni rue ni place des fêtes.
+   * stades : { coeur: [x, z], lieux: [noms de l'étape 1, …, de l'étape 7] } ; opts.etape (1 à 7 ; 7 : la ville entière) : le bourg grandit autour de son cœur, l'herbe recule.
    * nu : ni dalle ni rue, le sol du jeu (une merveille sur sa rivière).
    * rue : une rue en anneau autour de l'îlot, ouverte sur les six côtés ; cote : la case tournée, un côté plat vers la mer (+z).
    */
-  function centre(id, dessin, seed, opts, { sol = 0xd6d2c8, terre = null, rue = false, cote = false, nu = false } = {}) {
+  function centre(id, dessin, seed, opts, { sol = 0xd6d2c8, terre = null, rue = false, cote = false, nu = false, champs = false, stades = null } = {}) {
+    const et = stades ? opts.etape || 7 : 7, petit = et < 7, [cx, cz] = stades?.coeur || [0, 0], RAYON = [0.31, 0.38, 0.47, 0.56, 0.68, 0.82, 9][et - 1], BATI = [0.75, 0.8, 0.85, 0.88, 0.93, 1, 1][et - 1], HAUT = [0.5, 0.58, 0.68, 0.78, 0.88, 0.95, 1][et - 1];
+    const absents = new Set(petit ? stades.lieux.slice(et).flat() : []), HERBE = 0x86b058, sable = sol; if (petit) sol = HERBE;
     const N = cote ? N6C : N6, tourne = cote ? 0.5 : 0, ap = rue ? RUE - 0.007 : AP, bordSol = rue ? RUE : BORD;
     const group = new THREE.Group(); group.name = id;
     if (opts.includeBase !== false) { const s = hexBase(terre ? 0xd8c79a : PAL.concrete, opts.cliffHeight ?? 0.22, opts.baseOpts); if (terre) s.position.y = FOND; if (cote) s.rotation.y = Math.PI / 6; group.add(s); }
@@ -130,8 +134,9 @@ export function createPlan(kit, makeLocal) {
       for (const q of anneau(BORD, 0.798)) prisme(b, q, 0, 0.02, TROTTOIR);
       b.cyl(BORD * 1.1547, BORD * 1.1547, 0.016, 6, 0x807b76); b.cyl(RUE * 1.1547, RUE * 1.1547, 0.0255, 6, sol);
       for (let k = 0; k < 6; k++) { const A = coin(0.706, k), B = coin(0.706, k + 1); for (let i = 1; i < 14; i++) { if (i === 7) continue; const t = i / 14; b.box(0.026, 0.0168, 0.004, 0xf2c84a, { x: A[0] + (B[0] - A[0]) * t, z: A[1] + (B[1] - A[1]) * t, ry: Math.atan2(-(B[1] - A[1]), B[0] - A[0]) }); } }
-    } else if (!terre && !nu) { b.hexRim(0, PAL.concrete); b.cyl(0.85, 0.85, 0.003, 6, sol, { y: 0.0225 }); }
+    } else if (!terre && !nu) { b.hexRim(0, petit ? HERBE : PAL.concrete); b.cyl(0.85, 0.85, 0.003, 6, sol, { y: 0.0225 }); }
     for (const t of terre || []) { prisme(b, couper(t, BORD, N), FOND, 0.0255, sol); for (const [r, R, y, col] of [[BORD, 0.798, 0.02, TROTTOIR], [0.798, COTE + 0.004, 0.001, 0xe6c79c]]) for (const q of anneau(r, R, tourne)) prisme(b, commun(q, t), FOND, y, col); }
+    if (petit) { const P = disque(cx, cz, RAYON + 0.03, 28); for (const t of terre || [null]) prisme(b, t ? commun(P, couper(t, 0.75, N)) : couper(P, 0.75, N), 0.02, Y + 0.0012, sable); } // (le bourg pavé)
     const PIED = terre ? FOND : 0;
     const T = (x, z, ry = 0, s = 1, y = Y) => makeLocal(b, x, y, z, ry, s);
     const dedans = (P, lim = ap) => P.every(([x, z]) => N.every(([a, c]) => x * a + z * c <= lim));
@@ -143,7 +148,7 @@ export function createPlan(kit, makeLocal) {
       /** Le repère d'une chose qui flotte. */
       flot: (x, z, ry = 0, s = 1) => T(x, z, ry, s, (terre ? MER : EAU) - 0.004),
       /** Un sol particulier (parvis, pelouse, plage) : polygone convexe ; h : sa hauteur au-dessus de la ville, ou (x, z) → y. */
-      sol(P, col, { h = 0.004, mat = 'solid', garde = true } = {}) { const q = couper(P, bordSol, N); prisme(b, q, terre ? FOND : 0.02, typeof h === 'function' ? h : Y + h, col, mat); if (garde && q.length) pris.push(q); },
+      sol(P, col, { h = 0.004, mat = 'solid', garde = true } = {}) { if (petit && col === HERBE) return; const q = couper(P, bordSol, N); prisme(b, q, terre ? FOND : 0.02, typeof h === 'function' ? h : Y + h, col, mat); if (garde && q.length) pris.push(q); },
       /** Une rivière entre deux quais, d'amont en aval (pts, w : voir cours). */
       eau(ligne, larg, { col = 0x3f93b8, quai = 0xcfc6b2, estuaire = null } = {}) { // (estuaire : [z0, z1], où elle descend jusqu'à la mer)
         const [pts, w] = cours(ligne, larg), Q = bande(pts, w), rang = fleuves.length, bord = pente(EAU, 0.02), nue = estuaire ? (x, z) => bord(x, z) - (EAU - MER) * Math.max(0, Math.min(1, (z - estuaire[0]) / (estuaire[1] - estuaire[0]))) : bord, rive = (s, d) => w.map((x) => s * (x / 2 + d));
@@ -170,6 +175,7 @@ export function createPlan(kit, makeLocal) {
       },
       /** Un lieu : fn(T local) dessinée en (x, z), tournée de ry, à l'échelle s ; w × d : son emprise à l'échelle 1 (d absent : un disque de rayon w). */
       lieu(nom, fn, x, z, ry, s, w, d) {
+        if (absents.has(nom)) return; // (il viendra à une autre étape)
         const P = d === undefined ? disque(x, z, w * s) : rect(x, z, w * s, d * s, ry);
         for (const l of lieux) if (touche(P, l.P)) conflits.push(`${nom} × ${l.nom}`);
         if (!/^(Notre-Dame$|Pont )/.test(nom) && eaux.some((e) => touche(P, e.q))) conflits.push(`${nom} dans l'eau`); // (Notre-Dame est sur son île)
@@ -199,12 +205,14 @@ export function createPlan(kit, makeLocal) {
        * D'abord les façades le long des rues et des quais, puis des rangs parallèles aux côtés, puis les trous ; enfin des arbres.
        */
       remplir(zone, styles, { arbres = 40, plante = 'arbre' } = {}) {
-        if (!rue && !cote) { entrees(); placeDesFetes(); }
-        let n = 0;
+        if (!rue && !cote && !champs) { entrees(); placeDesFetes(); }
+        const ancien = Object.keys(styles).find(k => k !== 'moderne'), pleine = zone; let n = 0;
+        if (petit) { arbres = 26 + et * 5; zone = (x, z) => { if (Math.hypot(x - cx, z - cz) > RAYON) return null; const s = pleine(x, z); return s === 'moderne' && et < 5 ? ancien : s; }; }
         const lot = (x, z, ry, st, w) => {
           if (zone(x, z) !== st.nom) return false;
           const P = rect(x, z, w + 0.004, st.d + 0.004, ry); if (!libre(P)) return false;
-          pris.push(P); st.f(T(x, z, ry), w, st.d, rng.range(...st.h), rng); n++; return true;
+          pris.push(P); if (petit && rng() > BATI) return true; // (un jardin)
+          st.f(T(x, z, ry), w, st.d, rng.range(...st.h) * HAUT, rng); n++; return true;
         };
         const L = Object.entries(styles).map(([nom, s]) => ({ ...s, nom }));
         for (const st of L) {
@@ -222,6 +230,10 @@ export function createPlan(kit, makeLocal) {
         }
         for (const st of L) for (let x = -0.72; x < 0.72; x += 0.032) for (let z = -0.82; z < 0.82; z += 0.032) { // (les trous)
           const a = Math.round(Math.atan2(x, z) / (Math.PI / 3)) * (Math.PI / 3); for (const ry of [a, a + Math.PI / 6]) if (lot(x, z, ry, st, st.w[0])) break;
+        }
+        for (let k = 0, m = 0; petit && k < 400 && m < 12 - et * 2; k++) { // (les champs autour du bourg, que la ville mangera)
+          const x = rng.range(-0.66, 0.66), z = rng.range(-0.72, 0.72), w = rng.range(0.13, 0.22), d = rng.range(0.1, 0.16), ry = Math.round(rng() * 6) * (Math.PI / 6), P = rect(x, z, w + 0.02, d + 0.02, ry); if (!libre(P)) continue;
+          pris.push(P); m++; const t = T(x, z, ry, 1, 0.02), col = rng.pick([0xd9b84e, 0xa8bf4a, 0x9a7a4c, 0x7fae46]); t.box(w, 0.0085, d, col); for (let i = 1; i < d / 0.018; i++) t.box(w - 0.012, 0.003, 0.007, col === 0x9a7a4c ? 0x7d613b : 0x93a640, { y: 0.0085, z: -d / 2 + i * 0.018 });
         }
         for (let k = 0, m = 0; k < 900 && m < arbres; k++) {
           const x = rng.range(-0.72, 0.72), z = rng.range(-0.82, 0.82), palme = plante === 'palmier' && rng() < 0.5, P = disque(x, z, palme ? 0.045 : 0.02, 6); if (!libre(P)) continue;
@@ -243,8 +255,8 @@ export function createPlan(kit, makeLocal) {
     }
     /** La place des fêtes : le plus grand rond encore libre, le plus au centre possible, pavé et gardé sans immeuble (QuartiersVie.js y joue les fêtes). */
     function placeDesFetes() {
-      for (let r = 0.16; r >= 0.06; r -= 0.01) {
-        let best = null; for (let x = -0.66; x < 0.67; x += 0.02) for (let z = -0.74; z < 0.75; z += 0.02) { const d = Math.hypot(x, z); if ((!best || d < best[2]) && libre(disque(x, z, r))) best = [x, z, d]; }
+      for (let r = petit ? 0.08 + et * 0.01 : 0.16; r >= 0.06; r -= 0.01) {
+        let best = null; for (let x = -0.66; x < 0.67; x += 0.02) for (let z = -0.74; z < 0.75; z += 0.02) { const d = petit ? Math.hypot(x - cx, z - cz) : Math.hypot(x, z); if ((!best || d < best[2]) && libre(disque(x, z, r))) best = [x, z, d]; }
         if (!best) continue;
         const [x, z] = best, t = T(x, z); pris.push(disque(x, z, r)); group.userData.fete = { x, z, r };
         t.cyl(r - 0.004, r - 0.004, 0.003, 24, 0xe9e2d2); t.cyl(r * 0.62, r * 0.62, 0.0038, 24, 0xd8cdb6); t.cyl(r * 0.56, r * 0.56, 0.0046, 24, 0xefe9da); return;
@@ -254,7 +266,8 @@ export function createPlan(kit, makeLocal) {
     for (const { q, rang, quai, haut } of quais) { // les quais s'arrêtent au bord de la ville (au-delà, les berges de la campagne) et là où une autre eau arrive
       const [x, z] = [0, 1].map((k) => q.reduce((t, p) => t + p[k], 0) / 4); if (!eaux.some((o) => o.rang !== rang && dansPoly(x, z, o.q))) prisme(b, couper(q, 0.752), PIED, haut, quai);
     }
-    group.userData.conflits = conflits; group.userData.fleuves = fleuves; group.userData.acces = N.filter(ouvert); group.userData.entree = rue ? 'anneau' : cote || nu ? null : 'rue';
+    group.userData.conflits = conflits; group.userData.fleuves = fleuves; group.userData.acces = N.filter(ouvert); group.userData.champs = champs; if (petit) group.userData.herbe = terre ? terre.map((t) => couper(t, 0.752, N)) : [[0, 1, 2, 3, 4, 5].map((k) => coin(0.752, k))]; // (raccords.js y met l'herbe du terrain, saison comprise)
+    group.userData.entree = rue ? 'anneau' : cote || nu ? null : champs ? undefined : 'rue';
     group.add(b.build(`${id}_geo`));
     return group;
   }

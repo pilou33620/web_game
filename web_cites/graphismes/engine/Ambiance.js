@@ -35,6 +35,7 @@ export const PRESETS = [
 const _c = new THREE.Color(), _blanc = new THREE.Color(1, 1, 1), _c2 = new THREE.Color(), _ca = new THREE.Color(), _cb = new THREE.Color();
 const _gris = new THREE.Color(), _jour = new THREE.Vector3(), _zero = new THREE.Vector3(); // (objets de travail : rien d'alloué à chaque image)
 const C = (...a) => new THREE.Color(...a), COUVERT = C(0.8, 0.86, 1), OCRE = C(1, 0.8, 0.55), CANICULE = C(1, 0.9, 0.72), CHAUD = C(0xf4e2c0), FROID = C(0.82, 0.9, 1);
+const LUNE = { zen: C(0x24427e), hor: C(0x6f93c8), fog: C(0x6d8fc4), sun: C(0xc8dcff), hs: C(0xa9c0f2), hg: C(0x4c5874), deep: C(0x1f4a8c), shal: C(0x4d9ac4), tint: C(0xd4e0ff) };
 const AURORE_HS = C(0.25, 1, 0.6), AURORE_HG = C(0.6, 0.35, 1), AURORE = C(0.6, 1, 0.85), AURORE_EAU = C(0.3, 1, 0.65);
 // ombre recalculée si le soleil a tourné de plus de 0,2°, sinon au moins toutes les OMBRE_N images : ce qui bouge (voitures, bateaux) garde
 // son ombre à quelques images près, invisible ; et une moyenne sur 5 images (tests/eau.mjs) compte toujours autant d'appels de dessin
@@ -48,6 +49,7 @@ export class Ambiance {
     this.e = engine;
     engine.on?.('contextrestored', () => { this.envRT = null; }); // (ciel cuit perdu avec le contexte : recuit à la prochaine image)
     this.hour = 17.3;
+    this.clairDeLune = 0;     // 0 à 1 : la nuit s'éclaircit
     this.speed = 0;           // heures de jeu par seconde réelle (0 = figé)
     this.s = {};
     for (const k of COLOR_KEYS) this.s[k] = new THREE.Color();
@@ -191,6 +193,9 @@ export class Ambiance {
     const st = t * t * (3 - 2 * t);
     for (const k of COLOR_KEYS) this.s[k].copy(_ca.setHex(a[k])).lerp(_cb.setHex(b[k]), st);
     for (const k of NUM_KEYS) this.s[k] = lerp(a[k] ?? 0, b[k] ?? 0, st);
+    const n = this.clairDeLune * this.s.night, s = this.s; if (!n) return; // (une nuit claire et bleutée, où l'on voit la ville pour jouer)
+    for (const k in LUNE) s[k].lerp(LUNE[k], n * 0.75);
+    s.sunI *= 1 + 0.9 * n; s.hi *= 1 + 0.55 * n; s.exp *= 1 + 0.12 * n; s.sat = lerp(s.sat, 1.12, n);
   }
 
   update(dt) {

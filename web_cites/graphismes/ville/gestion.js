@@ -75,6 +75,7 @@ export function ajuster(v, q, ile) {
   if (ile.evts?.canicule) for (const r of ['elec', 'eau']) if (v.conso[r]) v.conso[r] *= 1.2;
   const M = ile._meteo; if (!M) return; // (la saison et la météo du mois : effetsMeteo, posé par calculer)
   for (const s of v.specs || []) if (s.base === 'energie' && M[s.id]) v.prod.elec = (v.prod.elec || 0) + (s.effets?.prod?.elec || 0) * (M[s.id] - 1); // (éolien, solaire)
+  if (q.type === 'barrage' && v.prod.elec) v.prod.elec *= M.barrage;
   if (TYPES[q.type].genre === 'habitat' && v.conso.elec) v.conso.elec *= M.chauffage;
   if (q.type === 'agricole' && q.niveau < 3) for (const r in v.prod) v.prod[r] *= recolte(M, v.specs);
 }
@@ -152,21 +153,35 @@ const CIEL = { clair: 'ciel clair', nuageux: 'nuageux', pluie: 'pluie', brume: '
 const SOLEIL = { hiver: 0.75, printemps: 1, ete: 1.2, automne: 0.9 }, NUAGES = { clair: 1.1, canicule: 1.15, gel: 1.05, nuageux: 0.85, brume: 0.85, pluie: 0.75, orage: 0.75, neige: 0.7, tempete: 0.7 };
 const VACANCES = { hiver: 0.75, printemps: 1, ete: 1.3, automne: 1 }, PLAGE = { hiver: 0.8, ete: 1.25 }; // (sur l'année : ≈ 1)
 /** Les récoltes des quartiers agricoles (niveaux 1 et 2) : la saison (sur l'année : ≈ 1), puis la météo ; l'irrigation et les serres réduisent les pertes. */
-const RECOLTE = { hiver: 0.1, printemps: 0.8, ete: 1.4, automne: 1.7 }, RECOLTE_METEO = { canicule: 0.5, gel: 0.6, neige: 0.8, orage: 0.85, tempete: 0.7 };
+const RECOLTE = { hiver: 0.1, printemps: 0.8, ete: 1.4, automne: 1.7 }, RECOLTE_METEO = { canicule: 0.5, gel: 0.6, neige: 0.8, pluie: 1.2, orage: 0.95, tempete: 0.7 }, RETENUE = { pluie: 1.35, orage: 1.35, neige: 1.1, canicule: 0.8, tempete: 1.4 };
 export const IRRIGATION = 0.5; // (part des pertes qui reste avec l'irrigation et les serres)
 const pct = (f) => `${f >= 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)} %`;
+/** Le temps qu'il fait change en cours de mois : à partir de la météo du mois, [[météo, part du mois], …]. Averses, éclaircies ; les temps extrêmes durent. */
+const DEROULE = { clair: [[['clair', 1]], [['clair', 1]], [['clair', 0.4], ['nuageux', 0.12], ['pluie', 0.3], ['clair', 0.18]], [['clair', 0.62], ['pluie', 0.28], ['clair', 0.1]]],
+  nuageux: [[['nuageux', 0.6], ['clair', 0.4]], [['nuageux', 0.3], ['pluie', 0.33], ['clair', 0.37]], [['clair', 0.35], ['nuageux', 0.65]]],
+  pluie: [[['pluie', 0.35], ['clair', 0.25], ['pluie', 0.4]], [['nuageux', 0.2], ['pluie', 0.55], ['clair', 0.25]]], brume: [[['brume', 0.45], ['clair', 0.55]], [['brume', 0.4], ['nuageux', 0.6]]],
+  orage: [[['clair', 0.35], ['nuageux', 0.15], ['orage', 0.33], ['clair', 0.17]]], neige: [[['neige', 0.6], ['nuageux', 0.4]], [['nuageux', 0.3], ['neige', 0.7]]], tempete: [[['tempete', 0.7], ['pluie', 0.3]]] };
+/** Tire le déroulé du mois (m.ciel), sans avancer le hasard de la partie. En hiver, pas d'averse par temps clair (il gèlerait). */
+export function derouler(m) {
+  const L = DEROULE[m.meteo] || [[[m.meteo, 1]]], froid = saison(m.mois % 12) === 'hiver' && m.meteo === 'clair';
+  m.ciel = { cle: `${m.mois}|${m.meteo}`, parts: froid ? L[0] : L[((m.alea ^ (m.alea >>> 15)) >>> 0) % L.length] };
+}
+export const deroule = (m) => (m.ciel?.cle === `${m.mois}|${m.meteo}` ? m.ciel.parts : [[m.meteo, 1]]);
+/** La météo à la part x du mois (0 à 1). */
+export function cielA(m, x) { const L = deroule(m); for (const [t, p] of L) if ((x -= p) < 0) return t; return L.at(-1)[0]; }
 /** Ce que la saison (du mois affiché) et la météo font à l'économie, en multiplicateurs : eolien et solaire (la part de ces spécialités dans
- *  la production), tourisme (touristes au départ de chaque île), plage (attrait des loisirs côtiers), chauffage (électricité des logements) ;
+ *  la production), barrage (sa production), tourisme (touristes au départ de chaque île), plage (attrait des loisirs côtiers), chauffage (électricité des logements) ;
  *  textes : ces effets en clair pour l'interface (les effets nuls n'y sont pas). */
 export function effetsMeteo(m) {
-  const s = saison(m.mois % 12), f = m.vent?.force ?? 0.5, froid = m.meteo === 'gel' || m.meteo === 'neige';
-  const e = { saison: s, eolien: Math.round((0.65 + 0.6 * f) * 100) / 100, solaire: clamp(Math.round(SOLEIL[s] * (NUAGES[m.meteo] ?? 1) * 100) / 100, 0.7, 1.3),
-    tourisme: VACANCES[s], plage: PLAGE[s] ?? 1, chauffage: froid ? 1.25 : s === 'hiver' ? 1.15 : 1, recolte: Math.round(RECOLTE[s] * (RECOLTE_METEO[m.meteo] ?? 1) * 100) / 100 };
-  const N = NOM_SAISON[s], fort = f >= 0.7 ? 'Vent fort' : f <= 0.4 ? 'Vent faible' : 'Vent modéré', loin = (x) => Math.abs(x - 1) >= 0.05;
+  const s = saison(m.mois % 12), f = m.vent?.force ?? 0.5, froid = m.meteo === 'gel' || m.meteo === 'neige', L = deroule(m), moy = (T) => L.reduce((s, [t, p]) => s + p * (T[t] ?? 1), 0), mouille = moy({ clair: 0, nuageux: 0, brume: 0, gel: 0, canicule: 0, neige: 0 }); // (moyenne du mois)
+  const e = { saison: s, eolien: Math.round((0.65 + 0.6 * f + (L.length > 1 ? 0.2 * mouille : 0)) * 100) / 100, solaire: clamp(Math.round(SOLEIL[s] * moy(NUAGES) * 100) / 100, 0.7, 1.3), barrage: Math.round(moy(RETENUE) * 100) / 100,
+    tourisme: VACANCES[s], plage: PLAGE[s] ?? 1, chauffage: froid ? 1.25 : s === 'hiver' ? 1.15 : 1, recolte: Math.round(RECOLTE[s] * moy(RECOLTE_METEO) * 100) / 100 };
+  const averses = L.length > 1 && mouille > 0, temps = averses && !['pluie', 'orage', 'tempete'].includes(m.meteo) ? 'averses' : CIEL[m.meteo] || m.meteo, N = NOM_SAISON[s], fort = f >= 0.7 ? 'Vent fort' : f <= 0.4 ? 'Vent faible' : 'Vent modéré', loin = (x) => Math.abs(x - 1) >= 0.05;
   e.textes = [loin(e.chauffage) && `${N}${froid ? `, ${CIEL[m.meteo]}` : ''} : chauffage ${pct(e.chauffage)} d’électricité dans les logements`,
-    loin(e.eolien) && `${fort} (${Math.round(f * 100)} %) : éoliennes ${pct(e.eolien)}`,
-    loin(e.solaire) && `${N}, ${CIEL[m.meteo] || m.meteo} : fermes solaires ${pct(e.solaire)}`,
-    loin(e.recolte) && `${N}${RECOLTE_METEO[m.meteo] ? `, ${CIEL[m.meteo]}${m.meteo === 'canicule' ? ' et sécheresse' : ''}` : ''} : récoltes des quartiers agricoles ${pct(e.recolte)} (les tours agricoles n’y sont pas sensibles)`,
+    loin(e.eolien) && `${fort} (${Math.round(f * 100)} %)${averses ? ' et rafales sous les averses' : ''} : éoliennes ${pct(e.eolien)}`,
+    loin(e.solaire) && `${N}, ${temps} : fermes solaires ${pct(e.solaire)}`,
+    loin(e.barrage) && `${e.barrage > 1 ? 'Pluie : la retenue se remplit' : 'Sécheresse : la retenue baisse'}, barrage ${pct(e.barrage)}`,
+    loin(e.recolte) && `${N}${averses || RECOLTE_METEO[m.meteo] ? `, ${temps}${m.meteo === 'canicule' ? ' et sécheresse' : ''}` : ''} : récoltes des quartiers agricoles ${pct(e.recolte)} (les tours agricoles n’y sont pas sensibles)`,
     loin(e.tourisme) && `${N} : touristes ${pct(e.tourisme)}${loin(e.plage) ? `, plages et loisirs côtiers ${pct(e.plage)} d’attrait` : ''}`].filter(Boolean);
   return e;
 }
@@ -273,4 +288,5 @@ export function evenements(m, A, N) {
     const fleuve = m.iles.filter(i => i.quartiers.some(q => C[q.c].bordFleuve)).map(i => i.id).filter(() => A() < 0.4);
     annoncer('crue', fleuve.slice(0, 3));
   }
+  derouler(m);
 }

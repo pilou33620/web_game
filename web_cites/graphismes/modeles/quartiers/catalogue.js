@@ -11,6 +11,7 @@ import { createTransports } from './transports.js';
 import { createServicesLoisirs } from './services_loisirs.js';
 import { createCentresVilles } from './centres_villes.js';
 import { createQuartiersRefaits } from './quartiers_refaits.js';
+import { createFermes } from './fermes.js';
 
 export function createCatalogue(THREE) {
   const kit = createKit(THREE);
@@ -31,7 +32,7 @@ export function createCatalogue(THREE) {
     Object.assign(builders, p.builders);
   }
 
-  const refaits = createQuartiersRefaits(kit, villes.makeLocal); Object.assign(builders, refaits.builders); // (ceux-là remplacent l'ancien dessin du même id)
+  const refaits = createQuartiersRefaits(kit, villes.makeLocal); const fermes = createFermes(kit, villes.makeLocal); Object.assign(builders, refaits.builders, fermes.builders); Object.assign(refaits.DESCRIPTIONS, fermes.DESCRIPTIONS); // (ceux-là remplacent l'ancien dessin du même id)
   for (const [q, nom, category] of [['barrage', 'Barrage', 'technique'], ['canal', 'Canal', 'transports'], ['camp', 'Camp militaire', 'militaire']]) for (const niveau of [1, 2, 3]) CATALOG.push({ id: `${q}_n${niveau}`, quartierId: q, niveau, variante: null, label: `${nom} ${niveau}`, category }); // (sans ancien dessin)
   for (const it of CATALOG) if (refaits.DESCRIPTIONS[it.id]) it.desc = refaits.DESCRIPTIONS[it.id];
 

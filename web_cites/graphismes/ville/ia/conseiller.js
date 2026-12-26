@@ -7,6 +7,7 @@
 import { TYPES, ROUTE, ARRETS } from '../donnees.js';
 import { clamp, demandeRCI, coutAmelioration } from '../simulation.js';
 import { DIRIGEANTS, priorites, reserve, revenuNet, peutDepenser, reglages } from './dirigeants.js';
+import { verrou } from '../stades.js';
 import * as B from './batisseur.js';
 import * as T from './tresorier.js';
 import * as N from './negociant.js';
@@ -65,7 +66,7 @@ function besoins(m, ile) {
     bati('campus', 'science', a('campus') || ile.pop < 2000 ? 0 : 0.3, 'Pas de campus : la recherche et le niveau 3 des logements en ont besoin'),
     bati('securite', 'defense', a('securite') || ile.pop < 3000 ? 0 : 0.3, 'Personne ne protège la ville : police et pompiers avant la prochaine catastrophe'),
     bati('transports', 'infrastructure', b(((t.congestion ?? 0) - 0.8) / 0.4) * 0.5, `Les routes sont chargées à ${pct(t.congestion)} : un pôle de transports`),
-  ].filter(c => c.u > 0.05 && !ile.quartiers.some(q => q.type === c.action.type && q.etat === 'chantier'));
+  ].filter(c => c.u > 0.05 && !verrou(ile, c.action.type) && !ile.quartiers.some(q => q.type === c.action.type && q.etat === 'chantier'));
   if (ile.tresor < res || net < 0) l.push({ tag: 'economie', u: ile.tresor < res ? 0.8 : 0.5, texte: `Impôts à ${Math.min(15, ile.taux + 1)} %`, raison: net < 0 ? `Vous perdez ${fmt(-net)} € par mois : un point d’impôt de plus` : `Le trésor est sous la réserve de ${fmt(res)} € : un point d’impôt de plus`, action: { action: 'impots', taux: Math.min(15, ile.taux + 1) } });
   else if (ile.bonheur < 45 && ile.taux > 8) l.push({ tag: 'bonheur', u: 0.6, texte: `Impôts à ${ile.taux - 1} %`, raison: `Le bonheur est à ${Math.round(ile.bonheur)} : un point d’impôt de moins`, action: { action: 'impots', taux: ile.taux - 1 } });
   return l.map(c => ({ ...c, s: c.u * (0.4 + (P[c.tag] || 0.5) / max + 2.5 * c.u) })).sort((x, y) => y.s - x.s).slice(0, 3).map(({ texte, raison, action }) => ({ texte, raison, action }));

@@ -1004,7 +1004,7 @@ export function createCentresVilles(kit) {
     v.sol([[-0.9, -0.36], [-0.3, -0.36], [-0.27, -0.06], [-0.3, 0.19], [-0.9, 0.44]], 0x86b058, { garde: false }); // (le bois de Boulogne, autour de la citadelle)
     v.lieu('Citadelle', L.citadelle, -0.5, -0.06, 0.3, 1.12, 0.166); v.lieu('Vieille Bourse', lmVieilleBourse, -0.0, -0.01, 0, 0.58, 0.44, 0.44);
     v.lieu("Grand'Place", L.deesse, 0, 0.2, 0, 1.15, 0.175, 0.135); v.lieu('Opéra', () => L.operaLille(v.T(0.27, 0.03, 0, 1.05)), 0.245, 0.03, 0, 1.05, 0.2, 0.11);
-    v.lieu('Beffroi', lmBeffroiLille, 0.31, 0.34, -0.3, 0.92, 0.24); v.lieu('Porte de Paris', L.arcPeyrou, 0.03, 0.56, 0, 1.2, 0.11, 0.05);
+    v.lieu('Beffroi', lmBeffroiLille, 0.31, 0.34, -0.3, 0.92, 0.24); v.lieu('Église Saint-Maurice', L.notreDamePort, -0.16, 0.42, 0.2, 1.1, 0.13, 0.2); v.lieu('Porte de Paris', L.arcPeyrou, 0.03, 0.56, 0, 1.2, 0.11, 0.05);
     v.lieu('Tour de Lille', L.tourLille, 0.5, -0.15, 0, 1, 0.175, 0.105); v.lieu('Tour Lilleurope', L.lilleurope, 0.36, -0.36, 0.5, 1, 0.16, 0.085); v.lieu('Euralille', (T) => L.tour(T, { w: 0.075, d: 0.06, h: 0.25, col: 0x7ba3c2 }), 0.22, -0.52, 0.5, 1, 0.11, 0.09);
     v.remplir((x, z) => (x > 0.18 && z < -0.02 ? 'moderne' : x < -0.28 && z > -0.36 && z < 0.2 ? null : x > -0.3 && x < 0.2 && z > -0.36 && z < 0.24 ? 'flamand' : x > 0.12 && z < 0.55 ? 'brique' : 'haussmann'), { moderne: S.moderne, flamand: S.flamand, brique: S.brique, haussmann: S.haussmann }, { arbres: 90 });
   }
@@ -1032,7 +1032,7 @@ export function createCentresVilles(kit) {
     v.rue([[-0.05, 0], [0.34, -0.13], [0.9, -0.3]], 0.054, { arbres: true }); v.rue([[0.3, -0.1], [0.32, 0.24]]); v.rue([[-0.34, 0], [-0.9, 0.06]]);
     v.lieu('Pont de Recouvrance', () => lmPontRecouvrance(v.T(-0.2, 0, 0, 0.6, Y + 0.012)), -0.2, 0, 0, 0.6, 0.46, 0.42); v.lieu('Château', L.chateauBrest, 0.04, 0.36, 0, 1.05, 0.28, 0.19); v.lieu('Tour Tanguy', L.tourTanguy, -0.31, 0.24, 0, 1.15, 0.046);
     v.lieu('Capucins', L.capucins, -0.5, -0.17, 0.5, 0.95, 0.205, 0.185); v.lieu('Téléphérique', (T) => L.telepherique(T, 0.3, 0.02), -0.34, -0.31, 0, 1, 0.026); v.reserver(disque(-0.04, -0.29, 0.03));
-    v.lieu('Hôtel de ville', L.hotelVilleBrest, 0.18, -0.44, 0, 1.1, 0.21, 0.062); v.lieu('Place de la Liberté', L.obelisque, 0.18, -0.31, 0, 1.1, 0.165, 0.095); v.lieu('Océanopolis', L.oceanopolis, 0.52, 0.24, -0.4, 1, 0.15, 0.1);
+    v.lieu('Hôtel de ville', L.hotelVilleBrest, 0.18, -0.44, 0, 1.1, 0.21, 0.062); v.lieu('Place de la Liberté', L.obelisque, 0.18, -0.31, 0, 1.1, 0.165, 0.095); v.lieu('Église Saint-Louis', L.notreDamePort, 0.12, 0.1, 0.2, 1.05, 0.13, 0.2); v.lieu('Océanopolis', L.oceanopolis, 0.52, 0.24, -0.4, 1, 0.15, 0.1);
     v.lieu('Grues', (T) => L.grueTitan(T, 0x3a6fb0), 0.3, 0.37, -0.6, 0.9, 0.09); L.bateaux(v.flot(0, 0.58), [[-0.24, 0, 0.6], [-0.1, 0.06, 0.3], [0.08, 0, -0.4], [0.2, 0.05, 0.2]], v.rng); L.navette(v.flot(-0.02, 0.7, 1.2), 0x6a7480);
     v.lieu('Tour', (T) => L.tour(T, { w: 0.065, d: 0.075, h: 0.24, col: 0x82aac8 }), 0.55, -0.08, 0, 1, 0.095, 0.105);
     v.remplir((x) => (x < -0.27 ? 'granit' : 'reconstruction'), { granit: S.granit, reconstruction: S.reconstruction }, { arbres: 50 });
@@ -1060,8 +1060,24 @@ export function createCentresVilles(kit) {
     Nice: [[[-1.2, -1.2], [1.2, -1.2], [1.2, 0.3965], [-1.2, 0.4385]]],
     Brest: [[[-1.2, -1.2], [1.2, -1.2], [1.2, 0.05], [-1.2, 0.05]], [[-1.2, 0], [-0.256, 0], [-0.241, 0.481], [-1.2, 0.505]], [[-0.144, 0], [1.2, 0], [1.2, 0.445], [-0.129, 0.478]]],
   };
+  // ce qui apparaît à chaque étape (stades.js des règles), autour du cœur ; l'église d'abord, les tours en dernier
+  const STADES = {
+    Paris: { coeur: [0.24, 0.0], lieux: [['Notre-Dame'], [], ['Louvre'], ['Sacré-Cœur'], ['Arc de Triomphe', 'Tour Eiffel'], ['Montparnasse', 'Tour Majunga'], ['Grande Arche', 'Tour First', 'Tour Total']] },
+    Marseille: { coeur: [-0.04, 0.2], lieux: [['Notre-Dame-de-la-Garde'], ['Fort Saint-Jean'], ['Fort Saint-Nicolas'], [], ['Stade Vélodrome'], ['Mucem', 'Tour D2', 'Tour Mirabeau'], ['Tour CMA CGM', 'La Marseillaise']] },
+    Lyon: { coeur: [-0.1, 0.06], lieux: [['Fourvière'], [], ['Bellecour'], [], ['Tour Part-Dieu'], ['Musée des Confluences', 'Tour Oxygène'], ['Tour Incity', 'To-Lyon']] },
+    Toulouse: { coeur: [0, -0.18], lieux: [['Saint-Sernin'], [], ['Capitole'], ['Dôme de la Grave'], ['Airbus'], ['Ariane', 'Compans'], ['Tour du Belvédère']] },
+    Nice: { coeur: [-0.16, -0.08], lieux: [['Cathédrale russe'], [], ['Colline du Château'], ['Masséna'], ['Negresco'], ['Hôtel'], ['Arénas']] },
+    Nantes: { coeur: [0.05, -0.12], lieux: [['Cathédrale'], ['Place Royale'], ['Château des ducs'], [], ['Grue Titan', 'Anneaux de Buren'], ['Grand Éléphant', 'Tour LU'], ['Tour Bretagne']] },
+    Montpellier: { coeur: [-0.06, -0.12], lieux: [['Cathédrale Saint-Pierre'], ['Arc du Peyrou'], ['Peyrou'], ['Comédie'], ['Esplanade'], ['Antigone', "L'Arbre blanc"], ['Tour Higher Roch']] },
+    Strasbourg: { coeur: [0, 0.02], lieux: [['Cathédrale'], ['Ponts couverts'], ['Place Kléber'], [], [], ['Parlement européen'], ['Black Swans']] },
+    Bordeaux: { coeur: [-0.22, 0.06], lieux: [['Saint-André'], ['Grosse Cloche'], ['Place de la Bourse'], ['Grand Théâtre'], ['Girondins'], ['Cité administrative'], ['Cité du Vin', 'Mériadeck']] },
+    Lille: { coeur: [0.0, 0.2], lieux: [['Église Saint-Maurice'], [], ["Grand'Place", 'Vieille Bourse'], ['Porte de Paris', 'Citadelle'], ['Opéra', 'Beffroi'], ['Tour Lilleurope'], ['Tour de Lille', 'Euralille']] },
+    Bayonne: { coeur: [-0.12, 0.06], lieux: [['Sainte-Marie'], ['Remparts'], ['Château-Vieux'], ['Halles'], ['Arènes'], [], []] },
+    'Clermont-Ferrand': { coeur: [0, 0.02], lieux: [['Cathédrale', 'Puy de Dôme'], [], ['Notre-Dame-du-Port'], ['Place de Jaude'], [], ['Pistes Michelin'], ['Tour']] },
+    Brest: { coeur: [0.08, 0.06], lieux: [['Église Saint-Louis', 'Pont de Recouvrance'], ['Tour Tanguy'], ['Château'], ['Grues'], ['Place de la Liberté', 'Hôtel de ville'], ['Capucins', 'Téléphérique', 'Océanopolis'], ['Tour']] },
+  };
   const cle = (nom) => 'ville_' + nom.toLowerCase().replace(/[^a-z]/g, '');
   const CATALOG = VILLES.map(([ville, , , desc]) => ({ id: 'centre_' + cle(ville), variante: cle(ville), ville, label: ville, desc, quartierId: 'centre_ville', niveau: 3, category: 'centres_villes' }));
-  const builders = Object.fromEntries(VILLES.map(([ville, f, sol]) => ['centre_' + cle(ville), (seed = 1, opts = {}) => centre('centre_' + cle(ville), f, seed, opts, { sol, terre: TERRES[ville] })]));
+  const builders = Object.fromEntries(VILLES.map(([ville, f, sol]) => ['centre_' + cle(ville), (seed = 1, opts = {}) => centre('centre_' + cle(ville), f, seed, opts, { sol, terre: TERRES[ville], stades: STADES[ville] })]));
   return { CATALOG, builders, makeLocal };
 }

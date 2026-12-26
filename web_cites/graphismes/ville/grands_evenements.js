@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 import { TYPES } from './donnees.js';
 import { alea, clamp, ameliorer, construire, coutAmelioration, modRel, noter, raisonTech, relation } from './simulation.js';
+import { verrou } from './stades.js';
 import { dirigeantDe, penser } from './ia/dirigeants.js';
 import { caseIA } from './ia/urbaniste.js';
 
@@ -85,7 +86,7 @@ export function elan(m, attraits) {
 /** L'IA hôte : un chantier à la fois pour la première exigence qui manque, dès qu'elle peut le payer. */
 function preparerIA(m, ile, type) {
   for (const { cle, ok } of exigences(ile, type)) {
-    if (ok || ile.quartiers.some(q => q.type === cle && q.etat === 'chantier')) continue;
+    if (ok || verrou(ile, cle) || ile.quartiers.some(q => q.type === cle && q.etat === 'chantier')) continue;
     const q = actifs(ile, cle).filter(q => q.niveau < 3 && !raisonTech(q, ile)).sort((a, b) => a.niveau - b.niveau)[0], cout = q ? coutAmelioration(q) : TYPES[cle].cout;
     if (ile.tresor < cout + 1000) return; // (elle épargne : pas de chantier moins utile à la place)
     const c = q ? q.c : caseIA(m, ile, cle); if (c == null) continue;

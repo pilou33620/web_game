@@ -22,7 +22,7 @@ jobs:
           - { nom: tuto, test: tuto }
           - { nom: ui-bureau, test: ui, blocs: bureau }
           - { nom: ui-militaire, test: ui, blocs: militaire }
-          - { nom: ui-ia, test: ui, blocs: "ia,merveilles,spectateur" }
+          - { nom: ui-ia, test: ui, blocs: "etapes,ia,merveilles,spectateur" }
           - { nom: ui-tablette, test: ui, blocs: "banc,tablette" }
     runs-on: ubuntu-latest
     timeout-minutes: 90

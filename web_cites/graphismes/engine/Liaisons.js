@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { Geo, STYLE, PAL } from './models.js';
-import { CATALOG, quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
+import { CATALOG, champs, quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { CORNERS, HEX_INNER, routeLiee } from './hex.js';
 import { clamp, makeRng } from './noise.js';
 import { palDe, rueDe } from './Quartiers.js';
@@ -257,7 +257,7 @@ export class Liaisons {
     for (const c of grid.cells) {
       if (c.building || c.rail || c.tram || c.river || c.reserve || c.lava || c.h < 0 || c.biome === 'marsh' || c.mont) continue; // (reserve : un ouvrage, ou ce qu'un jeu dessine lui-même)
       const q = [], force = []; // les quartiers voisins de niveau 2 ou 3 (le 3 étend sa banlieue plus loin)
-      c.n.forEach((v, i) => { if (epQ(v) && plat(c, v) && (v.building.variant === 1 || v.building.variant === 2)) { q.push(i); force.push(v.building.variant === 2 ? 1 : 0.55); } });
+      c.n.forEach((v, i) => { if (epQ(v) && !champs(v) && plat(c, v) && (v.building.variant === 1 || v.building.variant === 2)) { q.push(i); force.push(v.building.variant === 2 ? 1 : 0.55); } });
       if (!q.length) continue;
       n.banlieues++;
       // d'un mois à l'autre, la plupart des cases ne changent pas : leur banlieue est gardée sous la signature de ce qu'elle lit (~1,6 s par mois sinon à 270 quartiers)

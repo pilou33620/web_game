@@ -8,7 +8,7 @@ import { CATALOG } from './Buildings.js';
 
 const WARM = new THREE.Color(1.0, 0.68, 0.36);
 const POOL = {
-  ville: { r: 0.85, c: WARM, k: 0.75 }, industrie: { r: 0.85, c: new THREE.Color(1.0, 0.6, 0.3), k: 0.8 },
+  ville: { r: 0.85, c: WARM, k: 0.4 }, industrie: { r: 0.85, c: new THREE.Color(1.0, 0.6, 0.3), k: 0.42 },
   science: { r: 0.8, c: new THREE.Color(0.6, 0.85, 1.0), k: 0.6 }, energie: { r: 0.75, c: new THREE.Color(1.0, 0.7, 0.45), k: 0.5 },
   agri: { r: 0.7, c: WARM, k: 0.35 },
 };

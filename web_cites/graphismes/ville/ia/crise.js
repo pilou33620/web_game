@@ -7,6 +7,7 @@ import { protegeDigue } from '../gestion.js';
 import { volcanDe } from '../catastrophes.js';
 import { MESURES, lits, contamines, coutVaccin, prendreMesure } from '../epidemies.js';
 import { aider, occupation, desservis, construire, specialiser, choixSpecialites, signer, transport, prixIA, relation, embargo, demolir, techsDispo, dist } from '../simulation.js';
+import { verrou } from '../stades.js';
 import * as U from './urbaniste.js';
 import * as Sec from '../secours.js';
 import { genes, reserve, peutDepenser, penser } from './dirigeants.js';
@@ -72,7 +73,7 @@ function caseSecurite(m, ile) {
 /** Bâtit le type à la meilleure case (Urbaniste ; police-pompiers : la plus couvrante) si la prévision le permet ; true si bâti. */
 function batir(m, ile, type, pourquoi) {
   const c = type === 'securite' ? caseSecurite(m, ile) : U.caseIA?.(m, ile, type);
-  if (c == null || !peutDepenser(m, ile, 3500)) return false;
+  if (c == null || verrou(ile, type) || !peutDepenser(m, ile, 3500)) return false;
   const e = construire(m, ile, type, c); penser(m, ile, 'crise', `${pourquoi} : ${type === 'securite' ? 'police-pompiers' : type} ${e ? `refusé (${e})` : 'en chantier'}`, !!e); return !e;
 }
 

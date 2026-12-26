@@ -17,6 +17,7 @@ import * as Tr from './transports.js'; // transports
 import * as P from './politique.js'; // politique
 import * as Mil from './militaire.js'; // militaire
 import * as Mer from './merveilles.js'; // merveilles
+import * as St from './stades.js';
 import { axesPont } from '../engine/hex.js';
 import * as IA from './ia/index.js';
 import { attribuer } from './ia/dirigeants.js'; // ia
@@ -27,8 +28,9 @@ export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutR
 export { EXERCICE, aEvacuer, amisSinistres, couverture, coutExercice, danger, entraine, equipes, evacue, evacuer, menaces, raisonAide } from './secours.js';
 export { FREQUENCES, BILLETS, CAMIONS, AVENUE, RELAIS, LIGNES, cleLigne, frequenceDe, avenues, coutAvenue, peutElargir, elargir, camionsEn, peutRelais, poserRelais, retirerRelais, reglerBillet, reglerCamions, reglerFrequence } from './transports.js'; // transports
 export { MERVEILLES, ETAPES, MOIS_ETAPE, coutEtape, merveilleDe, possibles, avancement, course, refus as refusMerveille, peutPoursuivre, poursuivre, manqueTxt, viaducRelie } from './merveilles.js'; // merveilles
+export { STADES, stadeDe, verrou, verrouNiveau } from './stades.js';
 export { MESURES, lits, contamines, coutVaccin, portsFermes, suspendu } from './epidemies.js';
-export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere } from './gestion.js';
+export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere, cielA } from './gestion.js';
 export { UNITES, DEFENSES, MISSIONS, TYPES_UNITE, AGRESSIVITE, vueMilitaire, peutRecruter, coutUnite, maxUnites, unitesPour, peutLancer, lancerMission, rappeler, peutDeclarer, enGuerre, guerresDe, bloque, puissance, forceU, ameliorations, porteeDefense, forceDefense, defenseEn, coutAmeliorationDefense, ameliorerDefense, baseDe, soldats, entretien as entretienArmee } from './militaire.js'; // militaire
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -61,7 +63,7 @@ export const niveauEducation = (q) => (q._eq?.ecole ? (q._eq.campus ? 2 : 1) : 0
 /** '' si le quartier peut passer au niveau 3 (pour un logement au niveau 2), sinon ce qui lui manque. */
 export const raisonNiveau3 = (q) => TYPES[q.type].genre !== 'habitat' || q.niveau !== 2 ? '' : !q._eq?.ecole ? 'il faut une école dans le quartier ou un voisin' : !q._eq.campus && !q._eq.hopital ? 'il faut un campus ou un centre hospitalier à 3 cases au plus' : '';
 /** '' si la recherche permet au quartier de passer au niveau suivant (TYPES[…].niveaux[n].tech), sinon ce qui lui manque. */
-export const raisonTech = (q, ile) => { const t = TYPES[q.type].niveaux?.[q.niveau]?.tech; return t && !ile.techs.includes(t) ? `il faut la recherche « ${TECHS.find(x => x.id === t).nom} »` : ''; };
+export const raisonTech = (q, ile) => { const v = St.verrouNiveau(ile, q.niveau + 1); if (v) return v; const t = TYPES[q.type].niveaux?.[q.niveau]?.tech; return t && !ile.techs.includes(t) ? `il faut la recherche « ${TECHS.find(x => x.id === t).nom} »` : ''; };
 /** L'industrie de pointe de ce quartier tourne à 50 % faute de travailleurs qualifiés. */
 export const pointeBridee = (q, ile) => q.type === 'industrie' && (ile._qualifies ?? 1) < EDUC.qualifies && (q.niveau >= 3 || (q.specs || []).slice(0, slots(q)).some(id => specialite(q.type, id)?.pointe));
 
@@ -86,6 +88,7 @@ export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
  *  joueur null : le mode spectateur, toutes les îles à l'IA ; le journal garde alors les nouvelles de toute l'archipel ({ …, ile }). */
 export function creerMonde(carte, joueur, graine = 1, options = {}) {
   const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], ferries: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte, catastrophes: options.catastrophes };
+  if (options.stades != null) m.stades = !!options.stades; // (les étapes de la ville : stades.js)
   if (options.militaire) m.militaire = true; // militaire (sans l'option : le monde et sa sauvegarde comme avant)
   const D = G.difficulte(m);
   Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false });
@@ -96,6 +99,7 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
       routes: [], trains: [], techs: [], rp: 0, recherche: null, touristes: 0, moisHeureux: 0, bilan: {}, finances: {} });
   });
   for (const a of m.iles) for (const b of m.iles) if (a.id < b.id) m.rel[cle(a.id, b.id)] = Math.round(-10 + alea(m) * 30);
+  if (m.stades) for (const ile of m.iles) St.fixer(ile, 1);
   attribuer(m); // ia (les dirigeants des îles IA, tirés au hasard de la graine)
   G.normaliser(m);
   for (const ile of m.iles) calculer(m, ile);
@@ -103,8 +107,10 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
 }
 /** La sauvegarde (sans la carte, refaite depuis le moteur au chargement). */
 export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') ? undefined : v));
-export function charger(texte, carte) {
+/** options.stades : une partie d'avant les étapes de la ville les adopte, sans rien perdre. */
+export function charger(texte, carte, options = {}) {
   const m = JSON.parse(texte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m);
+  if (options.stades && m.stades == null) { m.stades = true; for (const ile of m.iles) St.reprendre(ile); }
   attribuer(m); // ia (une sauvegarde d'avant n'a pas de dirigeants ; plan, voie et pensées viennent au fil des mois)
   for (const ile of m.iles) calculer(m, ile); return m;
 }
@@ -141,7 +147,7 @@ const CHAMPS = ['logement', 'emplois', 'loisir', 'attrait', 'hotel', 'transport'
 export function valeurs(q, ile) {
   const T = TYPES[q.type], n = q.niveau, specs = (q.specs || []).slice(0, slots(q)).map(id => specialite(q.type, id)).filter(Boolean);
   const mult = {}; for (const s of specs) for (const [k, f] of Object.entries(s.mult || {})) mult[k] = (mult[k] ?? 1) * f;
-  const N = T.niveaux?.[n - 1], B = N || T, fois = N ? 1 : n; // (des valeurs propres à chaque niveau, ou la base × le niveau)
+  const N = q.rang ? St.STADES[q.rang - 1].centre : T.niveaux?.[n - 1], B = N || T, fois = N ? 1 : n; // (des valeurs propres à chaque niveau, ou la base × le niveau)
   const M = (k) => mult[k] ?? 1, v = { prod: {}, conso: {}, besoin: {}, voisinage: {}, bonus: {}, impots: B.impots || 1, bonheur: 0, specs }, bride = ile && pointeBridee(q, ile); // (sans qualifiés : 3e niveau et spécialités de pointe à moitié)
   for (const k of CHAMPS) v[k] = (B[k] || 0) * fois * M(k) + specs.reduce((s, x) => s + (x.effets?.[k] || 0), 0);
   for (const k of ['prod', 'conso', 'besoin']) {
@@ -285,6 +291,7 @@ const aDesTechs = (ile, tech) => !tech || ile.techs.includes(tech);
 export function peutConstruire(m, ile, type, c) {
   const T = TYPES[type], C = m.carte.cases[c];
   if (!T || !T.cat) return 'Inconnu';
+  const attend = St.verrou(ile, type); if (attend) return attend;
   if (T.militaire && !m.militaire) return 'Mode militaire désactivé'; // militaire
   if (!C || C.ile !== ile.id) return 'Hors de votre île';
   if (T.merveille) { const r = Mer.refus(m, ile, type); if (r) return r; } // merveilles
@@ -516,6 +523,7 @@ function reseau(m, ile, serv, genres, vus) { // (vus : les chemins déjà cherch
 export function peutPoserArret(m, ile, c, genre) {
   const q = ile.quartiers.find(x => x.c === c), A = ARRETS[genre];
   if (!q || !A) return 'Pas de quartier';
+  const attend = St.verrou(ile, genre); if (attend) return attend;
   if (q.arret === genre) return 'Déjà là';
   if (q.arret === 'tram') return 'Une station de tram dessert déjà le quartier';
   if (q.etat === 'ruine') return 'Le quartier est en ruine';
@@ -662,6 +670,7 @@ function moisIle(m, ile) {
   // la population
   const f = clamp(0.35 + ile.bonheur / 90, 0.35, 1.1), cpop = Math.min(t.logement * f, t.emplois * 2.2 + 1500);
   ile.pop = Math.max(0, Math.round(ile.pop + (cpop - ile.pop) * 0.15));
+  const stade = St.mois(ile); if (stade) { m.evenements.push({ type: 'stade', ile: ile.id, c: ile.quartiers[0].c, stade: ile.stade }); if (!ile.ia || m.joueur == null) noter(m, `🎉 ${ile.nom} devient ${stade.un} ${stade.nom.toLowerCase()} : ${fmtE(stade.prime)} € de prime`, 'bon', ile.id); }
   // la recherche
   ile.rp += t.recherche * (1 + (ile.bonus.recherche || 0));
   if (!ile.recherche && ile.ia) ile.recherche = IA.recherche(m, ile);
@@ -678,7 +687,7 @@ function moisIle(m, ile) {
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
       if (++q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
     } else q.malus = 0;
-    const grandit = q.type === 'centre' ? ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && !raisonTech(q, ile) && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) && !raisonNiveau3(q) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
+    const grandit = q.type === 'centre' ? !q.rang && ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && !raisonTech(q, ile) && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) && !raisonNiveau3(q) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
     if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
     if (q.type !== 'centre' && alea(m) < 0.003 * (ile.pop < 3000 ? 0.3 : 1) / (1 + (recu.securite || 0))) { q.etat = 'ruine'; m.evenements.push({ type: 'incendie', ile: ile.id, c: q.c }); noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
     const risque = t.V.get(q).voisinage.risque?.[0] || 0;

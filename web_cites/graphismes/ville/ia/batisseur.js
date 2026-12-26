@@ -6,7 +6,7 @@ import { TYPES, PROFILS, ROUTE, ARRETS } from '../donnees.js';
 import * as G from '../gestion.js';
 import * as Mil from '../militaire.js';
 import * as T from './tresorier.js';
-import { dist, clamp, demandeRCI, coutAmelioration, construire, ameliorer, poserRoute, poserArret, voieTrain, coutTrain, ouvrirTrain, desservis, occupation, raisonTech, raisonNiveau3, quartierEn } from '../simulation.js';
+import { dist, clamp, demandeRCI, coutAmelioration, construire, ameliorer, poserRoute, poserArret, voieTrain, coutTrain, ouvrirTrain, desservis, occupation, raisonTech, raisonNiveau3, quartierEn, verrou } from '../simulation.js';
 import { dirigeantDe, priorites, actions, bruit, peutDepenser, penser, revenuNet } from './dirigeants.js';
 
 // les tags de chaque quartier (priorités du Stratège qu'il sert)
@@ -96,9 +96,10 @@ function propositions(m, ile) {
   const out = [];
   // bâtir : chaque type à sa meilleure case
   for (const [type, Ty] of Object.entries(TYPES)) {
-    if (type === 'centre' || type === 'gare' || Ty.merveille || Ty.militaire || (Ty.unique && a(type)) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
+    if (type === 'centre' || type === 'gare' || Ty.merveille || Ty.militaire || (Ty.unique && a(type)) || verrou(ile, type) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
     if (Ty.genre === 'loisir' && type !== 'tourisme' && !loisirsOk) continue;
     const p = { action: 'construire', type, cout: Ty.cout, gain: (GAIN[type] || 0) - Ty.entretien, tags: TAGS[type] || ['economie'], ...urg(type, 1) };
+    if (ile.stade < 3 && !p.besoin && VITAL.includes(REPOND[type]?.[0])) continue; // (un hameau a peu de choix : pas de réseaux d'avance, il s'y ruinait)
     if ((crise && Ty.croit && p.besoin < 0.7) || Ty.cout > ile.tresor + 12 * Math.max(0, revenuNet(ile)) + (p.urgence > 0.5 ? 50000 : 0)) continue; // (hors de portée même en épargnant un an : on ne le note pas)
     const [best] = notesCases(m, ile, type); if (!best) continue;
     const note = clamp(0.5 + best.note / 4, 0, 1), d = dist(C[best.c], centre);
@@ -124,13 +125,13 @@ function propositions(m, ile) {
   }
   // les arrêts de bus ou de tram : les bouchons
   if (t.congestion > 1 && ile.quartiers.filter(q => q.arret).length < 2 + ile.quartiers.length / 6) {
-    const q = t.actifs.filter(q => !q.arret).sort((x, y) => y.niveau - x.niveau)[0], genre = ile.tresor > 40000 ? 'tram' : 'bus';
-    if (q) { const p = { action: 'arret', genre, c: q.c, cout: ARRETS[genre].cout, gain: -ARRETS[genre].entretien, tags: ['infrastructure'], urgence: B.transport * 0.4, besoin: B.transport * 0.8 }; p.score = score(p, p.tags, 0.8); p.raison = `${texte.transport} : ${ARRETS[genre].nom.toLowerCase()}`; out.push(p); }
+    const q = t.actifs.filter(q => !q.arret).sort((x, y) => y.niveau - x.niveau)[0], genre = ile.tresor > 40000 && !verrou(ile, 'tram') ? 'tram' : 'bus';
+    if (q && !verrou(ile, genre)) { const p = { action: 'arret', genre, c: q.c, cout: ARRETS[genre].cout, gain: -ARRETS[genre].entretien, tags: ['infrastructure'], urgence: B.transport * 0.4, besoin: B.transport * 0.8 }; p.score = score(p, p.tags, 0.8); p.raison = `${texte.transport} : ${ARRETS[genre].nom.toLowerCase()}`; out.push(p); }
   }
   // militaire (la base et ses niveaux : voeuxIA ne les demande que si l'île en a les moyens)
   if (ile.armee) for (const v of Mil.voeuxIA(m, ile)) {
     const q = Array.isArray(v) && ile.quartiers.find(q => q.c === v[1]), p = q ? { action: 'ameliorer', type: q.type, c: q.c, cout: coutAmelioration(q) } : { action: 'construire', type: v, c: caseIA(m, ile, v), cout: TYPES[v].cout };
-    if (p.c == null) continue;
+    if (p.c == null || (q ? raisonTech(q, ile) : verrou(ile, v))) continue;
     Object.assign(p, { gain: -TYPES[p.type].entretien, tags: ['militaire'], urgence: 0.6 }); p.score = score(p, p.tags, 1); p.raison = `Pour l’armée : ${TYPES[p.type].nom.toLowerCase()}`; out.push(p);
   }
   return out.sort((x, y) => y.score - x.score);
@@ -202,7 +203,8 @@ export function batisseur(m, ile) {
         continue;
       }
     }
-    if (!vital && !peutDepenser(m, ile, p.cout, p.gain)) { penser(m, ile, 'Bâtisseur', `Trop risqué pour le trésor : ${p.raison}`, true); continue; }
+    const grandir = ile.stade < 3 && p.type === 'residentiel' && p.besoin > 0.3 && ile.tresor > p.cout + 1000; // (sans habitants, un petit bourg ne sortirait jamais du rouge)
+    if (!vital && !grandir && !peutDepenser(m, ile, p.cout, p.gain)) { penser(m, ile, 'Bâtisseur', `Trop risqué pour le trésor : ${p.raison}`, true); continue; }
     const r = executer(m, ile, p);
     if (r) continue;
     faits++; penser(m, ile, 'Bâtisseur', p.raison);

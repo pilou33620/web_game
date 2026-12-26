@@ -74,10 +74,13 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   }
   // ce que le moteur demande aux modèles (Buildings.js) : voitures et trams font le tour des quartiers des modèles et des fusions, par leur
   // rue en anneau, sinon par son bord ; un centre-ville n'est pas tourné (le nord en haut : ses fleuves et sa mer sont en face de ceux de la carte)
+  const etapeDe = (it) => CATALOG[it.type].quartier === 'centre' && villes.find(v => v.cell === it.cell)?.etape || 0; // (la ville grandit, 1 à 7 ; 0 : entière)
   const TOURS = { 0.706: ruesAnneau(0.706), 0.765: ruesAnneau(0.765) }, centre = (type) => villes.length > 0 && CATALOG[type].quartier === 'centre';
   const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id]; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare } : null; };
   e.modeles = {
     modeleDe, ...creerVoies(tour), monde,
+    /** Le centre-ville de la case passe à l'étape n (1 à 7, voir stades.js) : il est redessiné, et sort de terre. */
+    etape(cell, n) { const v = villes.find(v => v.cell === cell); if (!v || v.etape === n) return; v.etape = n; sale = true; if (enJeu && cell.building) cell.building.born = e.time; },
     /** Tous les quartiers de ce type et de cette variante sont-ils dessinés ici ? (le moteur n'assemble alors pas les siens) */
     dessine: (type, v) => (CATALOG[type]?.quartier === 'centre' ? v <= 2 && CATALOG[type].epoque === 'moderne' && villes.length > 0 && villes.every(x => IDS.has(idVille(x.nom))) : !!modeleDe({ type, variant: v })), station: (it) => !!tour(it)?.station, gare: (it) => !!tour(it)?.gare,
     rotation: (type) => (DROITS.test(type) || centre(type) || (CATALOG[type].merveille && CATALOG[type].rule !== 'coast') ? 0 : null),
@@ -230,7 +233,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       p.fumees = (t.src.userData.fumees || []).map(f => ({ type: f.type, rate: f.rate, acc: rng(), pos: new THREE.Vector3(f.x, f.y, f.z).applyMatrix4(m) }));
       return p;
     }
-    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || ''}_${nu ? `${it.cell.i}_${it.rot}` : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(nu && surPlace(it)) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
+    const etape = etapeDe(it);
+    const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || etape || ''}_${nu ? `${it.cell.i}_${it.rot}` : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(etape && { etape }), ...(nu && surPlace(it)) })), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
     p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
   };
@@ -246,8 +250,9 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       const id = modeleDe(it); if (!id) continue;
       const f = cat.builders[id]; if (f?.cote && f.refait) mer.add(it.cell);
       if (f?.gare) { const a = angleGare(e, it.cell); if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; tourner = true; } }
+      if (f?.champs) { const k = it.cell.n.findIndex((v) => v?.road), a = k < 0 ? it.rot : k > 0 ? -k * PI3 : 0; if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; } } // (le chemin de la ferme prolonge la route)
       if (CATALOG[it.type].pont) { const k = axeDuPont(it.cell), a = k > 0 ? -k * PI3 : 0; if (a !== it.rot) { it.rot = a; for (const x of e.vehicles.cars) x.sa = null; } }
-      const i = it.cell.i, cle = id + (f?.parNiveau ? it.variant : '') + '|' + it.rot, q = quartiers.get(i); vus.add(i);
+      const i = it.cell.i, cle = id + (f?.parNiveau ? it.variant : '') + '|' + it.rot + '|' + etapeDe(it), q = quartiers.get(i); vus.add(i);
       if (q?.cle === cle) { q.it = it; continue; }
       if (aPoser < 12 && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
       if (q) retirer(q.p);

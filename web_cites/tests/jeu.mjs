@@ -19,7 +19,7 @@ const dialogues = []; p.on('dialog', d => { dialogues.push(d.message()); d.dismi
 await p.goto(`http://localhost:${srv.address().port}/index.html?banc=non`); // (sans réglage enregistré, le jeu ferait d'abord le test des performances)
 await p.waitForSelector('#choixIles button', { timeout: 120000 });
 await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/jeu-accueil.png` });
-await p.evaluate(() => document.querySelector('#choixIles button:nth-child(9)').click()); // Bordeaux (un clic direct : sans GPU, une image prend plus d'une seconde)
+await p.evaluate(() => { document.querySelector('#aEtapes').checked = false; document.querySelector('#choixIles button:nth-child(9)').click(); }); // (tout ouvert : ces essais bâtissent de tout) Bordeaux (un clic direct : sans GPU, une image prend plus d'une seconde)
 await p.waitForTimeout(1500);
 const bilan = await p.evaluate(() => {
   const { monde: m, S } = window.cites, j = m.iles[m.joueur], C = m.carte.cases, faits = [];

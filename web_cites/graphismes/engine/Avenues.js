@@ -111,7 +111,7 @@ export function tracerAvenues(roads) {
   }
   function semer(P, pas, f, debut = pas / 2) { let s = 0, k = debut; for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], l = long(p, q); if (!l) continue; const tx = (q[0] - p[0]) / l, tz = (q[1] - p[1]) / l; while (k <= s + l) { const u = (k - s) / l; f(mix(p[0], q[0], u), mix(p[1], q[1], u), tx, tz, mix(p[2], q[2], u), mix(p[4] ?? 0, q[4] ?? 0, u)); k += pas; } s += l; } }
   /** Ce qui porte une route plus haute que le terrain : un talus d'herbe, ou un pont (tablier, garde-corps, piles). */
-  let talus = 0x86a85a;
+  let talus;
   function porter(P, demi, pont, autres) { // (autres : les routes qui s'ouvrent dans son garde-corps)
     const N = cotes(P), large = (i) => (demi.call ? demi(P[i][4] ?? 0) : demi); let pile = 0;
     for (let i = 1; i < P.length; i++) {
@@ -129,7 +129,7 @@ export function tracerAvenues(roads) {
   for (const N of passages) { const sin = Math.max(0.35, Math.abs(N.r[0] * N.v[1] - N.r[1] * N.v[0])), cos = Math.min(1, Math.abs(N.r[0] * N.v[0] + N.r[1] * N.v[1])); N.sin = sin; N.d = Math.min(0.3, 0.085 / sin + N.demi * cos / sin + 0.012); }
   for (const [c, S] of traces) {
     const pont = fleuve(c), ici = (x, z) => S.niveaux.every(N => Math.hypot(N.x - x, N.z - z) > N.d + 0.02);
-    talus = c.biome === 'beach' ? 0xd9c79a : 0x86a85a;
+    talus = e.terrain?.tops?.get(c)?.getHex() ?? (c.biome === 'beach' ? 0xd9c79a : 0x86a85a);
     for (const o of S.tronçons) {
       const { P, demi, trot } = o, D = (f) => mix(W, demi, f), l = o.tram ? D : demi, t = o.tram ? (f) => mix(W + K, demi + trot, f) : demi + trot, moins = (g) => (g.call ? (f) => -g(f) : -g);
       porter(P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, CHAUSSEE);

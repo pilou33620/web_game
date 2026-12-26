@@ -147,9 +147,10 @@ const SOIL_GLSL = `{
       float n = vnoise(q * 2.3) * 0.55 + vnoise(q * 7.0) * 0.25 + vnoise(q * 26.0) * 0.2;
       diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * n, upD);
       float dirt = smoothstep(0.74, 0.82, vnoise(q * 1.1 + 7.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.27, 0.16), dirt * 0.4 * upD);
-      float fl = smoothstep(0.86, 0.9, vnoise(q * 34.0)) * smoothstep(0.5, 0.7, vnoise(q * 0.8 + 21.0)) * upD; // fleurettes, par plages
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.85, 0.3), step(0.5, h21(floor(q * 34.0)))), fl * 0.5);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.27, 0.16), dirt * 0.22 * upD);
+      vec2 fc = floor(q * 26.0); float fh = h21(fc), fd = length(fract(q * 26.0) - 0.3 - 0.4 * vec2(h21(fc + 3.1), h21(fc + 8.7)));   // fleurettes rondes, par plages
+      float fl = (1.0 - smoothstep(0.1, 0.16, fd)) * step(0.72, fh) * smoothstep(0.5, 0.7, vnoise(q * 0.8 + 21.0)) * upD * texVis(0.01, texPx());
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.85, 0.3), step(0.86, fh)), fl * 0.8);
       // grandes plages plus sèches / plus grasses, brins visibles de près (effacés quand ils tombent sous quelques pixels)
       float m = vnoise(q * 0.35) * 0.6 + vnoise(q * 1.3) * 0.4;
       diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.8, 0.93, 0.86), diffuseColor.rgb * vec3(1.06, 1.0, 0.74), smoothstep(0.3, 0.72, m));
@@ -274,12 +275,12 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${tx ? TEX_RUGO : ''}
         ${soil || tex ? 'roughnessFactor *= 0.9 + 0.2 * vnoise(vWP.xz * 40.0);' : ''}
-        roughnessFactor = mix(roughnessFactor, 0.45, uWet * upF * 0.8);
-        roughnessFactor = mix(roughnessFactor, 0.26, puddle); // (plus lisse, le soleil y faisait une grande tache blanche)
+        roughnessFactor = mix(roughnessFactor, 0.62, uWet * upF * 0.8);
+        roughnessFactor = mix(roughnessFactor, 0.46, puddle); // (plus lisse, le soleil et la lune y faisaient des éclats blancs)
         ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.35, frostM * 0.6);' : ''}`)
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
   };
-  mat.customProgramCacheKey = () => `surf10-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
+  mat.customProgramCacheKey = () => `surf11-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
   return mat;
 }
 
