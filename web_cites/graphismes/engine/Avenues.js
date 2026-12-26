@@ -12,7 +12,7 @@ import * as THREE from '../three/three.module.js';
 import { Geo, STYLE } from './models.js';
 import { quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { routeLiee } from './hex.js';
-import { SAISON, compacter } from './shared.js';
+import { SAISON, compacter, surfaceMaterial } from './shared.js';
 
 const R3 = Math.sqrt(3) / 2, SIX = Math.PI / 3;
 export const TRAM = 0.028; // (l'écart des deux voies du tram à l'axe)
@@ -111,14 +111,18 @@ export function tracerAvenues(roads) {
   }
   function semer(P, pas, f, debut = pas / 2) { let s = 0, k = debut; for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], l = long(p, q); if (!l) continue; const tx = (q[0] - p[0]) / l, tz = (q[1] - p[1]) / l; while (k <= s + l) { const u = (k - s) / l; f(mix(p[0], q[0], u), mix(p[1], q[1], u), tx, tz, mix(p[2], q[2], u), mix(p[4] ?? 0, q[4] ?? 0, u)); k += pas; } s += l; } }
   /** Ce qui porte une route plus haute que le terrain : un talus d'herbe, ou un pont (tablier, garde-corps, piles). */
-  let talus;
-  function porter(P, demi, pont, autres) { // (autres : les routes qui s'ouvrent dans son garde-corps)
+  const T = { P: [], K: [], S: [] }; let sol; // (les talus d'herbe, dans la matière du terrain ; sol : le dessus de la case, Terrain.dessus)
+  const talus = (c, ...q) => { for (const i of [0, 1, 2, 0, 2, 3]) {
+    const [x, y, z] = q[i], a = Math.atan2(z - c.z, x - c.x) / SIX, k = Math.round(a), [nx, nz] = n6(k), r = (x - c.x) * nx + (z - c.z) * nz, u = Math.max(0, Math.min(1, r / 0.805)), v = Math.max(0, Math.min(1, ((z - c.z) * nx - (x - c.x) * nz) / Math.max(r, 1e-3) * R3 + 0.5)), A = sol.coins[(k + 6) % 6], B = sol.coins[(k + 7) % 6];
+    T.P.push(x, y, z); for (const m of ['r', 'g', 'b']) T.K.push(mix(sol.top[m], mix(A[m], B[m], v), u)); T.S.push(sol.sol);
+  } };
+  function porter(c, P, demi, pont, autres) { // (autres : les routes qui s'ouvrent dans son garde-corps)
     const N = cotes(P), large = (i) => (demi.call ? demi(P[i][4] ?? 0) : demi); let pile = 0;
     for (let i = 1; i < P.length; i++) {
       const p = P[i - 1], q = P[i], h0 = p[2] - p[3], h1 = q[2] - q[3]; if (h0 < 0.002 && h1 < 0.002) continue;
       for (const s of [-1, 1]) {
-        const B = (j, o, h) => [P[j][0] + N[j][0] * s * o, h, P[j][1] + N[j][1] * s * o], bas = pont ? [p, q].map((r, j) => Math.max(r[3], r[2] - 0.022 - 9 * Math.max(0, 0.055 - [h0, h1][j]))) : [p[3], q[3]], ev = pont ? 0 : 0.6;
-        const A = B(i - 1, large(i - 1), p[2] + Y0), C = B(i, large(i), q[2] + Y0), D = B(i, large(i) + h1 * ev, bas[1]), E = B(i - 1, large(i - 1) + h0 * ev, bas[0]), col = pont ? PIERRE : talus; if (s > 0) quad(A, E, D, C, col); else quad(A, C, D, E, col);
+        const B = (j, o, h) => [P[j][0] + N[j][0] * s * o, h, P[j][1] + N[j][1] * s * o], bas = pont ? [p, q].map((r, j) => Math.max(r[3], r[2] - 0.022 - 9 * Math.max(0, 0.055 - [h0, h1][j]))) : [p[3], q[3]], ev = pont ? 0 : 1.5;
+        const A = B(i - 1, large(i - 1), p[2] + Y0), C = B(i, large(i), q[2] + Y0), D = B(i, large(i) + h1 * ev, bas[1]), E = B(i - 1, large(i - 1) + h0 * ev, bas[0]), q4 = s > 0 ? [A, E, D, C] : [A, C, D, E]; if (pont || !sol) quad(...q4, pont ? PIERRE : c.biome === 'beach' ? 0xd9c79a : 0x86a85a); else talus(c, ...q4);
         if (pont && !autres.some(o => o.P.some(p => Math.hypot(p[0] - (A[0] + C[0]) / 2, p[1] - (A[2] + C[2]) / 2) < o.demi + 0.012))) { geo.seg([A[0], A[1] + 0.022, A[2]], [C[0], C[1] + 0.022, C[2]], 0.0025, TROTTOIR); if (i % 2) geo.box(0.004, 0.022, 0.004, TROTTOIR, { x: A[0], y: A[1], z: A[2] }); }
       }
       if (pont && Math.min(h0, h1) > 0.05) { const F = (j, s) => [P[j][0] + N[j][0] * s * large(j), P[j][2] - 0.022, P[j][1] + N[j][1] * s * large(j)]; quad(F(i - 1, -1), F(i, -1), F(i, 1), F(i - 1, 1), 0xa89e8c); pile += long(p, q); if (pile > 0.19) { pile = 0; geo.box(0.035, q[2] - q[3] + 0.03, large(i) * 1.7, PIERRE, { x: q[0], y: q[3] - 0.05, z: q[1], ry: Math.atan2(N[i][0], N[i][1]) }); } }
@@ -129,10 +133,10 @@ export function tracerAvenues(roads) {
   for (const N of passages) { const sin = Math.max(0.35, Math.abs(N.r[0] * N.v[1] - N.r[1] * N.v[0])), cos = Math.min(1, Math.abs(N.r[0] * N.v[0] + N.r[1] * N.v[1])); N.sin = sin; N.d = Math.min(0.3, 0.085 / sin + N.demi * cos / sin + 0.012); }
   for (const [c, S] of traces) {
     const pont = fleuve(c), ici = (x, z) => S.niveaux.every(N => Math.hypot(N.x - x, N.z - z) > N.d + 0.02);
-    talus = e.terrain?.tops?.get(c)?.getHex() ?? (c.biome === 'beach' ? 0xd9c79a : 0x86a85a);
+    sol = e.terrain?.tops?.has(c) ? e.terrain.dessus(c) : null;
     for (const o of S.tronçons) {
       const { P, demi, trot } = o, D = (f) => mix(W, demi, f), l = o.tram ? D : demi, t = o.tram ? (f) => mix(W + K, demi + trot, f) : demi + trot, moins = (g) => (g.call ? (f) => -g(f) : -g);
-      porter(P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, CHAUSSEE);
+      porter(c, P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, CHAUSSEE);
       if (o.tram) {
         const g = (x) => (f) => Math.max(0, mix(-0.02, x, f)); bande(P, moins(g(PLAT + BORD)), g(PLAT + BORD), Y2 - 0.0006, TROTTOIR); bande(P, moins(g(PLAT)), g(PLAT), Y2, pont ? PAVE : HERBE);
         if (!S.tram.length && !pont) semer(P, 0.17, (x, z, tx, tz, y, f) => { if (f < 0.95 || !ici(x, z)) return; geo.cyl(0.0045, 0.006, 0.05, 5, 0x7a5236, { x, y: y + Y2, z }); geo.ball(0.036, FEUILLE, { x, y: y + Y2 + 0.07, z }); }); // (pas de tram : des arbres au milieu)
@@ -181,6 +185,10 @@ export function tracerAvenues(roads) {
       geo.box(0.014, 0.03, 0.014, 0xd8d6d0, { x: bx, y: y + 0.012, z: bz }); geo.cyl(0.003, 0.003, 0.085, 6, 0xd8d6d0, { x: bx, y: y + 0.012, z: bz }); geo.box(0.03, 0.018, 0.004, SOMBRE, { x: bx, y: y + 0.075, z: bz, ry }); for (const q of [-1, 1]) geo.box(0.04, 0.006, 0.003, q > 0 ? BLANC : ROUGE, { x: bx, y: y + 0.099, z: bz, ry, rz: q * 0.6 });
       N.poteaux.push({ x: bx, y: y + 0.038, z: bz, ry: Math.atan2(t[1] * s, -t[0] * s), l: av ? large * 2 : large * 1.3, feux: [-1, 1].map(q => [bx + rx * s * 0.004 + t[0] * q * 0.008, y + 0.084, bz + rz * s * 0.004 + t[1] * q * 0.008]) });
     }
+  }
+  if (T.P.length) {
+    const g = new THREE.BufferGeometry(); for (const [nom, a, n] of [['position', T.P, 3], ['normal', T.P.map((_, i) => +(i % 3 === 1)), 3], ['color', T.K, 3], ['aSoil', T.S, 1]]) g.setAttribute(nom, new THREE.Float32BufferAttribute(a, n)); // (éclairé comme le sol à plat : on ne voit plus la pente)
+    const m = new THREE.Mesh(g, roads.talusMat ||= surfaceMaterial({ snow: true, roughness: 0.92, soil: true })); m.receiveShadow = true; m.name = 'talus'; roads.group.add(m);
   }
   if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(m); }
   if (!lum.empty) roads.group.add(new THREE.Mesh(lum.build(), roads.winMat));

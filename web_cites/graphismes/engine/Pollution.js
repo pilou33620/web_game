@@ -180,9 +180,9 @@ export class Pollution {
       const c = cells[i];
       if (c.h < 0) hex(eau, c, 0.012, v, 1, () => true); // (sous la terre voisine, le débord est caché)
     }
-    // les rivières : un ruban sale sur le leur ; d'une case à l'autre, la saleté monte et descend sans couture
+    // les rivières : un ruban sale sur le leur ; d'une case à l'autre, la saleté monte et descend sans couture (−v : elle finit à 0 au bord d'une ville, qui a sa propre eau)
     for (const { i, lit, av, ap } of R?.bras || []) {
-      const v = this.eau.get(i) || 0, [a, b] = [av, ap].map((o) => (o ? this.eau.get(o.i) || 0 : v)), n = lit.length - 1; if (!v && !a && !b) continue;
+      const v = this.eau.get(i) || 0, [a, b] = [av, ap].map((o) => (!o ? v : R.portes?.has(o) ? -v : this.eau.get(o.i) || 0)), n = lit.length - 1; if (!v && !a && !b) continue;
       ruban(sol, lit, lit.map((_, k) => (k * 2 < n ? (a + v) / 2 + (v - a) * k / n : v + (b - v) * (k / n - 0.5))));
     }
     const poser = (L, k, offset) => {

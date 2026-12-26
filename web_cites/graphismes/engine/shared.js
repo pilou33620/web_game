@@ -259,8 +259,7 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snowM);
         float frostM = uFrost * (0.35 + 0.65 * upF) * (0.6 + 0.4 * vnoise(vWP.xz * 6.0 + 3.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.9, 1.0), frostM * 0.55);` : ''}
-        float puddle = smoothstep(0.55, 0.72, vnoise(vWP.xz * 1.6)) * upF * smoothstep(0.3, 1.0, uWet);
-        diffuseColor.rgb *= 1.0 - uWet * 0.22 - puddle * 0.25;
+        diffuseColor.rgb *= 1.0 - uWet * 0.2; // (mouillé : plus sombre, jamais plus lisse : le soleil et la lune y faisaient de grandes taches blanches)
         diffuseColor.rgb *= 1.0 - cloudShade(vWP.xz, uCloudOff, uCloudShadow) * 0.42;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         ${tx ? TEX_NORMALE : ''}`)
@@ -275,12 +274,10 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${tx ? TEX_RUGO : ''}
         ${soil || tex ? 'roughnessFactor *= 0.9 + 0.2 * vnoise(vWP.xz * 40.0);' : ''}
-        roughnessFactor = mix(roughnessFactor, 0.62, uWet * upF * 0.8);
-        roughnessFactor = mix(roughnessFactor, 0.46, puddle); // (plus lisse, le soleil et la lune y faisaient des éclats blancs)
-        ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.35, frostM * 0.6);' : ''}`)
+        ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.6, frostM * 0.6);' : ''}`)
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
   };
-  mat.customProgramCacheKey = () => `surf11-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
+  mat.customProgramCacheKey = () => `surf12-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
   return mat;
 }
 

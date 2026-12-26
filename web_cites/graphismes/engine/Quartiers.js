@@ -878,7 +878,7 @@ const BORD = 0.866; // le milieu des côtés de la case, où les routes voisines
  *  l'avenue (ALLEES) éclairée ; rend les voies des passants. */
 function chaussees(m, p, rng, liens = 63) {
   const W = demiLargeurRoute(), terre = STYLE.roads === 'terre', herbe = STYLE.plots === 'herbe', s0 = 2 * W; // (en deçà de s0 : le carrefour, où les chaussées se recouvrent)
-  const asph = terre ? 0xb39a72 : herbe ? 0x807b76 : PAL.asph, peinture = herbe ? 0xf2c84a : 0xf4efe6, lisere = herbe ? 0xd8a070 : 0xffb36b; // (les couleurs de Roads)
+  const asph = terre ? 0xb39a72 : herbe ? 0x807b76 : PAL.asph, peinture = herbe ? 0xf2c84a : 0xf4efe6; // (les couleurs de Roads)
   const R = (liens ? Math.max(p, s0 + 0.09) : p) + 0.05, voies = [];
   m.liens = liens;
   m.body.hexp(R, 0.004, PAVE_DENSE, { y: Y0 }); m.body.hexp(R - 0.03, 0.005, 0x76a84e, { y: Y0 }); // la place : un square planté (pelouse, bancs ; une fontaine sans chaussée)
@@ -891,7 +891,7 @@ function chaussees(m, p, rng, liens = 63) {
     const a = (k + 0.5) * Math.PI / 3, s = Math.sin(a), c = Math.cos(a), at = (d, o, y) => ({ x: s * d + c * o, y, z: c * d - s * o, ry: a });
     m.body.box(2 * W, 0.005, BORD, asph, at(BORD / 2, 0, Y0));
     if (!terre) {
-      for (const o of [-1, 1]) m.neon.box(BORDURE_ROUTE, 0.002, BORD - s0, lisere, at((BORD + s0) / 2, o * (W + BORDURE_ROUTE / 2), Y0 + 0.004)); // (liserés juste hors de la chaussée, tirets fins : comme Roads)
+      for (const o of [-1, 1]) m.body.box(BORDURE_ROUTE, 0.002, BORD - s0, 0xe9e4d8, at((BORD + s0) / 2, o * (W + BORDURE_ROUTE / 2), Y0 + 0.004)); // (la bordure de pierre des avenues : en néon, elle brûlait la nuit)
       for (let d = s0 + 0.04; d < BORD - 0.04; d += 0.07) m.body.box(0.005, 0.002, 0.035, peinture, at(d + 0.0175, 0, Y0 + 0.005));
     }
     if (ALLEES.includes(k)) for (const o of [-1, 1]) lamp(m, at(0.5, o * (W + 0.03)).x, at(0.5, o * (W + 0.03)).z, Y0, 0.07);

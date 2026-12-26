@@ -326,7 +326,7 @@ export class Terrain {
     const size = this.grid.extent * 2 + 900;
     const geo = new THREE.PlaneGeometry(size, size, 1, 1);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0, transparent: true, depthWrite: false });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0, transparent: true, depthWrite: false });
     mat.defines.EAU = this.eau;
     const wu = this.waterUniforms;
     mat.onBeforeCompile = (sh) => {
@@ -426,7 +426,7 @@ export class Terrain {
           vec3 Lv = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
           float sp = pow(max(dot(reflect(-Vv, normal), Lv), 0.0), 140.0);
           float spark = smoothstep(0.5, 0.9, vnoise(vWPos.xz * 7.0 + uTime * 0.9));
-          gl_FragColor.rgb += uSunCol * sp * (0.5 + spark * 1.8) * (1.0 - iceM) * (1.0 - mud * 0.7);
+          gl_FragColor.rgb += uSunCol * sp * (0.2 + spark * 0.7) * (1.0 - iceM) * (1.0 - mud * 0.7);
           gl_FragColor.a = max(gl_FragColor.a, min(1.0, sp * 2.0));`)
         .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWPos', 0.3, 0.55, 0.85));
     };

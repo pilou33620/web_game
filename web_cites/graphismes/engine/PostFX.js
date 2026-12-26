@@ -148,7 +148,7 @@ const FxShader = {
         for (int i = 0; i < 24; i++) {
           uv += d;
           vec3 s = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
-          float l = max(dot(s, vec3(0.333)) - 0.85, 0.0);
+          float l = clamp(dot(s, vec3(0.333)) - 0.85, 0.0, 0.4); // (plafonné : un seul éclat de soleil sur l'eau jetait un faisceau blanc sur toute l'image)
           acc += l * w; w *= 0.92;
         }
         col += uColor * acc * uStrength * 0.055;
