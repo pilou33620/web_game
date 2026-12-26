@@ -866,7 +866,6 @@ function allees(m, p, rng) {
   for (let k = 0; k < 6; k++) if (!ALLEES.includes(k)) { const a = (k + 0.5) * Math.PI / 3; arbre(m, Math.sin(a) * (p - 0.03), Math.cos(a) * (p - 0.03), 'moderne', rng, 1.3); } // (entre les étals du marché : QuartiersVie)
   for (const k of ALLEES) {
     const a = (k + 0.5) * Math.PI / 3, s = Math.sin(a), c = Math.cos(a);
-    allee(m, s * p, c * p, s * 0.78, c * 0.78);
     lamp(m, s * 0.45 + c * 0.04, c * 0.45 - s * 0.04, Y0, 0.07);
     voies.push([[s * p, c * p], [s * 0.76, c * 0.76]]);
   }

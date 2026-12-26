@@ -13,11 +13,13 @@ const BLANC = 0xf4f1ea, HERBE = 0x83b03e, PRE = 0x8cb84e, TERRE = 0xa88455, CHEM
 const A = [-0.2, 0.05], B = [0.25, -0.03], OUEST = [-0.76, -0.003], EST = [0.76, 0.004];
 /** Le côté gauche (s = 1) ou droit (−1) de la droite P → D, à e de distance. */
 const cote = (P, D, s, e) => (poly) => { const l = Math.hypot(...D), a = (-D[1] / l) * s, c = (D[0] / l) * s; return demi(poly, a, c, P[0] * a + P[1] * c - e); };
+/** Le chemin, d'une route à l'autre (raccords.js le borde d'arbres). */
+export const CHEMIN_FERME = [OUEST, A, B, EST];
 const vers = (P, R) => [R[0] - P[0], R[1] - P[1]];
 /** Le bord des cultures : plus rentré au milieu des côtés, où arrivent les routes. */
 const CONTOUR = [0.64, 0.7, 0.63, 0.74, 0.64, 0.69, 0.64, 0.73, 0.63, 0.7, 0.64, 0.74].map((d, k) => [Math.cos((k * PI) / 6), Math.sin((k * PI) / 6), d]);
 const bord = CONTOUR.reduce((P, [a, c, d]) => demi(P, a, c, d), [[-1, -1], [1, -1], [1, 1], [-1, 1]]);
-const H = 0.016, C = 0.03; // la demi-largeur d'une haie, celle du chemin
+const H = 0.016, C = 0.066; // la demi-largeur d'une haie, celle du chemin et de ses bas-côtés plantés d'arbres
 const N1 = [-0.1, -1], N2 = [0.12, -1], S1 = [0.09, 1], S2 = [-0.08, 1]; // les haies qui partent du chemin
 const nord = (P, D) => cote(P, D, 1, C), sud = (P, D) => cote(P, D, -1, C), tailler = (...f) => f.reduce((p, g) => g(p), bord);
 const COUPES = { no: [[-0.42, -0.3], [1, 0.12]], n: [[0, -0.36], [1, 0.05]], ne: [[0.42, -0.29], [1, -0.14]], so: [[-0.4, 0.36], [1, -0.16]], s: [[0, 0.36], [1, 0.07]], se: [[0.4, 0.33], [1, 0.12]] };
@@ -117,7 +119,7 @@ export function createFermes(kit, makeLocal) {
     if (G.canal || (deux && X.canal)) for (const [P, R] of [[OUEST, A], [B, EST]]) { const l = Math.hypot(R[0] - P[0], R[1] - P[1]) - 0.1; t.box(l, 0.007, 0.012, 0xcfc6b2, { x: (P[0] + R[0]) / 2, z: (P[1] + R[1]) / 2 - 0.0255, ry: Math.atan2(-(R[1] - P[1]), R[0] - P[0]) }); t.box(l, 0.0074, 0.007, EAU, { x: (P[0] + R[0]) / 2, z: (P[1] + R[1]) / 2 - 0.0255, ry: Math.atan2(-(R[1] - P[1]), R[0] - P[0]) }); }
     v.mobile((T) => { tracteur(T); T.box(0.016, 0.009, 0.026, 0xc8955c, { y: 0.007, z: -0.034 }); T.box(0.013, 0.004, 0.022, 0xe0b850, { y: 0.015, z: -0.034 }); }, [[-0.6, 0.01], A, B, [0.6, 0.005]], { retour: true, v: 0.035, pauses: [[0.55, 6]], y: Y + 0.003 });
     // l'herbe autour : des arbres isolés, jamais au milieu d'un côté (une route y arrive)
-    for (let k = 0; k < 26; k++) { const a = ((k + v.rng() * 0.8) / 26) * 2 * PI, r = 0.755 + v.rng() * 0.03, u = Math.abs((((a / (PI / 3)) % 1) + 1.5) % 1 - 0.5) * (PI / 3), d = r / Math.cos(u); if (u < 0.14 || r > 0.8) continue; const x = Math.cos(a) * d, z = Math.sin(a) * d; const T = v.T(x, z); if (G.cypres || (deux && X.cypres)) T.cone(0.013, 0.075, 7, 0x4a7a3c, { y: 0.004 }); else T.miniTree(0, 0, 0.5 + v.rng() * 0.3, v.rng.pick([FEUILLE, 0x86b04a, 0x5f8c36])); }
+    for (let k = 0; k < 26; k++) { const a = ((k + v.rng() * 0.8) / 26) * 2 * PI, r = 0.73 + v.rng() * 0.02, u = Math.abs((((a / (PI / 3)) % 1) + 1.5) % 1 - 0.5) * (PI / 3), d = r / Math.cos(u); if (u < 0.14) continue; const x = Math.cos(a) * d, z = Math.sin(a) * d; const T = v.T(x, z); if (G.cypres || (deux && X.cypres)) T.cone(0.013, 0.075, 7, 0x4a7a3c, { y: 0.004 }); else T.miniTree(0, 0, 0.5 + v.rng() * 0.3, v.rng.pick([FEUILLE, 0x86b04a, 0x5f8c36])); }
   }
 
   const poser = (id, ids, niveau) => { const f = (seed = 1, opts = {}) => centre(id, (v) => ferme(v, ids, niveau ?? opts.niveau ?? 3), seed, opts, { sol: HERBE, champs: true }); Object.assign(f, { refait: true, champs: true, parNiveau: niveau == null }); builders[id] = f; };

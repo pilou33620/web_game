@@ -2,7 +2,7 @@
 //  Véhicules animés : trains et trams sur rails, camionnettes et bus sur les routes,
 //  cargos et voiliers sur l'eau, montgolfières portées par le vent.
 // ─────────────────────────────────────────────────────────────
-import { voie, demiLargeurRoute, CATALOG, HAUT_FIL } from './Buildings.js';
+import { voie, demiLargeurRoute, CATALOG, HAUT_FIL, debutPente } from './Buildings.js';
 import { trajet, croisees, YAUTO } from './Avenues.js';
 import * as THREE from '../three/three.module.js';
 import { vehicleGeo, Geo } from './models.js';
@@ -320,7 +320,7 @@ export class Vehicles {
     if (pts.length < 2) pts.push([pts[0][0] + 0.01, pts[0][1]]);
     const P = pts.map((p, i) => { const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * W / 2, p[1] + (r[0] - q[0]) / l * W / 2, y]; });
     if (M) for (const [v, i, j] of [[b, P.length - 1, P.length - 2], [a, 0, 1]]) if (v && v !== c && v.h > c.h + 0.01) { // (le sol monte vers un voisin plus haut : voir raccords.js)
-      const d = (p) => ((p[0] - c.x) * (v.x - c.x) + (p[1] - c.z) * (v.z - c.z)) / Math.hypot(v.x - c.x, v.z - c.z), A = P[j], B = P[i], u = (0.77 - d(A)) / (d(B) - d(A)); B[2] += v.h - c.h; if (u > 0.05 && u < 0.95) P.splice(Math.max(i, j), 0, [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, y]);
+      const d = (p) => ((p[0] - c.x) * (v.x - c.x) + (p[1] - c.z) * (v.z - c.z)) / Math.hypot(v.x - c.x, v.z - c.z), A = P[j], B = P[i], u = (debutPente(c) - 0.005 - d(A)) / (d(B) - d(A)); B[2] += v.h - c.h; if (u > 0.05 && u < 0.95) P.splice(Math.max(i, j), 0, [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, y]);
     }
     return this.mesure(P);
   }

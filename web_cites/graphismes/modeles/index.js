@@ -22,7 +22,8 @@ import { createTreeLibrary, CATALOG as ARBRES } from './arbres/arbres_forets.js'
 import { CHOIX, DUOS } from './choix.js';
 import { fusionnerForet, fusionnerPlante, fusionnerQuartier } from './fusion.js';
 import { creerRaccords } from './raccords.js';
-import { couloirs, PARC, ENTREE } from './acces.js';
+import { cleArbre, dessiner, occupation } from './alignements.js';
+import { couloirs, PARC, ENTREE, PLACE } from './acces.js';
 import { geoDe } from '../engine/models.js';
 import { creerVoies, angleGare } from './voies.js';
 import { creerGens } from './gens.js';
@@ -78,7 +79,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   // rue en anneau, sinon par son bord ; un centre-ville n'est pas tourné (le nord en haut : ses fleuves et sa mer sont en face de ceux de la carte)
   const etapeDe = (it) => CATALOG[it.type].quartier === 'centre' && villes.find(v => v.cell === it.cell)?.etape || 0; // (la ville grandit, 1 à 7 ; 0 : entière)
   const TOURS = { 0.706: ruesAnneau(0.706), 0.765: ruesAnneau(0.765) }, centre = (type) => villes.length > 0 && CATALOG[type].quartier === 'centre';
-  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id]; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare, ronde: it.cell && quartiers.get(it.cell.i)?.p.t.ronde && quartiers.get(it.cell.i).p.t.fin } : null; };
+  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id], t = it.cell && quartiers.get(it.cell.i)?.p.t; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare, ronde: !t?.arc && t?.ronde, fin: t?.fin } : null; };
   e.modeles = {
     modeleDe, ...creerVoies(tour), monde,
     /** Le centre-ville de la case passe à l'étape n (1 à 7, voir stades.js) : il est redessiné, et sort de terre. */
@@ -88,6 +89,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     rotation: (type) => (DROITS.test(type) || centre(type) || (CATALOG[type].merveille && CATALOG[type].rule !== 'coast') ? 0 : null),
     retoucher(type, v, mod) { retoucher(type, v, mod); const f = v <= 2 && CATALOG[type]?.traverse && (centre(type) ? { r: 0.765 } : tour({ type, variant: v })); if (f) mod.rues = TOURS[f.r]; },
     /** Un quartier où l'on ne roule pas d'un côté à l'autre (sauf les bus) : on y entre, et on fait demi-tour. */
+    /** Les arbres plantés le long des rues des quartiers : [{ nom, x, y, z… }]. */
+    alignements: () => raccords.arbres,
     impasse: (it) => { const f = tour(it); return !!f && f.r !== 0.706; }, place: (c, v) => raccords.place(c, v),
     /** La route du viaduc posé sur la case c, vue de la carte et parcourue depuis sa voisine a : [x, z, y]… ; null : ce n'en est pas un. */
     viaduc(c, a) { const q = quartiers.get(c.i), R = q?.p.t.src.userData.route; if (!R) return null; const co = Math.cos(q.it.rot), si = Math.sin(q.it.rot), P = R.map(([x, z, y]) => [c.x + x * co + z * si, c.z - x * si + z * co, HAUT(c) + Y + y]), d = (p) => Math.hypot(p[0] - (c.x + a.x) / 2, p[1] - (c.z + a.z) / 2); return d(P[0]) <= d(P.at(-1)) ? P : P.reverse(); },
@@ -144,13 +147,13 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   function preparer(src, eau) { // (eau : un quartier, au bord de l'eau ou non ; s'il n'a pas de rue, une y entre du côté de chaque route : acces.js)
     src.updateMatrixWorld(true);
     const garde = new Set(); src.traverse(o => { if (ANIMES.has(o.name)) garde.add(o); });
-    const F = fusionner(src, garde), mer = src.userData.entree === null && eau, A = eau === undefined || (src.userData.entree !== undefined && !mer) || src.userData.champs ? null : couloirs(F, eau, src.userData.place, false, mer), parts = (A?.parts || F).map(({ geo, mat, petit, masque = 0 }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit, masque }; });
+    const F = fusionner(src, garde), mer = src.userData.entree === null && eau, A = eau === undefined || (src.userData.entree !== undefined && !mer) || src.userData.champs ? null : couloirs(F, eau, src.userData.place, false, mer), libre = eau === undefined ? null : occupation(A?.parts || F), parts = (A?.parts || F).map(({ geo, mat, petit, masque = 0 }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit, masque }; });
     // la source ne sert plus qu'à lire son sol (raccords, passants) : positions et couleurs suffisent (les pièces animées, dessinées telles quelles, gardent tout)
     src.traverse((o) => {
       if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p && p !== src; p = p.parent) if (garde.has(p)) return;
       const { position, color } = o.geometry.attributes, g = new THREE.BufferGeometry(); g.setAttribute('position', position); if (color) g.setAttribute('color', color); g.setIndex(o.geometry.index); o.geometry = g;
     });
-    return { src, garde, parts, eau, fin: A?.fin, ronde: A?.ronde, parcs: A?.parcs, masque: A?.masque, ouvrir };
+    return { src, garde, parts, eau, fin: A?.fin, ronde: A?.ronde, arc: A?.arc, parcs: A?.parcs, masque: A?.masque, libre, ouvrir };
   }
   const types = new Map();
   const type = (cle, fabrique, eau) => types.get(cle) || types.set(cle, preparer(fabrique(), eau)).get(cle);
@@ -255,6 +258,12 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       for (let k = 0; k < 5; k++) if ((k * 2 + v) % 5 < 3 + (v & 1)) { const q = { x: ((k + 0.5) / 5 - 0.5) * L, z: P * 0.18 }; g.box(0.02, 0.008, 0.04, TEINTES[(k * 2 + v * 3) % 6], { ...q, y: 0.004 }); g.box(0.018, 0.007, 0.02, 0x2f3446, { ...q, y: 0.012 }); }
     }), B.bodyMat)), matrice(x, y, z, ry)));
   };
+  /** Les arbres le long des rues et des chemins des quartiers (raccords.js, alignements.js). */
+  const alignes = new Map();
+  const aligner = () => {
+    const voulus = new Map(raccords.arbres.map((q) => [[cleArbre(q.nom, q.v), q.x.toFixed(3), q.y.toFixed(3), q.z.toFixed(3)].join(), q])); for (const [cle, p] of alignes) if (!voulus.has(cle)) { retirer(p); alignes.delete(cle); }
+    for (const [cle, { nom, v, x, y, z, ry, s }] of voulus) if (!alignes.has(cle)) alignes.set(cle, poser(type(cleArbre(nom, v), () => new THREE.Mesh(dessiner(nom, v), B.bodyMat)), matrice(x, y, z, ry, s), { niv: VEG }));
+  };
   // un quartier bâti ou amélioré sort de terre, comme ceux du moteur (it.born)
   const pousses = new Map(), POUSSE = 0.9, MP = new THREE.Matrix4(), MH = new THREE.Matrix4();
   const pousser = (p, h) => { MP.multiplyMatrices(p.m, MH.makeScale(1, h, 1)); for (const [b, id] of p.parts) b.setMatrixAt(id, MP); for (const o of p.anim) o.visible = h >= 1; };
@@ -263,7 +272,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   /** Un quartier présente à ses routes ses côtés ouverts : s'il le faut, il tourne d'un ou plusieurs côtés. */
   const seTourner = (it, t) => {
     if (!t?.ronde || t.eau) return false; const R = it.cell.n.flatMap((v, k) => (v?.road ? [k] : [])), s = Math.round(it.rot / PI3) + 12;
-    const j = [0, 1, 2, 3, 4, 5].find((j) => R.every((k) => t.fin[(k + s + j) % 6] <= ENTREE)); if (!j) return false;
+    const vers = (max) => [0, 1, 2, 3, 4, 5].find((j) => R.every((k) => t.fin[(k + s + j) % 6] <= max)), j = vers(PLACE) ?? vers(ENTREE); if (!j) return false;
     it.rot += j * PI3; for (const x of e.vehicles.cars) x.sa = null; return true;
   };
   function synchroniser() {
@@ -284,7 +293,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
-    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null, p: quartiers.get(it.cell.i)?.p }))); garer();
+    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null, p: quartiers.get(it.cell.i)?.p }))); garer(); aligner();
     gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && !CATALOG[it.type].nu && (it.variant <= 3 || CATALOG[it.type].merveille)).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
     // la nature et le décor quittent une case bâtie ou traversée par une route, et reviennent quand elle se libère

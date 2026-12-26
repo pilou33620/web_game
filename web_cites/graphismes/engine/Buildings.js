@@ -562,6 +562,8 @@ const estPont = (c) => !!CATALOG[c?.building?.type]?.pont, auBout = (p, v) => { 
 const pontOuvert = (c) => { const k = axeDuPont(c); return c.building.variant === 2 && k >= 0 && !!c.n[k].road && !!c.n[k + 3].road; }; // (achevé, une route à chaque bout)
 /** Passe-t-on à niveau de a à b ? (un viaduc : sa rampe rattrape la marche) */
 const dePlainPied = (a, b) => (estPont(a) || estPont(b) ? Math.abs(a.h - b.h) < 0.3 && [[a, b], [b, a]].every(([p, v]) => !estPont(p) || auBout(p, v)) : Math.abs(a.h - b.h) < 0.05);
+/** L'apothème où le sol du quartier de la case c commence à monter vers un voisin plus haut (plus tard à la ferme et dans la réserve : leur chemin de ceinture reste à plat). */
+export const debutPente = (c) => (['agricole', 'reserve'].includes(CATALOG[c.building?.type]?.quartier) ? 0.775 : 0.73);
 /** Les voitures peuvent-elles aller de a à b ? Par la route, ou à travers un quartier dont les rues sortent par chaque bord (CATALOG.traverse). */
 const traverse = (c) => (estPont(c) ? pontOuvert(c) : !!c?.building && !!CATALOG[c.building.type]?.traverse && c.building.variant <= 2);
 export const voie = (a, b) => routeLiee(a, b) || (!!b && (a.road || traverse(a)) && (b.road || traverse(b)) && (traverse(a) || traverse(b)) && dePlainPied(a, b));
