@@ -118,7 +118,7 @@ function synchroniser() {
   const Vi = e.ville, vus = new Set();
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
-      const cell = grid.cells[q.c]; vus.add(q.c); if (q.type === 'centre') e.modeles.etape(cell, q.rang || 0);
+      const cell = grid.cells[q.c]; vus.add(q.c); if (q.type === 'centre') e.modeles.etape(cell, q.rang || 0); e.modeles.ternir(cell, S.usure(q));
       Vi.poser(cell, q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: TYPES[q.type].merveille ? etatVu(q) : q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
@@ -515,7 +515,7 @@ $('#pAlertes').onclick = (ev) => { if (ev.target.closest('#pEpidemie')) { montre
 
 // ── La carte du voisinage (et de l'environnement) ────────────
 const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', defenses: '🛡️ Défenses (portée)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
-CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; const VIE = ['delits', 'loyers'];
+CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; CALQUES.usure = '🏚️ État des bâtiments'; const VIE = ['delits', 'loyers', 'usure'];
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -529,7 +529,7 @@ function dessinerCalque() {
     else if (modeCalque === 'fertile') { const x = carte.cases[c].fertile ? (S.quartierEn(m, c) ? 0.4 : 1) : 0; col.setRGB(1 - x * 0.7, 1, 1 - x); } // (terre fertile : vert vif si libre)
     else if (modeCalque === 'opinion') { const q = S.quartierEn(m, c)?.q, o = j._t.actifs.includes(q) ? q._opinion : null, x = o == null ? 0 : Math.max(-1, Math.min(1, (o - 50) / 30)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); } // (rouge : mécontent, vert : content ; politique)
     else if (modeCalque === 'defenses') { const p = S.porteeDefense(j), x = Math.min(1, (j.armee?.defenses || []).filter(d => S.dist(carte.cases[d.c], carte.cases[c]) <= p).length / 3); col.setRGB(1 - x, 1 - x * 0.4, 1); } // (militaire : couvert par 1, 2, 3 défenses)
-    else if (modeCalque === 'delits' || modeCalque === 'loyers') peindreVie(modeCalque, S.quartierEn(m, c)?.q, col);
+    else if (VIE.includes(modeCalque)) peindreVie(modeCalque, S.quartierEn(m, c)?.q, col);
     else if (modeCalque === 'risques') peindreRisque(c, col); // (danger et portée des secours : secours.js)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
     else {

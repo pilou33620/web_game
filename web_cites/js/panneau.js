@@ -120,17 +120,25 @@ function budget() {
   <p id="offre">${offreTxt(o)}</p></div>
   <h3>Vos prêts</h3>${j.prets.length ? j.prets.map(p => `<div class="carte ligne"><span>${fmt(p.montant)} € à ${p.taux.toLocaleString('fr-FR')} %<br><small>reste ${fmt(p.reste)} € · ${fmt(p.mensualite)} €/mois · ${p.mois} mois</small></span><button data-rembourser="${p.id}" ${j.tresor < S.coutRemboursement(p) ? 'disabled' : ''} title="Le capital restant, plus 2 %">Rembourser ${fmt(S.coutRemboursement(p))} €</button></div>`).join('') : '<small>Aucun prêt.</small>'}`;
 }
+const euros = (x) => `${x.toLocaleString('fr-FR')} €`;
+/** Le cours du marché : le prix de chaque ressource ce mois-ci, sa pente sur six mois, et ce que vous avez à vendre ou à acheter (graphismes/ville/cours.js). */
+function cours() {
+  if (!m.cours) return '';
+  const L = Object.entries(RES).map(([k, R]) => { const f = S.facteur(m, k), t = S.tendance(m, k), s = j.bilan[k].solde, cher = f > S.COURS.cher, bas = f < S.COURS.bas;
+    return `<tr><td>${R.icone} ${R.nom.split(' ')[0]}</td><td><b>${euros(S.prix(m, k))}</b></td><td class="${cher ? 'mal' : bas ? 'bon' : ''}">${Math.abs(f - 1) < 0.01 ? '=' : `${signe(Math.round((f - 1) * 100))} %`} ${t > 0.05 ? '<span title="monte">↗</span>' : t < -0.05 ? '<span title="baisse">↘</span>' : ''}</td><td>${signe(Math.round(s))}${cher && s >= 1 ? ' <b class="bon">à vendre</b>' : bas && s <= -1 ? ' <b class="bon">à acheter</b>' : ''}</td></tr>`; }).join('');
+  return `<h3>📈 Cours du marché</h3><table id="cours"><tr><th></th><th>Prix</th><th>Écart</th><th>Vous</th></tr>${L}</table><small>Le prix monte quand l’archipel manque d’une ressource (l’hiver, les récoltes), baisse quand il en a trop. Un contrat garde son prix : signez une vente quand c’est cher, un achat quand c’est bas.</small>`;
+}
 function commerce() {
   const ia = m.iles.filter(i => i.ia), cible = m.iles[form.ile], sol = (i) => i.bilan[form.res].solde;
   const de = form.sens === 'acheter' ? cible.id : j.id, vers = form.sens === 'acheter' ? j.id : cible.id, tr = S.transport(m, de, vers, form.res);
   const prop = m.propositions.map(p => { const vend = p.de === p.auteur, tr2 = S.transport(m, p.de, p.vers, p.res);
-    return `<div class="carte"><b>${esc(m.iles[p.auteur].nom)}</b> ${vend ? 'vous vend' : 'vous achète'} <b>${p.qte} ${RES[p.res].icone}</b>/mois à <b>${p.prix} €</b> pendant ${p.mois} mois<br><small>${RES[p.res].nom} · expire dans ${p.expire - m.mois} mois${tr2.cout ? ` · ${(p.paye ?? p.auteur) === m.joueur ? `câble à vos frais (${tr2.cout} €)` : `${esc(m.iles[p.auteur].nom)} pose le câble`}` : ''}</small><div class="ligne"><span></span><span><button data-accepter="${p.id}">Accepter</button> <button data-refuser="${p.id}">Refuser</button></span></div></div>`; }).join('');
+    return `<div class="carte"><b>${esc(m.iles[p.auteur].nom)}</b> ${vend ? 'vous vend' : 'vous achète'} <b>${p.qte} ${RES[p.res].icone}</b>/mois à <b>${p.prix} €</b> pendant ${p.mois} mois<br><small>${RES[p.res].nom}${m.cours ? ` · cours ${euros(S.prix(m, p.res))}` : ''} · expire dans ${p.expire - m.mois} mois${tr2.cout ? ` · ${(p.paye ?? p.auteur) === m.joueur ? `câble à vos frais (${tr2.cout} €)` : `${esc(m.iles[p.auteur].nom)} pose le câble`}` : ''}</small><div class="ligne"><span></span><span><button data-accepter="${p.id}">Accepter</button> <button data-refuser="${p.id}">Refuser</button></span></div></div>`; }).join('');
   const mes = m.contrats.filter(c => c.de === j.id || c.vers === j.id).map(c => { const vend = c.de === j.id, a = m.iles[vend ? c.vers : c.de];
-    return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois)${S.suspendu(m, c) ? ' · <span class="mal">suspendu : port fermé par l’épidémie</span>' : ''}</small></span><button data-rompre="${c.id}" title="Rompre (relations −10)">✖</button></div>`; }).join('');
+    return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois${m.cours ? `, cours ${euros(S.prix(m, c.res))}` : ''})${S.suspendu(m, c) ? ' · <span class="mal">suspendu : port fermé par l’épidémie</span>' : ''}</small></span><button data-rompre="${c.id}" title="Rompre (relations −10)">✖</button></div>`; }).join('');
   const ferries = S.lignes(m, j.id).map(([a, b]) => { const x = m.iles[a === j.id ? b : a];
     return `<div class="carte ligne"><span>⛴️ <b>${esc(x.nom)}</b><br><small>${S.ferry(m, a, b) ? 'en service' : `<span class="mal">à l’arrêt : ${S.portsFermes(j) || S.portsFermes(x) ? 'port fermé par l’épidémie' : 'un port est hors service'}</span>`} · entretien ${fmt(S.entretienFerry(m, a, b))} €/mois</small></span><button data-fermer-ferry="${x.id}">Fermer</button></div>`; }).join('');
   const dejaF = S.lignes(m, j.id).some(l => l.includes(cible.id));
-  return `<h3>Propositions des autres îles</h3>${prop || '<small>Aucune pour l’instant.</small>'}
+  return `${cours()}<h3>Propositions des autres îles</h3>${prop || '<small>Aucune pour l’instant.</small>'}
   <h3>Vos contrats</h3>${mes || '<small>Aucun contrat.</small>'}
   <h3>Proposer un contrat</h3><div class="carte">
   <div class="ligne"><select id="fIle" aria-label="Île">${ia.map(i => `<option value="${i.id}" ${i.id === form.ile ? 'selected' : ''}>${esc(i.nom)}</option>`).join('')}</select>
@@ -138,7 +146,7 @@ function commerce() {
   <select id="fRes" aria-label="Ressource">${Object.entries(RES).map(([k, R]) => `<option value="${k}" ${k === form.res ? 'selected' : ''}>${R.icone} ${R.nom}</option>`).join('')}</select></div>
   <div class="ligne" style="margin-top:6px"><label>Quantité/mois <input id="fQte" type="number" min="1" value="${form.qte}" style="width:64px"></label><label>Prix € <input id="fPrix" type="number" min="0.1" step="0.5" value="${form.prix}" style="width:64px"></label>
   <label>Durée <select id="fMois">${[6, 12, 24].map(x => `<option ${x === form.mois ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
-  <p><small>${esc(cible.nom)} : solde ${signe(sol(cible))} ${RES[form.res].icone} · vous : ${signe(sol(j))} · prix de référence ${RES[form.res].prix} € · relations ${relationTxt(cible)}${S.embargo(m, cible.id, j.id) ? ' · <span class="mal">embargo</span>' : ''}<br>
+  <p><small>${esc(cible.nom)} : solde ${signe(sol(cible))} ${RES[form.res].icone} · vous : ${signe(sol(j))} · ${m.cours ? 'cours du mois' : 'prix de référence'} ${euros(S.prix(m, form.res))} · relations ${relationTxt(cible)}${S.embargo(m, cible.id, j.id) ? ' · <span class="mal">embargo</span>' : ''}<br>
   ${tr.raison ? `<span class="mal">${tr.raison}</span>` : tr.cout ? `Il faut poser un ${form.res === 'eau' ? 'aqueduc sous-marin' : 'câble sous-marin'} : ${fmt(tr.cout)} €, payés par vous.` : RES[form.res].reseau ? 'Le câble existe déjà.' : 'Livraison par cargo.'}</small></p>
   <div class="ligne"><span class="doux">Total : ${fmt(form.qte * form.prix)} €/mois</span><button id="fProposer">Proposer</button></div></div>
   <h3>Lignes de ferry</h3><small>Entre deux ports en service : les touristes de chaque île viennent deux fois plus volontiers chez l’autre, et la ligne entretient les relations. Chaque île paie son entretien.</small>
@@ -218,7 +226,7 @@ $('#contenu').onchange = (ev) => {
   if (id === 'eDuree') { form.duree = Number(ev.target.value); majOffre(); return; }
   if (id === 'pFiltre') { vuePensees.ia = ev.target.value; majCote(); return; } // ia
   if (id === 'fIle') form.ile = Number(ev.target.value); if (id === 'fSens') form.sens = ev.target.value; if (id === 'fMois') form.mois = Number(ev.target.value);
-  if (id === 'fRes') { form.res = ev.target.value; form.prix = RES[form.res].prix; }
+  if (id === 'fRes') { form.res = ev.target.value; form.prix = S.prix(m, form.res); }
   if (['fIle', 'fSens', 'fRes', 'fMois', 'fQte', 'fPrix'].includes(id)) majCote();
 };
 $('#contenu').onclick = (ev) => {

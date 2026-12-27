@@ -19,6 +19,7 @@ import * as Mil from './militaire.js'; // militaire
 import * as Mer from './merveilles.js'; // merveilles
 import * as St from './stades.js';
 import * as Vie from './vie.js';
+import * as Co from './cours.js';
 import { axesPont } from '../engine/hex.js';
 import * as IA from './ia/index.js';
 import { attribuer } from './ia/dirigeants.js'; // ia
@@ -30,7 +31,8 @@ export { EXERCICE, aEvacuer, amisSinistres, couverture, coutExercice, danger, en
 export { FREQUENCES, BILLETS, CAMIONS, AVENUE, PIETONNE, pietonnes, peutPietonniser, pietonniser, rouvrir, RELAIS, LIGNES, cleLigne, frequenceDe, avenues, coutAvenue, peutElargir, elargir, camionsEn, peutRelais, poserRelais, retirerRelais, reglerBillet, reglerCamions, reglerFrequence } from './transports.js'; // transports
 export { MERVEILLES, ETAPES, MOIS_ETAPE, coutEtape, merveilleDe, possibles, avancement, course, refus as refusMerveille, peutPoursuivre, poursuivre, manqueTxt, viaducRelie } from './merveilles.js'; // merveilles
 export { STADES, stadeDe, verrou, verrouNiveau } from './stades.js';
-export { AGES, LOYER, DELITS, causes as causesDelits, alertes as alertesVie } from './vie.js';
+export { AGES, LOYER, DELITS, USURE, SUJETS, DEMANDES, causes as causesDelits, alertes as alertesVie, usure, coutRenovation } from './vie.js';
+export { COURS, facteur, prix, tendance } from './cours.js';
 export { MESURES, lits, contamines, coutVaccin, portsFermes, suspendu } from './epidemies.js';
 export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere, cielA } from './gestion.js';
 export { UNITES, DEFENSES, MISSIONS, TYPES_UNITE, AGRESSIVITE, vueMilitaire, peutRecruter, coutUnite, maxUnites, unitesPour, peutLancer, lancerMission, rappeler, peutDeclarer, enGuerre, guerresDe, bloque, puissance, forceU, ameliorations, porteeDefense, forceDefense, defenseEn, coutAmeliorationDefense, ameliorerDefense, baseDe, soldats, entretien as entretienArmee } from './militaire.js'; // militaire
@@ -167,6 +169,7 @@ export function valeurs(q, ile) {
   if (ile) P.ajuster(v, T.genre, ile.lois); // politique
   if (q.occupe) Mil.occupe(v); // militaire (quartier occupé)
   if (ile && q.loyer) v.logement *= Vie.occupes(q);
+  if (ile && q.age) Vie.user(v, q);
   return v;
 }
 
@@ -373,6 +376,17 @@ export function reconstruire(m, ile, c) {
 }
 /** Répare un quartier endommagé (q.degats : mois de production réduite restants) ; coût : coutReparation(q). */
 export function reparer(m, ile, c) { const r = G.reparer(m, ile, c); if (!r) calculer(m, ile); return r; }
+/** Remet à neuf un quartier qui a vieilli (vie.js, usure) : un mois de travaux ; coût : coutRenovation(q). */
+export function renover(m, ile, c) {
+  const q = ile.quartiers.find(x => x.c === c); if (!q || !Vie.usure(q)) return 'Pas besoin de travaux';
+  if (q.etat !== 'actif') return 'Le quartier doit être en service';
+  const cout = Vie.coutRenovation(q); if (ile.tresor < cout) return 'Pas assez d’argent';
+  ile.tresor -= cout; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; calculer(m, ile); return '';
+}
+/** Promettre au quartier ce qu'il réclame (oui), ou refuser (vie.js, demandes). */
+export const repondre = (m, ile, oui) => Vie.repondre(m, ile, oui);
+/** La ville peut-elle bâtir ce que veut ce sujet de demande ? (étape de la ville et recherche) */
+const possible = (ile) => (s) => (s === 'travaux' ? true : s === 'transport' ? Object.keys(ARRETS).some(g => !St.verrou(ile, g)) : s === 'ecole' ? !St.verrouNiveau(ile, 2) && aDesTechs(ile, specialite('residentiel', 'ecole').tech) : !St.verrou(ile, { hopital: 'hopital', police: 'securite', nature: 'reserve' }[s]));
 /** Les secours : l'exercice annuel, et une équipe envoyée à une île amie sinistrée. */
 export const exercice = (m, ile) => Sec.exercice(m, ile);
 export function aider(m, de, vers) { const r = Sec.aider(m, de, vers, (texte, genre, i) => noter(m, texte, genre, i)); if (!r) calculer(m, vers); return r; }
@@ -397,7 +411,7 @@ export function transport(m, a, b, res) {
 /** Le prix minimum auquel l'île IA vend, et le maximum auquel elle achète, à l'autre île (Négociant, spécification des IA § 6) :
  *  gènes agressivité et commerce, relation, rareté (× 1,15 sous 10 de surplus), agenda (aimé −5 %, détesté +10 %), alliance (−10 %). */
 export function prixIA(m, ia, autre, res) {
-  const base = RES[res].prix, rel = relation(m, ia.id, autre.id), dip = autre.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif') ? 0.1 : 0, com = (autre.bonus?.commerce || 0) + Mil.dissuasion(m, ia, autre); // militaire (dissuasion)
+  const base = Co.prix(m, res), rel = relation(m, ia.id, autre.id), dip = autre.quartiers.some(q => q.type === 'diplomatique' && q.etat === 'actif') ? 0.1 : 0, com = (autre.bonus?.commerce || 0) + Mil.dissuasion(m, ia, autre); // militaire (dissuasion)
   const g = Dir.genes(m, ia), att = Dip.attitude(m, ia, autre), all = Dip.allies(m, ia.id, autre.id) ? 0.1 : 0; // ia
   const solde = ia.bilan[res]?.solde ?? 0, rare = solde < 10 ? 1.15 : 1;
   return { vend: Math.round(base * (1 + 0.3 * g.agressivite - rel / 250 - 0.1 * g.commerce) * rare * (att > 0 ? 0.95 : att < 0 ? 1.1 : 1) * (1 - dip - com - all) * 10) / 10,
@@ -610,7 +624,7 @@ export function avancer(m) {
   Epi.epidemies(m, () => alea(m.aleaEpidemie ??= { alea: m.alea }), (texte, genre, ile) => noter(m, texte, genre, ile), // (son propre hasard : une partie sans épidémie se déroule comme avant)
     (a, b) => (ferry(m, a.id, b.id) ? 'ferry' : m.contrats.some(c => !RES[c.res].reseau && cle(c.de, c.vers) === cle(a.id, b.id)) ? 'cargo' : ''));
   Gd.mois(m); // idees (les Jeux ou l'Exposition universelle, tous les 8 ans)
-  tourisme(m);
+  tourisme(m); if (m.vie) Co.mois(m, () => alea(m), (texte, genre) => noter(m, texte, genre, m.joueur ?? -1));
   // les contrats : on paie, on compte les mois
   for (const c of [...m.contrats]) {
     if (Epi.suspendu(m, c)) continue; // (un port fermé par l'épidémie : ni livré, ni payé, ni compté)
@@ -661,7 +675,7 @@ function moisIle(m, ile) {
   const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
   F.impots = Math.round((ile.pop * 0.03 * (m.vie ? Vie.revenus(t.vie) : 1) + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
   F.ventes = 0;
-  for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) && !Epi.portsFermes(ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); // le surplus vendu au marché libre
+  for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * Co.prix(m, res) * (port(ile) && !Epi.portsFermes(ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); // le surplus vendu au marché libre
   F.entretien = -Math.round(t.entretien);
   F.billets = t.lignes.recettes; F.lignes = 0 - t.lignes.frais; ile.tresor += F.billets + F.lignes; // transports (au billet et aux fréquences normaux : zéro à eux deux)
   F.interets = ile.tresor < 0 ? Math.round(ile.tresor * 0.02) : 0;
@@ -672,7 +686,7 @@ function moisIle(m, ile) {
   // le bonheur
   const loisir = Math.min(15, t.loisir * 4000 / Math.max(ile.pop, 2000)), congestion = clamp((t.congestion - 1) * 40, 0, 25);
   const cible = 52 + clamp(t.cadreHabitat * 1.2, -25, 25) + loisir - (ile.taux - 8) * 2.5 - (1 - Math.min(1, r.elec)) * 40 - (1 - Math.min(1, r.eau)) * 40
-    - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0) + 3 * t.educ.soin + Tr.bonheurBillet(ile) + (m.vie ? Vie.bonheur(t.vie, ile.pop) : 0); // (un hôpital à portée rassure)
+    - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0) + 3 * t.educ.soin + Tr.bonheurBillet(ile) + (m.vie ? Vie.bonheur(t.vie, ile.pop, ile) : 0); // (un hôpital à portée rassure)
   ile.bonheur = Math.round((ile.bonheur + (clamp(cible, 0, 100) - ile.bonheur) * 0.25) * 10) / 10;
   ile.moisHeureux = ile.bonheur >= 75 && ile.pop >= 15000 ? ile.moisHeureux + 1 : 0; // (l'objectif bonheur : une vraie ville, pas un village heureux)
   // la population
@@ -681,7 +695,7 @@ function moisIle(m, ile) {
   const stade = St.mois(ile); if (stade) { m.evenements.push({ type: 'stade', ile: ile.id, c: ile.quartiers[0].c, stade: ile.stade }); if (!ile.ia || m.joueur == null) noter(m, `🎉 ${ile.nom} devient ${stade.un} ${stade.nom.toLowerCase()} : ${fmtE(stade.prime)} € de prime`, 'bon', ile.id); }
   if (m.vie) { // les âges, les loyers, la délinquance, les rayons
     const C = m.carte.cases, pres = (L) => (q) => L.some(l => l.cases.some(c => c === q.c || C[q.c].v.includes(c))), tram = pres(t.tram), bus = pres(t.bus); if (stade) Vie.rajeunir(ile.quartiers[0]);
-    Vie.mois(m, ile, { dist, pres: (q) => (tram(q) ? 'tram' : bus(q) ? 'bus' : ''), noter: (texte, genre) => noter(m, texte, genre, ile.id) });
+    Vie.mois(m, ile, { dist, pres: (q) => (tram(q) ? 'tram' : bus(q) ? 'bus' : ''), noter: (texte, genre) => noter(m, texte, genre, ile.id), possible: possible(ile) });
   }
   // la recherche
   ile.rp += t.recherche * (1 + (ile.bonus.recherche || 0));
@@ -693,7 +707,7 @@ function moisIle(m, ile) {
   for (const q of ile.quartiers) {
     const Tq = TYPES[q.type], desservi = t.serv.has(q.c), recu = q.recu || {};
     if (Tq.merveille) continue; // merveilles (son chantier : Mer.mois ; ni incendie, ni abandon)
-    if (q.etat === 'chantier') { if (--q.mois <= 0) { q.etat = 'actif'; if (!q.apres) noter(m, `${Tq.nom} : travaux terminés`, 'info', ile.id); q.apres = null; } continue; }
+    if (q.etat === 'chantier') { if (--q.mois <= 0) { q.etat = 'actif'; if (m.vie && Vie.vieillit(q)) q.age = 0; if (!q.apres) noter(m, `${Tq.nom} : travaux terminés`, 'info', ile.id); q.apres = null; } continue; }
     if (q.etat === 'ruine') continue;
     if (q.etat === 'friche') { if ((!Tq.croit || !mauvais) && desservi && ++q.bon >= 2) { q.etat = 'actif'; q.bon = 0; q.malus = 0; } continue; }
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)

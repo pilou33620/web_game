@@ -19,7 +19,7 @@ const TEXTE = {
   construire: (p) => `Bâtir : ${nomType(p.type)}`, ameliorer: (p) => `Améliorer : ${nomType(p.type)}`, route: () => 'Poser une route',
   impots: (p) => (p.taux != null ? `Impôts à ${p.taux} %` : 'Revoir les impôts'), budget: (p) => `Budget ${p.service || 'des services'}${p.valeur != null ? ` à ${Math.round(p.valeur * 100)} %` : ''}`,
   emprunt: (p) => `Emprunter${p.montant ? ` ${fmt(p.montant)} €` : ''}`, rembourser: () => 'Rembourser un prêt', reparer: (p) => `Réparer${p.type ? ' : ' + nomType(p.type) : ''}`,
-  contrat: (p) => `Signer un contrat${p.res ? ` (${p.res})` : ''}`, ferry: () => 'Ouvrir une ligne de ferry',
+  renover: (p) => `Rénover : ${nomType(p.type)}`, contrat: (p) => `Signer un contrat${p.res ? ` (${p.res})` : ''}`, ferry: () => 'Ouvrir une ligne de ferry',
   arret: (p) => `Poser : ${ARRETS[p.genre]?.nom || 'un arrêt'}`, demolir: () => 'Démolir un quartier à l’abandon',
 };
 /** Ce que coûte une proposition (0 : rien à dépenser). */

@@ -4,7 +4,7 @@
 // appliqué une fois, quand le fait arrive ; la mémoire sert à l'agenda et aux raisons d'humeur montrées au joueur.
 // m.alliances (sauvegardée) : clés cle(a, b) des alliances commerciales (relation > 60 : −10 % entre alliés, refus commun des embargos).
 import { RES } from '../donnees.js';
-import { alea, cle, nom, modRel, noter, signer, relation, embargo, transport, classement, calculer } from '../simulation.js';
+import { alea, cle, nom, modRel, noter, signer, relation, embargo, transport, classement, calculer, prix } from '../simulation.js';
 import { DIRIGEANTS, genes, dirigeantDe } from './dirigeants.js';
 import * as St from './stratege.js';
 import * as Cr from './crise.js';
@@ -117,7 +117,7 @@ export function relations(m) {
     if (!besoin) continue;
     const [r, x] = besoin, de = x > 5 ? a : b, vers = de === a ? b : a, tr = transport(m, de, vers, r);
     if (tr.raison || tr.cout > I[vers].tresor * 0.2) continue;
-    signer(m, { de, vers, res: r, qte: Math.max(1, Math.round(Math.min(Math.abs(I[de].bilan[r].solde), Math.abs(I[vers].bilan[r].solde)))), prix: RES[r].prix, mois: 12 }, vers);
+    signer(m, { de, vers, res: r, qte: Math.max(1, Math.round(Math.min(Math.abs(I[de].bilan[r].solde), Math.abs(I[vers].bilan[r].solde)))), prix: prix(m, r), mois: 12 }, vers);
     m.rel[k] = Math.max(m.rel[k] ?? 0, -10);
     noter(m, `Contrat de paix entre ${nom(m, a)} et ${nom(m, b)} : ${RES[r].icone}`, 'info', -1);
   }
@@ -146,7 +146,7 @@ export function relations(m) {
     const h = I.filter(x => x.ia && x !== v && nContrats(m, x.id) < maxContrats(m, x) && relation(m, x.id, v.id) > 30 && x.tresor > 20000 && (x.bilan[res]?.solde ?? 0) > 2 && !transport(m, x.id, v.id, res).raison && transport(m, x.id, v.id, res).cout < x.tresor * 0.1)
       .sort((x, y) => relation(m, y.id, v.id) - relation(m, x.id, v.id))[0];
     if (!h || nContrats(m, v.id) >= maxContrats(m, v) || m.contrats.some(c => c.de === h.id && c.vers === v.id && c.res === res) || alea(m) >= 0.3 + 0.4 * genes(m, h).prudence) continue;
-    signer(m, { de: h.id, vers: v.id, res, qte: Math.max(1, Math.round(Math.min(h.bilan[res].solde, 10))), prix: RES[res].prix, mois: 6 }, h.id);
+    signer(m, { de: h.id, vers: v.id, res, qte: Math.max(1, Math.round(Math.min(h.bilan[res].solde, 10))), prix: prix(m, res), mois: 6 }, h.id);
     fait(m, v.id, h.id, 'aide');
     noter(m, `${h.nom} aide ${v.nom} après la catastrophe : ${RES[res].icone} à prix coûtant pendant 6 mois`, 'info', -1);
   }

@@ -6,7 +6,7 @@ import { RES } from '../donnees.js';
 import { protegeDigue } from '../gestion.js';
 import { volcanDe } from '../catastrophes.js';
 import { MESURES, lits, contamines, coutVaccin, prendreMesure } from '../epidemies.js';
-import { aider, occupation, desservis, construire, specialiser, choixSpecialites, signer, transport, prixIA, relation, embargo, demolir, techsDispo, dist } from '../simulation.js';
+import { aider, occupation, desservis, construire, specialiser, choixSpecialites, signer, transport, prixIA, relation, embargo, demolir, techsDispo, dist, prix } from '../simulation.js';
 import { verrou } from '../stades.js';
 import * as U from './urbaniste.js';
 import * as Sec from '../secours.js';
@@ -56,7 +56,7 @@ function contratCourt(m, ile, res) {
   const qte = Math.ceil(b.conso * 1.32 - b.prod - b.imp); if (qte <= 0) return;
   const v = m.iles.filter(i => i !== ile && i.ia && i.bilan?.[res]?.solde > qte && !embargo(m, i.id, ile.id) && relation(m, i.id, ile.id) > -30 && !transport(m, i.id, ile.id, res).raison)
     .sort((a, b) => transport(m, a.id, ile.id, res).cout - transport(m, b.id, ile.id, res).cout)[0];
-  if (!v || !peutDepenser(m, ile, transport(m, v.id, ile.id, res).cout + qte * 2 * RES[res].prix)) return;
+  if (!v || !peutDepenser(m, ile, transport(m, v.id, ile.id, res).cout + qte * 2 * prix(m, res))) return;
   signer(m, { de: v.id, vers: ile.id, res, qte, prix: prixIA(m, v, ile, res).vend, mois: 2, crise: true }, ile.id);
   penser(m, ile, 'crise', `Canicule annoncée : contrat court de ${qte} ${RES[res].icone} avec ${v.nom}`);
 }

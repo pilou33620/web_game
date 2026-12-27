@@ -165,6 +165,7 @@
   b.moyen { color: var(--or); } .maillon.mal b { color: var(--rouge); } .maillon.moyen b { color: var(--or); } .maillon.bon b { color: var(--vert); }
   .ages { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; margin: 6px 0 4px; } .ages i { display: block; } .ages-l { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; } .ages-l i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
   .chaine { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 6px 0; } .chaine > i { color: var(--doux); font-style: normal; } .maillon { flex: 1; text-align: center; font-size: 20px; line-height: 1.25; } .maillon small, .maillon b { display: block; font-size: 12px; } .maillon small { color: var(--doux); }
+  .reponses { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .reponses button { min-height: 42px; flex: 1 1 auto; } #fiche [data-f="renover"] { min-height: 42px; }
   .lieux { display: grid; gap: 4px; margin-bottom: 6px; } .lieu { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; } #contenu :is(.lieu, [data-vie-calque], [data-tr-pietonne]), #fiche :is([data-tr-pieton], [data-tr-rouvrir]) { min-height: 42px; } #contenu [data-tr-pietonne] { min-width: 96px; }
   #onglets [data-onglet="habitants"] { display: none; } body.vie #onglets [data-onglet="habitants"] { display: block; }
   /* le mode militaire : l'onglet Armée, l'arbre militaire */
@@ -246,7 +247,7 @@
   Les quartiers montent de niveau (tout seuls pour les zones, avec « Améliorer » pour les équipements) ; aux niveaux 2 et 3, un emplacement de spécialité s'ouvre.
   Bâtissez deux gares, puis ouvrez une ligne de train depuis la fiche d'une gare : la voie se trace seule (elle contourne les quartiers, peut longer les routes) ; autour d'une gare desservie, l'industrie produit plus, le tourisme attire plus et les habitants vont plus vite au travail.
   Chaque quartier répand autour de lui pollution, bruit, odeurs… ou sécurité, santé, nature : la carte du voisinage 🗺️ aide à bien les placer.
-  L'onglet 👪 Habitants montre les âges, les loyers, la délinquance et ce qui manque aux commerces ; l'outil 🚶 rend une rue du centre aux piétons.
+  L'onglet 👪 Habitants montre les demandes des quartiers (promettre, puis tenir parole), les âges, les loyers, la délinquance, ce qui manque aux commerces et les bâtiments de plus de 25 ans, à rénover depuis leur fiche ; l'onglet Commerce donne le cours du marché, qui bouge avec l'offre et la demande ; l'outil 🚶 rend une rue du centre aux piétons.
   Raccourcis : Espace pause, 1 2 3 vitesses, Échap annule l'outil, V calque suivant (voisinage, eau, sol), R route, I inspecter, Ctrl+Z annuler, Ctrl+Y ou Maj+Ctrl+Z refaire (jusqu'au dernier passage de mois).</p>
   <h3>Graphismes</h3>
   <p><button id="mGraphismes">⚙️ Graphismes</button> <small id="mGraphInfo"></small></p>

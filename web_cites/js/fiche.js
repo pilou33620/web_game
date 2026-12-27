@@ -11,7 +11,7 @@ import { ficheAvenue, fichePietonne, ficheRelais } from './transports.js'; // tr
 import { ficheBase, ficheDefense } from './militaire.js';
 import { ficheMaire } from './idees.js';
 import { ficheMerveille } from './merveilles.js';
-import { ficheVie } from './habitants.js';
+import { ficheUsure, ficheVie } from './habitants.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
@@ -20,6 +20,7 @@ function ficheQuartier({ q, ile }) {
   const vue = q.etat === 'ruine' ? '' : apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), ile.nom);
   let h = `${imgApercu(vue, q.etape ? 'mini' : 'apercu', T.nom)}<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
+  ${ficheUsure(q, moi)}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
   ${T.merveille ? ficheMerveille(q, ile) : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
@@ -108,6 +109,7 @@ $('#fiche').onclick = (ev) => {
   else if (a === 'ameliorer') agir(depense(() => S.ameliorer(m, j, sel), `${TYPES[j.quartiers.find(q => q.c === sel)?.type]?.nom} : amélioration lancée`), 'Amélioration lancée');
   else if (a === 'poursuivre') agir(depense(() => S.poursuivre(m, j), 'Étape suivante lancée'), 'Le chantier continue');
   else if (a === 'reconstruire') agir(() => S.reconstruire(m, j, sel), 'Reconstruction lancée');
+  else if (a === 'renover') agir(depense(() => S.renover(m, j, sel), 'Rénovation lancée'), 'Rénovation lancée : un mois de travaux');
   else if (a === 'reparer') agir(() => S.reparer(m, j, sel), 'Quartier réparé');
   else if (a === 'depolluer') agir(() => S.depolluer(m, j, sel), 'Dépollution lancée');
   else if (a === 'specialiser') agir(() => S.specialiser(m, j, sel, b.dataset.id), 'Spécialité en travaux');

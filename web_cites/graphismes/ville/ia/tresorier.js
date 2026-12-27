@@ -2,7 +2,7 @@
 // choixTresorier est PUR (le conseiller du joueur le fait tourner sans agir) ; tresorier exécute ses propositions.
 import { TYPES, FAILLITE } from '../donnees.js';
 import * as G from '../gestion.js';
-import { clamp, reconstruire, reparer, ameliorer, demolir, coutAmelioration, demandeRCI } from '../simulation.js';
+import { clamp, reconstruire, renover, reparer, usure, coutRenovation, ameliorer, demolir, coutAmelioration, demandeRCI } from '../simulation.js';
 import { genes, reserve, revenuNet, reglages, penser } from './dirigeants.js';
 import { reserveCrise, budgetCrise } from './crise.js';
 
@@ -36,7 +36,7 @@ function utile(ile, type) {
   return (g === 'habitat' ? d.r : g === 'commerce' ? d.c : d.i) > 0 || type === 'agricole' && (ile.ratio?.alimentation ?? 2) < 1;
 }
 
-/** Ce que ferait le Trésorier ce mois-ci, sans rien modifier : [{ action ('impots', 'budget', 'rembourser', 'reparer', 'demolir'), …, raison }],
+/** Ce que ferait le Trésorier ce mois-ci, sans rien modifier : [{ action ('impots', 'budget', 'rembourser', 'reparer', 'renover', 'demolir'), …, raison }],
  *  dans l'ordre d'exécution. */
 export function choixTresorier(m, ile) {
   const g = genes(m, ile), R = reserve(m, ile) + reserveCrise(m, ile), net = revenuNet(ile), RI = riche(m, ile), survie = enSurvie(ile), res = [];
@@ -85,6 +85,9 @@ export function choixTresorier(m, ile) {
     if (plusBeau) t -= coutAmelioration(q);
     res.push({ action: 'reparer', c: q.c, ruine, cout, ameliorer: plusBeau, raison: `${ruine ? 'Reconstruire' : 'Réparer'} ${TYPES[q.type].nom.toLowerCase()} (${fmt(cout)} €)${vit ? ', quartier vital' : ''}${plusBeau ? ', et l’améliorer' : ''}` });
   }
+  // un vieux quartier remis à neuf, un par mois au plus, le plus usé d'abord (vie.js)
+  const vieux = !survie && ile.quartiers.filter(q => q.etat === 'actif' && usure(q) >= 0.4).sort((a, b) => usure(b) - usure(a))[0], cout = vieux && coutRenovation(vieux);
+  if (vieux && t > cout * 2 + R) { t -= cout; res.push({ action: 'renover', c: vieux.c, type: vieux.type, cout, raison: `${TYPES[vieux.type].nom} a plus de 25 ans : remis à neuf, ses loyers et ses impôts remontent` }); }
   // mode survie : on démolit les équipements à l'abandon (ils coûtent leur entretien sans rien rendre)
   if (survie) for (const q of ile.quartiers) if (q.etat === 'friche' && !TYPES[q.type].croit) res.push({ action: 'demolir', c: q.c, raison: `Mode survie : ${TYPES[q.type].nom.toLowerCase()} à l’abandon démoli (entretien économisé)` });
   return res;
@@ -99,6 +102,7 @@ export function tresorier(m, ile) {
     else if (p.action === 'rembourser') e = G.rembourser(m, ile, p.id);
     else if (p.action === 'demolir') e = demolir(m, ile, p.c);
     else if (p.action === 'reparer') { e = p.ruine ? reconstruire(m, ile, p.c) : reparer(m, ile, p.c); if (!e && p.ameliorer) ameliorer(m, ile, p.c); }
+    else if (p.action === 'renover') e = renover(m, ile, p.c);
     penser(m, ile, 'tresorier', e ? `${p.raison} : ${e}` : p.raison, !!e);
   }
   const P = reglages(m).pause, r = ile.ratio || {}, vital = Math.min(r.elec ?? 2, r.eau ?? 2, r.dechets ?? 2) < 1;

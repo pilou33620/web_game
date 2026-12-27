@@ -59,7 +59,7 @@ if (joue('etapes')) {
   await p.context().close();
 }
 
-// ── La vie des quartiers : l'onglet Habitants (âges, loyers, délinquance, filières), la fiche, les calques ; une rue piétonne tracée puis rendue aux voitures
+// ── La vie des quartiers : l'onglet Habitants (demandes, âges, loyers, délinquance, filières), la fiche, les calques ; rénover, le cours du marché ; une rue piétonne tracée puis rendue aux voitures
 if (joue('habitants')) {
   const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
   await p.evaluate(() => {
@@ -77,9 +77,13 @@ if (joue('habitants')) {
     const s = $('#sCalque'); s.value = ''; s.dispatchEvent(new Event('change')); o.cache = $('#legendeVie').hidden;
     $('#onglets [data-onglet="habitants"]').click(); $('#contenu [data-vie-voir]').click(); o.fiche = /Vie du quartier/.test($('#fiche').textContent) && /Loyer/.test($('#fiche').textContent) && !/NaN|undefined/.test($('#fiche').textContent);
     const com = j.quartiers.find(q => q.type === 'commerce'); taper(com.c); o.commerce = /Rayons garnis/.test($('#fiche').textContent);
+    com.age = 420; S.calculer(m, j); taper(com.c); const tr0 = j.tresor, bR = $('#fiche [data-f="renover"]'); o.vieux = /35 ans sans travaux/.test($('#fiche').textContent) && bR.getBoundingClientRect().height >= 42; bR.click(); o.renove = com.etat === 'chantier' && j.tresor === tr0 - S.coutRenovation(com); // (l'usure : la fiche, « Rénover »)
+    j.demande = { c: j.quartiers[2].c, sujet: 'hopital', fin: m.mois + 6 }; $('#onglets [data-onglet="habitants"]').click(); o.demande = /réclame/.test(T()) && /hôpital/.test(T()); $('#contenu [data-vie-repondre="1"]').click(); o.promis = j.demande.promis === true && /promis/.test(T()) && !$('#contenu [data-vie-repondre]') && !/NaN|undefined/.test(T());
+    m.cours.vin.v = [1, 1.6]; $('#onglets [data-onglet="commerce"]').click(); o.cours = $('#cours').rows.length === 10 && /48 €\+60 %\s*↗/.test($('#cours').textContent); const fR = $('#fRes'); fR.value = 'vin'; fR.dispatchEvent(new Event('change', { bubbles: true })); o.prix = $('#fPrix').value === '48' && !/NaN|undefined/.test(T());
     const av = j.tresor; $('#onglets [data-onglet="transports"]').click(); $('#contenu [data-tr-pietonne]').click(); taper(window.rue); o.pietonne = j.pietonnes?.includes(window.rue) && j.tresor === av - S.PIETONNE.cout && G[window.rue].pieton === true;
     o.taille = Math.min(...[...$('#contenu').querySelectorAll('[data-tr-pietonne]')].map(b => b.getBoundingClientRect().height)); $('#palette [data-outil="inspecter"]').click(); taper(window.rue); o.ficheRue = !!$('#fiche [data-tr-rouvrir]'); return o;
   });
+  await p.evaluate(() => document.querySelector('#onglets [data-onglet="commerce"]').click()); await p.screenshot({ path: `${out}/cours.png` });
   await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelector('#onglets [data-onglet="habitants"]').click(); }); await p.screenshot({ path: `${out}/habitants.png` });
   await p.evaluate(() => { const c = document.querySelector('#contenu'); c.scrollTop = c.scrollHeight; }); await p.screenshot({ path: `${out}/habitants2.png` });
   o.rendue = await p.evaluate(() => { document.querySelector('#fiche [data-tr-rouvrir]').click(); const m = window.cites.monde; return !m.iles[m.joueur].pietonnes.length && !hexa.grid.cells[window.rue].pieton; });
