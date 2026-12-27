@@ -64,7 +64,7 @@ const hexa = (r) => [0, 1, 2, 3, 4, 5].map((k) => [Math.cos((k + 0.5) * PI / 3) 
 const arbres = (v, n) => v.remplir(() => null, {}, { arbres: n });
 const pin = (T, x, y, z, h = 0.075, r = 0.013) => { T.cyl(0.003, 0.004, 0.02, 5, 0x6a4a34, { x, y, z }); T.cone(r, h, 7, 0x3f6e3c, { x, y: y + 0.012, z }); };
 const gens = (v, L) => intact(v, () => { const T = v.T(0, 0); L.forEach(([x, z], i) => { T.cyl(0.0035, 0.0045, 0.014, 5, [ROUGE, BLEU, 0xf2c94c, BLANC, 0x3a8a6a][i % 5], { x, y: 0.006, z }); T.ball(0.0035, 0xf0c8a0, { x, y: 0.0225, z, detail: 0 }); }); });
-const foule = (v, n, x0, x1, z0, z1) => gens(v, Array.from({ length: n }, () => [v.rng.range(x0, x1), v.rng.range(z0, z1)]));
+export const foule = (v, n, x0, x1, z0, z1) => gens(v, Array.from({ length: n }, () => [v.rng.range(x0, x1), v.rng.range(z0, z1)]));
 const drap = (T, x, z, h, cols, y = 0) => { T.cyl(0.002, 0.003, h, 5, 0xdadde2, { x, y, z }, 'metal'); cols.forEach((c, i) => T.box(0.013, 0.026, 0.002, c, { x: x + 0.008 + i * 0.013, y: y + h - 0.03, z })); };
 const TRICOLORE = [0x2b4fa8, 0xffffff, 0xd8402f];
 /** Un parterre à la française : pelouse, bordure, buis taillés aux coins. */

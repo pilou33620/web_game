@@ -13,7 +13,8 @@ const genes = (q) => Object.entries(q.recu || {}).map(([g, x]) => [g, x * (SENSI
 /** Chaque condition : son icône, son nom, où l'on en est (x) et ce qu'il faut (but), quoi faire, puis l'outil, l'onglet ou le calque du bouton. */
 const BESOINS = {
   route: { i: '🛣️', nom: 'Route', dit: () => 'aucune route ne le relie au centre-ville', aide: () => 'Tracez une route jusqu’à lui.', outil: 'route' },
-  elec: { i: '⚡', nom: 'Électricité', dit: (x) => `la ville n’a que ${pct(x)} de ce qu’il lui faut`, aide: () => 'Une zone énergétique de plus.', outil: 'energie' },
+  elec: { i: '⚡', nom: 'Électricité', dit: (x, but, q) => (q?.eteint ? 'coupé : la ville en manque' : `la ville n’a que ${pct(x)} de ce qu’il lui faut`), aide: (q) => `Une zone énergétique de plus${q.eteint ? ', ou coupez un autre quartier avant lui (plus bas)' : ''}.`, outil: 'energie' },
+  mer: { i: '🌊', nom: 'Au sec', dit: () => 'la mer est entrée dans le quartier', aide: () => 'Une digue, le surélever ou le laisser à la mer : choisissez juste en dessous.' },
   eau: { i: '💧', nom: 'Eau', dit: (x) => `la ville n’a que ${pct(x)} de ce qu’il lui faut`, aide: () => 'Un château d’eau de plus.', outil: 'aqueduc' },
   cadre: { i: '🌳', nom: 'Cadre de vie', dit: (x, but) => `${signe(x)}, il faut mieux que ${signe(but)}`, aide: (q) => `${genes(q) ? `Il souffre de : ${genes(q)}. ` : ''}Une réserve naturelle à côté, ou éloignez ce qui gêne.`, outil: 'reserve', calque: 'cadre' },
   bonheur: { i: '😊', nom: 'Bonheur de la ville', dit: (x, but) => `${Math.floor(x)} sur 100, il faut ${but}`, aide: () => 'Moins d’impôts, des parcs et des loisirs, aucune pénurie.', onglet: 'budget' },
@@ -42,7 +43,7 @@ function ficheBesoins(q) {
   const titre = q.etat === 'friche' ? 'Pour rouvrir' : q.type === 'centre' ? 'Pour s’agrandir' : grandit ? `Pour passer au niveau ${q.niveau + 1}` : 'Pour rester en service', perdu = q.malus > 0 && manque.some(c => c.grave);
   return `<div id="besoins"><div class="ligne"><h3>🧭 ${titre}</h3>${L.length > 1 ? `<b class="${manque.length ? 'moyen' : 'bon'}">${va} sur ${L.length}</b>` : ''}</div>${L.length > 1 ? `<progress value="${va / L.length}" aria-label="Besoins couverts"></progress>` : ''}
   ${perdu ? `<div class="carte alerte">⏳ <b>À l’abandon dans ${3 - q.malus} mois</b> si rien ne change.</div>` : ''}
-  ${manque.map(c => { const B = BESOINS[c.id]; return `<div class="carte ligne besoin${c.grave ? ' alerte' : ''}"><span>${c.grave ? '❌' : '🟠'} <b>${B.i} ${B.nom}</b> : ${esc(B.dit(c.x, c.but))}<br><small>→ ${esc(B.aide(q, c.x))}</small></span>${boutonBesoin(B)}</div>`; }).join('')}
+  ${manque.map(c => { const B = BESOINS[c.id]; return `<div class="carte ligne besoin${c.grave ? ' alerte' : ''}"><span>${c.grave ? '❌' : '🟠'} <b>${B.i} ${B.nom}</b> : ${esc(B.dit(c.x, c.but, q))}<br><small>→ ${esc(B.aide(q, c.x))}</small></span>${boutonBesoin(B)}</div>`; }).join('')}
   ${manque.length ? '' : `<div class="carte bon">✅ ${q.etat === 'friche' ? 'Tout est réuni : il rouvre d’ici deux mois.' : grandit && q.type !== 'centre' ? 'Rien ne manque : il grandira dans les prochains mois.' : 'Rien ne manque.'}</div>`}
   ${va ? `<small>${L.filter(c => c.ok).map(c => `<span class="besoin">✅ ${BESOINS[c.id].i} ${BESOINS[c.id].nom}</span>`).join(' · ')}</small>` : ''}</div>`;
 }
@@ -52,6 +53,7 @@ function urgence(q) {
   if (q.etat === 'chantier' || TYPES[q.type].merveille) return null;
   if (q.degats > 0) return { i: '🔧', nom: 'Endommagé : à réparer', grave: true };
   if (q.type === 'centre') { const k = VILLE.find(([r]) => j.ratio[r] < 1); return k ? { i: k[1], nom: 'Toute la ville en manque', grave: j.ratio[k[0]] < 0.6 } : null; }
+  if (q.inonde) return { i: '🌊', nom: 'Inondé par la mer', grave: true }; if (q.eteint) return { i: '🔌', nom: 'Coupure de courant', grave: ['hopital', 'securite', 'residentiel'].includes(q.type) };
   const c = S.conditions(j, q).filter(c => !c.ok && LOCAUX.includes(c.id)).sort((a, b) => b.grave - a.grave)[0];
   return c ? { i: BESOINS[c.id].i, nom: `${BESOINS[c.id].nom} : ${BESOINS[c.id].dit(c.x, c.but)}`, grave: c.grave } : q.etat === 'friche' ? { i: '🏚️', nom: 'À l’abandon', grave: true } : null;
 }

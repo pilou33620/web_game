@@ -42,6 +42,11 @@ const avoir = (type, n = 1) => { let q = j.quartiers.find(q => q.type === type &
   q.niveau = Math.max(q.niveau, n); S.changer(m); S.calculer(m, j); return q; };
 avoir('securite', 2); avoir('hopital', 2); avoir('divertissement', 2); avoir('campus', 2);
 const relais = [avoir('transports', 2), ...j.quartiers.filter(q => q.type === 'gare')].find(q => !S.peutRelais(j, q.c)); assert.ok(relais, 'parking relais'); assert.equal(S.poserRelais(m, j, relais.c), '');
+// Le bord de mer, une station balnéaire, une usine et assez de courant : la mer qui monte, l'été, les vieilles usines, les coupures
+avoir('tourisme', 3); avoir('industrie', 2);
+{ const C = carte.cases, pose = (type, c, n) => { assert.equal(S.construire(m, j, type, c), '', type); Object.assign(j.quartiers.at(-1), { etat: 'actif', niveau: n, mois: 0 }); S.changer(m); S.calculer(m, j); };
+  for (let k = 0; k < 2; k++) { const c = carte.iles[j.id].cases.filter(c => C[c].cote && S.seuilMer(m, c) <= 3 && !S.peutConstruire(m, j, 'residentiel', c) && C[c].v.some(v => j._t.serv.has(v))).sort((a, b) => S.seuilMer(m, a) - S.seuilMer(m, b) || S.dist(C[a], C[j.quartiers[0].c]) - S.dist(C[b], C[j.quartiers[0].c]))[0]; assert.ok(c != null, 'un quartier au bord de la mer'); pose('residentiel', c, 3); }
+  for (let k = 0; k < 6 && j.quartiers.some(q => q.eteint); k++) pose('energie', caseIA(m, j, 'energie'), 3); assert.ok(!j.quartiers.some(q => q.eteint || q.inonde), 'du courant partout, au sec'); }
 for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.elargir(m, j, c);
 for (const c of j.routes.filter(c => !S.peutPietonniser(m, j, c)).sort((a, b) => S.dist(carte.cases[a], carte.cases[j.quartiers[0].c]) - S.dist(carte.cases[b], carte.cases[j.quartiers[0].c])).slice(0, 4)) S.pietonniser(m, j, c);
 assert.ok(j.avenues.length, 'avenue'); assert.ok(j.pietonnes?.length, 'rue piétonne'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');

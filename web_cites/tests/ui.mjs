@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -97,6 +97,29 @@ if (joue('habitants')) {
     $('#mPastilles').click(); o.sansPastille = !$('#pastilles button'); $('#mPastilles').click(); j.quartiers.pop(); m._occ = null; S.calculer(m, j); const log = j.quartiers[2]; log.etat = 'friche'; taper(log.c); o.friche = /Pour rouvrir/.test($('#besoins').textContent); log.etat = 'actif'; S.calculer(m, j); taper(log.c); o.logement = /Pour passer au niveau 3/.test($('#besoins').textContent) && /Campus ou hôpital/.test($('#besoins').textContent) && /École/.test($('#besoins').textContent); return o;
   })); await p.screenshot({ path: `${out}/besoins.png` });
   for (const [k, v] of Object.entries(o)) ok(k === 'taille' ? v >= 42 : v, `habitants : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
+// ── La mer qui monte, les coupures de courant, les vieilles usines, l'été : les fiches et leurs boutons, les pastilles, les onglets, et ce qu'on en voit sur la carte
+if (joue('mer')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), P = (c) => [...document.querySelectorAll('#pastilles button')].find(b => b.dataset.c == c);
+    $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b);
+    const Q = (type, c, x) => { const q = { type, c, niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; }, loinDe = (c, L) => L.every(x => S.dist(C[c], C[x]) > 1);
+    const cotes = vides.filter(c => C[c].cote).sort((a, b) => S.seuilMer(m, a) - S.seuilMer(m, b)), A = []; for (const c of cotes) if (A.length < 3 && loinDe(c, A)) A.push(c); const terre = vides.filter(c => !C[c].cote);
+    const [bas, digue, plage] = [Q('residentiel', A[0]), Q('residentiel', A[1]), Q('tourisme', A[2])], com = Q('commerce', terre[0]), hop = Q('hopital', terre[1]), usine = Q('industrie', terre[2], { etat: 'friche', niveau: 1 }); j.pop = 5000; m.mois = 6; m._occ = null;
+    m.climat = { stock: 65000 * 4.2, deg: 4.2, dit: 3 }; S.calculer(m, j); window.cites.moisSuivant(); // (la mer monte, et la ville n'a aucune centrale)
+    o.inonde = bas.inonde === 1 && digue.inonde === 1 && !!P(bas.c) && /Inondé/.test(P(bas.c).title); taper(bas.c); o.fiche = $('#fiche').querySelectorAll('[data-mer]').length === 3 && /Les pieds dans l’eau/.test(F()) && propre(F()); o.doigt = [...$('#fiche').querySelectorAll('[data-mer], [data-courant]')].every(b => b.getBoundingClientRect().height >= 42);
+    ong('archipel'); o.archipel = /La mer qui monte/.test(T()) && /inondés/.test($('#merMonte').textContent) && propre(T()); let av = j.tresor; const prix = S.coutSurelever(bas); taper(bas.c); $('#fiche [data-mer="surelever"]').click(); o.sureleve = bas.sureleve && !bas.inonde && j.tresor === av - prix;
+    taper(digue.c); $('#fiche [data-mer="digue"]').click(); o.digue = digue.digue && !digue.inonde; taper(plage.c); $('#fiche [data-mer="laisser"]').click(); o.marais = plage.type === 'marais' && hexa.grid.cells[plage.c].building?.type.includes('marais') && /Marais/.test(F()) && !$('#fiche [data-f="demolir"]');
+    ong('besoins'); o.noir = com.eteint && hexa.grid.cells[com.c].building.eteint && !!$('#coupures') && propre(T()); taper(hop.c); $('#fiche [data-courant="premier"]').click(); o.premier = hop.courant === 'premier' && S.ordreCoupures(j)[0] === hop && $('#fiche [data-courant="premier"]').classList.contains('on'); $('#fiche [data-courant="dernier"]').click(); o.dernier = S.ordreCoupures(j).at(-1) === hop;
+    usine.etat = 'friche'; taper(usine.c); o.choixUsine = $('#fiche').querySelectorAll('[data-usine]').length === 3; av = j.tresor; $('#fiche [data-usine="musee"]').click(); o.musee = usine.usine === 'musee' && j.tresor === av - S.USINES.musee.cout; usine.etat = 'actif'; S.calculer(m, j); window.cites.moisSuivant(); taper(usine.c); o.titre = /Musée de l’industrie/.test($('#fiche h2').textContent) && propre(F()) && hexa.grid.cells[usine.c].building?.type.includes('usine_musee');
+    return o;
+  });
+  await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/mer.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `mer et courant : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

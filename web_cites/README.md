@@ -31,6 +31,10 @@ La partie est sauvegardée automatiquement tous les trois mois et à la fermetur
 - **La ville la nuit** (fiche d'un centre-ville, de commerces ou de loisirs ; `nuit.js`) : ouvert la nuit, un quartier vend 20 % de plus et attire des touristes, mais son bruit et ses lumières gênent les logements à 2 cases. Enseignes, guirlandes et passants se voient la nuit.
 - **Le retour des animaux** (onglet 👪 ; `faune.js`) : loutre, cigogne, dauphin, aigle et lynx reviennent après un an dans un milieu qui leur convient (réserves, eau propre, nuit noire…), se voient sur la carte, et repartent s'il se dégrade.
 - **La vie étudiante** (onglet 👪 ; `etudiants.js`) : les campus attirent des jeunes de toutes les îles selon les loyers, le bus ou le tram, les soirées et le bonheur ; ils font avancer la recherche, et une partie des diplômés reste travailler.
+- **La mer qui monte** (fiche d'un quartier, onglets 🧭 et 🗺️ ; `littoral.js`, `js/littoral.js`) : à +2 °C, l'eau entre dans les quartiers les plus entourés de mer, puis dans les autres (un demi-degré par voisin de mer en moins). Logements, emplois et production y sont divisés par deux. Trois réponses : la digue (3 000 €, elle protège aussi les voisins, et des raz-de-marée), surélever (la moitié du prix par niveau, deux mois), ou laisser à la mer (un marais).
+- **Coupures de courant** (fiche, onglet 🧭 ; `coupures.js`) : quand l'électricité manque, des quartiers s'éteignent jusqu'à ce que le reste tienne. L'industrie et les loisirs d'abord, les logements, les secours et l'hôpital en dernier ; la fiche change cet ordre. L'eau, les déchets, les centrales et le centre-ville ne sont jamais coupés.
+- **Vieilles usines** (fiche d'une zone industrielle à l'abandon ou de plus de 25 ans ; `friches.js`) : elle devient des lofts, une salle de concert ou un musée de l'industrie ; la brique et la cheminée restent, le sol est dépollué.
+- **L'été à la mer** : de juin à août, parasols et baigneurs sur les plages ; en juillet et août, une régate au large des îles qui ont une station balnéaire ou un port (touristes +20 %).
 - **Cours du marché** (onglet Commerce ; `graphismes/ville/cours.js`) : le prix des ressources suit l'offre et la demande de l'archipel (les récoltes l'hiver, une usine perdue) et parfois le continent, de ×0,6 à ×1,8. Il vaut pour les ventes automatiques et les nouveaux contrats ; un contrat signé garde son prix.
 - **Conseiller** : guide les premiers pas, puis conseille selon la situation ; « Compris » cache un conseil, « Couper » l'éteint (se rallume dans le menu).
 - **Annuler** : ↶ / Ctrl+Z annule la dernière action (dix niveaux), ↷ / Ctrl+Y ou Maj+Ctrl+Z la refait ; un passage de mois vide l'historique.
@@ -64,6 +68,7 @@ js/commun.js           les petits outils partagés (sélecteur, nombres, échapp
 js/panneau.js          le panneau de droite et ses onglets (besoins, ville, habitants, budget, commerce, recherche, archipel, objectifs, journal, politique)
 js/habitants.js        l'onglet Habitants (demandes, âges, loyers, usure, délinquance, filières), sa partie de la fiche, ses trois calques
 js/choix.js            les choix difficiles : la carte, sa pastille, les suites en cours
+js/littoral.js         la mer qui monte, les coupures de courant et les vieilles usines : fiche, onglets Besoins et Archipel
 js/conseil.js          l'onglet Archipel : le climat, le conseil et son vote
 js/fiche.js            la fiche de la case choisie
 js/militaire.js        le mode militaire (onglet Armée, fiches de la base et des défenses)

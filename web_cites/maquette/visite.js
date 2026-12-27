@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en dix-huit chapitres.
+//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en vingt-trois chapitres.
 //  « Jouer librement » rend la palette ; « 🎬 Visite », dans la barre, ramène ici. Construite par construire.mjs.
 // ─────────────────────────────────────────────────────────────
 import './avant.js';
@@ -74,9 +74,38 @@ function voirBete(id) { const c = bete(id); voir(c, 4, 0.7); const g = cell(c), 
 const loyers = (l) => { agir(() => { for (const q of j.quartiers) if (q.loyer) q.loyer = l; S.calculer(m, j); return ''; }); auxEtudiants(); };
 const auxEtudiants = () => { onglet('habitants'); $('#etudiants')?.scrollIntoView({ block: 'center' }); };
 
+// ── La mer qui monte, les coupures, les vieilles usines, l'été : une mise en scène, défaite en quittant le chapitre
+let defaire = null; const ranger = () => { const f = defaire; defaire = null; f?.(); };
+/** Joue f sur la ville d'origine : ce que la scène d'avant avait changé est d'abord remis. */
+function scene(f) {
+  ranger(); const Q = j.quartiers.map(q => [q, { ...q, specs: [...q.specs] }]), mois = m.mois, climat = { ...m.climat };
+  defaire = () => agir(() => { for (const [q, avant] of Q) { for (const k in q) delete q[k]; Object.assign(q, avant); } m.mois = mois; m.climat = climat; S.changer(m); S.calculer(m, j); return ''; });
+  agir(() => { f(); S.changer(m); S.calculer(m, j); return ''; });
+}
+let vue = ''; // (le bouton choisi dans la scène)
+const rive = () => j.quartiers.filter(q => ['residentiel', 'commerce'].includes(q.type) && S.seuilMer(m, q.c) < 9).sort((a, b) => S.seuilMer(m, a.c) - S.seuilMer(m, b.c))[0];
+const eaux = (deg, fait) => { const q = rive(); scene(() => { m.climat = { stock: deg * S.CLIMAT.parDegre, deg, dit: Math.floor(deg) }; for (const x of j.quartiers) if (!S.MERVEILLES[x.type] && S.seuilMer(m, x.c) <= deg) x.inonde = 1; if (fait === 'sureleve') { q.sureleve = true; delete q.inonde; } if (fait === 'digue') S.endiguer(m, j, q.c); if (fait === 'marais') S.laisserMer(m, j, q.c); }); vue = fait || String(deg); voir(q.c, fait || deg < 3 ? 6 : 12, 0.8); };
+/** Des centrales tombent en panne, une par une, jusqu'à ce que `n` quartiers soient dans le noir. */
+const panne = (n, reglage) => { scene(() => { for (const q of j.quartiers.filter(q => q.type === 'hopital')) if (reglage) q.courant = reglage; for (const q of j.quartiers.filter(q => q.type === 'energie' || q.type === 'barrage')) { if (j.quartiers.filter(x => x.eteint).length >= n) break; q.etat = 'friche'; S.calculer(m, j); } });
+  vue = reglage || 'panne'; const noir = j.quartiers.find(q => q.eteint && q.type === (reglage ? 'hopital' : 'commerce')) ?? (reglage ? quartier('hopital') : j.quartiers.find(q => q.eteint)); if (noir) voir(noir.c, 9, 0.75); };
+const usineIci = () => quartier('industrie').c;
+const vieUsine = (id) => { let c; scene(() => { const q = j.quartiers.find(x => x.c === (c = usine0)); if (id) Object.assign(q, { usine: id, type: S.USINES[id].type, niveau: 3, etat: 'actif', specs: [] }); else q.etat = 'friche'; }); vue = id || 'friche'; voir(c, 5, 0.75); };
+let usine0; const mois = (k) => scene(() => { m.mois += (k - m.mois % 12 + 12) % 12; });
+const laPlage = () => voir(quartier('tourisme').c, 6, 0.75), aLaRegate = () => { const c = e.littoral.flotte?.L[0]; if (c) voir(c.i, 8, 0.7); };
+
 // ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
-const NEUFS = 6; // (les premiers chapitres : les dernières nouveautés ; les autres sont rangés derrière un bouton)
+const NEUFS = 5; // (les premiers chapitres : les dernières nouveautés ; les autres sont rangés derrière un bouton)
 const CHAPITRES = [
+  ['🌊 La mer monte', 'À +2 °C, la mer entre dans les quartiers les plus avancés dans l’eau. Bâtis une digue, surélève-les, ou laisse-les devenir un marais.', () => { basculer('sans-cote', true); eaux(2.6); },
+    () => [['À +2,6 °C', () => eaux(2.6), vue === '2.6'], ['À +4 °C', () => eaux(4), vue === '4'], ['🧱 Une digue', () => eaux(2.6, 'digue'), vue === 'digue'], ['🏗️ Surélevé', () => eaux(2.6, 'sureleve'), vue === 'sureleve'], ['🦆 Laissé à la mer', () => eaux(2.6, 'marais'), vue === 'marais'], ['Les quartiers menacés', () => { onglet('archipel'); $('#merMonte').scrollIntoView({ block: 'center' }); }]]],
+  ['🔌 Coupures', 'S’il manque de l’électricité, des quartiers s’éteignent pour que le reste tienne. Tu choisis lesquels : l’usine plutôt que l’hôpital.', () => { basculer('sans-cote', true); heure = 22.5; panne(4); },
+    () => [['Une centrale en panne', () => panne(4), vue === 'panne'], ['Couper l’hôpital d’abord', () => panne(4, 'premier'), vue === 'premier'], ['Garder l’hôpital allumé', () => panne(4, 'dernier'), vue === 'dernier'], ['Qui est dans le noir ?', () => { onglet('besoins'); $('#coupures')?.scrollIntoView({ block: 'center' }); }], ['Le courant revient', () => { ranger(); vue = 'retour'; }, vue === 'retour']]],
+  ['🏭 Vieilles usines', 'Une usine à l’abandon, ou de plus de 25 ans, change de vie. On garde ses murs de brique et sa cheminée.', () => { basculer('sans-cote', true); usine0 ??= usineIci(); vieUsine('lofts'); },
+    () => [['Avant : à l’abandon', () => vieUsine(''), vue === 'friche'], ...Object.entries(S.USINES).map(([id, X]) => [`${X.icone} ${X.nom}`, () => vieUsine(id), vue === id])]],
+  ['🏖️ L’été', 'De juin à août, les plages se remplissent. En juillet et en août, une régate passe au large et attire des touristes.', () => { basculer('sans-cote', true); mois(6); vue = 'plage'; laPlage(); },
+    () => [['La plage en juillet', () => { mois(6); vue = 'plage'; laPlage(); }, vue === 'plage'], ['⛵ La régate', () => { mois(6); vue = 'regate'; aLaRegate(); }, vue === 'regate'], ['La plage en janvier', () => { mois(0); vue = 'hiver'; laPlage(); }, vue === 'hiver']]],
+  ['🧭 Besoins', 'Une pastille au-dessus d’un quartier dit ce qui lui manque. Touche-la : sa fiche liste ses besoins, avec un bouton pour régler chacun.', () => { onglet('besoins'); voir(j.quartiers[0].c, 22); },
+    () => [['Toucher une pastille', () => $('#pastilles button')?.click()], ['Ce qui manque à la ville', () => onglet('besoins')]]],
   ['⚖️ Choix difficiles', 'De temps en temps, une carte te demande de trancher. Chaque réponse a des suites, parfois des années plus tard.', () => { basculer('sans-cote', true); choisirCarte(possibles()[0][0]); },
     () => [...possibles().map(([id, X]) => [`${X.icone} ${X.titre}`, () => choisirCarte(id), j.choix?.id === id]), ['Mes choix passés', () => { $('#choix')?.remove(); onglet('habitants'); }]]],
   ['🌡️ Climat', 'Le CO₂ de toutes les îles réchauffe l’archipel : plus de canicules et de tempêtes. Si les îles passent au solaire, ça se calme.', () => { chauffer(1.2, 2.6); voir(j.quartiers[0].c, 26); },
@@ -141,9 +170,9 @@ function ecrire() {
   <h3>Lumière</h3><div class="etapier">${[[11, 'Jour'], [19, 'Soir'], [22.5, 'Nuit']].map(([h, t]) => bouton([t, () => { heure = h; }, heure === h])).join('')}</div>`;
   const nav = $('#visite nav'), a = nav.querySelector('.on').getBoundingClientRect(), n = nav.getBoundingClientRect(); nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2; // (téléphone : le chapitre ouvert reste en vue)
 }
-function aller(n) { lacher(); $('#choix')?.remove(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
+function aller(n) { lacher(); ranger(); $('#choix')?.remove(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
 /** Entre dans la visite (le temps s'arrête), ou rend la partie : le temps repart à la vitesse v, la caméra revient sur la ville. */
-function visiter(oui, v = 1) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : v}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); $('#choix')?.remove(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); voir(j.quartiers[0].c, 24, 0.5); } dispatchEvent(new Event('resize')); }
+function visiter(oui, v = 1) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : v}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); ranger(); $('#choix')?.remove(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); voir(j.quartiers[0].c, 24, 0.5); } dispatchEvent(new Event('resize')); }
 boite.onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.id === 'vLibre') return visiter(false); if (b.dataset.n) return aller(+b.dataset.n); actions[b.dataset.a](); const y = boite.scrollTop; ecrire(); boite.scrollTop = y; };
 retour.onclick = () => visiter(true);
 $('#barre').addEventListener('click', (ev) => { const v = +ev.target.closest('[data-v]')?.dataset.v; if (ev.isTrusted && v && body.contains('visite')) visiter(false, v); }); // (▶ pendant la visite : on veut jouer)

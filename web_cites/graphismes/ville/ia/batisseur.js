@@ -97,7 +97,7 @@ function propositions(m, ile) {
   const out = [];
   // bâtir : chaque type à sa meilleure case
   for (const [type, Ty] of Object.entries(TYPES)) {
-    if (type === 'centre' || type === 'gare' || Ty.merveille || Ty.militaire || (Ty.unique && a(type)) || verrou(ile, type) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
+    if (type === 'centre' || type === 'gare' || Ty.sauvage || Ty.merveille || Ty.militaire || (Ty.unique && a(type)) || verrou(ile, type) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
     if (Ty.genre === 'loisir' && type !== 'tourisme' && !loisirsOk) continue;
     const p = { action: 'construire', type, cout: Ty.cout, gain: (GAIN[type] || 0) - Ty.entretien, tags: TAGS[type] || ['economie'], ...urg(type, 1) };
     if (ile.stade < 3 && !p.besoin && VITAL.includes(REPOND[type]?.[0])) continue; // (un hameau a peu de choix : pas de réseaux d'avance, il s'y ruinait)

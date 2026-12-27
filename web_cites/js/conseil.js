@@ -1,5 +1,6 @@
 // Le climat et le conseil de l'archipel à l'écran (graphismes/ville/climat.js, conseil.js) : deux cartes de l'onglet Archipel et la pastille du vote.
 // L'état de la partie (m, j) est lu dans jeu.js, jamais réaffecté.
+import { mer } from './littoral.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, dateTxt, esc, fmt } from './commun.js';
 import { agir, j, m, relationTxt } from './jeu.js';
@@ -29,7 +30,7 @@ function conseil() {
   if (P) h += `<small>Dernier vote : « ${esc(S.REGLES[P.id].nom)} » ${P.ok ? 'adoptée' : 'rejetée'}, ${P.pour} contre ${P.contre}.</small>`;
   return h + (!V && !P ? '<div class="carte"><small>Une fois par an, les îles votent une règle commune : taxe sur le charbon, sanctuaires, entraide… Le premier débat s’ouvre au bout d’un an et demi.</small></div>' : '');
 }
-export const archipelVivant = () => (m.vie ? climat() + conseil() : '');
+export const archipelVivant = () => (m.vie ? climat() + mer() + conseil() : '');
 export const pastilleVote = () => { const V = m.conseil?.vote; return V && !V.voix[j.id] ? `<button class="pill moyen" id="pVote" title="Onglet 🗺️ Archipel">🏛️ Votez : ${esc(S.REGLES[V.id].nom)} · ${V.fin - m.mois} mois</button>` : ''; };
 $('#pAlertes').addEventListener('click', (ev) => { if (ev.target.closest('#pVote')) { montrerOnglet('archipel'); $('#vote')?.scrollIntoView({ block: 'start' }); } });
 $('#contenu').addEventListener('click', (ev) => {

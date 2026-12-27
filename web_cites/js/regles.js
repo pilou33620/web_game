@@ -52,7 +52,7 @@ DIRIGEANTS.gardien.style = 'Réserves, prudence, services partout';
 
 /** Les annonces du moteur parlent de protections que ce jeu n'a plus : le journal ne garde que les vraies. */
 const ANNONCES = [[' (des garde-côtes protègent la côte)', ''], [' (la nature ou une digue au bord du fleuve protège les quartiers)', ' (un parc ou une réserve à côté protège les quartiers)'],
-  [' (une digue protège son quartier et ses voisins)', ' (un parc ou une réserve à côté les protège une fois sur deux)']];
+  [' (une digue protège son quartier et ses voisins)', ' (une digue les protège, un parc ou une réserve à côté une fois sur deux)']];
 export function corrigerJournal(m) { for (const x of m.journal) for (const [a, b] of ANNONCES) if (x.texte.includes(a)) x.texte = x.texte.replace(a, b); }
 
 /** Une partie d'avant ces règles : les spécialités disparues quittent leurs quartiers, remboursées. Rend les îles touchées. */

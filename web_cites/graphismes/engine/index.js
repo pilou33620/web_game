@@ -32,6 +32,7 @@ export { Ferries } from './Ferries.js';
 export { Relais } from './Relais.js';
 export { Nocturne } from './Nocturne.js';
 export { Especes } from './Especes.js';
+export { Littoral } from './Littoral.js';
 export { Militaire } from './Militaire.js';
 export { UNITES, modeleUnite, modeleDefense, PLAN_BASE } from './ModelesMilitaires.js';
 export { Liaisons, familleDe, BONUS, BONUS_COULEUR, bonusAdjacence } from './Liaisons.js';

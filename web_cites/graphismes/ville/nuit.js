@@ -8,7 +8,7 @@ export const NUIT = { types: ['centre', 'commerce', 'theatre', 'divertissement',
 export const veille = (q) => NUIT.types.includes(q.type);
 export const couvreFeu = (ile) => !!ile.lois?.includes('couvre_feu');
 /** (ile) → (q) → ce quartier est ouvert la nuit, en ce moment. */
-export const nuitEn = (ile) => { const ferme = couvreFeu(ile); return (q) => !!q.nuit && !ferme && q.etat === 'actif' && veille(q); };
+export const nuitEn = (ile) => { const ferme = couvreFeu(ile); return (q) => !!q.nuit && !q.eteint && !ferme && q.etat === 'actif' && veille(q); };
 /** Les valeurs v d'un quartier ouvert la nuit. */
 export function ajuster(v, q, ile) {
   if (!q.nuit || !nuitEn(ile)(q)) return; v.impots *= 1 + NUIT.ventes; v.attrait += NUIT.attrait * q.niveau; v.loisir += NUIT.loisir; v.entretien += NUIT.entretien * q.niveau;

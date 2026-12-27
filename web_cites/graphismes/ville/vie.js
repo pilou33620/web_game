@@ -19,7 +19,7 @@ export const habite = (q) => q.type === 'centre' || TYPES[q.type].genre === 'hab
 const GENRES = ['habitat', 'commerce', 'loisir'], visite = (q) => GENRES.includes(TYPES[q.type].genre) && !TYPES[q.type].merveille;
 /** L'usure : rien pendant 25 ans, puis de plus en plus jusqu'à 40 (mois depuis les derniers travaux). */
 export const USURE = { debut: 300, fin: 480, loyer: 20, cadre: 6, impots: 0.25, entretien: 0.3 };
-export const vieillit = (q) => q.type !== 'centre' && !TYPES[q.type].merveille; // (le centre-ville se rebâtit à chaque étape de la ville)
+export const vieillit = (q) => q.type !== 'centre' && !TYPES[q.type].merveille && !TYPES[q.type].sauvage; // (le centre-ville se rebâtit à chaque étape de la ville)
 export const usure = (q) => (vieillit(q) ? borne(((q.age || 0) - USURE.debut) / (USURE.fin - USURE.debut), 0, 1) : 0);
 export const coutRenovation = (q) => Math.round(TYPES[q.type].cout * 0.2 * q.niveau);
 /** Un vieux quartier rapporte moins et coûte plus cher à entretenir (v : ses valeurs). */

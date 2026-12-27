@@ -90,6 +90,7 @@ export const TYPES = {
   tourisme: { nom: 'Station balnéaire', cat: 'loisirs', genre: 'loisir', cout: 6000, entretien: 90, cote: true, emplois: 400, hotel: 2500, attrait: 25, desc: 'Hôtels sur la plage : des lits pour les touristes.' },
   gouvernement: { nom: 'Place du gouvernement', cat: 'special', genre: 'commerce', cout: 8000, entretien: 130, unique: true, voisinage: { prestige: [2, 2], securite: [1, 1] }, desc: 'Impôts encaissés +15 %.' },
   diplomatique: { nom: 'Quartier diplomatique', cat: 'special', genre: 'commerce', cout: 7000, entretien: 110, unique: true, voisinage: { prestige: [2, 1] }, desc: 'Relations +1 par mois avec chaque île, et de meilleurs prix.' },
+  marais: { nom: 'Marais littoral', cat: null, sauvage: true, genre: 'equipement', cout: 0, entretien: 0, loisir: 1, attrait: 6, voisinage: { nature: [2, 1] }, desc: 'Un quartier laissé à la mer (littoral.js) : la nature y revient.' },
   militaire: { nom: 'Base militaire', cat: 'militaire', militaire: true, genre: 'equipement', cout: 6000, entretien: 120, unique: true, desc: 'Une seule par île (mode militaire) : recrute les unités, niveau par niveau. Emplois, électricité ; bruit et risque autour.', // militaire (militaire.js)
     niveaux: [{ nom: 'Caserne', emplois: 300, conso: { elec: 6, eau: 4 }, voisinage: { bruit: [2, 1], securite: [1, 1] } },
       { nom: 'Blindés', emplois: 450, conso: { elec: 10, eau: 5 }, voisinage: { bruit: [2, 2], trafic: [1, 1], risque: [1, 1] }, tech: 'motorisation' },

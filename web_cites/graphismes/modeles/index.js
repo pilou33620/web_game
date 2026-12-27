@@ -30,6 +30,7 @@ import { creerGens } from './gens.js';
 import { suivreTrajet, ruesAnneau, Y } from './quartiers/villes_plan.js';
 import { retoucher, DROITS } from './retouches.js';
 import { creerMerveilles } from './merveilles_jeu.js';
+import { creerUsines } from './usines.js';
 export { lignesDeTram } from './voies.js';
 
 const BATI = 0, VEG = 1, PETIT = 2; // toujours là ; de près et à mi-distance ; de près seulement
@@ -55,6 +56,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const g = e.grid, B = e.buildings;
   const cat = createCatalogue(THREE), lib = createTreeLibrary(THREE), IDS = new Set(cat.CATALOG.map(it => it.id));
   Object.assign(cat.builders, creerMerveilles(cat)); // (les merveilles : à toutes les étapes de leur chantier)
+  const usines = creerUsines(cat); Object.assign(cat.builders, usines); for (const id in usines) IDS.add(id); // (les vieilles usines transformées, et le marais)
   for (const id of DUOS) cat.builders[id] = {}; for (const id in cat.builders) if (id.includes('+')) IDS.add(id); // (deux spécialités ensemble : par fusion.js, ou un modèle à part)
   const rng = makeRng('modeles:' + graine);
   const monde = new THREE.Group(); monde.name = 'modeles'; e.scene.add(monde);
@@ -85,7 +87,9 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     /** Le centre-ville de la case passe à l'étape n (1 à 7, voir stades.js) : il est redessiné, et sort de terre. */
     etape(cell, n) { const v = villes.find(v => v.cell === cell); if (!v || v.etape === n) return; v.etape = n; sale = true; if (enJeu && cell.building) cell.building.born = e.time; },
     /** Les façades du quartier de la case se ternissent : u de 0 (neuf) à 1 (vieux de 40 ans). */
-    ternir(cell, u) { u = Math.round(u * 4) / 4; if ((usures.get(cell.i) || 0) === u) return; if (u) usures.set(cell.i, u); else usures.delete(cell.i); const q = quartiers.get(cell.i); if (q) teinter(q.p, u); },
+    ternir(cell, u) { u = Math.round(u * 4) / 4; if ((usures.get(cell.i) || 0) === u) return; if (u) usures.set(cell.i, u); else usures.delete(cell.i); const q = quartiers.get(cell.i); if (q) teinter(q.p, u, q.it.eteint); },
+    /** Le quartier de la case n'a plus de courant, ou en a de nouveau (it.eteint). */
+    eteindre(cell) { const q = quartiers.get(cell.i); if (q) teinter(q.p, usures.get(cell.i) || 0, q.it.eteint); },
     /** Tous les quartiers de ce type et de cette variante sont-ils dessinés ici ? (le moteur n'assemble alors pas les siens) */
     dessine: (type, v) => (CATALOG[type]?.quartier === 'centre' ? v <= 2 && CATALOG[type].epoque === 'moderne' && villes.length > 0 && villes.every(x => IDS.has(idVille(x.nom))) : !!modeleDe({ type, variant: v })), station: (it) => !!tour(it)?.station, gare: (it) => !!tour(it)?.gare,
     rotation: (type) => (DROITS.test(type) || centre(type) || (CATALOG[type].merveille && CATALOG[type].rule !== 'coast') ? 0 : null),
@@ -254,7 +258,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   };
   // (la teinte d'une pose ne prend que ce qui dépasse du sol : sinon, le terrain d'un quartier terni trancherait avec celui du voisin)
   THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', 'vColor *= mix( vec4( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ), smoothstep( 0.03, 0.07, position.y ) );');
-  const usures = new Map(), TERNE = new THREE.Color(), teinter = (p, u) => { TERNE.setRGB(1 - 0.42 * u, 1 - 0.47 * u, 1 - 0.55 * u); for (const [b, id] of p.parts) b.setColorAt(id, TERNE); };
+  THREE.ShaderChunk.emissivemap_fragment += '\n#ifdef USE_COLOR_ALPHA\n\ttotalEmissiveRadiance *= vColor.a;\n#endif'; // (l'alpha de la teinte : 0, plus de courant)
+  const usures = new Map(), TERNE = new THREE.Vector4(), NOIR = new THREE.Vector4(0.1, 0.11, 0.14, 0), teinter = (p, u, noir) => { TERNE.set(1 - 0.42 * u, 1 - 0.47 * u, 1 - 0.55 * u, 1); for (const [b, id] of p.parts) b.setColorAt(id, noir && (b.material === B.winMat || b.material === B.neonMat || b.material.emissiveIntensity > 0 && b.material.emissive?.getHex()) ? NOIR : TERNE); };
   /** Les parkings à l'entrée des zones techniques (raccords.js) : l'enrobé, ses cinq places et quelques voitures. */
   const parkings = new Map(), TEINTES = [0xd8433a, 0xf0f0ec, 0x3a6fd8, 0xf2a03a, 0x2f3446, 0x4a9a5a];
   const garer = () => {
@@ -295,7 +300,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       if (q?.cle === cle) { q.it = it; continue; }
       if (aPoser < 12 && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
       if (q) retirer(q.p);
-      const nT = types.size; let p = poserQuartier(id, it); if (types.size > nT) assembles++; if (seTourner(it, p.t)) { retirer(p); p = poserQuartier(id, it); } quartiers.set(i, { cle: cleDe(), p, it, fumees: p.fumees }); if (usures.has(i)) teinter(p, usures.get(i)); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
+      const nT = types.size; let p = poserQuartier(id, it); if (types.size > nT) assembles++; if (seTourner(it, p.t)) { retirer(p); p = poserQuartier(id, it); } quartiers.set(i, { cle: cleDe(), p, it, fumees: p.fumees }); if (usures.has(i) || it.eteint) teinter(p, usures.get(i) || 0, it.eteint); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)

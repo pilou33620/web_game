@@ -13,17 +13,18 @@ import { ficheMaire } from './idees.js';
 import { ficheMerveille } from './merveilles.js';
 import { ficheNuit, ficheUsure, ficheVie } from './habitants.js';
 import { ficheBesoins } from './besoins.js';
+import { ficheCourant, ficheMer, ficheUsine, iconeVue, nomVu, typeVu } from './littoral.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
   const T = TYPES[q.type], v = S.valeurs(q, ile), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
   const ress = (obj, s = '') => Object.entries(obj).filter(([, x]) => x).map(([r, x]) => `${RES[r].icone} ${s}${fmt(x)}`).join(' ');
-  const vue = q.etat === 'ruine' ? '' : apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), ile.nom);
-  let h = `${imgApercu(vue, q.etape || (moi && S.conditions(j, q).some(c => !c.ok)) ? 'mini' : 'apercu', T.nom)}<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
+  const vue = q.etat === 'ruine' ? '' : apercu(typeVu(q), q.niveau, q.specs.slice(0, S.slots(q)), ile.nom);
+  let h = `${imgApercu(vue, q.etape || (moi && S.conditions(j, q).some(c => !c.ok)) ? 'mini' : 'apercu', T.nom)}<h2>${iconeVue(q)} ${esc(nomVu(q))} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   ${ficheUsure(q, moi)}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
-  ${moi ? ficheBesoins(q) : ''}
+  ${moi ? ficheBesoins(q) + ficheMer(q) + ficheUsine(q) : ''}
   ${T.merveille ? ficheMerveille(q, ile) : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small></div>` : ''}
@@ -32,9 +33,9 @@ function ficheQuartier({ q, ile }) {
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
   <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
   ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${Math.round(I * 10) / 10} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
-  if (moi) h += ficheNuit(q);
+  if (moi) h += ficheCourant(q) + ficheNuit(q);
   h += ficheVie(q, ile);
-  if (specs.length) {
+  if (specs.length && !q.usine) {
     h += `<h3>Spécialités</h3>`;
     const choix = moi ? S.choixSpecialites(m, j, q.c) : [];
     for (let k = 0; k < Math.min(2, specs.length); k++) {
@@ -44,12 +45,12 @@ function ficheQuartier({ q, ile }) {
       else h += `<div class="slot doux">Emplacement ${k + 1} : ouvert au niveau ${k + 2}${T.croit ? ' (le quartier grandit quand la ville va bien)' : ''}</div>`;
     }
   }
-  if (moi && q.etat !== 'ruine' && !T.merveille) h += ficheArret(q);
+  if (moi && q.etat !== 'ruine' && !T.merveille && !T.sauvage) h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
-  if (moi && q.etat !== 'ruine') h += ficheRelais(q); // transports
+  if (moi && q.etat !== 'ruine' && !T.sauvage) h += ficheRelais(q); // transports
   if (q.type === 'militaire') h += ficheBase(q, ile);
   if (moi) h += ficheMaire(q);
-  if (moi && q.type !== 'centre') {
+  if (moi && q.type !== 'centre' && !T.sauvage) {
     h += `<div class="ligne" style="margin-top:8px"><span></span><span>`;
     const bloque = !T.croit && S.raisonTech(q, j);
     if (bloque) h += `<small class="mal">Niveau ${q.niveau + 1} : ${bloque}</small> `;

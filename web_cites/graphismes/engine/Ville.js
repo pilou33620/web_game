@@ -26,6 +26,7 @@ import { Pollution } from './Pollution.js';
 import { Ferries } from './Ferries.js';
 import { Relais } from './Relais.js';
 import { Nocturne } from './Nocturne.js';
+import { Littoral } from './Littoral.js';
 import { Especes } from './Especes.js';
 import { Militaire } from './Militaire.js';
 import { STYLE } from './models.js';
@@ -64,6 +65,7 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.relais = new Relais(e); // (rien à animer)
   e.nocturne = e.add(new Nocturne(e)); // (les quartiers ouverts la nuit)
   e.especes = e.add(new Especes(e)); // (les animaux revenus)
+  e.littoral = e.add(new Littoral(e)); // (quartiers inondés ou surélevés, plages et régate de l'été)
   e.militaire = e.add(new Militaire(e)); // (mode militaire : rien tant que le jeu n'appelle pas e.militaire.set)
   e.ville = e.add(new Ville(e));
   e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');
@@ -105,6 +107,10 @@ export class Ville {
   quartier(cell) {
     const it = cell?.building, d = it && CATALOG[it.type];
     return d?.cat === 'quartiers' ? { base: d.quartier, specialites: d.specialites || [], etat: ETATS[it.variant] } : null;
+  }
+  /** Coupe le courant des quartiers de ces cases (indices) et le rend aux autres : fenêtres, enseignes et halos. */
+  eteindre(cases) {
+    const S = new Set(cases), { buildings: B, lights, modeles } = this.e; for (const it of B.items.values()) { const x = S.has(it.cell.i); if (!!it.eteint === x) continue; it.eteint = x; B.dirty.add(it.type); modeles?.eteindre(it.cell); if (lights) lights.dirty = true; }
   }
   /** Change l'état du quartier (il « pousse » de nouveau). */
   etat(cell, etat) { return this.e.quartiersVie.etat(cell, etat); }

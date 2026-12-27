@@ -94,11 +94,12 @@ class Lot {
       },
       setMatrixAt(i, m4) { if (i >= ids.length) this.count = i + 1; L.mesh.setMatrixAt(ids[i], m4); },
       setVisibleAt(i, v) { L.mesh.setVisibleAt(ids[i], v); },
+      teindre(i, c) { L.mesh.setColorAt(ids[i], c); },
     };
   }
 }
 
-const UPV = new THREE.Vector3(0, 1, 0);
+const UPV = new THREE.Vector3(0, 1, 0), JOUR = new THREE.Vector4(1, 1, 1, 1), NOIR = new THREE.Vector4(0.08, 0.09, 0.12, 1); // (la teinte des fenêtres : une coupure de courant)
 
 /** Vitres : reflet du ciel et du sol selon le regard (uniformes uWinZen, uWinHor, uWinRefl), calculé sans carte d'environnement
  *  (three.js n'applique pas un PMREM à un MeshBasicMaterial) ; la nuit, uWinRefl tombe à 0 et les fenêtres restent lumineuses. */
@@ -376,7 +377,7 @@ export class Buildings {
         const age = this.e.time - it.born;
         const g = age < 0.7 ? easeBack(clamp(age / 0.7, 0, 1)) : 1;
         this.baseMatrix(it, m4, Math.max(0.01, g));
-        m.body.setMatrixAt(i, m4); m.win?.setMatrixAt(i, m4); m.neon?.setMatrixAt(i, m4); for (const o of m.det) o.setMatrixAt(i, m4);
+        m.body.setMatrixAt(i, m4); m.win?.setMatrixAt(i, m4); m.neon?.setMatrixAt(i, m4); if (it.eteint) this.noirs = true; if (this.noirs) for (const o of [m.win, m.neon]) o?.teindre(i, it.eteint ? NOIR : JOUR); for (const o of m.det) o.setMatrixAt(i, m4);
       });
       for (const o of m.det) o.count = list.length;
       if (m.det.length) this._vu.x = 1e9; // (des instances de détails refaites, visibles : à trier de nouveau)

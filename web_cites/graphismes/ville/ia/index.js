@@ -11,7 +11,8 @@ import { batisseur } from './batisseur.js';
 import { commerceIA } from './negociant.js';
 import { relations } from './diplomate.js';
 import { transportsIA } from '../transports.js'; // transports
-import { fermerNuit, genesNuit, ouvrirNuit, veille } from '../simulation.js';
+import { LITTORAL, USINES, coutSurelever, demandeRCI, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, surelever, transformer, veille, vieilleUsine } from '../simulation.js';
+import { TYPES } from '../donnees.js';
 import { genes, penser, reserve } from './dirigeants.js';
 
 /** Le mois des IA (après moisIle de chaque île, avant le mode militaire). */
@@ -24,7 +25,7 @@ export function mois(m) {
     if (!specialisations(m, ile)) continue;
     batisseur(m, ile);
     transportsIA(m, ile); // transports (un réglage par trimestre au plus)
-    if (m.vie) nuitIA(m, ile);
+    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); }
   }
   commerceIA(m);
   relations(m);
@@ -35,6 +36,19 @@ function nuitIA(m, ile) {
   if (mal) { fermerNuit(m, ile, mal.c); return penser(m, ile, 'Urbaniste', 'Trop de vols la nuit : un quartier referme plus tôt'); }
   if (ile.pop < 6000 || ile.tresor < reserve(m, ile) + 3000 || Q.filter(q => q.nuit).length >= Math.round(ile.pop / 15000 + 2 * genes(m, ile).commerce)) return;
   const c = Q.filter(q => !q.nuit).map(q => ({ c: q.c, n: genesNuit(m, ile, q.c) })).sort((a, b) => a.n - b.n || a.c - b.c)[0]; if (c && c.n <= 2 && !ouvrirNuit(m, ile, c.c)) penser(m, ile, 'Urbaniste', 'Bars et enseignes : un quartier reste ouvert la nuit');
+}
+/** La mer qui monte : un quartier inondé est surélevé dès que l'île en a les moyens ; un petit quartier resté deux ans dans l'eau lui est laissé. */
+function merIA(m, ile) {
+  const L = ile.quartiers.filter(q => q.inonde && q.etat === 'actif').sort((a, b) => b.niveau - a.niveau || a.c - b.c), q = L.find(q => ile.tresor > coutSurelever(q) + reserve(m, ile));
+  const C = m.carte.cases, abri = L.find(x => L.filter(y => y === x || C[x.c].v.includes(y.c)).length > 1); if (abri && ile.tresor > LITTORAL.digue + reserve(m, ile) && !endiguer(m, ile, abri.c)) return penser(m, ile, 'Urbaniste', 'La mer monte : une digue pour plusieurs quartiers');
+  if (q) { if (!surelever(m, ile, q.c)) penser(m, ile, 'Urbaniste', `La mer monte : ${TYPES[q.type].nom} surélevé`); return; }
+  const perdu = L.find(q => q.inonde > 24 && q.niveau === 1 && ['residentiel', 'commerce', 'industrie', 'agricole'].includes(q.type)); if (perdu && !laisserMer(m, ile, perdu.c)) penser(m, ile, 'Urbaniste', 'Un quartier rendu à la mer : un marais le remplace');
+}
+/** Les vieilles usines, chaque trimestre : des lofts si l'on manque de logements, sinon un musée ou une salle de concert (celui des deux que l'île n'a pas). */
+function usinesIA(m, ile) {
+  if (m.mois % 3 !== ile.id % 3) return; const q = ile.quartiers.find(q => vieilleUsine(q) && q.etat === 'friche' && ile._t.serv.has(q.c)); if (!q) return;
+  const id = demandeRCI(ile).r > 0.1 ? 'lofts' : ile.quartiers.some(x => x.usine === 'musee') ? 'concert' : 'musee'; if (id === 'concert' && ile.quartiers.some(x => x.usine === 'concert')) return;
+  if (ile.tresor > USINES[id].cout + reserve(m, ile) / 2 && !transformer(m, ile, q.c, id)) penser(m, ile, 'Urbaniste', `Une usine abandonnée devient : ${USINES[id].nom}`);
 }
 /** La prochaine technologie d'une île IA (id, ou null). */
 export const recherche = (m, ile) => choixTechIA(m, ile);

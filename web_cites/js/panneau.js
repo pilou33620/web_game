@@ -11,6 +11,7 @@ import { lieuxDe } from './monuments.js';
 import { apercu, imgApercu } from './apercus.js';
 import { ALERTE, agir, allerA, basculer, carte, empiler, form, ileVue, j, jauges, m, majBarre, majTout, relationTxt, reprendreVisite, visite } from './jeu.js';
 import { secours } from './secours.js';
+import { courant } from './littoral.js';
 import { nomQuartier, transports } from './transports.js'; // transports
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 import { courbes, grandCarte } from './idees.js';
@@ -50,7 +51,7 @@ function besoins() {
   const avec = (x, outil, part, ...ids) => Object.assign(x, { outil, part, Q: ids.length && x.etat ? quartiersEn(...ids) : [] }); // (le bouton qui le règle, la part couverte, les quartiers touchés)
   const res = (k, nom, aide, ...cles) => { const x = j.bilan[k], e = r[k] >= 1.1 ? 0 : r[k] >= 1 ? 1 : 2;
     return B(e, `${RES[k].icone} ${nom}`, e === 2 ? `il manque <b>${fmt(-x.solde)} ${RES[k].icone}</b> par mois <small>(produit ${fmt(x.prod + x.imp)}, consommé ${fmt(x.conso + x.exp)})</small>` : e ? `tout juste assez (marge ${fmt(x.solde)} par mois)` : '', aide, ...cles); };
-  const e = t.educ, bloques = e.sansEcole + e.sansGrand, isoles = j.quartiers.filter(q => !t.serv.has(q.c)).length, genes = quartiersEn('cadre').length;
+  const e = t.educ, bloques = e.sansEcole + e.sansGrand, isoles = j.quartiers.filter(q => !t.serv.has(q.c)).length, genes = quartiersEn('cadre').length, noyes = j.quartiers.filter(q => q.inonde).length;
   const l = [
     avec(res('elec', 'Électricité', 'Zone énergétique, amélioration ou achat de courant.', 'energie', 'elec'), 'energie', r.elec),
     avec(res('eau', 'Eau', 'Château d’eau, dessalement ou contrat.', 'eau', 'eauP'), 'aqueduc', r.eau),
@@ -68,9 +69,10 @@ function besoins() {
     B(j.bonheur >= 60 ? 0 : j.bonheur >= 45 ? 1 : 2, '😊 Bonheur', `${Math.round(j.bonheur)} / 100`, 'Parcs et loisirs, impôts doux, moins de nuisances.', 'bonheur'),
     avec(B(isoles ? 2 : 0, '🛣️ Desserte', `${isoles} quartier${isoles > 1 ? 's' : ''} non relié${isoles > 1 ? 's' : ''} au centre-ville`, 'Reliez-les au centre-ville avec l’outil Route (R).', 'route'), 'route', null, 'route'),
     avec(B(genes ? 1 : 0, '🌳 Cadre de vie', `${genes} quartier${genes > 1 ? 's' : ''} gêné${genes > 1 ? 's' : ''} par ${genes > 1 ? 'leurs' : 'ses'} voisins`, 'Trop de nuisances autour : ils ne grandissent plus. Une réserve naturelle à côté, ou éloignez l’industrie et les déchets.'), 'reserve', null, 'cadre'),
+    ...(noyes ? [avec(B(2, '🌊 Bord de mer', `${noyes} quartier${noyes > 1 ? 's' : ''} dans l’eau`, 'Une digue, les surélever ou les laisser à la mer : dans leur fiche.'), '', null, 'mer')] : []),
   ];
   const manques = l.filter(x => x.etat).sort((a, b) => b.etat - a.etat), autres = Object.entries(af).filter(([k]) => !pris.has(k)).map(([, txt]) => txt);
-  return `${epidemie()}<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
+  return `${epidemie()}${courant()}<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
   ${manques.map(x => `<div class="carte besoin${x.etat === 2 ? ' alerte' : ''}"><div class="ligne"><span>${x.etat === 2 ? '❌' : '🟠'} <b>${x.nom}</b> : ${x.val}</span>${x.outil ? boutonBesoin({ outil: x.outil }) : ''}</div>${x.part != null ? `<progress value="${Math.min(1, x.part)}" aria-label="Part couverte"></progress>` : ''}<small>→ ${esc(x.aide)}</small>${x.Q?.length ? `<div class="puces">${x.Q.slice(0, 6).map(q => `<button data-besoin-voir="${q.c}">📍 ${esc(nomQuartier(q.c))}</button>`).join('')}${x.Q.length > 6 ? `<small>et ${x.Q.length - 6} autres</small>` : ''}</div>` : ''}</div>`).join('')}
   ${autres.map(txt => `<div class="carte">⚠️ ${esc(txt)}</div>`).join('')}
   ${manques.length + autres.length ? '' : '<small class="bon">Rien ne manque : la ville tourne bien.</small>'}
