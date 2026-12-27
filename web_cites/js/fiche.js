@@ -11,7 +11,7 @@ import { ficheAvenue, fichePietonne, ficheRelais } from './transports.js'; // tr
 import { ficheBase, ficheDefense } from './militaire.js';
 import { ficheMaire } from './idees.js';
 import { ficheMerveille } from './merveilles.js';
-import { ficheUsure, ficheVie } from './habitants.js';
+import { ficheNuit, ficheUsure, ficheVie } from './habitants.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
@@ -30,6 +30,7 @@ function ficheQuartier({ q, ile }) {
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
   <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
   ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${Math.round(I * 10) / 10} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
+  if (moi) h += ficheNuit(q);
   h += ficheVie(q, ile);
   if (specs.length) {
     h += `<h3>Spécialités</h3>`;
@@ -109,6 +110,8 @@ $('#fiche').onclick = (ev) => {
   else if (a === 'ameliorer') agir(depense(() => S.ameliorer(m, j, sel), `${TYPES[j.quartiers.find(q => q.c === sel)?.type]?.nom} : amélioration lancée`), 'Amélioration lancée');
   else if (a === 'poursuivre') agir(depense(() => S.poursuivre(m, j), 'Étape suivante lancée'), 'Le chantier continue');
   else if (a === 'reconstruire') agir(() => S.reconstruire(m, j, sel), 'Reconstruction lancée');
+  else if (a === 'ouvrirNuit') agir(depense(() => S.ouvrirNuit(m, j, sel), 'Ouvert la nuit'), 'Ouvert la nuit : enseignes allumées dès ce soir');
+  else if (a === 'fermerNuit') agir(() => S.fermerNuit(m, j, sel), 'Fermé la nuit : les voisins dorment mieux');
   else if (a === 'renover') agir(depense(() => S.renover(m, j, sel), 'Rénovation lancée'), 'Rénovation lancée : un mois de travaux');
   else if (a === 'reparer') agir(() => S.reparer(m, j, sel), 'Quartier réparé');
   else if (a === 'depolluer') agir(() => S.depolluer(m, j, sel), 'Dépollution lancée');

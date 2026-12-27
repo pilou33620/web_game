@@ -89,7 +89,7 @@ const cadre = (m, ile, c, type) => Object.entries(SENSIBILITE[TYPES[type].genre]
 export function notesCases(m, ile, type) {
   const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c], cle = cleDe(m, ile), G = genes(m, ile), gout = GOUT[cle] || GOUT.batisseuse;
   const libre = (i) => C[i].ile === ile.id && C[i].sol && !occ.has(i);
-  const ville = (i) => occ.get(i)?.ile === ile && !occ.get(i).defense;
+  const ville = (i) => { const o = occ.get(i); return o?.ile === ile && !o.defense; };
   const avenue = new Set(ile.plan?.avenue?.flat()), cases = m.carte.iles[ile.id].cases, tout = cases.filter(i => libre(i) && C[i].v.some(ville)), voie = new Set([...(ile.plan?.voie || []), Mer.reservee(m, ile)]), hors = tout.filter(i => !avenue.has(i) && !voie.has(i)), front = hors.length ? hors : tout; // (l'avenue du plan reste libre pour la route, la voie prévue entre deux gares en chantier pour le train)
   const plan = ile.plan || dessinerPlan(m, ile), zone = ZONE(type), gene = polluant(type), sensible = ['habitat', 'soin', 'savoir'].includes(T.genre);
   const de = (f) => ile.quartiers.filter(q => q.etat !== 'ruine' && f(q)).map(q => C[q.c]);

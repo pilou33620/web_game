@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 import { CATASTROPHES, difficulte, endommager, saison } from './gestion.js';
 import { couverture } from './secours.js';
+import { frequence } from './climat.js';
 
 const REPOUSSE = 10, DUREE = 4, FRONT = 6, CHANCE = 0.02; // mois ; mois au plus ; cases en feu au plus ; par île et par mois d'été
 const PLUIE = ['pluie', 'orage', 'neige', 'tempete'], COTES = ['le nord', 'le nord-est', 'l’est', 'le sud-est', 'le sud', 'le sud-ouest', 'l’ouest', 'le nord-ouest'];
@@ -26,7 +27,7 @@ export function feux(m, A, N) {
   m.feux = m.feux.filter(f => f.cases.length);
   if (!K || saison(m.mois % 12) !== 'ete' || PLUIE.includes(m.meteo)) return;
   for (const ile of m.iles) {
-    if (A() >= CHANCE * K * (m.meteo === 'canicule' ? 4 : 1) * (0.5 + force) || m.feux.some(f => f.ile === ile.id) || (ile.calme || 0) > m.mois) continue;
+    if (A() >= CHANCE * K * frequence(m) * (m.meteo === 'canicule' ? 4 : 1) * (0.5 + force) || m.feux.some(f => f.ile === ile.id) || (ile.calme || 0) > m.mois) continue;
     const l = forets(m, ile).filter(c => ile.quartiers.some(q => Math.hypot(C[q.c].x - C[c].x, C[q.c].z - C[c].z) < 10)); if (l.length < 4) continue; // (assez de forêt près de la ville)
     allumer(m, N, ile, l[Math.floor(A() * l.length)]);
   }

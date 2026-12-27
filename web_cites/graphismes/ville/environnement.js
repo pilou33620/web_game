@@ -13,6 +13,8 @@
 //     la plus proche le long du fleuve (−7 % par case), puis s'étale en mer (×0,55 par case, 4 cases).
 // ─────────────────────────────────────────────────────────────
 import { TYPES, NATURE_EFFACE } from './donnees.js';
+import * as Conseil from './conseil.js';
+import * as Choix from './choix.js';
 
 export const ENV = { monte: 0.2, descend: 0.05, vent: 0.5, epuration: 12000, egouts: 0.5, solDecroit: 0.99, solMax: 0.3, solCadre: 10 };
 /** Rejets dans l'eau par mois : base × niveau, spécialité en plus (clé `base~spécialité`). */
@@ -170,7 +172,7 @@ export function moisEnvironnement(m, hasard) {
   for (const ile of m.iles) {
     const t = ile._t; let x = t.trafic * 0.5 + ile.pop / 1000 * 0.2;
     for (const q of t.actifs) x += somme(CO2, q.type, q.niveau, t.V.get(q).specs.map(s => s.id));
-    ile.co2 = r1(Math.max(0, x)); ile.co2Cumul = r1((ile.co2Cumul || 0) + ile.co2);
+    ile.co2 = r1(Math.max(0, x + Choix.co2(ile)) * Conseil.co2(m)); ile.co2Cumul = r1((ile.co2Cumul || 0) + ile.co2);
   }
   const moy = m.iles.reduce((s, i) => s + i.co2, 0) / m.iles.length;
   for (const ile of m.iles) {

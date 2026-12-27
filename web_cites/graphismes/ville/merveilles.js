@@ -68,7 +68,7 @@ function boutsDuViaduc(m, c) { const { v, axes } = m.carte.cases[c], occ = occup
 export const viaducRelie = (m, q) => !m.carte.cases[q.c].axes || boutsDuViaduc(m, q.c).every(c => occupation(m).get(c)?.route);
 /** Passe-t-on de la case a à sa voisine b ? Partout, sauf sur un viaduc : seulement par ses deux bouts (celui d'une partie d'avant, à terre : partout). */
 export function communique(m, a, b) {
-  const C = m.carte.cases, occ = occupation(m);
+  const C = m.carte.cases; if (!C[a].axes && !C[b].axes) return true; const occ = occupation(m); // (presque toujours : loin d'un fleuve)
   for (const [p, n] of [[a, b], [b, a]]) {
     const q = occ.get(p)?.q; if (q && TYPES[q.type].viaduc && C[p].axes && !boutsDuViaduc(m, p).includes(n)) return false;
   }

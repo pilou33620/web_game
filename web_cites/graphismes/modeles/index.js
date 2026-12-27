@@ -93,6 +93,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     /** Un quartier où l'on ne roule pas d'un côté à l'autre (sauf les bus) : on y entre, et on fait demi-tour. */
     /** Les arbres plantés le long des rues des quartiers : [{ nom, x, y, z… }]. */
     alignements: () => raccords.arbres,
+    ronde: (it) => tour(it)?.ronde || 0, // (l'apothème de la rue autour de la place, 0 s'il n'y en a pas)
     impasse: (it) => { const f = tour(it); return !!f && f.r !== 0.706; }, place: (c, v) => raccords.place(c, v),
     /** La route du viaduc posé sur la case c, vue de la carte et parcourue depuis sa voisine a : [x, z, y]… ; null : ce n'en est pas un. */
     viaduc(c, a) { const q = quartiers.get(c.i), R = q?.p.t.src.userData.route; if (!R) return null; const co = Math.cos(q.it.rot), si = Math.sin(q.it.rot), P = R.map(([x, z, y]) => [c.x + x * co + z * si, c.z - x * si + z * co, HAUT(c) + Y + y]), d = (p) => Math.hypot(p[0] - (c.x + a.x) / 2, p[1] - (c.z + a.z) / 2); return d(P[0]) <= d(P.at(-1)) ? P : P.reverse(); },

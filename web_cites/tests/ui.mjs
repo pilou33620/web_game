@@ -91,6 +91,30 @@ if (joue('habitants')) {
   await p.context().close();
 }
 
+// ── Choix difficiles, climat, conseil, nuit, animaux, étudiants : la carte de choix et ses suites, le vote et une île convaincue, un quartier ouvert puis fermé la nuit
+if (joue('habitants')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, propre = () => !/NaN|undefined|null|Infinity/.test(T()), ong = (k) => $(`#onglets [data-onglet="${k}"]`).click();
+    $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b);
+    ['commerce', 'residentiel', 'industrie', 'campus', 'reserve'].forEach((type, k) => j.quartiers.push({ type, c: vides[k], niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }) })); j.pop = 5000; m._occ = null; S.calculer(m, j);
+    j.prochainChoix = m.mois + 1; j.choixVus = Object.keys(S.CHOIX).filter(k => k !== 'usine'); window.cites.moisSuivant();
+    o.carte = !!$('#choix') && $('#choix').querySelectorAll('[data-choix]').length === 3 && /400 emplois/.test($('#choix').textContent); o.pastille = !!$('#pChoix'); o.doigt = Math.min(...[...$('#choix').querySelectorAll('button')].map(b => b.getBoundingClientRect().height)) >= 42;
+    $('#choix [data-choix-tard]').click(); o.ferme = !$('#choix') && !!j.choix; ong('habitants'); o.onglet = !!$('#choixOnglet'); $('#pChoix').click(); $('#choix [data-choix="0"]').click(); o.suites = !j.choix && !$('#choix') && j.suites.length === 1 && /Vos choix passés/.test(T()) && /350 €\/mois/.test(T()) && !$('#pChoix');
+    o.etudiants = !!$('#etudiants') && /Loyers/.test($('#etudiants').textContent); o.animaux = $('#contenu').querySelectorAll('.espece').length === 5; j.especes = ['lynx']; ong('habitants'); o.la = $('#contenu').querySelectorAll('.espece.la').length === 1; o.propre = propre();
+    const com = j.quartiers.find(q => q.type === 'commerce'), av = j.tresor; taper(com.c); o.gene = /bruit pour 1 quartier d’habitation/.test($('#fiche').textContent); $('#fiche [data-f="ouvrirNuit"]').click(); o.nuit = com.nuit && j.tresor === av - S.NUIT.cout && hexa.nocturne.cases.some(c => c.i === com.c);
+    $('#fiche [data-f="fermerNuit"]').click(); o.jour = !com.nuit && !hexa.nocturne.cases.some(c => c.i === com.c); $('#fiche [data-f="ouvrirNuit"]').click();
+    const ami = m.iles.find(i => i.ia); m.conseil = { regles: { sanctuaires: m.mois + 20 }, vote: { id: 'taxe_charbon', fin: m.mois + 3, voix: {}, gagnees: [], humeur: {} }, caisse: 0, passes: [] }; m.iles.filter(i => i.ia).forEach(i => S.modRel?.(m, j.id, i.id, 60)); ong('archipel'); window.cites.moisSuivant();
+    o.climat = !!$('#contenu .therm') && /Canicules, tempêtes et crues/.test(T()); o.avis = $('#vote').querySelectorAll('.voix').length === m.iles.length - 1; o.pVote = !!$('#pVote');
+    const contre = m.iles.filter(i => i.ia && S.avis(m, i) < 0).length, x = contre ? 1 : -1; $(`#vote [data-vote="${x}"]`).click(); o.vote = m.conseil.vote.voix[j.id] === x && !$('#pVote'); const b = $('#vote [data-convaincre]'); o.convaincre = !!b; b?.click(); o.suit = m.conseil.vote.gagnees.length === 1 && /vous suit/.test(T()); o.regle = /Sanctuaires naturels/.test(T()); o.propre2 = propre();
+    ong('budget'); o.budget = /Vos choix/.test(T()) && /Conseil de l’archipel/.test(T()) && propre(); ong('archipel'); return o;
+  });
+  await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/conseil.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `choix et conseil : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
 // ── Les IA des îles : le conseiller (3 conseils, choix du style), l'onglet Commerce (dirigeant, agenda), le panneau « ce que pense l'île »,
 // le spectateur (dirigeants au classement). Vaut avec ou sans les IA de décision (replis : besoins, agenda du dirigeant).
 let ia;

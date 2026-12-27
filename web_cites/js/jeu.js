@@ -31,6 +31,8 @@ import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierRe
 import { majFiche } from './fiche.js';
 import { boutonsEvacuer, jouerSecours, legende, majForet, peindreRisque } from './secours.js';
 import { legendeVie, peindreVie } from './habitants.js';
+import { ouvrirChoix, pastilleChoix } from './choix.js';
+import { pastilleVote } from './conseil.js';
 import { camionsVus, elargir, pietonne, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
@@ -80,7 +82,7 @@ let calque = null, modeCalque = '';
 
 // ── L'état ───────────────────────────────────────────────────
 // j : l'île du joueur ; null en mode spectateur (m.joueur null : toutes les îles à l'IA, m.fin : le mois du podium)
-let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, charge = false, ferriesPoses = '', relaisPoses = '', trainsPoses = '', militairePose = '';
+let m = null, j = null, vitesse = 1, acc = 0, outil = { mode: 'inspecter', type: null }, sel = null, charge = false, ferriesPoses = '', relaisPoses = '', vivantPose = '', trainsPoses = '', militairePose = '';
 const rngVue = makeRng('web_cites:vue'); // le hasard des visuels (arbres, voitures) : le moteur attend son générateur (pick, int…)
 e.ville.rng = rngVue; // (les arbres qui repoussent tirent du même hasard)
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
@@ -130,6 +132,7 @@ function synchroniser() {
   Vi.refaire();
   const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
   Ve.camions = camionsVus(); { const P = m.iles.flatMap(i => i.quartiers.filter(q => q.relais && q.etat === 'actif').map(q => q.c)), k = P.join(); if (k !== relaisPoses) { relaisPoses = k; e.relais.set(P); } } // transports
+  { const N = m.iles.flatMap(i => { const ouvert = S.nuitEn(i); return i.quartiers.filter(ouvert).map(q => q.c); }), A = m.vie ? S.animauxVus(m) : [], k = JSON.stringify([N, A, N.map(c => e.nocturne.tour(grid.cells[c]))]); if (k !== vivantPose) { vivantPose = k; e.nocturne.set(N); e.especes.set(A); } } // (enseignes de nuit, animaux revenus)
   const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
   if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
   else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) Ve.group.remove(c.g); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
@@ -188,6 +191,7 @@ function moisSuivant() {
     return;
   }
   const etape = m.evenements.find(x => x.type === 'stade' && x.ile === j.id); if (etape) annoncer(etape.stade);
+  if (!j.choix) $('#choix')?.remove(); else if (m.evenements.some(x => x.type === 'choix' && x.ile === j.id)) ouvrirChoix();
   for (const x of m.journal.slice(0, m.journal.indexOf(avant) < 0 ? 3 : Math.min(3, m.journal.indexOf(avant)))) if (!etape || !x.texte.startsWith('🎉')) message(x.texte, x.genre); // (l'étape a déjà sa carte)
   for (const q of j.quartiers.filter(q => q.etat === 'actif' && !q.rang && niv.has(q.c) && q.niveau > niv.get(q.c)).slice(0, 2)) // (deux au plus par mois)
     postale(apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), j.nom), `${icone(q.type)} ${TYPES[q.type].nom} : niveau ${q.niveau} !`);
@@ -500,7 +504,7 @@ function majBarre() {
     + Object.entries(j.evts).filter(([k]) => EV[k]).map(([k, n]) => `<span class="pill moyen">${EV[k]} · ${n} mois</span>`).join('')
     + (m.epidemie && !j.epidemie.fini ? `<button class="pill ${j.epidemie.taux ? 'mal' : 'moyen'}" id="pEpidemie" title="Les mesures : onglet 🧭 Besoins">🦠 ${m.epidemie.nom} ${j.epidemie.taux ? `· ${(j.epidemie.taux * 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % de malades` : 'dans l’archipel'}</button>` : '')
     + (m.militaire ? S.guerresDe(m, j.id).map(g => `<span class="pill mal" title="Onglet ⚔️ Armée">⚔️ Guerre : ${esc(m.iles[g.a === j.id ? g.b : g.a].nom)}</span>`).join('') + m.menaces.filter(x => x.ile === j.id).map(x => `<span class="pill mal">🏴‍☠️ ${x.type === 'pirates' ? 'Pirates' : 'Envahisseurs'}</span>`).join('') : '');
-  $('#pAlertes').insertAdjacentHTML('afterbegin', pastilleGrand()); // idees
+  $('#pAlertes').insertAdjacentHTML('afterbegin', pastilleChoix() + pastilleVote() + pastilleGrand());
   boutonsEvacuer();
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }

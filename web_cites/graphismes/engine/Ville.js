@@ -25,6 +25,8 @@ import { Rivers } from './Rivers.js';
 import { Pollution } from './Pollution.js';
 import { Ferries } from './Ferries.js';
 import { Relais } from './Relais.js';
+import { Nocturne } from './Nocturne.js';
+import { Especes } from './Especes.js';
 import { Militaire } from './Militaire.js';
 import { STYLE } from './models.js';
 import { makeRng } from './noise.js';
@@ -60,6 +62,8 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.pollution = e.add(new Pollution(e)); // (après Vegetation et Rivers : il salit leur feuillage et leurs rubans)
   e.ferries = e.add(new Ferries(e));
   e.relais = new Relais(e); // (rien à animer)
+  e.nocturne = e.add(new Nocturne(e)); // (les quartiers ouverts la nuit)
+  e.especes = e.add(new Especes(e)); // (les animaux revenus)
   e.militaire = e.add(new Militaire(e)); // (mode militaire : rien tant que le jeu n'appelle pas e.militaire.set)
   e.ville = e.add(new Ville(e));
   e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');

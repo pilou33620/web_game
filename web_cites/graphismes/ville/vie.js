@@ -7,6 +7,7 @@
 //  et ile.humeurs = [{ c, x (points de bonheur), fin }].
 // ─────────────────────────────────────────────────────────────
 import { TYPES, DEMANDE } from './donnees.js';
+import { NUIT, nuitEn } from './nuit.js';
 
 const borne = (v, a, b) => Math.max(a, Math.min(b, v)), glisse = (de, vers, k) => Math.round((de + (vers - de) * k) * 10) / 10;
 export const AGES = ['Enfants', 'Adultes', 'Retraités'];
@@ -23,7 +24,7 @@ export const usure = (q) => (vieillit(q) ? borne(((q.age || 0) - USURE.debut) / 
 export const coutRenovation = (q) => Math.round(TYPES[q.type].cout * 0.2 * q.niveau);
 /** Un vieux quartier rapporte moins et coûte plus cher à entretenir (v : ses valeurs). */
 export function user(v, q) { const u = usure(q); if (u) { v.impots *= 1 - USURE.impots * u; v.entretien *= 1 + USURE.entretien * u; v.bonheur -= USURE.cadre * u; } }
-const social = (q, ile) => !!q.specs?.includes('social') || !!ile.lois?.logement_social;
+const social = (q, ile) => !!q.specs?.includes('social') || !!ile.lois?.includes('logement_social');
 
 /** Une île adopte la règle (une partie neuve, ou d'avant) ; ages : ceux des quartiers qui n'en ont pas encore. */
 export function reprendre(ile, ages = MUR) { ile.rayons ??= 0.5; for (const q of ile.quartiers) { if (habite(q)) { q.ages ??= [...ages]; q.loyer ??= 100; } if (visite(q)) q.delits ??= 10; } }
@@ -77,6 +78,7 @@ export function causes(ile, q) {
   if (TYPES[q.type].genre === 'commerce') l.push(['Vitrines tentantes', 6]);
   if (q.ages && !e.ecole) l.push(['Enfants sans école', q.ages[0] * 40]); if (q.loyer < LOYER.bas) l.push(['Quartier délaissé', 12]);
   if (r.securite > 0) l.push(['Police', -7 * Math.min(3, r.securite)]); if (e.ecole) l.push(['École', -6]); if (r.education > 0 || e.campus) l.push(['Campus et savoir', -4]);
+  if (nuitEn(ile)(q)) l.push(['Ouvert la nuit', NUIT.delits]);
   if (t.loisir) l.push(['Loisirs', -Math.min(5, t.loisir * 1500 / Math.max(ile.pop, 2000))]);
   return l;
 }

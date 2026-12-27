@@ -2,6 +2,7 @@
 //  Simulation de ville : la gestion (budget des services, emprunts, météo et événements, difficulté).
 //  Des fonctions sur l'état du monde, sans rendu, appelées par simulation.js ; le hasard (A) et le journal (N) leur sont passés.
 // ─────────────────────────────────────────────────────────────
+import * as Cl from './climat.js';
 import { TYPES, VOISINAGE, RES, TRESOR_DEPART, FAILLITE } from './donnees.js';
 import { normaliser as normaliserPolitique } from './politique.js'; // politique
 import { normaliser as normaliserMilitaire } from './militaire.js'; // militaire
@@ -175,7 +176,7 @@ export function cielA(m, x) { const L = deroule(m); for (const [t, p] of L) if (
 export function effetsMeteo(m) {
   const s = saison(m.mois % 12), f = m.vent?.force ?? 0.5, froid = m.meteo === 'gel' || m.meteo === 'neige', L = deroule(m), moy = (T) => L.reduce((s, [t, p]) => s + p * (T[t] ?? 1), 0), mouille = moy({ clair: 0, nuageux: 0, brume: 0, gel: 0, canicule: 0, neige: 0 }); // (moyenne du mois)
   const e = { saison: s, eolien: Math.round((0.65 + 0.6 * f + (L.length > 1 ? 0.2 * mouille : 0)) * 100) / 100, solaire: clamp(Math.round(SOLEIL[s] * moy(NUAGES) * 100) / 100, 0.7, 1.3), barrage: Math.round(moy(RETENUE) * 100) / 100,
-    tourisme: VACANCES[s], plage: PLAGE[s] ?? 1, chauffage: froid ? 1.25 : s === 'hiver' ? 1.15 : 1, recolte: Math.round(RECOLTE[s] * moy(RECOLTE_METEO) * 100) / 100 };
+    tourisme: VACANCES[s], plage: PLAGE[s] ?? 1, chauffage: froid ? 1.25 : s === 'hiver' ? 1.15 : 1, recolte: Math.round(RECOLTE[s] * moy(RECOLTE_METEO) * Cl.recoltes(m) * 100) / 100 };
   const averses = L.length > 1 && mouille > 0, temps = averses && !['pluie', 'orage', 'tempete'].includes(m.meteo) ? 'averses' : CIEL[m.meteo] || m.meteo, N = NOM_SAISON[s], fort = f >= 0.7 ? 'Vent fort' : f <= 0.4 ? 'Vent faible' : 'Vent modéré', loin = (x) => Math.abs(x - 1) >= 0.05;
   e.textes = [loin(e.chauffage) && `${N}${froid ? `, ${CIEL[m.meteo]}` : ''} : chauffage ${pct(e.chauffage)} d’électricité dans les logements`,
     loin(e.eolien) && `${fort} (${Math.round(f * 100)} %)${averses ? ' et rafales sous les averses' : ''} : éoliennes ${pct(e.eolien)}`,
@@ -215,7 +216,7 @@ export function blesses(m, N, ile, n, type) {
 /** Le mois qui commence : la météo (m.meteo), les alertes à venir (m.alertes), les événements du mois (m.evenements).
  *  A() : le hasard à graine ; N(texte, genre, ile) : le journal. */
 export function evenements(m, A, N) {
-  const D = difficulte(m), s = m.mois % 12, C = m.carte.cases; // (le mois qui commence, celui qu'affiche la barre)
+  const D = difficulte(m), chaud = Cl.frequence(m), s = m.mois % 12, C = m.carte.cases; // (le mois qui commence, celui qu'affiche la barre)
   for (const ile of m.iles) {
     for (const k of Object.keys(ile.evts)) if (--ile.evts[k] <= 0) delete ile.evts[k];
     for (const q of ile.quartiers) if (q.degats > 0 && --q.degats <= 0) delete q.degats;
@@ -256,7 +257,7 @@ export function evenements(m, A, N) {
     N(`Canicule : l’électricité et l’eau consommées grimpent de 20 % ce mois-ci${(m.iles[m.joueur]?.quartiers.some(q => q.type === 'parc' || q.type === 'reserve') ?? true) ? '' : ' ; sans parc ni réserve naturelle, les habitants souffrent'}`, 'mal');
   }
   m.alertes = m.alertes.filter(a => a.type !== 'canicule' || a.mois > m.mois);
-  if (s >= 4 && s <= 6 && A() < 0.15 * D.freq) { // ia (l'annonce : la Gestion de crise s'y prépare)
+  if (s >= 4 && s <= 6 && A() < 0.15 * D.freq * chaud) { // ia (l'annonce : la Gestion de crise s'y prépare)
     m.alertes.push({ type: 'canicule', mois: m.mois + 1, iles: m.iles.map(i => i.id) });
     N('Alerte : canicule attendue le mois prochain (électricité et eau +20 % ; parcs, réserves naturelles et hôpitaux soulagent les habitants)', m.joueur != null ? 'mal' : 'info');
   }
@@ -280,11 +281,11 @@ export function evenements(m, A, N) {
     if (iles.includes(m.joueur)) N(`Alerte : ${type === 'tempete' ? 'tempête attendue sur vos côtes' : 'crue du fleuve attendue'} dans ${a.mois - m.mois} mois${type === 'tempete' ? ' (des garde-côtes protègent la côte)' : ' (la nature ou une digue au bord du fleuve protège les quartiers)'}`, 'mal');
     else N(`Météo : ${type === 'tempete' ? 'tempête' : 'crue'} annoncée sur ${iles.map(i => nomIle(m, i)).join(', ')}`, 'info');
   };
-  if (!m.alertes.some(a => a.type === 'tempete') && A() < ([9, 10, 11, 0, 1, 2].includes(s) ? 0.07 : s >= 5 && s <= 7 ? 0 : 0.015) * D.freq) {
+  if (!m.alertes.some(a => a.type === 'tempete') && A() < ([9, 10, 11, 0, 1, 2].includes(s) ? 0.07 : s >= 5 && s <= 7 ? 0 : 0.015) * D.freq * chaud) {
     const o = m.carte.iles[Math.floor(A() * m.iles.length)], n = 3 + Math.floor(A() * 3);
     annoncer('tempete', m.iles.map(i => i.id).sort((a, b) => Math.hypot(m.carte.iles[a].x - o.x, m.carte.iles[a].z - o.z) - Math.hypot(m.carte.iles[b].x - o.x, m.carte.iles[b].z - o.z)).slice(0, n));
   }
-  if (!m.alertes.some(a => a.type === 'crue') && A() < ([2, 3, 4, 9, 10].includes(s) ? 0.05 : 0.01) * D.freq) {
+  if (!m.alertes.some(a => a.type === 'crue') && A() < ([2, 3, 4, 9, 10].includes(s) ? 0.05 : 0.01) * D.freq * chaud) {
     const fleuve = m.iles.filter(i => i.quartiers.some(q => C[q.c].bordFleuve)).map(i => i.id).filter(() => A() < 0.4);
     annoncer('crue', fleuve.slice(0, 3));
   }

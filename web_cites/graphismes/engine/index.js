@@ -30,6 +30,8 @@ export { EPOQUES, EPOQUES_CHOIX, typesDe, populateEpoque, setSaison, teinter } f
 export { Anciens } from './Anciens.js';
 export { Ferries } from './Ferries.js';
 export { Relais } from './Relais.js';
+export { Nocturne } from './Nocturne.js';
+export { Especes } from './Especes.js';
 export { Militaire } from './Militaire.js';
 export { UNITES, modeleUnite, modeleDefense, PLAN_BASE } from './ModelesMilitaires.js';
 export { Liaisons, familleDe, BONUS, BONUS_COULEUR, bonusAdjacence } from './Liaisons.js';

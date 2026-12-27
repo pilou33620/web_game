@@ -1,4 +1,5 @@
 // Spécialisations, recherche et brevets (spécification des IA, § 4) : le profil de l'île dit QUOI produire, les gènes du dirigeant COMMENT.
+import { degres } from '../climat.js';
 import { TECHS, TYPES, RES } from '../donnees.js';
 import { specialitesDe, specialite } from '../specialites.js';
 import * as Env from '../environnement.js';
@@ -31,7 +32,7 @@ export function noteSpecialite(m, ile, q, s) {
   const gen = G.science * A.science + G.commerce * A.commerce + G.economie * A.economie + G.prudence * A.prudence;
   const besoin = (s.id === 'ecole' && sansEcole(q)) || Object.keys(e.prod || {}).some(r => (ile.ratio?.[r] ?? 2) < 1) || (e.transport > 0 && (ile._t?.congestion || 0) > 1) ? 1 : 0;
   const co2 = Env.propre(s) ? 0 : 0.5; // (le CO₂ compte aussi : c'est lui qui rend l'île « mal vue »)
-  const gene = ((fort(v.pollution) + fort(v.bruit) + fort(v.risque)) / 3 + co2) * (0.3 + G.prudence) * (ile.malVue ? 2 : 1);
+  const gene = ((fort(v.pollution) + fort(v.bruit) + fort(v.risque)) / 3 + co2) * (0.3 + G.prudence) * (ile.malVue || degres(m) >= 2 ? 2 : 1);
   const manque = Object.entries(e.besoin || {}).some(([r, x]) => (ile.bilan?.[r]?.solde ?? 0) < x) ? 0.5 : 0; // (sans ses intrants, elle tournerait bridée)
   return profil + gen + besoin - gene - manque - s.cout / Math.max(1000, ile.tresor);
 }
@@ -44,7 +45,7 @@ export function choixSpecialite(m, ile, q) {
     .sort((a, b) => b.note - a.note);
   // règles gardées : une école d'abord pour un logement bloqué ; la zone énergétique qui produit le plus quand l'électricité manque (du propre si l'île est mal vue)
   const ecole = sansEcole(q) && l.find(x => x.s.id === 'ecole');
-  const elec = q.type === 'energie' && (ile.ratio?.elec ?? 2) < 1 && [...l].sort((a, b) => (ile.malVue ? Env.propre(b.s) - Env.propre(a.s) : 0) || (b.s.effets?.prod?.elec || 0) - (a.s.effets?.prod?.elec || 0))[0];
+  const elec = q.type === 'energie' && (ile.ratio?.elec ?? 2) < 1 && [...l].sort((a, b) => (ile.malVue || degres(m) >= 2 ? Env.propre(b.s) - Env.propre(a.s) : 0) || (b.s.effets?.prod?.elec || 0) - (a.s.effets?.prod?.elec || 0))[0];
   const d = ecole || elec; if (d) { l.splice(l.indexOf(d), 1); l.unshift({ ...d, note: Math.max(d.note, 1) }); }
   return l;
 }

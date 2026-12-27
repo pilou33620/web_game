@@ -5,6 +5,7 @@ import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, signe } from './commun.js';
 import { agir, basculerCalque, j, m, voirCase } from './jeu.js';
 import { nomQuartier } from './transports.js';
+import { choixEtSuites } from './choix.js';
 
 const pct = (x) => `${Math.round(x * 100)} %`, AGE = [['🧒', '#5fb4e8'], ['🧑‍💼', '#7be08a'], ['🧓', '#e0b45f']];
 const motLoyer = (l) => (l > S.LOYER.cher ? '<b class="mal">très cher</b>' : l > 120 ? '<b class="moyen">cher</b>' : l < S.LOYER.bas ? '<b class="mal">délaissé</b>' : 'abordable');
@@ -38,10 +39,29 @@ function ficheUsure(q, moi) {
   const u = S.usure(q); if (!u || q.etat === 'ruine') return ''; const c = S.coutRenovation(q);
   return `<div class="carte ligne"><span>🏚️ <b>${ans(q)} ans sans travaux</b> <small>usé à ${pct(u)} : impôts −${Math.round(S.USURE.impots * u * 100)} %, entretien +${Math.round(S.USURE.entretien * u * 100)} %${q.loyer ? ', loyers en baisse' : ''}</small></span>${moi ? `<button data-f="renover" ${q.etat !== 'actif' || j.tresor < c ? 'disabled' : ''}>🔧 Rénover (${fmt(c)} €)</button>` : ''}</div>`;
 }
+/** La vie étudiante : combien, ce qui les attire ou les repousse, ceux qui sont restés. */
+function etudiants() {
+  const P = S.placesEtudiants(j), E = j.etudiants || 0, voisine = m.iles.filter(i => i !== j).sort((a, b) => (b.etudiants || 0) - (a.etudiants || 0))[0];
+  if (!P) return '<h3>🎓 Vie étudiante</h3><div class="carte"><small>Bâtissez un campus : des jeunes de toutes les îles viendront y étudier, puis resteront travailler si la ville leur plaît.</small></div>';
+  return `<h3>🎓 Vie étudiante</h3><div class="carte" id="etudiants"><div class="ligne"><b>${fmt(E)} étudiants</b><small>${fmt(P)} places</small></div><progress value="${Math.min(1, E / P)}" aria-label="Places occupées"></progress>
+  <div>${S.raisonsEtudiants(m, j).map(([n, x]) => `<span class="voisin ${x < 0 ? 'mal' : 'bon'}">${n} ${signe(x)}</span>`).join('')}</div>
+  <small>🧑‍🔬 ${fmt(j.talents || 0)} diplômés restés chez vous · 🔬 recherche <b class="bon">+${S.rechercheEtudiants(j).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}</b> par mois.${voisine && (voisine.etudiants || 0) > E ? `<br>${esc(voisine.nom)} en attire plus que vous : ${fmt(voisine.etudiants)}.` : ''}</small></div>`;
+}
+/** Le retour des animaux : ceux qui sont là, et ce qu'il manque aux autres. */
+function animaux() {
+  const L = S.suiviFaune(m, j), n = L.filter(x => x.la).length;
+  return `<h3>🦦 Le retour des animaux · ${n} / ${L.length}</h3>${L.map(x => { const E = S.ESPECES[x.id], pret = x.etapes.every(([, ok]) => ok); return `<div class="carte espece${x.la ? ' la' : ''}"><span class="bete">${E.icone}</span><div><b>${esc(E.nom)}</b> ${x.la ? '<b class="bon">est revenu sur l’île</b>' : pret ? `<b class="moyen">approche : ${x.mois} mois sur ${S.FAUNE.arrivee}</b>` : ''}<br><small>${x.etapes.map(([t, ok]) => `${ok ? '✅' : '⬜'} ${esc(t)}`).join('<br>')}</small></div></div>`; }).join('')}
+  <small>Chaque espèce : bonheur <b class="bon">+${S.FAUNE.bonheur.toLocaleString('fr-FR')}</b> et ${Math.round(S.FAUNE.tourisme * 100)} % de visiteurs en plus. Elle repart si son milieu se dégrade.</small>`;
+}
+/** Dans la fiche : ouvrir ou fermer un quartier la nuit, et qui la fête réveillerait. */
+function ficheNuit(q) {
+  if (!m.vie || !S.veille(q) || q.etat !== 'actif') return ''; const N = S.NUIT, g = S.genesNuit(m, j, q.c), bruit = g ? `<span class="mal">bruit pour ${g} quartier${g > 1 ? 's' : ''} d’habitation à 2 cases</span>` : '<span class="bon">aucun logement assez près pour se plaindre</span>';
+  return `<div class="carte ligne"><span>🌙 <b>${q.nuit ? S.couvreFeu(j) ? 'Fermé par le couvre-feu' : 'Ouvert la nuit' : 'La ville la nuit'}</b><br><small><span class="bon">ventes +${Math.round(N.ventes * 100)} %, plus de touristes</span> · ${bruit} · ${fmt(N.entretien * q.niveau)} €/mois</small></span>${q.nuit ? '<button data-f="fermerNuit">Fermer la nuit</button>' : `<button data-f="ouvrirNuit" ${S.couvreFeu(j) || j.tresor < N.cout ? 'disabled' : ''}>🌙 Ouvrir la nuit (${fmt(N.cout)} €)</button>`}</div>`;
+}
 function habitants() {
   const B = j._t.vie, L = j.quartiers.filter(q => q.etat === 'actif' && q.delits != null), chauds = [...L].sort((a, b) => b.delits - a.delits).filter(q => q.delits > 25).slice(0, 3), H = L.filter(q => q.loyer).sort((a, b) => b.loyer - a.loyer), a = S.alertesVie(j), v = 0.85 + 0.3 * j.rayons - 1;
   const bouton = (q, txt) => `<button class="lieu" data-vie-voir="${q.c}"><span>${esc(nomQuartier(q.c))}</span><b>${txt}</b></button>`;
-  return `${demande()}<h3>👨‍👩‍👧 ${fmt(j.pop)} habitants</h3>${barreAges(B.ages)}
+  return `${choixEtSuites()}${demande()}<h3>👨‍👩‍👧 ${fmt(j.pop)} habitants</h3>${barreAges(B.ages)}
   <small>Un quartier neuf attire des familles, puis il vieillit. ${pct(B.ages[1])} des habitants sont en âge de travailler.</small>
   <table><tr><td>🏫 Enfants près d’une école</td><td class="${B.sansEcole > 0.1 ? 'mal' : 'bon'}">${pct(1 - (B.ages[0] ? B.sansEcole / B.ages[0] : 0))}</td></tr><tr><td>🏥 Retraités près d’un hôpital</td><td class="${B.sansSoin > 0.08 ? 'mal' : 'bon'}">${pct(1 - (B.ages[2] ? B.sansSoin / B.ages[2] : 0))}</td></tr></table>
   ${a.filter(([k]) => k !== 'demande' && k !== 'usure').map(([, txt]) => `<div class="carte">⚠️ ${esc(txt)}</div>`).join('')}
@@ -51,7 +71,8 @@ function habitants() {
   <h3>🚓 Délinquance</h3><div class="carte">Niveau <b>${Math.round(B.delits)} / 100</b> : ${motDelits(B.delits)}<br><small>Le chômage et les enfants sans école la font monter ; la police, l’école et les loisirs la font baisser. Elle vide les commerces.</small></div>
   ${chauds.length ? `<div class="lieux">${chauds.map(q => bouton(q, `${Math.round(q.delits)} / 100`)).join('')}</div>` : ''}<button data-vie-calque="delits">🗺️ Voir la délinquance sur la carte</button>
   <h3>🔗 Filières</h3><small>Les quartiers se fournissent entre eux : les commerces vendent ce qui leur arrive.</small>${filieres(B.filieres)}
-  <small>Recettes des commerces : <b class="${v < 0 ? 'mal' : 'bon'}">${signe(Math.round(v * 100))} %</b> selon leurs rayons.</small>`;
+  <small>Recettes des commerces : <b class="${v < 0 ? 'mal' : 'bon'}">${signe(Math.round(v * 100))} %</b> selon leurs rayons.</small>
+  ${etudiants()}${animaux()}`;
 }
 /** Dans la fiche d'un quartier : ses habitants, son loyer, sa délinquance et ses causes, sa place dans les filières. */
 function ficheVie(q, ile) {
@@ -82,4 +103,4 @@ $('#contenu').addEventListener('click', (ev) => {
   if (d.vieCalque) basculerCalque(d.vieCalque); else if (d.vieVoir) voirCase(Number(d.vieVoir));
   else if (d.vieRepondre) { const oui = d.vieRepondre === '1'; agir(() => S.repondre(m, j, oui), oui ? 'Promis : le quartier compte sur vous' : 'Refusé : le quartier boude un peu'); }
 });
-export { ficheUsure, ficheVie, habitants, legendeVie, peindreVie };
+export { ficheNuit, ficheUsure, ficheVie, habitants, legendeVie, peindreVie };
