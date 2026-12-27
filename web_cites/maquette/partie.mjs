@@ -61,6 +61,7 @@ const ages = j.quartiers.filter(q => q.type === 'residentiel' || q.type === 'com
 for (const i of m.iles) if (i !== j) S.modRel(m, j.id, i.id, 15); // (des amies à convaincre au conseil)
 j.etudiants ||= 300; delete j.choix; j.prochainChoix = m.mois + 14;
 m.grand = { type: 'jeux', phase: 'candidatures', fin: m.mois + 6, candidats: [ile('Paris').id, ile('Lyon').id] };
+m.epidemie = null; for (const i of m.iles) { i.epidemie = { taux: 0, immun: 0, morts: 0, pic: 0 }; i.mesures = {}; } // (pas d'épidémie pendant la visite)
 Object.assign(m, { joueur: j.id, graine: GRAINE, alertes: [], feux: [], meteo: 'clair', faillite: false, victoireVue: true }); m.env.air = {}; m.env.eau = {}; j.ia = false; j.tresor = 150000; j.evts = {}; j.degats = undefined;
 attribuer(m); for (const i of m.iles) S.calculer(m, i);
 { const t = m.mois; m.mois = t - t % 12; j.debutAn = { ...avant, mois: m.mois - 12, pop: avant.pop - 3200, bonheur: avant.bonheur - 4, tresor: 96000 }; An.mois(m, j); m.mois = t; m.evenements = m.evenements.filter(x => x.type !== 'annee'); assert.ok(j.annees[0].faits.length > 2 && j.annees[0].mieux, 'journal : ' + JSON.stringify(j.annees)); }

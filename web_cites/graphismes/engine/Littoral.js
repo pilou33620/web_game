@@ -80,8 +80,10 @@ export class Littoral {
   pecher(ports, rng) {
     const G = this.e.grid, B = [], F = [], M = [];
     for (const [c0, n, stock] of ports) {
-      const L = [], N = Math.ceil(n / 3), R = this.flotte?.L || []; for (const plat of [true, false]) { const vus = new Set([c0]), file = [c0]; for (let k = 0; k < file.length && k < 700 && L.length < N; k++) { // (d'abord là où le fond est plat ; jamais dans la régate)
-        const c = file[k], V = G.within(c, 1); if (c.h < 0 && V.length === 7 && V.every(v => v.h < 0 && !v.road && !v.building) && Math.hypot(c.x - c0.x, c.z - c0.z) > 3.4 && (!plat || V.every(v => v.h === c.h)) && !R.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 3.6) && !L.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 2.4)) L.push(c); for (const v of c.n) if (v && !vus.has(v) && v.h < 0) { vus.add(v); file.push(v); } } }
+      const L = [], N = Math.ceil(n / 3), R = this.flotte?.L || [], d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), mer = G.within(c0, 20).filter(c => c.h < 0 && d(c, c0) > 3.4).sort((a, b) => d(a, c0) - d(b, c0)); // (la plus proche, même si le port donne sur une anse fermée)
+      for (const plat of [true, false]) for (const c of mer) { // (d'abord là où le fond est plat ; jamais dans la régate)
+        if (L.length >= N) break; if (R.some(o => d(o, c) < 3.6) || L.some(o => d(o, c) < 2.4)) continue; const V = G.within(c, 1); if (V.length === 7 && V.every(v => v.h < 0 && !v.road && !v.building && (!plat || v.h === c.h))) L.push(c);
+      }
       if (!L.length) continue; for (let i = 0; i < n; i++) { const c = L[i % L.length]; B.push({ c, a: ((i / L.length) | 0) * 2.09 + rng(), r: 0.7 + rng() * 0.25, v: 0.05 + rng() * 0.02 }); }
       for (const c of L) { const f = Math.round(stock * 10), o = Math.round(stock * 5); for (let k = 0; k < f; k++) F.push({ x: c.x + (rng() - 0.5) * 0.7, z: c.z + (rng() - 0.5) * 0.7, p: rng() * 6.28, v: 1.1 + rng() * 0.7 }); for (let k = 0; k < o; k++) M.push({ c, a: rng() * 6.28, r: 0.35 + rng() * 0.5, h: 0.3 + rng() * 0.25, v: 0.45 + rng() * 0.25 }); }
     }

@@ -97,7 +97,8 @@ const laPlage = () => voir(quartier('tourisme').c, 6, 0.75), aLaRegate = () => {
 // ── La pêche, la sécheresse, le caractère, les missions, le journal
 const port = () => j.quartiers.find(q => q.type === 'port' && q.etat === 'actif'), fiche = (c, ou) => { voirCase(c); garder(); $(ou)?.scrollIntoView({ block: 'center' }); };
 const flotte = (n, p) => { scene(() => { port().bateaux = n; j.poisson = p; }); vue = `${n}/${p}`; const b = e.littoral.chaluts?.B[0]; if (b) voir(b.c.i, 6, 0.75); };
-const seche = (...L) => { const q = quartier(L[0] === 'piscines' ? 'parc' : 'agricole'); scene(() => { j.secheresse = m.mois + 3; j.restrictions = L; }); vue = L.join() || 'seche'; voir(q.c, 5, 0.75); };
+const seche = (...L) => { const q = quartier(L[0] === 'piscines' ? 'parc' : 'agricole'); scene(() => { j.secheresse = m.mois + 3; j.restrictions = L; S.calculer(m, j); for (const x of [...j.quartiers.filter(x => x.type === 'pontdugard' || j._t.V.get(x)?.prod.eau > 0)].sort((a, b) => (b.type === 'pontdugard') - (a.type === 'pontdugard'))) { if (j.bilan.eau.solde < 0) break; x.etat = 'friche'; S.calculer(m, j); } }); // (le pont du Gard puis les châteaux d'eau à sec, jusqu'à ce qu'il en manque)
+  vue = L.join() || 'seche'; voir(q.c, 5, 0.75); };
 let decor0; const decor = (id) => { decor0 ??= j.quartiers.filter(q => q.type === 'residentiel' && q.etat === 'actif' && q.niveau > 1).sort((a, b) => (e.modeles.murs(cell(b.c), 4)?.L.length || 0) - (e.modeles.murs(cell(a.c), 4)?.L.length || 0))[0].c; scene(() => { j.quartiers.find(q => q.c === decor0).caractere = id; }); vue = id; voir(decor0, 4, 0.7); };
 const pas = () => quartier('spatioport'), decollage = (rate) => { ranger(); vue = rate ? 'rate' : 'reussi'; voir(pas().c, 7, 0.4); e.ville.evenement('lancement', cell(pas().c), { rate }); };
 
