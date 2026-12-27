@@ -54,8 +54,8 @@ function fete(type, c, d, tour = 0) {
 
 // ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
 const CHAPITRES = [
-  ['🚶 Rues piétonnes', 'Une rue du centre sans voitures : pavés, terrasses, arbres et passants. Les commerces voisins vendent plus ; les voitures passent plus loin.', () => { basculer('sans-cote', true); voir(j.pietonnes[0], 5, 0.85); },
-    () => [...j.pietonnes.map((c, k) => [`Rue ${k + 1}`, () => voir(c, 5, 0.85)]), ['En faire une autre', () => { onglet('transports'); if ($('[data-tr-pietonne].on') == null) $('[data-tr-pietonne]').click(); $('[data-tr-pietonne]').scrollIntoView({ block: 'center' }); }]]],
+  ['🚶 Rues piétonnes', 'Une rue du centre sans voitures : pavés, terrasses, arbres et passants. Les commerces voisins vendent plus ; les voitures passent plus loin.', () => { basculer('sans-cote', true); voir(pietonnes()[0], 5, 0.85); },
+    () => [...pietonnes().map((c, k) => [cell(c).tram ? 'La rue du tram' : `Rue ${k + 1}`, () => voir(c, 5, 0.85)]), ['En faire une autre', () => { onglet('transports'); if ($('[data-tr-pietonne].on') == null) $('[data-tr-pietonne]').click(); $('[data-tr-pietonne]').scrollIntoView({ block: 'center' }); }]]],
   ['👪 Habitants', 'Dans le panneau : les âges, le prix des logements, la délinquance, et ce que les quartiers se fournissent entre eux.', () => { onglet('habitants'); voir(quartier('residentiel').c, 9); },
     () => [['Loyers', 'loyers'], ['Délinquance', 'delits']].map(([nom, k]) => [`Carte : ${nom.toLowerCase()}`, () => { const oui = window.cites.calque === k; basculerCalque(oui ? '' : k); if (!oui) voir(j.quartiers[0].c, 26); }, window.cites.calque === k])],
   ['🏛️ Merveilles', 'Six chantiers géants. Choisis-en une, puis regarde-la monter étape par étape.', () => { basculer('sans-cote', true); voir(laMerveille().c, 7); },
@@ -76,6 +76,8 @@ const CHAPITRES = [
   ['🏘️ Quartiers', 'Les rues se rejoignent au cœur du quartier, bordées d’arbres selon le lieu : cyprès aux vignes, platanes aux commerces, cerisiers aux logements, palmiers à la plage.', () => { basculer('sans-cote', true); entree('agricole'); },
     () => Object.entries({ agricole: 'Ferme', residentiel: 'Logements', commerce: 'Commerces', reserve: 'Réserve', energie: 'Énergie', industrie: 'Industrie', aqueduc: 'Château d’eau', epuration: 'Épuration', port: 'Port', tourisme: 'Tourisme' }).filter(([t]) => desservi(t)).map(([t, nom]) => [nom, () => entree(t)])],
 ];
+/** Les rues piétonnes, celles du tram en dernier. */
+const pietonnes = () => [...j.pietonnes].sort((a, b) => !!cell(a).tram - !!cell(b).tram);
 /** Un quartier de ce type au bord d'une route, vu de près. */
 const desservi = (type) => { const R = new Set(j.routes); return j.quartiers.filter(q => q.type === type && q.etat === 'actif' && carte.cases[q.c].v.some(n => R.has(n))).sort((a, b) => b.niveau - a.niveau)[0]; };
 const entree = (type) => voir(desservi(type).c, 4, 0.95);

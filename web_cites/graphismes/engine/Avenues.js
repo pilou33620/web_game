@@ -144,7 +144,7 @@ export function tracerAvenues(roads) {
       const { P, demi, trot } = o, D = (f) => mix(W, demi, f), l = o.tram ? D : demi, t = o.tram ? (f) => mix(W + K, demi + trot, f) : demi + trot, moins = (g) => (g.call ? (f) => -g(f) : -g);
       porter(c, P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, c.pieton ? DALLE : CHAUSSEE);
       if (o.tram) {
-        const g = (x) => (f) => Math.max(0, mix(-0.02, x, f)); bande(P, moins(g(PLAT + BORD)), g(PLAT + BORD), Y2 - 0.0006, TROTTOIR); bande(P, moins(g(PLAT)), g(PLAT), Y2, pont ? PAVE : HERBE);
+        const g = (x) => (f) => Math.max(0, mix(-0.02, x, f)); bande(P, moins(g(PLAT + BORD)), g(PLAT + BORD), Y2 - 0.0006, TROTTOIR); bande(P, moins(g(PLAT)), g(PLAT), Y2, pont ? PAVE : c.pieton ? DALLE : HERBE);
         if (!S.tram.length && !pont) semer(P, 0.17, (x, z, tx, tz, y, f) => { if (f < 0.95 || !ici(x, z)) return; geo.cyl(0.0045, 0.006, 0.05, 5, 0x7a5236, { x, y: y + Y2, z }); geo.ball(0.036, FEUILLE, { x, y: y + Y2 + 0.07, z }); }); // (pas de tram : des arbres au milieu)
         for (const s of [-1, 1]) semer(P, 0.075, (x, z, tx, tz, y, f) => { const o2 = s * (DEMI - 0.0045); if (f > 0.98 && ici(x, z) && [...S.sorties.values()].every(q => q === o || long(q.P.at(-1), [x - tz * o2, z + tx * o2]) > 0.06)) bande([[x - tx * 0.016, z - tz * 0.016, y], [x + tx * 0.016, z + tz * 0.016, y]], o2 - 0.0012, o2 + 0.0012, Y1 + 0.001, BLANC); });
       } else semer(P, o.rue ? 0.06 : 0.075, (x, z, tx, tz, y) => { const h = o.rue ? 0.013 : 0.016; if (ici(x, z)) bande([[x - tx * h, z - tz * h, y], [x + tx * h, z + tz * h, y]], -0.002, 0.002, Y1 + 0.001, LIGNE); }, 0.05);

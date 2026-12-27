@@ -46,10 +46,11 @@ function ficheVie(q, ile) {
   if (q.type === 'industrie') h += `<div>🔗 <small>Transforme les récoltes et garnit les commerces : usines à <b>${pct(A.usine)}</b>, produits à <b>${pct(B.filieres.biens.usine)}</b> du besoin.</small></div>`;
   return h && `<h3>👨‍👩‍👧 Vie du quartier</h3>${h}`;
 }
+const VIDE = [0.22, 0.24, 0.3]; // (sombre : les quartiers colorés ressortent)
 /** La couleur de la case du quartier q (null : rien n'y vit) sur les calques des loyers et de la délinquance. */
 function peindreVie(mode, q, col) {
-  if (mode === 'delits') { const x = Math.min(1, (q?.delits || 0) / 70); return q?.delits == null ? col.setRGB(1, 1, 1) : col.setRGB(x < 0.5 ? x * 2 : 1, x < 0.5 ? 1 : 2 - 2 * x, 0.25); } // (vert : calme, rouge : les vols)
-  if (!q?.loyer) return col.setRGB(1, 1, 1); const x = Math.max(-1, Math.min(1, (q.loyer - 110) / 60)); return col.setRGB(x < 0 ? 1 + x : 1, 1 - Math.abs(x) * 0.75, x < 0 ? 1 : 1 - x * 0.2); // (bleu : bon marché, rose : cher)
+  if (mode === 'delits') { const x = Math.min(1, (q?.delits || 0) / 70); return q?.delits == null ? col.setRGB(...VIDE) : col.setRGB(x < 0.5 ? x * 2 : 1, x < 0.5 ? 1 : 2 - 2 * x, 0.25); } // (vert : calme, rouge : les vols)
+  if (!q?.loyer) return col.setRGB(...VIDE); const x = Math.max(-1, Math.min(1, (q.loyer - 110) / 60)); return col.setRGB(x < 0 ? 1 + x : 1, 1 - Math.abs(x) * 0.75, x < 0 ? 1 : 1 - x * 0.2); // (bleu : bon marché, rose : cher)
 }
 const LEGENDES = { delits: [['#4dff40', 'Calme'], ['#ffff40', 'Quelques vols'], ['#ff2a26', 'Délinquance forte']], loyers: [['#2a70ff', 'Bon marché'], ['#ffffff', 'Ordinaire'], ['#ff4ccc', 'Très cher']] };
 function legendeVie(mode) {
