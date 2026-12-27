@@ -97,6 +97,7 @@ export function creerRaccords(e, monde) {
   /** Où finit l'accès du quartier de la case c vers sa voisine v ([la distance au centre où une voiture fait demi-tour, le rayon de son rond]) ; null : on ne roule pas jusque-là, ou on traverse. */
   const place = (c, v) => places.get(c.i + ':' + v.i) ?? null;
   const parcs = []; // (les parkings à poser : { cle, x, y, z, ry, v })
+  const plantes = new WeakMap(); // (case → { cle, vide, P } : ses arbres, gardés tant que ni son dessin ni ses rues ne changent)
   const arbres = []; // (les arbres le long des rues et des chemins : { nom, v, x, y, z, ry, s })
   return { mesh, place, parcs, arbres, refaire(poses) { parcs.length = arbres.length = 0;
     const G = () => ({ P: [], N: [], C: [] }), R = G(), S = G(), H = { P: [], K: [], T: [], I: [] }, par = new Map(poses.map((p) => [p.it.cell, p])), bus = new Map(), avant = [...places].join(); places.clear();
@@ -195,9 +196,10 @@ export function creerRaccords(e, monde) {
       if (!t) for (const pts of e.buildings.model(it.type, it.variant, it.liens).rues || []) voies.push({ pts: pts.map(deCase), demi: W + K });
       if (genre === 'anneau') voies.push({ pts: Array.from({ length: 7 }, (_, i) => { const a = (i + 0.5) * Math.PI / 3; return [Math.cos(a) * anneau / COTE, Math.sin(a) * anneau / COTE]; }), demi: W + K });
       if (U.champs) voies.push({ pts: CHEMIN_FERME.map(deCase), demi: 0.021, ecart: 0.018 });
-      for (const [x, z] of planter(voies, essence, (x, z) => vide(x * co - z * si, x * si + z * co, rues))) {
+      const cle = [essence, it.type, it.variant, it.rot, rues, ...voies.map(({ pts }) => [pts.length, pts[0], pts.at(-1)])].join(); let q = plantes.get(c); if (q?.cle !== cle || q.vide !== vide) plantes.set(c, q = { cle, vide, P: planter(voies, essence, (x, z) => vide(x * co - z * si, x * si + z * co, rues)) });
+      for (const [n, [x, z]] of q.P.entries()) {
         const [r, k] = TOURNE.reduce((m, [a, b], k) => { const d = x * a + z * b; return d > m[0] ? [d, k] : m; }, [-9]), v = c.n[k], h = v && v.h > c.h + 0.01 && v.h - c.h < PLAT && r > debutPente(c) ? (v.h - c.h) * (r - debutPente(c)) / (COTE - debutPente(c)) : 0, u = Math.abs(Math.sin(x * 127.1 + z * 311.7) * 43758.5) % 1;
-        arbres.push({ nom: essence, v: Math.floor(u * 3), x: c.x + x, y: c.h + dessus - 0.001 + h, z: c.z + z, ry: u * 6.28, s: 0.92 + (u * 7 % 1) * 0.28 });
+        arbres.push({ nom: essence, v: Math.floor(u * 3), x: c.x + x, y: c.h + dessus - 0.001 + h, z: c.z + z, ry: u * 6.28, s: 0.92 + (u * 7 % 1) * 0.28, loin: n % 2 });
       }
     }
     if ([...places].join() !== avant) for (const x of e.vehicles?.cars || []) x.sa = null; // (les accès ont changé : les voitures refont leur chemin)

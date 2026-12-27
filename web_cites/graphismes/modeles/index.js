@@ -262,7 +262,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const alignes = new Map();
   const aligner = () => {
     const voulus = new Map(raccords.arbres.map((q) => [[cleArbre(q.nom, q.v), q.x.toFixed(3), q.y.toFixed(3), q.z.toFixed(3)].join(), q])); for (const [cle, p] of alignes) if (!voulus.has(cle)) { retirer(p); alignes.delete(cle); }
-    for (const [cle, { nom, v, x, y, z, ry, s }] of voulus) if (!alignes.has(cle)) alignes.set(cle, poser(type(cleArbre(nom, v), () => new THREE.Mesh(dessiner(nom, v), B.bodyMat)), matrice(x, y, z, ry, s), { niv: VEG }));
+    for (const [cle, { nom, v, x, y, z, ry, s, loin }] of voulus) if (!alignes.has(cle)) alignes.set(cle, poser(type(cleArbre(nom, v), () => new THREE.Mesh(dessiner(nom, v), B.bodyMat)), matrice(x, y, z, ry, s), { niv: loin ? VEG : PETIT })); // (à mi-distance, un arbre sur deux)
   };
   // un quartier bâti ou amélioré sort de terre, comme ceux du moteur (it.born)
   const pousses = new Map(), POUSSE = 0.9, MP = new THREE.Matrix4(), MH = new THREE.Matrix4();
