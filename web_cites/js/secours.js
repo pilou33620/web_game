@@ -41,7 +41,7 @@ function evacuer(type) {
 function partir(cases, ile) { e.secours.sirene(cases.map(cell)); for (const c of cases.slice(0, 5)) e.vehicles.fuir(cell(c), cell(ile.quartiers[0].c)); }
 /** Les alertes dont la zone peut être évacuée deviennent des boutons (après les pastilles de majBarre). */
 function boutonsEvacuer() {
-  const l = m.alertes.filter(a => a.iles.includes(j.id)), p = [...$('#pAlertes').children], possibles = S.aEvacuer(m, j);
+  const l = m.alertes.filter(a => a.iles.includes(j.id)), p = $('#pAlertes').querySelectorAll('[data-alerte]'), possibles = S.aEvacuer(m, j);
   l.forEach((a, k) => { const n = possibles.includes(a) ? S.menaces(m, j, a).length : 0, oui = S.evacue(a, j); if (n) p[k].outerHTML = `<button class="pill mal evac" data-evacuer="${a.type}" aria-pressed="${oui}" title="${oui ? 'Évacuation prête : touchez pour annuler' : `Évacuer ${s(n, 'quartier')} : à l’arrêt un mois, dix fois moins de victimes`}">${p[k].textContent} · ${oui ? '✔ <b>prête</b>' : '🚨 <b>Évacuer</b>'}</button>`; });
   for (const f of m.feux || []) if (f.ile === j.id) $('#pAlertes').insertAdjacentHTML('afterbegin', '<span class="pill mal" title="Les pompiers à portée l’arrêtent, la pluie aussi">🔥 Feu de forêt</span>');
 }

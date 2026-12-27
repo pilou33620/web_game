@@ -1,10 +1,12 @@
 // ─────────────────────────────────────────────────────────────
-//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en douze chapitres.
+//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en dix-huit chapitres.
 //  « Jouer librement » rend la palette ; « 🎬 Visite », dans la barre, ramène ici. Construite par construire.mjs.
 // ─────────────────────────────────────────────────────────────
 import './avant.js';
+import { TYPES } from '../graphismes/ville/donnees.js';
 import { agir, basculer, basculerCalque, carte, demarrer, e, grid, j, m, majTout } from '../js/jeu.js';
 import { montrerOnglet } from '../js/panneau.js';
+import { ouvrirChoix } from '../js/choix.js';
 import * as S from '../graphismes/ville/simulation.js';
 
 const $ = (s) => document.querySelector(s), body = document.body.classList, cell = (c) => grid.cells[c];
@@ -57,8 +59,36 @@ const vieux = () => quartier('residentiel'), age = (n) => agir(() => { vieux().a
 const demander = () => agir(() => { delete j.humeurs; j.demande = { c: vieux().c, sujet: 'nature', fin: m.mois + S.DEMANDES.reponse }; return ''; });
 const recolte = (v) => { agir(() => { m.cours.alimentation.v = v; return ''; }); onglet('commerce'); };
 
+// ── L'archipel vivant : un choix, le climat, le conseil, la nuit, les animaux, les étudiants
+const choisirCarte = (id) => { agir(() => { const X = S.CHOIX[id], q = X.ou(j)[0]; j.choix = { id, c: q.c, fin: m.mois + S.RYTHME.reponse }; return ''; }); voir(j.choix.c, 9); ouvrirChoix(); };
+const possibles = () => Object.entries(S.CHOIX).filter(([, X]) => X.ou(j).length).slice(0, 5);
+const chauffer = (deg, vers) => { agir(() => { m.climat = { stock: deg * S.CLIMAT.parDegre, deg, dit: Math.floor(deg) }; const k = vers * S.CLIMAT.parDegre * S.CLIMAT.oubli / m.iles.reduce((s, i) => s + i.co2, 0); for (const i of m.iles) i.co2 *= k; return ''; }); // (vers : où mènent les émissions du moment)
+  onglet('archipel'); $('.therm').closest('.carte').scrollIntoView({ block: 'center' }); };
+const debattre = (id) => { agir(() => { m.conseil = { regles: {}, vote: { id, fin: m.mois + S.CONSEIL.debat, voix: {}, gagnees: [], humeur: {} }, caisse: 0, passes: [] }; return ''; }); auVote(); };
+const auVote = () => { onglet('archipel'); $('#vote')?.scrollIntoView({ block: 'start' }); };
+const nuits = () => j.quartiers.filter(q => S.veille(q) && q.etat === 'actif').sort((a, b) => (b.type === 'commerce') - (a.type === 'commerce')), eteint = () => nuits().every(q => !q.nuit);
+const ouvrirTout = (oui) => agir(() => { for (const q of nuits()) if (oui) q.nuit = true; else delete q.nuit; S.calculer(m, j); return ''; });
+const bete = (id) => S.ESPECES[id].ou(m, j);
+/** La caméra va à la bête elle-même : la loutre nage à côté de sa réserve. */
+function voirBete(id) { const c = bete(id); voir(c, 4, 0.7); const g = cell(c), l = [...(e.especes.vues.find(v => v.id === id)?.L ?? [])].sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z))[0]; const q = l?.lit?.[l.lit.length >> 1]; if (l) { e.rig.focus(q ? q[0] : l.x, q ? q[1] : l.z, 4); e.rig.apply(true); } }
+const loyers = (l) => { agir(() => { for (const q of j.quartiers) if (q.loyer) q.loyer = l; S.calculer(m, j); return ''; }); auxEtudiants(); };
+const auxEtudiants = () => { onglet('habitants'); $('#etudiants')?.scrollIntoView({ block: 'center' }); };
+
 // ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
+const NEUFS = 6; // (les premiers chapitres : les dernières nouveautés ; les autres sont rangés derrière un bouton)
 const CHAPITRES = [
+  ['⚖️ Choix difficiles', 'De temps en temps, une carte te demande de trancher. Chaque réponse a des suites, parfois des années plus tard.', () => { basculer('sans-cote', true); choisirCarte(possibles()[0][0]); },
+    () => [...possibles().map(([id, X]) => [`${X.icone} ${X.titre}`, () => choisirCarte(id), j.choix?.id === id]), ['Mes choix passés', () => { $('#choix')?.remove(); onglet('habitants'); }]]],
+  ['🌡️ Climat', 'Le CO₂ de toutes les îles réchauffe l’archipel : plus de canicules et de tempêtes. Si les îles passent au solaire, ça se calme.', () => { chauffer(1.2, 2.6); voir(j.quartiers[0].c, 26); },
+    () => [['Après 30 ans de charbon', () => chauffer(3.4, 4.6), m.climat.deg > 3], ['L’archipel passe au solaire', () => chauffer(1.4, 0.3), m.climat.deg === 1.4]]],
+  ['🏛️ Conseil', 'Une fois par an, les îles votent une règle commune. Vote pour ou contre dans le panneau, puis convaincs une île amie de te suivre.', () => { debattre('taxe_charbon'); voir(j.quartiers[0].c, 26); },
+    () => [...Object.entries(S.REGLES).map(([id, R]) => [`${R.icone} ${R.nom}`, () => debattre(id), m.conseil.vote?.id === id]), ['Compter les voix', () => { while (m.conseil.vote) window.cites.moisSuivant(); onglet('archipel'); $('.therm').closest('.carte').nextElementSibling.scrollIntoView({ block: 'start' }); }]]],
+  ['🌙 La nuit', 'Ouvre un quartier la nuit : enseignes, guirlandes et passants, plus de ventes et de touristes, mais du bruit pour les voisins.', () => { basculer('sans-cote', true); heure = 22.5; if (eteint()) ouvrirTout(true); voir(nuits()[0].c, 4, 0.75); },
+    () => [...[...new Map(nuits().map(q => [q.type, q])).values()].map(q => [TYPES[q.type].nom, () => voir(q.c, 4, 0.75)]), ['Tout ouvrir', () => ouvrirTout(true), !eteint()], ['Tout fermer', () => ouvrirTout(false), eteint()]]],
+  ['🦦 Animaux', 'Des réserves reliées, une eau propre, une nuit noire : les animaux reviennent, et les visiteurs avec eux.', () => { basculer('sans-cote', true); voirBete(j.especes[0]); },
+    () => [...j.especes.map(id => [`${S.ESPECES[id].icone} ${S.ESPECES[id].nom}`, () => voirBete(id)]), ['Ce qu’il faut à chacun', () => { onglet('habitants'); $('.espece').scrollIntoView({ block: 'start' }); }]]],
+  ['🎓 Étudiants', 'Les campus attirent des jeunes de toutes les îles. Loyers bas et tram : ils viennent, et restent travailler. Trop cher : ils partent chez le voisin.', () => { auxEtudiants(); voir(quartier('campus').c, 7); },
+    () => [['Loyers bas', () => loyers(80)], ['Loyers trop chers', () => loyers(160)], ['Un mois passe', () => { window.cites.moisSuivant(); auxEtudiants(); }]]],
   ['🏚️ Vieux quartiers', 'Après 25 ans sans travaux, les façades se ternissent, les loyers et les impôts baissent. « Rénover », dans la fiche du quartier, le remet à neuf.', () => { basculer('sans-cote', true); if (!S.usure(vieux())) age(480); voir(vieux().c, 5, 0.8); },
     () => [['40 ans sans travaux', () => age(480), S.usure(vieux()) > 0], ['Rénové', () => age(0), !S.usure(vieux())], ['Carte : état des bâtiments', () => { const oui = window.cites.calque === 'usure'; basculerCalque(oui ? '' : 'usure'); voir(oui ? vieux().c : j.quartiers[0].c, oui ? 5 : 26, 0.8); }, window.cites.calque === 'usure']]],
   ['🙋 Demandes', 'Un quartier te réclame quelque chose, sans obligation. Tu promets et tu tiens parole : bonheur en hausse. Tu refuses : il boude un peu.', () => { if (!j.demande) demander(); onglet('habitants'); voir(vieux().c, 9); },
@@ -106,14 +136,14 @@ const yaw0 = e.rig.yaw; let ici = 0, actions = [];
 function ecrire() {
   const [, texte, , boutons] = CHAPITRES[ici]; actions = []; const bouton = ([t, f, oui]) => `<button data-a="${actions.push(f) - 1}" ${oui == null ? '' : `aria-pressed="${!!oui}" class="${oui ? 'on' : ''}"`}>${t}</button>`;
   const l = boutons(), k = l.findIndex(x => typeof x === 'string'), grands = k < 0 ? l : l.slice(0, k);
-  boite.innerHTML = `<h2>Les nouveautés</h2><button id="vLibre" class="on">▶ Jouer librement</button><nav>${CHAPITRES.map(([t], n) => `<button data-n="${n}" class="${n === ici ? 'on' : ''}" ${n === ici ? 'aria-current="true"' : ''}>${t}</button>`).join('')}</nav>
+  boite.innerHTML = `<h2>Les nouveautés</h2><button id="vLibre" class="on">▶ Jouer librement</button><nav>${CHAPITRES.map(([t], n) => ((n < NEUFS) !== (ici < NEUFS) ? '' : `<button data-n="${n}" class="${n === ici ? 'on' : ''}" ${n === ici ? 'aria-current="true"' : ''}>${t}</button>`)).join('')}<button data-n="${ici < NEUFS ? NEUFS : 0}"><b>${ici < NEUFS ? `Celles d’avant (${CHAPITRES.length - NEUFS}) ›` : '‹ Les dernières'}</b></button></nav>
   <p>${texte}</p>${k < 0 ? '' : `<h3>${l[k]}</h3><div class="etapier">${l.slice(k + 1).map(bouton).join('')}</div>`}<div class="actions${k < 0 ? '' : ' deux'}">${grands.map(bouton).join('')}</div>
   <h3>Lumière</h3><div class="etapier">${[[11, 'Jour'], [19, 'Soir'], [22.5, 'Nuit']].map(([h, t]) => bouton([t, () => { heure = h; }, heure === h])).join('')}</div>`;
   const nav = $('#visite nav'), a = nav.querySelector('.on').getBoundingClientRect(), n = nav.getBoundingClientRect(); nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2; // (téléphone : le chapitre ouvert reste en vue)
 }
-function aller(n) { lacher(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
+function aller(n) { lacher(); $('#choix')?.remove(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
 /** Entre dans la visite (le temps s'arrête), ou rend la partie : le temps repart à la vitesse v, la caméra revient sur la ville. */
-function visiter(oui, v = 1) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : v}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); voir(j.quartiers[0].c, 24, 0.5); } dispatchEvent(new Event('resize')); }
+function visiter(oui, v = 1) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : v}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); $('#choix')?.remove(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); voir(j.quartiers[0].c, 24, 0.5); } dispatchEvent(new Event('resize')); }
 boite.onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.id === 'vLibre') return visiter(false); if (b.dataset.n) return aller(+b.dataset.n); actions[b.dataset.a](); const y = boite.scrollTop; ecrire(); boite.scrollTop = y; };
 retour.onclick = () => visiter(true);
 $('#barre').addEventListener('click', (ev) => { const v = +ev.target.closest('[data-v]')?.dataset.v; if (ev.isTrusted && v && body.contains('visite')) visiter(false, v); }); // (▶ pendant la visite : on veut jouer)

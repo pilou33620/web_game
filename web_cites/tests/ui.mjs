@@ -688,11 +688,12 @@ const ide = await p.evaluate(async () => {
   // les courbes
   M().mois = 34; delete M().grand; M().histo = null; for (let t = 1; t <= 33; t++) { M().histo ??= { mois: [], v: M().iles.map(() => [[], [], [], [], []]), marques: M().iles.map(() => []) }; M().histo.mois.push(t); M().iles.forEach((i, k) => [600 + 180 * t + 60 * k * Math.sin(t / 3), 200 - 9 * t + 8 * k, 30 * Math.sin(t / 4) + k, 55 + 12 * Math.sin(t / 7 + k), 4 + t / 3 + k].forEach((x, n) => M().histo.v[k][n].push(Math.round(x)))); }
   M().histo.marques[j().id] = [[9, 'seisme'], [20, 'epidemie'], [21, 'tornade']]; j().tresor = 60000;
+  { const c = C.findIndex((x, i) => x.ile === j().id && x.sol && x.cote && !S.quartierEn(M(), i) && !hexa.grid.cells[i].building && !hexa.grid.cells[i].road); j().quartiers.push({ type: 'commerce', c, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 }); S.changer(M()); M().alertes = [{ type: 'tempete', mois: 37, iles: [j().id] }]; } // (une tempête en vue : son bouton ne prend pas la place des Jeux)
   window.cites.moisSuivant(); $('#onglets [data-onglet="courbes"]').click(); await attendre(); r.graphes = document.querySelectorAll('.courbe path').length; r.releve = M().histo.mois.at(-1) === 35 && $('#cDate').textContent;
   const c = $('#cAutre'); c.value = String(M().iles.find(i => i.ia).id); c.dispatchEvent(new Event('change', { bubbles: true })); await attendre(); r.compare = document.querySelectorAll('.courbe path').length; r.lues = document.querySelectorAll('.courbe [data-lue="1"]').length;
   const g = $('.courbe svg').getBoundingClientRect(), x = g.left + g.width * (40 + 272 * (8.2 / 34)) / 320; $('.courbe svg').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: g.top + 20, pointerType: 'touch', isPrimary: true })); r.lu = $('#cDate').textContent + ' ' + $('#cMarques').textContent;
   // les Jeux : la pastille, la candidature, puis la fête au stade
-  r.pastille = $('#pGrand')?.textContent; $('#pGrand')?.click(); r.onglet = $('#onglets .on')?.dataset.onglet; r.bouton = haut('#gCandidater'); const t0 = j().tresor; $('#gCandidater')?.click(); r.candidat = M().grand?.candidats.includes(j().id) && j().tresor === t0 - 3000;
+  r.evac = $('#pAlertes .evac')?.textContent; r.pastille = $('#pGrand')?.textContent; $('#pGrand')?.click(); r.onglet = $('#onglets .on')?.dataset.onglet; r.bouton = haut('#gCandidater'); const t0 = j().tresor; $('#gCandidater')?.click(); r.candidat = M().grand?.candidats.includes(j().id) && j().tresor === t0 - 3000;
   const q = poser('divertissement', 2); hexa.ville.poser(hexa.grid.cells[q.c], 'divertissement', { etat: 'niveau2' }); poser('tourisme', 3);
   const G = M().grand; G.hote = j().id; G.phase = 'preparation'; G.fin = 65; M().mois = 64; window.cites.moisSuivant(); r.pret = M().grand?.pret; r.fete = hexa.quartiersVie.actifs.some(a => a.type === 'jeux' && a.it.cell.i === q.c); r.billets = j().finances.grand > 0;
   // le maire : rien tant qu'on ne le demande pas ; nommé, réglé, remercié depuis la fiche
@@ -700,7 +701,7 @@ const ide = await p.evaluate(async () => {
   $('#fiche [data-maire=""]').click(); r.parti = !j().quartiers.some(x => x.maire); window.cites.demarrer(S.charger(avant, M().carte)); document.querySelector('#barre [data-v="0"]')?.click(); return r; // (la suite des contrôles : la partie d'avant)
 });
 ok(ide.graphes === 10 && ide.compare === 15 && ide.lues === 5 && ide.releve === 'décembre 2032' && /octobre 2030.*Séisme/.test(ide.lu), 'courbes : ' + JSON.stringify(ide));
-ok(/Jeux · vote dans 6 mois/.test(ide.pastille) && ide.onglet === 'archipel' && ide.bouton >= 42 && ide.candidat && ide.pret && ide.fete && ide.billets, 'grand événement : ' + JSON.stringify(ide));
+ok(/Tempête.*Évacuer/.test(ide.evac) && /Jeux · vote dans 6 mois/.test(ide.pastille) && ide.onglet === 'archipel' && ide.bouton >= 42 && ide.candidat && ide.pret && ide.fete && ide.billets, 'grand événement : ' + JSON.stringify(ide));
 ok(ide.libre && ide.replie && ide.choix >= 42 && ide.maire === 'batisseur' && ide.max === 1250 && ide.parti, 'maire de quartier : ' + JSON.stringify(ide));
 
 // le menu Graphismes : un préréglage s'applique tout de suite (ce qui le peut) et s'enregistre ; une option à part donne « Personnalisé »

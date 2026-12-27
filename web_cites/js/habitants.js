@@ -50,7 +50,7 @@ function etudiants() {
 /** Le retour des animaux : ceux qui sont là, et ce qu'il manque aux autres. */
 function animaux() {
   const L = S.suiviFaune(m, j), n = L.filter(x => x.la).length;
-  return `<h3>🦦 Le retour des animaux · ${n} / ${L.length}</h3>${L.map(x => { const E = S.ESPECES[x.id], pret = x.etapes.every(([, ok]) => ok); return `<div class="carte espece${x.la ? ' la' : ''}"><span class="bete">${E.icone}</span><div><b>${esc(E.nom)}</b> ${x.la ? '<b class="bon">est revenu sur l’île</b>' : pret ? `<b class="moyen">approche : ${x.mois} mois sur ${S.FAUNE.arrivee}</b>` : ''}<br><small>${x.etapes.map(([t, ok]) => `${ok ? '✅' : '⬜'} ${esc(t)}`).join('<br>')}</small></div></div>`; }).join('')}
+  return `<h3>🦦 Le retour des animaux · ${n} / ${L.length}</h3>${L.map(x => { const E = S.ESPECES[x.id], pret = x.etapes.every(([, ok]) => ok); return `<div class="carte espece${x.la ? ' la' : ''}"><span class="bete">${E.icone}</span><div><b>${esc(E.nom)}</b> ${x.la ? '<b class="bon">est de retour sur l’île</b>' : pret ? `<b class="moyen">approche : ${x.mois} mois sur ${S.FAUNE.arrivee}</b>` : ''}<br><small>${x.etapes.map(([t, ok]) => `${ok ? '✅' : '⬜'} ${esc(t)}`).join('<br>')}</small></div></div>`; }).join('')}
   <small>Chaque espèce : bonheur <b class="bon">+${S.FAUNE.bonheur.toLocaleString('fr-FR')}</b> et ${Math.round(S.FAUNE.tourisme * 100)} % de visiteurs en plus. Elle repart si son milieu se dégrade.</small>`;
 }
 /** Dans la fiche : ouvrir ou fermer un quartier la nuit, et qui la fête réveillerait. */

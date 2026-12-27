@@ -12,6 +12,7 @@ body.visite.enjeu:not(.sans-palette) #visite { display: block; }
 #visite .actions button { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #visite .deux button { display: block; padding: 5px 8px; font-size: 13px; line-height: 1.25; } #visite .deux small { display: block; font-size: 12px; }
 #visite .actions small { color: inherit; opacity: 0.75; }
 #visite .etapier { display: flex; gap: 4px; margin-bottom: 8px; } #visite .etapier button { flex: 1; padding: 5px 2px; }
+body.visite #choix { left: auto; right: 12px; transform: none; } /* (à côté de la visite, pas dessus) */
 #visite button:focus-visible, #bVisite:focus-visible { outline: 3px solid var(--or); outline-offset: 2px; }
 #vLibre { width: 100%; margin-bottom: 8px; } body.visite #bVisite { display: none; }
 #chargement { background: #1b2230 url(attente.webp) center/cover; text-shadow: 0 1px 8px #000; font-size: 20px; }

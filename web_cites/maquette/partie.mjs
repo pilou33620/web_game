@@ -46,8 +46,15 @@ for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.ela
 for (const c of j.routes.filter(c => !S.peutPietonniser(m, j, c)).sort((a, b) => S.dist(carte.cases[a], carte.cases[j.quartiers[0].c]) - S.dist(carte.cases[b], carte.cases[j.quartiers[0].c])).slice(0, 4)) S.pietonniser(m, j, c);
 assert.ok(j.avenues.length, 'avenue'); assert.ok(j.pietonnes?.length, 'rue piétonne'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');
 const ages = j.quartiers.filter(q => q.type === 'residentiel' || q.type === 'commerce'); assert.ok(ages.length > 3); ages.forEach((q, k) => { if (k % 3 === 1) q.age = 330 + 30 * (k % 5); }); // (quelques vieux quartiers, pour la carte de l'état des bâtiments)
+// ── La nature : une réserve au bord de l'eau, puis d'autres à côté ; les animaux qui y trouvent leur place
+{ const C = carte.cases, libre = (c) => S.peutConstruire(m, j, 'reserve', c) === '', prendre = (c) => { assert.equal(S.construire(m, j, 'reserve', c), '', 'réserve'); const q = j.quartiers.at(-1); Object.assign(q, { etat: 'actif', niveau: 2, mois: 0 }); S.changer(m); S.calculer(m, j); };
+  const L = carte.iles[j.id].cases.filter(libre), voisines = (c) => L.filter(n => n !== c && S.dist(C[n], C[c]) <= 2).length, rive = L.filter(c => C[c].bordFleuve || C[c].cote).sort((a, b) => Math.min(voisines(b), 2) - Math.min(voisines(a), 2) || S.dist(C[a], C[j.quartiers[0].c]) - S.dist(C[b], C[j.quartiers[0].c]))[0]; prendre(rive);
+  for (let k = 0; k < 2; k++) { const c = carte.iles[j.id].cases.filter(n => libre(n) && S.dist(C[n], C[rive]) <= 2)[0]; if (c != null) prendre(c); }
+  j.especes = Object.keys(S.ESPECES).filter(id => S.ESPECES[id].ou(m, j) != null); j.faune = Object.fromEntries(j.especes.map(id => [id, 24])); assert.ok(j.especes.length >= 3, 'animaux : ' + j.especes); }
+for (const i of m.iles) if (i !== j) S.modRel(m, j.id, i.id, 15); // (des amies à convaincre au conseil)
+j.etudiants ||= 300; delete j.choix; j.prochainChoix = m.mois + 14;
 m.grand = { type: 'jeux', phase: 'candidatures', fin: m.mois + 6, candidats: [ile('Paris').id, ile('Lyon').id] };
-Object.assign(m, { joueur: j.id, graine: GRAINE, alertes: [], feux: [], meteo: 'clair', faillite: false, victoireVue: true }); m.env.air = {}; j.ia = false; j.tresor = 150000; j.evts = {}; j.degats = undefined;
+Object.assign(m, { joueur: j.id, graine: GRAINE, alertes: [], feux: [], meteo: 'clair', faillite: false, victoireVue: true }); m.env.air = {}; m.env.eau = {}; j.ia = false; j.tresor = 150000; j.evts = {}; j.degats = undefined;
 attribuer(m); for (const i of m.iles) S.calculer(m, i);
 const texte = S.sauver(m); S.avancer(S.charger(texte, carte)); // (elle se recharge, et le mois suivant passe)
 writeFileSync(process.argv[2], texte);
