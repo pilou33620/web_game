@@ -42,13 +42,19 @@ export const CATALOG = {
 };
 export const CATEGORIES = { energie: 'Énergie', industrie: 'Industrie', ville: 'Ville', agri: 'Agriculture', science: 'Science', outils: 'Outils' };
 
+// (la teinte d'une pose ne prend que ce qui dépasse du sol : sinon, le terrain d'un quartier terni trancherait avec celui du voisin)
+THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', 'vColor *= mix( vec4( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ), smoothstep( 0.03, 0.07, position.y ) );');
+const TERNE = new THREE.Color();
+/** La teinte des façades selon leur usure : u de 0 (neuf) à 1 (vieux de 40 ans). */
+export const terne = u => TERNE.setRGB(1 - 0.42 * u, 1 - 0.47 * u, 1 - 0.55 * u);
+
 /** Un lot : toutes les géométries d'un même matériau en un seul objet (THREE.BatchedMesh), donc un appel de dessin par passe
  *  au lieu d'un par modèle et par pièce animée. Ce qui sort de la vue (ou de la carte d'ombres) n'est pas dessiné. */
 class Lot {
   constructor(group, mat, shadow) { this.group = group; this.mat = mat; this.shadow = shadow; this.reset(); }
   reset() {
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.dispose(); }
-    this.nI = 0; this.maxI = 256; this.nV = 0; this.maxV = 300000; this.libres = []; // libres : [géométrie, place] rendues par liberer, gardées pour la suivante qui y tient
+    this.teint = false; this.nI = 0; this.maxI = 256; this.nV = 0; this.maxV = 300000; this.libres = []; // libres : [géométrie, place] rendues par liberer, gardées pour la suivante qui y tient
     const m = this.mesh = new THREE.BatchedMesh(this.maxI, this.maxV, 0, this.mat);
     m.castShadow = this.shadow; m.receiveShadow = true;
     m.frustumCulled = false; // (le tri se fait pièce par pièce : perObjectFrustumCulled)
@@ -93,6 +99,7 @@ class Lot {
         while (ids.length > k) { L.nI--; L.mesh.deleteInstance(ids.pop()); }
       },
       setMatrixAt(i, m4) { if (i >= ids.length) this.count = i + 1; L.mesh.setMatrixAt(ids[i], m4); },
+      ternir(i, u) { if (u || L.teint) { L.teint = true; L.mesh.setColorAt(ids[i], terne(u)); } }, // (une place reprise garde la teinte d'avant : la remettre à neuf)
       setVisibleAt(i, v) { L.mesh.setVisibleAt(ids[i], v); },
       teindre(i, c) { L.mesh.setColorAt(ids[i], c); },
     };
@@ -311,6 +318,9 @@ export class Buildings {
     for (const t of Object.keys(CATALOG)) this.dirty.add(t);
   }
 
+  /** Les façades du bâtiment de la case se ternissent : u de 0 (neuf) à 1 (vieux de 40 ans). */
+  ternir(cell, u) { const it = cell?.building; if (it && (it.usure || 0) !== u) { it.usure = u; this.dirty.add(it.type); } }
+
   energyOf(it) {
     const def = CATALOG[it.type];
     let e = def.energy;
@@ -378,6 +388,7 @@ export class Buildings {
         const g = age < 0.7 ? easeBack(clamp(age / 0.7, 0, 1)) : 1;
         this.baseMatrix(it, m4, Math.max(0.01, g));
         m.body.setMatrixAt(i, m4); m.win?.setMatrixAt(i, m4); m.neon?.setMatrixAt(i, m4); if (it.eteint) this.noirs = true; if (this.noirs) for (const o of [m.win, m.neon]) o?.teindre(i, it.eteint ? NOIR : JOUR); for (const o of m.det) o.setMatrixAt(i, m4);
+        for (const o of [m.body, ...m.det]) o.ternir(i, it.usure || 0);
       });
       for (const o of m.det) o.count = list.length;
       if (m.det.length) this._vu.x = 1e9; // (des instances de détails refaites, visibles : à trier de nouveau)

@@ -8,8 +8,8 @@ import { Y0, anime, arbre, MOB } from './Quartiers.js';
 
 const GRES = 0xb8553c, GRES2 = 0xa04630, MARBRE = 0xf6f1e6, CHAUX = 0xf0e2c4, OR = 0xe2b03a, OMBRE = 0x5a3426, EAU = 0x3f9a9a, SAFRAN = 0xf08a24;
 const VIFS = [0xd8367a, SAFRAN, 0x2f8fa8, 0xe8c030, 0x6a3a9a, 0x3a9a5a];
-const at = (x, z, y = 0, ry = 0) => ({ x, y: Y0 + y, z, ry });
-const D4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+export const at = (x, z, y = 0, ry = 0) => ({ x, y: Y0 + y, z, ry });
+export const D4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
 /** Un bulbe sur son tambour, et sa flèche dorée ; y : sa base. Rend son sommet. */
 export function dome(g, x, z, y, r, c = MARBRE, n = 12) {
@@ -23,18 +23,18 @@ export function chhatri(g, x, z, y, r, c = MARBRE, toit = c) {
   g.box(r * 2.2, r * 0.18, r * 2.2, c, { x, y: y + r * 1.3, z }); return dome(g, x, z, y + r * 1.45, r * 0.8, toit, 8);
 }
 /** Des merlons le long des quatre côtés d'une terrasse. */
-function merlons(g, x, z, w, d, y, c, pas = 0.05) {
+export function merlons(g, x, z, w, d, y, c, pas = 0.05) {
   for (const s of [-1, 1]) { for (let k = pas / 2; k < w; k += pas) g.box(pas * 0.55, pas * 0.6, 0.012, c, { x: x - w / 2 + k, y, z: z + s * (d / 2 - 0.006) }); for (let k = pas * 1.5; k < d - pas; k += pas) g.box(0.012, pas * 0.6, pas * 0.55, c, { x: x + s * (w / 2 - 0.006), y, z: z - d / 2 + k }); }
 }
 /** Un arc (iwan) sur une façade tournée vers +z : le cadre, le renfoncement sombre, la pointe. */
-function iwan(g, x, z, y, w, h, cadre = MARBRE, fond = OMBRE) {
+export function iwan(g, x, z, y, w, h, cadre = MARBRE, fond = OMBRE) {
   g.box(w * 1.35, h * 1.2, 0.02, cadre, { x, y, z }); g.box(w, h * 0.72, 0.024, fond, { x, y, z }); g.roof(0.024, w, h * 0.34, fond, { x, y: y + h * 0.72, z, ry: Math.PI / 2 });
 }
 /** Une rangée d'arcades sombres sur les quatre faces d'un bloc. */
-function arcs(g, x, z, w, d, y, h, n, c = OMBRE) {
+export function arcs(g, x, z, w, d, y, h, n, c = OMBRE) {
   for (let k = 0; k < n; k++) { g.box(w / n * 0.55, h, d + 0.008, c, { x: x - w / 2 + (k + 0.5) * w / n, y, z }); const e = Math.max(1, Math.round(n * d / w)); if (k < e) g.box(w + 0.008, h, d / e * 0.55, c, { x, y, z: z - d / 2 + (k + 0.5) * d / e }); }
 }
-const jardinet = (g, x, z, w, d, y = 0) => { g.box(w, 0.012, d, 0x6f9a44, at(x, z, y)); g.box(w * 0.72, 0.02, d * 0.72, 0x55803a, at(x, z, y)); };
+export const jardinet = (g, x, z, w, d, y = 0) => { g.box(w, 0.012, d, 0x6f9a44, at(x, z, y)); g.box(w * 0.72, 0.02, d * 0.72, 0x55803a, at(x, z, y)); };
 
 export const DECORS_INDE = {
 /** Le palais : terrasse de grès, salle d'audience à arcades, pavillon de marbre à dôme, chhatris aux angles, jardin à canaux devant. */

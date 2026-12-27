@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { mergeGeometries } from '../three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CATALOG, axeDuPont } from '../engine/Buildings.js';
+import { CATALOG, axeDuPont, terne } from '../engine/Buildings.js';
 import { hexDistance } from '../engine/hex.js';
 import { makeRng } from '../engine/noise.js';
 import { U, SAISON, patchSurface, compacter } from '../engine/shared.js';
@@ -256,10 +256,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
   };
-  // (la teinte d'une pose ne prend que ce qui dépasse du sol : sinon, le terrain d'un quartier terni trancherait avec celui du voisin)
-  THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', 'vColor *= mix( vec4( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ), smoothstep( 0.03, 0.07, position.y ) );');
   THREE.ShaderChunk.emissivemap_fragment += '\n#ifdef USE_COLOR_ALPHA\n\ttotalEmissiveRadiance *= vColor.a;\n#endif'; // (l'alpha de la teinte : 0, plus de courant)
-  const usures = new Map(), TERNE = new THREE.Vector4(), NOIR = new THREE.Vector4(0.1, 0.11, 0.14, 0), teinter = (p, u, noir) => { TERNE.set(1 - 0.42 * u, 1 - 0.47 * u, 1 - 0.55 * u, 1); for (const [b, id] of p.parts) b.setColorAt(id, noir && (b.material === B.winMat || b.material === B.neonMat || b.material.emissiveIntensity > 0 && b.material.emissive?.getHex()) ? NOIR : TERNE); };
+  const usures = new Map(), TERNE = new THREE.Vector4(), NOIR = new THREE.Vector4(0.1, 0.11, 0.14, 0), teinter = (p, u, noir) => { const f = terne(u); TERNE.set(f.r, f.g, f.b, 1); for (const [b, id] of p.parts) b.setColorAt(id, noir && (b.material === B.winMat || b.material === B.neonMat || b.material.emissiveIntensity > 0 && b.material.emissive?.getHex()) ? NOIR : TERNE); };
   /** Les parkings à l'entrée des zones techniques (raccords.js) : l'enrobé, ses cinq places et quelques voitures. */
   const parkings = new Map(), TEINTES = [0xd8433a, 0xf0f0ec, 0x3a6fd8, 0xf2a03a, 0x2f3446, 0x4a9a5a];
   const garer = () => {

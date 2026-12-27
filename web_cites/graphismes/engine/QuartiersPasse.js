@@ -13,6 +13,7 @@ import { KIT } from './Empire.js';
 import { ARMES, arme, joindre } from './Armes.js';
 import { SAISON } from './shared.js';
 import { DECORS_INDE, dome, chhatri } from './QuartiersInde.js';
+import { DECORS_ORIENT } from './QuartiersOrient.js';
 import { Y0, palDe, incruster, modeleDe, arbre, rue, circulation, anime, taille, soldatDe, garnirRue, rueDe, emprise, densifier, repere, DECOR } from './Quartiers.js';
 
 const BORD = 0.866, C30 = Math.cos(Math.PI / 6), PI3 = Math.PI / 3;
@@ -26,14 +27,17 @@ const STY = {
   empire: { murs: [0xf2ead6, 0xeadfc4, 0xe6dcc8, 0xf4efe2], toits: [0x5a6472, 0x66707c, 0x505a68], bois: 0x5b3a1e, pierre: 0xe2dac6, h: [0.064, 0.024], volet: [0x9aa8b8, 0xd8dcd8, 0x7a8a90], accent: [0x2f4a8a, 0xc0403a, 0xe2b84a, 0xf4f0e6] },
   industrie: { murs: [0xb7634a, 0xa8553c, 0xc07a5a, 0xcfa888, 0xd8cdb4], toits: [0x58606c, 0x4f5560, 0x6b6470], bois: 0x4a3a2e, pierre: 0xc8bca8, h: [0.066, 0.028], volet: null, accent: [0x2a5a4a, 0x7a2a2a, 0x2a3f7a, 0xd8a040] },
   inde: { murs: [0xf2e4c8, 0xecd0a4, 0xe8b890, 0xf6efe0, 0xdc9a74, 0xf0dcc0], toits: [0xb8553c, 0xc06a48, 0xa84a34], bois: 0x6a4226, pierre: 0xd8b48c, h: [0.05, 0.02], volet: [0x2f7f8a, 0x7a3a2a, 0x3a7a4a], accent: [0xd8367a, 0xf08a24, 0x2f8fa8, 0xe8c030] },
+  ottoman: { murs: [0xf2e8d4, 0xb8604a, 0xd8a070, 0xe8dcc0, 0xa8b0a0, 0xc88a5a], toits: [0xb8553a, 0xc4633f, 0xa84c34], bois: 0x5a3822, pierre: 0xe0d6c0, h: [0.056, 0.02], volet: [0x6a4226, 0xf2e8d4, 0x4a6a5a], accent: [0xb8302a, 0x2f6f9a, 0xe0a030, 0x3a8a5a] },
+  maghreb: { murs: [0xf8f4ea, 0xf4ecd8, 0xf0e2c0, 0xf8f4ea, 0xe2bc8c, 0xd8ac78], toits: [0x2f8a6a], bois: 0x5a3822, pierre: 0xe8dcc0, h: [0.046, 0.018], volet: [0x2f6f9a, 0x2f8a6a], accent: [0xb8302a, 0x2f6f9a, 0xe0a030, 0x3a8a5a] },
 };
+const PLATS = new Set(['inde', 'maghreb']), TUILES = new Set(['lumieres', 'ottoman']); // (les styles à terrasses ; ceux dont les beaux toits sont de tuiles)
 const sty = (ep) => STY[ep] || STY.lumieres;
 const SOLS = {
-  pave: { gaulois: 0x9f9a66, romain: 0xcfc3a6, lumieres: 0xb9ad94, empire: 0xc0b6a0, industrie: 0xa59c8e, inde: 0xcdb48a },
-  terre: { gaulois: 0x98955c, romain: 0xc8b288, lumieres: 0xb8a276, empire: 0xb8a880, industrie: 0x94866f, inde: 0xc8a878 },
-  herbe: { gaulois: 0x93ad58, romain: 0xa3b264, lumieres: 0x94b45c, empire: 0x94b45c, industrie: 0x8dac5a, inde: 0xa8b060 },
+  pave: { gaulois: 0x9f9a66, romain: 0xcfc3a6, lumieres: 0xb9ad94, empire: 0xc0b6a0, industrie: 0xa59c8e, inde: 0xcdb48a, ottoman: 0xbfb294, maghreb: 0xd6c094 },
+  terre: { gaulois: 0x98955c, romain: 0xc8b288, lumieres: 0xb8a276, empire: 0xb8a880, industrie: 0x94866f, inde: 0xc8a878, ottoman: 0xb8a680, maghreb: 0xd4b888 },
+  herbe: { gaulois: 0x93ad58, romain: 0xa3b264, lumieres: 0x94b45c, empire: 0x94b45c, industrie: 0x8dac5a, inde: 0xa8b060, ottoman: 0x9cb05c, maghreb: 0xb8b068 },
 };
-const PAVES = { gaulois: 0x8b8452, romain: 0xe0d6c0, lumieres: 0xcbbfa6, empire: 0xd4cab4, industrie: 0xb4aa9a, inde: 0xdcc49a }; // (le seuil des maisons)
+const PAVES = { gaulois: 0x8b8452, romain: 0xe0d6c0, lumieres: 0xcbbfa6, empire: 0xd4cab4, industrie: 0xb4aa9a, inde: 0xdcc49a, ottoman: 0xccc2a8, maghreb: 0xe0cca4 }; // (le seuil des maisons)
 
 // ── Morceaux ──────────────────────────────────────────────────
 /** Un toit en croupe (k : ce qui reste du sommet) : pavillons, mansardes (k grand). */
@@ -42,7 +46,7 @@ const croupe = (g, T, w, d, h, k, c, lx, lz, y) => { const p = T(lx, lz, y); g.a
 const plaques = (g, w, h, d, c, t) => { const x = w / 2, z = d / 2; g.tris(new Float32Array([-x, 0, z, x, 0, z, x, h, z, -x, 0, z, x, h, z, -x, h, z, x, 0, -z, -x, 0, -z, -x, h, -z, x, 0, -z, -x, h, -z, x, h, -z]), c, t); };
 /** Un corps de bâtiment : murs, fenêtres (des plaques devant et derrière), porte, toit ; o : { mur, toit, forme, et, lx, lz, porte, chem, lucarne }. */
 function corps(m, T, w, d, h, ep, rng, o = {}) {
-  const S = sty(ep), lx = o.lx || 0, lz = o.lz || 0, y0 = o.y || 0, mur = o.mur ?? choix(rng, S.murs), toit = o.toit ?? choix(rng, S.toits), forme = ep === 'inde' ? 'plat' : o.forme || 'pignon', et = o.et ?? Math.max(1, Math.round(h / 0.027)), nf = o.nf ?? Math.max(1, Math.round(w / 0.03));
+  const S = sty(ep), lx = o.lx || 0, lz = o.lz || 0, y0 = o.y || 0, mur = o.mur ?? choix(rng, S.murs), toit = o.toit ?? choix(rng, S.toits), forme = PLATS.has(ep) ? 'plat' : o.forme || 'pignon', et = o.et ?? Math.max(1, Math.round(h / 0.027)), nf = o.nf ?? Math.max(1, Math.round(w / 0.03));
   m.body.box(w, h, d, mur, T(lx, lz, y0));
   const a = det(m, 1).body, b = det(m, 2).body, rez = o.boutique || o.porte === false ? 1 : 0;
   if (o.fen !== false) for (let e = o.boutique ? 1 : 0; e < et; e++) for (let k = 0; k < nf; k++) {
@@ -57,10 +61,10 @@ function corps(m, T, w, d, h, ep, rng, o = {}) {
   if (forme === 'croupe') { const H = o.ht ?? d * 0.36; croupe(m.body, T, w + 0.01, d + 0.01, H, 0.15, toit, lx, lz, top); top += H; }
   else if (forme === 'mansarde') { croupe(m.body, T, w + 0.008, d + 0.008, 0.022, 0.8, toit, lx, lz, top); croupe(m.body, T, w * 0.8 + 0.006, d * 0.8 + 0.006, 0.014, 0.3, toit, lx, lz, top + 0.022); for (let k = 0; k < nf; k++) { const x = lx - w / 2 + (k + 0.5) * w / nf; plaques(m.win, 0.008, 0.012, d * 0.93, 0xffe2a8, T(x, lz, top + 0.004)); a.box(0.013, 0.003, d * 0.97, 0xe8e2d4, T(x, lz, top + 0.016)); } top += 0.036; }
   else if (forme === 'plat') { m.body.box(w + 0.006, 0.006, d + 0.006, S.pierre, T(lx, lz, top)); top += 0.006;
-    if (ep === 'inde') { const r = rng(), p = T(lx - w * 0.2, lz - d * 0.18, top); plaques(m.body, w + 0.004, 0.007, d + 0.004, mur, T(lx, lz, top)); if (r < 0.5) m.body.box(w * 0.42, 0.02, d * 0.4, mur, p); else if (r < 0.62) chhatri(m.body, p.x, p.z, p.y, 0.009, S.murs[3], toit); else if (r < 0.7) dome(m.body, p.x, p.z, p.y, Math.min(w, d) * 0.24, S.murs[3], 8); else if (r < 0.85) m.body.box(w * 0.5, 0.002, d * 0.34, choix(rng, S.accent), T(lx, lz, top + 0.001)); } } // (la terrasse : son garde-corps, une chambre haute, un kiosque, un dôme ou une étoffe qui sèche)
+    if (PLATS.has(ep)) { const r = rng(), p = T(lx - w * 0.2, lz - d * 0.18, top); plaques(m.body, w + 0.004, 0.007, d + 0.004, mur, T(lx, lz, top)); if (r < 0.5) m.body.box(w * 0.42, 0.02, d * 0.4, mur, p); else if (r < 0.62 && ep === 'inde') chhatri(m.body, p.x, p.z, p.y, 0.009, S.murs[3], toit); else if (r < 0.7) dome(m.body, p.x, p.z, p.y, Math.min(w, d) * 0.24, S.murs[3], 8); else if (r < 0.85) m.body.box(w * 0.5, 0.002, d * 0.34, choix(rng, S.accent), T(lx, lz, top + 0.001)); } } // (la terrasse : son garde-corps, une chambre haute, un kiosque, un dôme ou une étoffe qui sèche)
   else if (forme === 'rue') { const H = o.ht ?? w * 0.62, p = T(lx, lz, top); m.body.roof(d + 0.01, w + 0.003, H, toit, { ...p, ry: p.ry + Math.PI / 2 }); top += H; } // (le pignon sur la rue)
   else { const H = o.ht ?? d * 0.42; m.body.roof(w + 0.006, d + 0.012, H, toit, T(lx, lz, top)); if (o.lucarne) { const q = T(lx, lz + d * 0.3, top + H * 0.12); m.body.box(0.014, H * 0.42, d * 0.26, mur, q); m.body.roof(d * 0.3, 0.018, 0.008, toit, { ...q, y: q.y + H * 0.42, ry: q.ry + Math.PI / 2 }); plaques(m.win, 0.007, H * 0.24, d * 0.26 + 0.003, 0xffe2a8, { ...q, y: q.y + H * 0.1 }); } top += H; }
-  for (let k = 0; k < (ep === 'inde' ? 0 : o.chem || 0); k++) { const x = lx + (k ? -1 : 1) * w * 0.32; m.body.box(0.01, 0.026, 0.012, ep === 'industrie' ? 0x8a4634 : 0xa8785e, T(x, lz - d * 0.12, top - 0.016)); a.box(0.013, 0.003, 0.015, 0x6a4a3a, T(x, lz - d * 0.12, top + 0.009)); if (o.fume && !k) { const p = T(x, lz - d * 0.12, top + 0.02); m.emitters.push({ x: p.x, y: p.y, z: p.z, type: 'smoke_q', rate: 0.25 }); } }
+  for (let k = 0; k < (PLATS.has(ep) ? 0 : o.chem || 0); k++) { const x = lx + (k ? -1 : 1) * w * 0.32; m.body.box(0.01, 0.026, 0.012, ep === 'industrie' ? 0x8a4634 : 0xa8785e, T(x, lz - d * 0.12, top - 0.016)); a.box(0.013, 0.003, 0.015, 0x6a4a3a, T(x, lz - d * 0.12, top + 0.009)); if (o.fume && !k) { const p = T(x, lz - d * 0.12, top + 0.02); m.emitters.push({ x: p.x, y: p.y, z: p.z, type: 'smoke_q', rate: 0.25 }); } }
   return top;
 }
 /** Une maison ronde gauloise. */
@@ -92,7 +96,7 @@ function rangee(m, T, w, d, h, ep, rng, boutique) {
   for (let i = 0; i < n; i++) {
     const W = w / n, lx = -w / 2 + (i + 0.5) * W, H = h * (0.85 + rng() * 0.3), D = d * (0.82 + rng() * 0.16), r = rng(), lz = (d - D) / 2;
     const forme = ep === 'empire' ? (r < 0.55 ? 'mansarde' : 'croupe') : ep === 'industrie' ? (r < 0.25 ? 'rue' : 'pignon') : r < 0.35 ? 'rue' : r < 0.5 ? 'croupe' : 'pignon';
-    corps(m, T, W - 0.0015, D, H, ep, rng, { lx, lz, forme, ht: ep === 'industrie' && forme === 'pignon' ? D * 0.3 : undefined, nf: W > 0.045 ? 2 : 1, chem: ep === 'industrie' ? 2 : rng() < 0.75 ? 1 : 0, fume: rng() < 0.08, lucarne: forme === 'pignon' && rng() < 0.55, colomb: ep === 'lumieres' && rng() < 0.3, boutique });
+    corps(m, T, W - 0.0015, D, H, ep, rng, { lx, lz, forme, ht: ep === 'industrie' && forme === 'pignon' ? D * 0.3 : undefined, nf: W > 0.045 ? 2 : 1, chem: ep === 'industrie' ? 2 : rng() < 0.75 ? 1 : 0, fume: rng() < 0.08, lucarne: forme === 'pignon' && rng() < 0.55, colomb: TUILES.has(ep) && rng() < 0.3, boutique });
     if (boutique) devanture(m, T, W - 0.004, lx, d / 2, S, rng);
   }
 }
@@ -121,7 +125,7 @@ function noble(m, T, w, d, h, ep, rng) {
     const H = 0.05 + rng() * 0.014, t = choix(rng, S.toits); m.body.box(w, 0.008, d, S.pierre, T()); m.body.box(w * 0.86, H, d * 0.66, choix(rng, [0xf4ecd8, 0xf8f2e4, 0xf0dcb8]), T(0, -d * 0.13, 0.008));
     for (let k = 0; k < 5; k++) m.body.cyl(0.0042, 0.005, H, 6, 0xfaf4e6, T(-w * 0.4 + k * w * 0.2, d * 0.38, 0.008)); m.body.box(w * 0.94, 0.007, d * 0.94, S.pierre, T(0, 0, 0.008 + H)); const p = T(0, 0, 0.015 + H); m.body.roof(d + 0.004, w * 0.98, 0.034, t, { ...p, ry: p.ry + Math.PI / 2 }); plaques(m.win, w * 0.6, H * 0.4, 0.004, 0xffe2a8, T(0, d * 0.2 + 0.001, 0.014)); return;
   }
-  const H = h * 1.05, mur = ep === 'industrie' ? choix(rng, [0xb7634a, 0xe0d4ba]) : choix(rng, [0xf4ecd8, 0xefe4cc, 0xf6eedb]), toit = ep === 'lumieres' && rng() < 0.4 ? 0xc4573c : choix(rng, [0x5a6472, 0x66707c]), forme = ep === 'empire' || rng() < 0.4 ? 'mansarde' : 'croupe';
+  const H = h * 1.05, mur = ep === 'industrie' ? choix(rng, [0xb7634a, 0xe0d4ba]) : choix(rng, [0xf4ecd8, 0xefe4cc, 0xf6eedb]), toit = PLATS.has(ep) ? choix(rng, sty(ep).toits) : TUILES.has(ep) && rng() < 0.4 ? 0xc4573c : choix(rng, [0x5a6472, 0x66707c]), forme = ep === 'empire' || rng() < 0.4 ? 'mansarde' : 'croupe';
   if (rng() < 0.4) { const e = w * 0.27; corps(m, T, w, d * 0.42, H, ep, rng, { mur, toit, forme, lz: -d * 0.27, chem: 2 }); for (const s of [-1, 1]) corps(m, T, e, d * 0.5, H * 0.8, ep, rng, { mur, toit, forme: 'croupe', lx: s * (w - e) / 2, lz: d * 0.2, nf: 1, porte: false }); m.body.box(w - 2 * e, 0.003, d * 0.5, 0x86a85a, T(0, d * 0.2)); m.body.cyl(0.011, 0.012, 0.008, 8, S.pierre, T(0, d * 0.2)); m.body.cyl(0.009, 0.009, 0.002, 8, 0x4f98c0, T(0, d * 0.2, 0.0075)); return; } // (l'hôtel et ses deux ailes)
   corps(m, T, w * 0.96, d * 0.74, H, ep, rng, { mur, toit, forme, lz: -d * 0.08, chem: 2, porte: false });
   m.body.box(w * 0.34, H + 0.004, 0.02, 0xf8f2e4, T(0, d * 0.29)); { const p = T(0, d * 0.29, H + 0.004); m.body.roof(0.03, w * 0.38, 0.018, toit, { ...p, ry: p.ry + Math.PI / 2 }); } m.body.box(0.014, 0.026, 0.004, S.bois, T(0, d * 0.29 + 0.011)); for (const s of [-1, 1]) plaques(m.win, 0.009, H * 0.24, 0.023, 0xffe2a8, T(s * w * 0.1, d * 0.29, H * 0.58));
@@ -164,15 +168,15 @@ function guinguette(m, T, w, d, h, ep, rng) {
 /** Des pavillons d'hôpital : enduits clairs, galerie, croix de bois ou de pierre, carrés de simples. */
 function pavillon(m, T, w, d, h, ep, rng) {
   if (rng() < 0.35) { m.body.box(w, 0.003, d, 0xd8ccb0, T()); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const x = (i - 1) * w * 0.31, z = (j - 0.5) * d * 0.44; m.body.box(w * 0.25, 0.006, d * 0.34, 0x5f7f3a, T(x, z)); m.body.box(w * 0.19, 0.005, d * 0.24, choix(rng, [0x9ac04a, 0xb48ad0, 0xe8d05a, 0x7fae5a]), T(x, z, 0.006)); } return; }
-  const H = h * 0.95, D = d * 0.62, lz = -d * 0.14; corps(m, T, w, D, H, ep, rng, { lz, mur: ep === 'industrie' && rng() < 0.4 ? 0xc07a5a : 0xf6f2e6, toit: ep === 'lumieres' ? 0xb8603c : 0x5a6472, forme: 'croupe', chem: 2 });
+  const H = h * 0.95, D = d * 0.62, lz = -d * 0.14; corps(m, T, w, D, H, ep, rng, { lz, mur: ep === 'industrie' && rng() < 0.4 ? 0xc07a5a : 0xf6f2e6, toit: TUILES.has(ep) ? 0xb8603c : 0x5a6472, forme: 'croupe', chem: 2 });
   for (let k = 0; k <= 5; k++) m.body.box(0.004, 0.02, 0.004, 0xf4ecd8, T(-w * 0.47 + k * w * 0.188, lz + D / 2 + 0.018)); m.body.box(w, 0.003, 0.024, 0xa8604a, T(0, lz + D / 2 + 0.011, 0.02));
   m.body.box(0.004, 0.024, 0.004, 0xd8c070, T(0, lz, H + D * 0.34)); m.body.box(0.014, 0.004, 0.004, 0xd8c070, T(0, lz, H + D * 0.34 + 0.013));
 }
 /** Le guet et les gardes-pompes : remises à grandes portes, tour à cloche, pompe à bras ou seaux. */
 function remise(m, T, w, d, h, ep, rng) {
-  const S = sty(ep), c = ep === 'gaulois' ? S.accent[0] : ep === 'lumieres' ? 0x9a3a2a : 0xb8322a;
+  const S = sty(ep), c = ep === 'gaulois' ? S.accent[0] : TUILES.has(ep) ? 0x9a3a2a : 0xb8322a;
   if (ep === 'gaulois') { longue(m, T, w * 0.7, d * 0.56, rng, w * 0.12, -d * 0.1); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.body.box(0.004, 0.09, 0.004, S.bois, T(-w * 0.34 + a * 0.012, b * 0.012)); m.body.box(0.034, 0.004, 0.034, S.bois, T(-w * 0.34, 0, 0.068)); m.body.cone(0.028, 0.026, 4, S.toits[0], T(-w * 0.34, 0, 0.09)); for (let k = 0; k < 4; k++) m.body.cyl(0.007, 0.007, 0.002, 8, S.accent[k], { ...T(-w * 0.02 + k * 0.02, d * 0.2, 0.012), rx: Math.PI / 2 }); return; }
-  const D = d * 0.62, lz = -d * 0.14, H = 0.04 + h * 0.3; corps(m, T, w, D, H, ep, rng, { lz, porte: false, forme: 'croupe', chem: 1, toit: ep === 'lumieres' ? 0xc4573c : 0x5a6472 });
+  const D = d * 0.62, lz = -d * 0.14, H = 0.04 + h * 0.3; corps(m, T, w, D, H, ep, rng, { lz, porte: false, forme: 'croupe', chem: 1, toit: TUILES.has(ep) ? 0xc4573c : 0x5a6472 });
   for (let k = -1; k <= 1; k++) m.body.box(w * 0.2, 0.024, 0.004, c, T(k * w * 0.28, lz + D / 2 + 0.001)); m.body.box(0.02, H + 0.05, 0.02, S.pierre, T(-w * 0.36, lz)); croupe(m.body, T, 0.026, 0.026, 0.024, 0.05, 0x5a6472, -w * 0.36, lz, H + 0.05); m.body.box(0.008, 0.01, 0.022, 0xd8b040, T(-w * 0.36, lz, H + 0.034));
   m.body.box(0.034, 0.01, 0.014, c, T(w * 0.12, d * 0.34, 0.007)); m.body.box(0.05, 0.002, 0.003, 0xd8b040, T(w * 0.12, d * 0.34, 0.021)); for (const s of [-1, 1]) for (const z of [-1, 1]) m.body.cyl(0.007, 0.007, 0.002, 8, S.bois, { ...T(w * 0.12 + s * 0.012, d * 0.34 + z * 0.008, 0.007), rx: Math.PI / 2 });
 }
@@ -239,7 +243,7 @@ function jardin(g, ep) {
 }
 
 // ── La muraille ───────────────────────────────────────────────
-const MURS = { gaulois: { c: 0xa09888, h: 0.062, e: 0.036 }, romain: { c: 0xe4d6b4, h: 0.082, e: 0.034 }, lumieres: { c: 0xcfc4a8, h: 0.082, e: 0.036 }, empire: { c: 0xd8ceb6, h: 0.08, e: 0.036 }, industrie: { c: 0xbcae96, h: 0.074, e: 0.032 }, inde: { c: 0xc06a4c, h: 0.082, e: 0.036 } };
+const MURS = { gaulois: { c: 0xa09888, h: 0.062, e: 0.036 }, romain: { c: 0xe4d6b4, h: 0.082, e: 0.034 }, lumieres: { c: 0xcfc4a8, h: 0.082, e: 0.036 }, empire: { c: 0xd8ceb6, h: 0.08, e: 0.036 }, industrie: { c: 0xbcae96, h: 0.074, e: 0.032 }, inde: { c: 0xc06a4c, h: 0.082, e: 0.036 }, ottoman: { c: 0xd2c4a4, h: 0.082, e: 0.036 }, maghreb: { c: 0xd8a878, h: 0.082, e: 0.036 } };
 const AMUR = 0.742; // l'apothème de la muraille ; les îlots s'arrêtent à APO_MUR
 const APO_MUR = 0.672;
 /** L'enceinte : six pans, une tour à chaque coin et une au milieu des pans pleins, une porte entre deux tours sur chaque côté relié (toujours une au moins). */
@@ -247,9 +251,10 @@ function muraille(m, ep, liens, niveau) {
   const S = sty(ep), W = MURS[ep], h = W.h * [0.72, 0.88, 1][niveau - 1], n = demiLargeurRoute() + 0.018, demi = AMUR * Math.tan(Math.PI / 6), a = det(m, 1).body;
   const tour = (T, lx, lz, r, H, porte) => {
     if (ep === 'gaulois') { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.body.box(0.006, H + 0.04, 0.006, S.bois, T(lx + i * r * 0.8, lz + j * r * 0.8)); m.body.box(r * 2, 0.005, r * 2, S.bois, T(lx, lz, H)); m.body.box(r * 1.9, 0.014, r * 1.9, 0x8a6038, T(lx, lz, H + 0.004)); croupe(m.body, T, r * 2.6, r * 2.6, 0.036, 0.02, S.toits[0], lx, lz, H + 0.038); return; }
+    if (ep === 'maghreb') { m.body.box(r * 2, H, r * 2, W.c, T(lx, lz)); m.body.box(r * 2.2, 0.006, r * 2.2, S.pierre, T(lx, lz, H - 0.004)); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.body.box(r * 0.6, 0.016, r * 0.6, W.c, T(lx + i * r * 0.75, lz + j * r * 0.75, H + 0.002)); return; }
     if (ep === 'inde') { m.body.cyl(r * 0.95, r * 1.12, H, 10, W.c, T(lx, lz)); m.body.cyl(r * 1.16, r * 1.1, 0.008, 10, S.pierre, T(lx, lz, H - 0.004)); const p = T(lx, lz, H + 0.004); chhatri(m.body, p.x, p.z, p.y, r * 0.66, 0xf6f1e6); return; }
     if (ep === 'romain' || porte) { m.body.box(r * 2, H, r * 2, W.c, T(lx, lz)); m.body.box(r * 2.2, 0.006, r * 2.2, S.pierre, T(lx, lz, H)); croupe(m.body, T, r * 2.4, r * 2.4, ep === 'romain' ? 0.022 : 0.05, 0.04, ep === 'romain' ? S.toits[0] : 0x5a6472, lx, lz, H + 0.006); plaques(m.win, 0.007, 0.014, r * 2 + 0.003, 0xffc870, T(lx, lz, H * 0.62)); return; }
-    m.body.cyl(r, r * 1.08, H, 10, W.c, T(lx, lz)); m.body.cyl(r * 1.16, r * 1.16, 0.008, 10, S.pierre, T(lx, lz, H - 0.004)); m.body.cone(r * 1.3, 0.056, 10, ep === 'lumieres' ? S.toits[0] : 0x5a6472, T(lx, lz, H + 0.004)); // (tour ronde à poivrière)
+    m.body.cyl(r, r * 1.08, H, 10, W.c, T(lx, lz)); m.body.cyl(r * 1.16, r * 1.16, 0.008, 10, S.pierre, T(lx, lz, H - 0.004)); m.body.cone(r * 1.3, 0.056, 10, TUILES.has(ep) ? S.toits[0] : 0x5a6472, T(lx, lz, H + 0.004)); // (tour ronde à poivrière)
   };
   const pan = (T, x0, x1) => {
     const L = x1 - x0, x = (x0 + x1) / 2; if (L < 0.02) return; m.body.box(L, h, W.e, W.c, T(x, 0));
@@ -261,7 +266,7 @@ function muraille(m, ep, liens, niveau) {
     const A = (k + 0.5) * PI3, T = repere(Math.sin(A) * AMUR, Math.cos(A) * AMUR, A), porte = (liens >> k & 1) || (!liens && k === 0), b = k * PI3;
     if (porte) {
       pan(T, -demi, -n - 0.03); pan(T, n + 0.03, demi); for (const s of [-1, 1]) tour(T, s * (n + 0.02), 0, 0.022, h + 0.045, true);
-      m.body.box(2 * n, h * 0.42, W.e * 0.9, W.c, T(0, 0, h * 0.86)); if (ep !== 'gaulois') m.body.roof(2 * n + 0.01, W.e + 0.012, 0.02, ep === 'romain' || ep === 'lumieres' || ep === 'inde' ? S.toits[0] : 0x5a6472, T(0, 0, h * 1.28)); else m.body.roof(2 * n + 0.03, W.e + 0.03, 0.03, S.toits[1], T(0, 0, h * 1.28));
+      m.body.box(2 * n, h * 0.42, W.e * 0.9, W.c, T(0, 0, h * 0.86)); if (ep !== 'gaulois') m.body.roof(2 * n + 0.01, W.e + 0.012, 0.02, ep === 'romain' || TUILES.has(ep) || PLATS.has(ep) ? S.toits[0] : 0x5a6472, T(0, 0, h * 1.28)); else m.body.roof(2 * n + 0.03, W.e + 0.03, 0.03, S.toits[1], T(0, 0, h * 1.28));
       m.body.box(0.02, 0.018, 0.003, S.accent[0], T(0, W.e / 2 + 0.002, h * 0.98));
     } else { pan(T, -demi, demi); tour(T, 0, 0.006, 0.021, h + 0.02); }
     tour(repere(Math.sin(b) * AMUR / C30, Math.cos(b) * AMUR / C30, b), 0, 0, 0.03, h + 0.038);
@@ -298,7 +303,7 @@ function tourner(m, a) { const r = M(); incruster(r, m, 0, 0, 1, a, 0); r.height
 
 // ── Les grands décors propres à une époque (joints à DECOR par Quartiers.js) ──
 export const DECORS_PASSE = {
-...DECORS_INDE,
+...DECORS_INDE, ...DECORS_ORIENT,
 /** Les moulins en cascade de Barbegal : l'eau de l'aqueduc descend de roue en roue entre deux rangs de meuneries. */
 barbegal: (m, ep, rng, niveau = 3) => {
   const n = 2 + niveau * 2, L = 0.62, P = palDe(ep), S = sty(ep);
