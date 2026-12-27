@@ -13,6 +13,7 @@ import { ficheMaire } from './idees.js';
 import { ficheMerveille } from './merveilles.js';
 import { ficheNuit, ficheUsure, ficheVie } from './habitants.js';
 import { ficheBesoins } from './besoins.js';
+import { ficheCaractere, ficheEspace, fichePeche } from './annee.js';
 import { ficheCourant, ficheMer, ficheUsine, iconeVue, nomVu, typeVu } from './littoral.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
@@ -24,7 +25,7 @@ function ficheQuartier({ q, ile }) {
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   ${ficheUsure(q, moi)}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
-  ${moi ? ficheBesoins(q) + ficheMer(q) + ficheUsine(q) : ''}
+  ${moi ? ficheBesoins(q) + ficheMer(q) + ficheUsine(q) + fichePeche(q) + ficheEspace(q) : ''}
   ${T.merveille ? ficheMerveille(q, ile) : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small></div>` : ''}
@@ -33,7 +34,7 @@ function ficheQuartier({ q, ile }) {
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
   <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
   ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${Math.round(I * 10) / 10} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
-  if (moi) h += ficheCourant(q) + ficheNuit(q);
+  if (moi) h += ficheCaractere(q) + ficheCourant(q) + ficheNuit(q);
   h += ficheVie(q, ile);
   if (specs.length && !q.usine) {
     h += `<h3>Spécialités</h3>`;

@@ -43,7 +43,9 @@ export const CATALOG = {
 export const CATEGORIES = { energie: 'Énergie', industrie: 'Industrie', ville: 'Ville', agri: 'Agriculture', science: 'Science', outils: 'Outils' };
 
 // (la teinte d'une pose ne prend que ce qui dépasse du sol : sinon, le terrain d'un quartier terni trancherait avec celui du voisin)
-THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', 'vColor *= mix( vec4( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ), smoothstep( 0.03, 0.07, position.y ) );');
+// (un alpha au-dessus de 1 : l'eau manque ; au ras du sol, les cultures virent à la paille et les bassins montrent leur fond)
+THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', `vec4 teinte = getBatchingColor( getIndirectIndex( gl_DrawID ) ); vColor *= mix( vec4( 1.0 ), vec4( teinte.rgb, min( teinte.a, 1.0 ) ), smoothstep( 0.03, 0.07, position.y ) );
+	if ( teinte.a > 1.5 && position.y < 0.09 ) { vec3 k = vColor.rgb; float l = dot( k, vec3( 0.3, 0.6, 0.1 ) ); vColor.rgb = mix( k, l * vec3( 1.9, 1.35, 0.55 ), smoothstep( 1.0, 1.35, k.g / max( k.r, 0.01 ) ) * step( k.b, k.g * 0.9 ) ); vColor.rgb = mix( vColor.rgb, vec3( 0.55, 0.5, 0.4 ), smoothstep( 1.25, 1.7, k.b / max( k.r, 0.01 ) ) * step( k.g * 0.9, k.b ) ); }`);
 const TERNE = new THREE.Color();
 /** La teinte des façades selon leur usure : u de 0 (neuf) à 1 (vieux de 40 ans). */
 export const terne = u => TERNE.setRGB(1 - 0.42 * u, 1 - 0.47 * u, 1 - 0.55 * u);
@@ -472,7 +474,8 @@ export class Buildings {
               const k = t - it.envol;
               if (k > 16) it.envol = 0;
               _m4.multiply(_pm.makeTranslation(0, k > 2.5 ? (k - 2.5) ** 2 * 0.3 : 0, 0));
-              if (P && k < 9) { _v3.set(0, 0.06, 0.15).applyMatrix4(_m4); P.emit('fire', _v3.x, _v3.y, _v3.z); if (Math.random() < 0.5) P.emit('steam_q', _v3.x + (Math.random() - 0.5) * 0.2, _v3.y, _v3.z + (Math.random() - 0.5) * 0.2); }
+              if (it.rate && k > 4.4) { if (it.rate === true) { it.rate = 1; if (P) for (let n = 0; n < 60; n++) { const s = _v3.setFromMatrixPosition(_m4), r = () => (Math.random() - 0.5) * 0.5; P.emit(n % 3 ? 'spark' : n % 2 ? 'bomb' : 'fire', s.x + r(), s.y + 0.2 + r(), s.z + r()); if (n < 24) P.emit('ash', s.x + r(), s.y + 0.3 + r(), s.z + r()); } if (this.e.ambiance) this.e.ambiance.flash = 0.5; } _m4.multiply(_pm.makeScale(0, 0, 0)); if (k > 15.9) it.rate = 0; }
+              else if (P && k < 9) { _v3.set(0, 0.06, 0.15).applyMatrix4(_m4); P.emit('fire', _v3.x, _v3.y, _v3.z); if (Math.random() < 0.5) P.emit('steam_q', _v3.x + (Math.random() - 0.5) * 0.2, _v3.y, _v3.z + (Math.random() - 0.5) * 0.2); }
             }
             if (d.move) { p.inst.setMatrixAt(i, _m4.multiply(d.move(t + it.phase, _rm, wind))); continue; } // mouvement propre à la pièce
             _pm.makeTranslation(d.pivot[0], d.pivot[1], d.pivot[2]);

@@ -9,7 +9,7 @@ import { makeRng } from './noise.js';
 
 const NEONS = [0xff4fa8, 0x4fd8ff, 0xffd24a, 0x9a6bff, 0xff7a3a, 0x6bff9a], VETUS = [0xd8433a, 0x3a6fd8, 0xf2c94c, 0x8a4fb0, 0xf2f0ea, 0x3fa86b], Y = 0.028, PAR = 14, PI3 = Math.PI / 3, MAT = 0x8d93a1;
 /** f(k, sur, ry) pour chaque côté d'un tour à l'apothème D ; sur(u, o) → [x, z] : u le long du côté (−1 à 1), o vers le dehors. */
-const cotes = (D, f) => { const L = D * Math.tan(Math.PI / 6); for (let k = 0; k < 6; k++) { const a = k * PI3, c = Math.cos(a), s = Math.sin(a); f(k, (u, o = 0) => [c * (D + o) - s * u * L, s * (D + o) + c * u * L], -a + Math.PI / 2, L); } };
+export const cotes = (D, f) => { const L = D * Math.tan(Math.PI / 6); for (let k = 0; k < 6; k++) { const a = k * PI3, c = Math.cos(a), s = Math.sin(a); f(k, (u, o = 0) => [c * (D + o) - s * u * L, s * (D + o) + c * u * L], -a + Math.PI / 2, L); } };
 const PENTE = 0.05, corde = (u, n) => { const v = ((u + 1) / 2 * n) % 1; return 0.165 - PENTE * 4 * v * (1 - v); }; // (n portées par côté : elle pend entre deux mâts)
 const portees = (D) => (D > 0.35 ? 3 : 1), ENSEIGNE = 0.5;
 const decor = (D) => geoDe(g => cotes(D, (k, sur, ry, L) => {

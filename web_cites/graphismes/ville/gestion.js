@@ -3,6 +3,7 @@
 //  Des fonctions sur l'état du monde, sans rendu, appelées par simulation.js ; le hasard (A) et le journal (N) leur sont passés.
 // ─────────────────────────────────────────────────────────────
 import * as Cl from './climat.js';
+import { enOrbite } from './espace.js';
 import { TYPES, VOISINAGE, RES, TRESOR_DEPART, FAILLITE } from './donnees.js';
 import { normaliser as normaliserPolitique } from './politique.js'; // politique
 import { normaliser as normaliserMilitaire } from './militaire.js'; // militaire
@@ -277,7 +278,7 @@ export function evenements(m, A, N) {
   // les alertes : tempêtes (automne, hiver) et crues (printemps, automne), 1 à 2 mois à l'avance
   const annoncer = (type, iles) => {
     if (!iles.length) return;
-    const a = { type, mois: m.mois + 1 + (A() < 0.5 ? 1 : 0) + (type === 'tempete' && iles.some(i => aLaMerveille(m.iles[i], 'observatoire')) ? 1 : 0), iles }; m.alertes.push(a);
+    const a = { type, mois: m.mois + 1 + (A() < 0.5 ? 1 : 0) + (type === 'tempete' && iles.some(i => aLaMerveille(m.iles[i], 'observatoire')) ? 1 : 0) + (iles.some(i => enOrbite(m, m.iles[i], 'meteo')) ? 1 : 0), iles }; m.alertes.push(a);
     if (iles.includes(m.joueur)) N(`Alerte : ${type === 'tempete' ? 'tempête attendue sur vos côtes' : 'crue du fleuve attendue'} dans ${a.mois - m.mois} mois${type === 'tempete' ? ' (des garde-côtes protègent la côte)' : ' (la nature ou une digue au bord du fleuve protège les quartiers)'}`, 'mal');
     else N(`Météo : ${type === 'tempete' ? 'tempête' : 'crue'} annoncée sur ${iles.map(i => nomIle(m, i)).join(', ')}`, 'info');
   };

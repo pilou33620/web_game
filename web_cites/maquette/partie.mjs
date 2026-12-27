@@ -9,6 +9,7 @@ import { placeIA } from '../graphismes/ville/merveilles.js';
 import { caseIA } from '../graphismes/ville/ia/urbaniste.js';
 import { attribuer } from '../graphismes/ville/ia/dirigeants.js';
 import { nommer } from '../graphismes/ville/maires.js';
+import * as An from '../graphismes/ville/annee.js';
 import { ajouterBrest } from '../js/brest.js';
 import '../js/regles.js';
 
@@ -37,10 +38,11 @@ for (const i of m.iles) if (i.nom !== 'Montpellier') {
 S.changer(m); for (const i of m.iles) S.calculer(m, i);
 // ── Votre île : ce que la visite montre
 const j = ile('Montpellier'); j.tresor = 5e5; S.changer(m); S.calculer(m, j);
+const avant = An.releve(m, j); // (le journal racontera ce qui suit)
 const avoir = (type, n = 1) => { let q = j.quartiers.find(q => q.type === type && q.etat === 'actif');
   if (!q) { const c = caseIA(m, j, type); assert.ok(c != null, `${type} : pas de place`); assert.equal(S.construire(m, j, type, c), '', type); q = j.quartiers.at(-1); q.etat = 'actif'; q.mois = 0; }
   q.niveau = Math.max(q.niveau, n); S.changer(m); S.calculer(m, j); return q; };
-avoir('securite', 2); avoir('hopital', 2); avoir('divertissement', 2); avoir('campus', 2);
+avoir('securite', 2); avoir('hopital', 2); avoir('divertissement', 2); avoir('campus', 2); avoir('port', 3).bateaux = 6; if (!j.techs.includes('astronomie')) j.techs.push('astronomie'); avoir('spatioport', 2).lance = true; avoir('parc', 2); avoir('agricole', 2); j.poisson = 0.8; j.espace = { orbite: { meteo: m.mois + 40 }, reussis: 2, rates: 1, dernier: { id: 'meteo', ok: true, mois: m.mois - 4, cout: 8000 } };
 const relais = [avoir('transports', 2), ...j.quartiers.filter(q => q.type === 'gare')].find(q => !S.peutRelais(j, q.c)); assert.ok(relais, 'parking relais'); assert.equal(S.poserRelais(m, j, relais.c), '');
 // Le bord de mer, une station balnéaire, une usine et assez de courant : la mer qui monte, l'été, les vieilles usines, les coupures
 avoir('tourisme', 3); avoir('industrie', 2);
@@ -61,6 +63,7 @@ j.etudiants ||= 300; delete j.choix; j.prochainChoix = m.mois + 14;
 m.grand = { type: 'jeux', phase: 'candidatures', fin: m.mois + 6, candidats: [ile('Paris').id, ile('Lyon').id] };
 Object.assign(m, { joueur: j.id, graine: GRAINE, alertes: [], feux: [], meteo: 'clair', faillite: false, victoireVue: true }); m.env.air = {}; m.env.eau = {}; j.ia = false; j.tresor = 150000; j.evts = {}; j.degats = undefined;
 attribuer(m); for (const i of m.iles) S.calculer(m, i);
+{ const t = m.mois; m.mois = t - t % 12; j.debutAn = { ...avant, mois: m.mois - 12, pop: avant.pop - 3200, bonheur: avant.bonheur - 4, tresor: 96000 }; An.mois(m, j); m.mois = t; m.evenements = m.evenements.filter(x => x.type !== 'annee'); assert.ok(j.annees[0].faits.length > 2 && j.annees[0].mieux, 'journal : ' + JSON.stringify(j.annees)); }
 const texte = S.sauver(m); S.avancer(S.charger(texte, carte)); // (elle se recharge, et le mois suivant passe)
 writeFileSync(process.argv[2], texte);
 console.log(`${m.mois} mois, ${m.iles.reduce((n, i) => n + i.quartiers.length, 0)} quartiers, ${Math.round(texte.length / 1024)} Ko ; Montpellier : ${j.pop} hab., ☺ ${Math.round(j.bonheur)}, ${j.quartiers.length} quartiers, lignes ${j._t.lignes.map(l => l.genre).join()}, avenues ${j.avenues.length}, forêt ${carte.iles[j.id].cases.filter(c => carte.cases[c].foret).length}`);

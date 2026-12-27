@@ -62,6 +62,8 @@ export const actives = (ile) => (ile.suites || []).map(s => ({ ...s, icone: CHOI
 
 // ── Ce que lit calculer() ────────────────────────────────────
 export function ajouterBonus(ile, bonus) { for (const s of ile.suites || []) for (const [k, x] of Object.entries(effetDe(s).bonus || {})) bonus[k] = (bonus[k] || 0) + x; }
+/** Ce que rapportent (ou coûtent) chaque mois les choix passés. */
+export const mensuel = (ile) => (ile.suites || []).reduce((s, x) => s + (effetDe(x).mensuel || 0), 0);
 export const co2 = (ile) => (ile.suites || []).reduce((s, x) => s + (effetDe(x).co2 || 0), 0);
 /** Les valeurs v du quartier q : ce que ses suites y changent. */
 export function ajuster(v, q, ile) {
@@ -85,7 +87,7 @@ export function choisir(m, ile, r) {
 export function mois(m, ile) {
   const A = () => alea(m.aleaChoix ??= { alea: m.alea }), moi = ile.id === m.joueur, dire = (t, g) => noter(m, t, g, ile.id);
   if (ile.suites) { ile.suites = ile.suites.filter(s => s.fin > m.mois && quartier(ile, s.c)); if (!ile.suites.length) delete ile.suites; }
-  const F = (ile.suites || []).reduce((s, x) => s + (effetDe(x).mensuel || 0), 0); ile.finances.choix = F; ile.tresor += F;
+  const F = mensuel(ile); ile.finances.choix = F; ile.tresor += F;
   for (const b of (ile.rebonds || []).filter(b => b.mois <= m.mois)) {
     const R = CHOIX[b.id].reponses[b.r].rebond; if (!quartier(ile, b.c)) continue;
     if (A() < R.chance) { appliquer(m, ile, b.id, b.r, b.c, true); if (moi) dire(`${CHOIX[b.id].icone} ${R.texte}`, R.genre); } else if (R.sinon && moi) dire(`${CHOIX[b.id].icone} ${R.sinon}`, 'info');

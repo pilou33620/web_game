@@ -1,12 +1,13 @@
 // ─────────────────────────────────────────────────────────────
-//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en vingt-trois chapitres.
+//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en vingt-huit chapitres.
 //  « Jouer librement » rend la palette ; « 🎬 Visite », dans la barre, ramène ici. Construite par construire.mjs.
 // ─────────────────────────────────────────────────────────────
 import './avant.js';
 import { TYPES } from '../graphismes/ville/donnees.js';
-import { agir, basculer, basculerCalque, carte, demarrer, e, grid, j, m, majTout } from '../js/jeu.js';
+import { agir, basculer, basculerCalque, carte, demarrer, e, grid, j, m, majTout, voirCase } from '../js/jeu.js';
 import { montrerOnglet } from '../js/panneau.js';
 import { ouvrirChoix } from '../js/choix.js';
+import { ouvrirAnnee } from '../js/annee.js';
 import * as S from '../graphismes/ville/simulation.js';
 
 const $ = (s) => document.querySelector(s), body = document.body.classList, cell = (c) => grid.cells[c];
@@ -78,8 +79,8 @@ const auxEtudiants = () => { onglet('habitants'); $('#etudiants')?.scrollIntoVie
 let defaire = null; const ranger = () => { const f = defaire; defaire = null; f?.(); };
 /** Joue f sur la ville d'origine : ce que la scène d'avant avait changé est d'abord remis. */
 function scene(f) {
-  ranger(); const Q = j.quartiers.map(q => [q, { ...q, specs: [...q.specs] }]), mois = m.mois, climat = { ...m.climat }, { tresor, humeurs } = j;
-  defaire = () => agir(() => { for (const [q, avant] of Q) { for (const k in q) delete q[k]; Object.assign(q, avant); } m.mois = mois; m.climat = climat; j.tresor = tresor; j.humeurs = humeurs && [...humeurs]; S.changer(m); S.calculer(m, j); return ''; });
+  ranger(); const Q = j.quartiers.map(q => [q, { ...q, specs: [...q.specs] }]), mois = m.mois, climat = { ...m.climat }, { tresor, humeurs } = j, ile = Object.fromEntries(['poisson', 'filets', 'secheresse', 'humide', 'restrictions', 'espace'].map(k => [k, j[k] && structuredClone(j[k])]));
+  defaire = () => agir(() => { for (const [q, avant] of Q) { for (const k in q) delete q[k]; Object.assign(q, avant); } m.mois = mois; m.climat = climat; j.tresor = tresor; j.humeurs = humeurs && [...humeurs]; for (const k in ile) if (ile[k] == null) delete j[k]; else j[k] = ile[k]; S.changer(m); S.calculer(m, j); return ''; });
   agir(() => { f(); S.changer(m); S.calculer(m, j); return ''; });
 }
 let vue = ''; // (le bouton choisi dans la scène)
@@ -93,9 +94,26 @@ const vieUsine = (id) => { let c; scene(() => { const q = j.quartiers.find(x => 
 let usine0; const mois = (k) => scene(() => { m.mois += (k - m.mois % 12 + 12) % 12; });
 const laPlage = () => voir(quartier('tourisme').c, 6, 0.75), aLaRegate = () => { const c = e.littoral.flotte?.L[0]; if (c) voir(c.i, 8, 0.7); };
 
+// ── La pêche, la sécheresse, le caractère, les missions, le journal
+const port = () => j.quartiers.find(q => q.type === 'port' && q.etat === 'actif'), fiche = (c, ou) => { voirCase(c); garder(); $(ou)?.scrollIntoView({ block: 'center' }); };
+const flotte = (n, p) => { scene(() => { port().bateaux = n; j.poisson = p; }); vue = `${n}/${p}`; const b = e.littoral.chaluts?.B[0]; if (b) voir(b.c.i, 6, 0.75); };
+const seche = (...L) => { const q = quartier(L[0] === 'piscines' ? 'parc' : 'agricole'); scene(() => { j.secheresse = m.mois + 3; j.restrictions = L; }); vue = L.join() || 'seche'; voir(q.c, 5, 0.75); };
+let decor0; const decor = (id) => { decor0 ??= j.quartiers.filter(q => q.type === 'residentiel' && q.etat === 'actif' && q.niveau > 1).sort((a, b) => (e.modeles.murs(cell(b.c), 4)?.L.length || 0) - (e.modeles.murs(cell(a.c), 4)?.L.length || 0))[0].c; scene(() => { j.quartiers.find(q => q.c === decor0).caractere = id; }); vue = id; voir(decor0, 4, 0.7); };
+const pas = () => quartier('spatioport'), decollage = (rate) => { ranger(); vue = rate ? 'rate' : 'reussi'; voir(pas().c, 7, 0.4); e.ville.evenement('lancement', cell(pas().c), { rate }); };
+
 // ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
 const NEUFS = 5; // (les premiers chapitres : les dernières nouveautés ; les autres sont rangés derrière un bouton)
 const CHAPITRES = [
+  ['🎣 La pêche', 'Ton port arme des bateaux de pêche, qui rapportent à manger. Si tu pêches trop, il n’y a plus de poisson : il faut en rentrer et attendre deux ans.', () => { basculer('sans-cote', true); flotte(4, 0.9); },
+    () => [['4 bateaux, une mer pleine', () => flotte(4, 0.9), vue === '4/0.9'], ['10 bateaux, bancs presque vides', () => flotte(10, 0.2), vue === '10/0.2'], ['Régler le nombre de bateaux', () => fiche(port().c, '#peche')]]],
+  ['🚱 Sécheresse', 'Un été trop sec, et l’eau manque. Tu choisis qui se prive : les champs, les piscines ou les logements.', () => { seche('champs'); onglet('besoins'); },
+    () => [['🌾 Couper les champs', () => seche('champs'), vue === 'champs'], ['🏊 Fermer les piscines', () => seche('piscines'), vue === 'piscines'], ['Personne ne se prive', () => seche(), vue === 'seche'], ['Choisir dans le panneau', () => { onglet('besoins'); $('#secheresse')?.scrollIntoView({ block: 'center' }); }]]],
+  ['🎨 Caractère', 'En un an, un quartier prend l’ambiance de ses voisins. Près d’une vieille usine : artiste, avec des fresques. Près du campus et des bars : étudiant.', () => { basculer('sans-cote', true); decor('artiste'); },
+    () => [...Object.entries(S.CARACTERES).map(([id, X]) => [`${X.icone} ${X.nom[0].toUpperCase()}${X.nom.slice(1)}`, () => decor(id), vue === id]), ['Ce qui donne chaque ambiance', () => { fiche(decor0, '#caractere'); const d = $('#caractere details'); if (d) d.open = true; }]]],
+  ['🚀 Missions', 'Ton spatioport lance ce que tu choisis : un satellite météo annonce les tempêtes plus tôt. Mais une fusée peut rater, et coûter cher.', () => { basculer('sans-cote', true); decollage(false); },
+    () => [['Décollage réussi', () => decollage(false), vue === 'reussi'], ['Lancement raté', () => decollage(true), vue === 'rate'], ['Choisir une mission', () => fiche(pas().c, '#espace')]]],
+  ['📰 Le journal', 'Chaque 1er janvier, une page illustrée raconte ton année, avec ta meilleure et ta pire décision.', () => { basculer('sans-cote', true); voir(j.quartiers[0].c, 22); ouvrirAnnee(); },
+    () => [['Rouvrir la page', () => ouvrirAnnee()], ['Où la retrouver', () => { $('#annee')?.remove(); onglet('ville'); $('#contenu [data-annee]').scrollIntoView({ block: 'center' }); }]]],
   ['🌊 La mer monte', 'À +2 °C, la mer entre dans les quartiers les plus avancés dans l’eau. Bâtis une digue, surélève-les, ou laisse-les devenir un marais.', () => { basculer('sans-cote', true); eaux(2.6); },
     () => [['À +2,6 °C', () => eaux(2.6), vue === '2.6'], ['À +4 °C', () => eaux(4), vue === '4'], ['🧱 Une digue', () => eaux(2.6, 'digue'), vue === 'digue'], ['🏗️ Surélevé', () => eaux(2.6, 'sureleve'), vue === 'sureleve'], ['🦆 Laissé à la mer', () => eaux(2.6, 'marais'), vue === 'marais'], ['Les quartiers menacés', () => { onglet('archipel'); $('#merMonte').scrollIntoView({ block: 'center' }); }]]],
   ['🔌 Coupures', 'S’il manque de l’électricité, des quartiers s’éteignent pour que le reste tienne. Tu choisis lesquels : l’usine plutôt que l’hôpital.', () => { basculer('sans-cote', true); heure = 22.5; panne(4); },
@@ -170,9 +188,9 @@ function ecrire() {
   <h3>Lumière</h3><div class="etapier">${[[11, 'Jour'], [19, 'Soir'], [22.5, 'Nuit']].map(([h, t]) => bouton([t, () => { heure = h; }, heure === h])).join('')}</div>`;
   const nav = $('#visite nav'), a = nav.querySelector('.on').getBoundingClientRect(), n = nav.getBoundingClientRect(); nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2; // (téléphone : le chapitre ouvert reste en vue)
 }
-function aller(n) { lacher(); ranger(); $('#choix')?.remove(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
+function aller(n) { lacher(); ranger(); $('#choix')?.remove(); $('#annee')?.remove(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
 /** Entre dans la visite (le temps s'arrête), ou rend la partie : le temps repart à la vitesse v, la caméra revient sur la ville. */
-function visiter(oui, v = 1) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : v}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); ranger(); $('#choix')?.remove(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); voir(j.quartiers[0].c, 24, 0.5); } dispatchEvent(new Event('resize')); }
+function visiter(oui, v = 1) { body.toggle('visite', oui); $(`#barre [data-v="${oui ? 0 : v}"]`).click(); if (oui) aller(ici); else { heure = null; lacher(); ranger(); $('#choix')?.remove(); $('#annee')?.remove(); if (laMerveille().etape) etape(5); $('#fiche [data-f="fermer"]')?.click(); basculer('sans-cote', false); basculer('sans-palette', false); voir(j.quartiers[0].c, 24, 0.5); } dispatchEvent(new Event('resize')); }
 boite.onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.id === 'vLibre') return visiter(false); if (b.dataset.n) return aller(+b.dataset.n); actions[b.dataset.a](); const y = boite.scrollTop; ecrire(); boite.scrollTop = y; };
 retour.onclick = () => visiter(true);
 $('#barre').addEventListener('click', (ev) => { const v = +ev.target.closest('[data-v]')?.dataset.v; if (ev.isTrusted && v && body.contains('visite')) visiter(false, v); }); // (▶ pendant la visite : on veut jouer)

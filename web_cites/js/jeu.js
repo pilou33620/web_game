@@ -32,6 +32,7 @@ import { majFiche } from './fiche.js';
 import { boutonsEvacuer, jouerSecours, legende, majForet, peindreRisque } from './secours.js';
 import { legendeVie, peindreVie } from './habitants.js';
 import { ouvrirChoix, pastilleChoix } from './choix.js';
+import { ouvertureSeule, ouvrirAnnee, pastilleSecheresse } from './annee.js';
 import { pastilleVote } from './conseil.js';
 import { majPastilles, suivrePastilles, urgence } from './besoins.js';
 import { camionsVus, elargir, pietonne, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
@@ -133,9 +134,9 @@ function synchroniser() {
   Vi.refaire();
   const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
   Ve.camions = camionsVus(); { const P = m.iles.flatMap(i => i.quartiers.filter(q => q.relais && q.etat === 'actif').map(q => q.c)), k = P.join(); if (k !== relaisPoses) { relaisPoses = k; e.relais.set(P); } } // transports
-  { const N = m.iles.flatMap(i => { const ouvert = S.nuitEn(i); return i.quartiers.filter(ouvert).map(q => q.c); }), A = m.vie ? S.animauxVus(m) : [], k = JSON.stringify([N, A, N.map(c => e.nocturne.tour(grid.cells[c]))]); if (k !== vivantPose) { vivantPose = k; e.nocturne.set(N); e.especes.set(A); } } // (enseignes de nuit, animaux revenus)
-  { const Q = m.iles.flatMap(i => i.quartiers), cases = (f) => Q.filter(f).map(q => q.c); Vi.eteindre(cases(q => q.eteint)); // (coupures de courant, mer qui monte, été à la plage)
-    e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c) }); }
+  { const N = m.iles.flatMap(i => { const ouvert = S.nuitEn(i); return i.quartiers.filter(ouvert).map(q => q.c); }), A = m.vie ? S.animauxVus(m) : [], k = JSON.stringify([N, A, N.map(c => e.nocturne.tour(grid.cells[c]))]); if (k !== vivantPose) { vivantPose = k; e.nocturne.set(N); e.especes.set(A); } e.ambiances.set(m.iles.flatMap(i => i.quartiers.filter(q => q.caractere && q.etat === 'actif').map(q => ({ c: q.c, id: q.caractere })))); } // (enseignes de nuit, animaux revenus)
+  { const Q = m.iles.flatMap(i => i.quartiers), cases = (f) => Q.filter(f).map(q => q.c); Vi.eteindre(cases(q => q.eteint)); Vi.assecher(m.iles.flatMap(i => (i.restrictions || []).flatMap(id => (id === 'jardins' ? [] : i.quartiers.filter(S.RESTRICTIONS[id].qui).map(q => q.c))))); // (coupures de courant, mer qui monte, été à la plage)
+    e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c), peche: m.iles.flatMap(i => i.quartiers.filter(q => q.bateaux && q.etat === 'actif' && !q.inonde).map(q => [q.c, Math.min(q.bateaux, S.placesPeche(q)), Math.round(S.poisson(i) * 10) / 10])) }); }
   const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
   if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
   else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) Ve.group.remove(c.g); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
@@ -187,7 +188,7 @@ function moisSuivant() {
   S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
   jouerSecours(); // (les secours partent, la sirène des évacués)
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
-    const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => x.type !== 'canicule'), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
+    const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => !['canicule', 'secheresse'].includes(x.type)), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
     if (aVoir.length) tVisite = Math.min(tVisite, 1);
     if (m.mois >= m.fin) podium();
@@ -206,6 +207,8 @@ function moisSuivant() {
   if ((j.evts.greve || j.evts.manif) && gouv) e.quartiersVie.evenement('cortege', grid.cells[gouv.c]);
   else if (j.evts.match) e.quartiersVie.evenement('match'); // (le match de la simulation : politique.js)
   if (m.evenements.some(x => x.type === 'epidemie' && x.ile === j.id)) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } // (les premiers malades : les mesures à prendre)
+  if (m.evenements.some(x => x.type === 'secheresse' && x.ile === j.id && x.manque)) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } // (il manque de l'eau : qui se prive)
+  if (ouvertureSeule() && m.evenements.some(x => x.type === 'annee' && x.ile === j.id)) ouvrirAnnee(); // (le 1er janvier)
   if (j.mandat.mois === m.mois) { montrerOnglet('politique'); $('#contenu').scrollTop = 0; } // (le soir des élections : le résultat)
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le découvert de ${esc(j.nom)} a dépassé le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
@@ -221,6 +224,7 @@ function jouerCatastrophes() {
   const K = e.catastrophes, cell = (c) => grid.cells[c], noyes = m.evenements.filter(x => x.type === 'inondation').map(x => cell(x.c));
   for (const x of m.evenements) {
     if (x.zone?.length) { const z = x.zone.map(cell); if (x.type === 'eruption') K.eruption(z[0]); else if (x.type === 'grondement') K.eruption(z[0], { force: 0.4, duree: 8 }); else if (x.type === 'tornade') K.tornade(z); else if (x.type === 'razdemaree') K.vague(z); }
+    else if (x.type === 'lancement') { const c = cell(x.c); e.ville.evenement('lancement', c, { rate: !x.ok }); if (j && x.ile === j.id) { e.rig.focus(c.x, c.z, 9, c.h); e.rig.goalTilt = 0.5; } } // (le vôtre : la caméra y va)
     else if (x.type === 'seisme') { const c = cell(x.c); for (let k = 0; k < 14; k++) e.particles.emit('dust', c.x + (Math.random() - 0.5), c.h + 0.1, c.z + (Math.random() - 0.5)); } // (un nuage de gravats)
   }
   if (noyes.length) K.vague(noyes);
@@ -510,7 +514,7 @@ function majBarre() {
     + Object.entries(j.evts).filter(([k]) => EV[k]).map(([k, n]) => `<span class="pill moyen">${EV[k]} · ${n} mois</span>`).join('')
     + (m.epidemie && !j.epidemie.fini ? `<button class="pill ${j.epidemie.taux ? 'mal' : 'moyen'}" id="pEpidemie" title="Les mesures : onglet 🧭 Besoins">🦠 ${m.epidemie.nom} ${j.epidemie.taux ? `· ${(j.epidemie.taux * 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % de malades` : 'dans l’archipel'}</button>` : '')
     + (m.militaire ? S.guerresDe(m, j.id).map(g => `<span class="pill mal" title="Onglet ⚔️ Armée">⚔️ Guerre : ${esc(m.iles[g.a === j.id ? g.b : g.a].nom)}</span>`).join('') + m.menaces.filter(x => x.ile === j.id).map(x => `<span class="pill mal">🏴‍☠️ ${x.type === 'pirates' ? 'Pirates' : 'Envahisseurs'}</span>`).join('') : '');
-  $('#pAlertes').insertAdjacentHTML('afterbegin', pastilleChoix() + pastilleVote() + pastilleGrand());
+  $('#pAlertes').insertAdjacentHTML('afterbegin', pastilleChoix() + pastilleSecheresse() + pastilleVote() + pastilleGrand());
   boutonsEvacuer();
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }

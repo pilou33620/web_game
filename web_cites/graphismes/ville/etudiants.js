@@ -13,7 +13,7 @@ export const places = (ile) => campus(ile).reduce((s, q) => s + ETUDIANTS.places
 export function raisons(ile, ligne) {
   const L = campus(ile), loyer = ile._t?.vie?.loyer ?? 100, n = L.length || 1, tram = L.filter(q => ligne(q) === 'tram').length / n, bus = L.filter(q => ligne(q) === 'bus').length / n, fete = ile.quartiers.some(nuitEn(ile));
   return [[loyer <= 105 ? 'Loyers abordables' : 'Loyers trop chers', Math.round(borne((110 - loyer) * 0.8, -40, 20))], [tram ? 'Tram au campus' : bus ? 'Bus au campus' : 'Campus sans bus ni tram', Math.round(20 * tram + 10 * bus - (tram + bus ? 0 : 10))],
-    [fete ? 'Des soirées en ville' : 'Rien d’ouvert le soir', fete ? 15 : -5], [ile.bonheur >= 55 ? 'Ville agréable' : 'Ville triste', Math.round(borne((ile.bonheur - 55) * 0.8, -20, 20))]];
+    [fete ? 'Des soirées en ville' : 'Rien d’ouvert le soir', fete ? 15 : -5], ...(ile.quartiers.some(q => q.caractere === 'etudiant') ? [['Un quartier étudiant', 10]] : []), [ile.bonheur >= 55 ? 'Ville agréable' : 'Ville triste', Math.round(borne((ile.bonheur - 55) * 0.8, -20, 20))]];
 }
 export const attrait = (ile, ligne) => Math.max(0.1, 1 + raisons(ile, ligne).reduce((s, [, x]) => s + x, 0) / 60);
 /** La recherche que font les étudiants et les diplômés restés. */

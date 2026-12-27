@@ -11,7 +11,7 @@ import { batisseur } from './batisseur.js';
 import { commerceIA } from './negociant.js';
 import { relations } from './diplomate.js';
 import { transportsIA } from '../transports.js'; // transports
-import { LITTORAL, USINES, coutSurelever, demandeRCI, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, surelever, transformer, veille, vieilleUsine } from '../simulation.js';
+import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine } from '../simulation.js';
 import { TYPES } from '../donnees.js';
 import { genes, penser, reserve } from './dirigeants.js';
 
@@ -25,7 +25,7 @@ export function mois(m) {
     if (!specialisations(m, ile)) continue;
     batisseur(m, ile);
     transportsIA(m, ile); // transports (un réglage par trimestre au plus)
-    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); }
+    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); }
   }
   commerceIA(m);
   relations(m);
@@ -49,6 +49,20 @@ function usinesIA(m, ile) {
   if (m.mois % 3 !== ile.id % 3) return; const q = ile.quartiers.find(q => vieilleUsine(q) && q.etat === 'friche' && ile._t.serv.has(q.c)); if (!q) return;
   const id = demandeRCI(ile).r > 0.1 ? 'lofts' : ile.quartiers.some(x => x.usine === 'musee') ? 'concert' : 'musee'; if (id === 'concert' && ile.quartiers.some(x => x.usine === 'concert')) return;
   if (ile.tresor > USINES[id].cout + reserve(m, ile) / 2 && !transformer(m, ile, q.c, id)) penser(m, ile, 'Urbaniste', `Une usine abandonnée devient : ${USINES[id].nom}`);
+}
+/** La pêche, une fois par an : quelques bateaux tant qu'il y a du poisson (un dirigeant imprudent en arme trop), moins quand les bancs se vident. */
+function pecheIA(m, ile) {
+  if (m.mois % 12 !== (ile.id + 5) % 12) return; const q = ile.quartiers.find(q => q.type === 'port' && q.etat === 'actif'); if (!q) return; const s = poisson(ile), G = genes(m, ile), n = Math.min(placesPeche(q), s < 0.3 ? 1 : s < 0.5 ? 3 : G.prudence < 0.35 ? 9 : 4 + Math.round(2 * G.commerce)), avant = q.bateaux || 0;
+  if (n !== avant && !reglerPeche(m, ile, q.c, n)) penser(m, ile, 'Urbaniste', n > avant ? `La pêche : ${n} bateaux au port` : `Moins de poisson : ${n} bateau${n > 1 ? 'x' : ''} seulement`);
+}
+/** La sécheresse : tant qu'il manque de l'eau, une restriction de plus, celle qui gêne le moins ce dirigeant d'abord. */
+function eauIA(m, ile) {
+  if (!ile.secheresse) return; for (const id of genes(m, ile).commerce > 0.5 ? ['champs', 'jardins', 'piscines'] : ['piscines', 'champs', 'jardins']) { if (ile.ratio.eau >= 1) return; if (!ile.restrictions?.includes(id) && !restreindre(m, ile, id, true)) penser(m, ile, 'Urbaniste', 'Sécheresse : l’eau est rationnée'); }
+}
+/** Le spatioport, deux fois par an : la mission qui va le mieux à ce dirigeant et qu'il peut payer trois fois. */
+function espaceIA(m, ile) {
+  if (m.mois % 6 !== ile.id % 6 || !ile.quartiers.some(q => q.type === 'spatioport' && q.etat === 'actif')) return; const G = genes(m, ile), essais = G.prudence > 0.45;
+  for (const id of G.science > 0.6 ? ['telescope', 'equipage', 'telecom', 'meteo'] : G.prudence > 0.6 ? ['meteo', 'observation', 'telecom'] : ['telecom', 'equipage', 'observation']) if (ile.tresor > 3 * coutMission(id, essais) + reserve(m, ile) && !preparerMission(m, ile, id, essais)) return penser(m, ile, 'Urbaniste', `Une fusée se prépare : ${MISSIONS_ESPACE[id].nom.toLowerCase()}`);
 }
 /** La prochaine technologie d'une île IA (id, ou null). */
 export const recherche = (m, ile) => choixTechIA(m, ile);

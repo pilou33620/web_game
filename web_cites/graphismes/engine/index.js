@@ -30,6 +30,7 @@ export { EPOQUES, EPOQUES_CHOIX, typesDe, populateEpoque, setSaison, teinter } f
 export { Anciens } from './Anciens.js';
 export { Ferries } from './Ferries.js';
 export { Relais } from './Relais.js';
+export { Ambiances } from './Ambiances.js';
 export { Nocturne } from './Nocturne.js';
 export { Especes } from './Especes.js';
 export { Littoral } from './Littoral.js';

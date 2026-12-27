@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'mer', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -120,6 +120,34 @@ if (joue('mer')) {
   });
   await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/mer.png` });
   for (const [k, v] of Object.entries(o)) ok(v, `mer et courant : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
+// ── La pêche, la sécheresse, le caractère des quartiers, les missions spatiales, le journal de l'année : les fiches et leurs boutons, l'onglet, la page, et ce qu'on en voit sur la carte
+if (joue('annee')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), doigt = (s) => { const L = [...document.querySelectorAll(s)]; return L.length > 0 && L.every(b => b.getBoundingClientRect().height >= 42); };
+    localStorage.removeItem('web_cites:journal'); $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), terre = vides.filter(c => !C[c].cote), plage = vides.filter(c => C[c].cote);
+    const Q = (type, c, x) => { const q = { type, c, niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; };
+    const port = Q('port', plage[0]), tir = Q('spatioport', terre[0], { lance: true }), logis = Q('residentiel', terre[1], { caractere: 'artiste' }), champ = Q('agricole', terre[2]), parc = Q('parc', terre[3]), neuf = Q('residentiel', terre[4], { ambiance: { id: 'marin', n: 5 } }); for (let k = 5; k < 9; k++) Q('energie', terre[k]); Q('theatre', C[logis.c].v.find(c => terre.includes(c) && !S.quartierEn(m, c)) ?? terre[9]); j.pop = 5000; m.mois = 11; m._occ = null; S.calculer(m, j);
+    // la pêche : un bateau de plus, les bateaux sur l'eau, l'annonce des bancs vides
+    taper(port.c); o.peche = !!$('#peche') && propre(F()); o.doigtPeche = doigt('#fiche [data-bateaux]'); $('#fiche [data-bateaux="1"]').click(); for (let n = 2; n <= S.placesPeche(port); n++) $(`#fiche [data-bateaux="${n}"]`).click(); o.bateaux = port.bateaux === 7 && $('#peche').querySelector('[data-bateaux="8"]').disabled && hexa.littoral.chaluts?.B.length === 7; j.poisson = 0.35; taper(port.c); o.vide = /presque vide dans deux ans/.test(F()); $('#fiche [data-bateaux="6"]').click(); o.rentre = port.bateaux === 6 && j._t.V.get(port).prod.alimentation > 0;
+    // le caractère : celui qu'il a, dessiné, et celui qui vient
+    taper(logis.c); o.artiste = /Quartier artiste/.test(F()) && propre(F()) && hexa.ambiances.group.children.length > 0; taper(neuf.c); o.devient = /Il devient marin/.test(F()) && /dans 7 mois/.test(F());
+    // les missions : des essais, un lancement payé, puis le départ qui réussit
+    taper(tir.c); o.missions = $('#fiche').querySelectorAll('[data-mission]').length === 5 && propre(F()) && doigt('#fiche [data-mission], #fiche [data-essais]'); const vite = $('#espace').textContent; $('#fiche [data-essais="1"]').click(); o.essais = $('#espace').textContent !== vite && $('#fiche [data-essais="1"]').classList.contains('on'); let av = j.tresor; $('#fiche [data-mission="meteo"]').click(); o.prepare = j.tresor === av - S.coutMission('meteo', true) && /départ dans 5 mois/.test(F()); j.espace.mission.mois = 1; j.espace.mission.risque = 0;
+    // le 1er janvier : la fusée part, la page de l'année s'ouvre, se ferme et se rouvre
+    j.debutAn = JSON.parse(JSON.stringify({ mois: 0, pop: 3000, bonheur: 50, tresor: 20000, taux: j.taux, budget: j.budget, stade: j.stade, lois: j.lois, techs: j.techs, especes: [], trains: 0, suites: [], pietonnes: [], merveilles: [], quartiers: [{ type: 'centre', c: c0, niveau: 1, etat: 'actif' }] })); window.cites.moisSuivant();
+    const b = hexa.grid.cells[tir.c].building; o.decolle = S.enOrbite(m, j, 'meteo') && b.envol != null && b.rate === false; o.page = !!$('#annee') && /L’année 2030/.test($('#annee').textContent) && /Votre meilleure décision/.test($('#annee').textContent) && $('#annee').querySelectorAll('.photos img').length > 0 && propre($('#annee').textContent); o.doigtPage = doigt('#annee p button'); const r = $('#annee').getBoundingClientRect(); o.dedans = r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+    $('#anneeSeule').click(); $('#annee [data-annee-fermer]').click(); o.ferme = !$('#annee') && localStorage.getItem('web_cites:journal') === 'non'; ong('ville'); $('#contenu [data-annee]').click(); o.rouvre = !!$('#annee'); $('#anneeSeule').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); o.echap = !$('#annee');
+    // la sécheresse : ce qui manque, qui se prive, les champs jaunis
+    j.secheresse = m.mois + 3; S.calculer(m, j); ong('besoins'); o.seche = !!$('#secheresse') && $('#secheresse').querySelectorAll('[data-restreindre]').length === 3 && propre(T()); o.doigtEau = doigt('#contenu [data-restreindre]'); av = j.bilan.eau.solde; const rend = S.eauRendue(j, 'champs'); $('#contenu [data-restreindre="champs"]').click(); o.prive = j.restrictions[0] === 'champs' && rend > 0 && Math.abs(j.bilan.eau.solde - av - rend) <= 1 && hexa.grid.cells[champ.c].building.sec === true && $('#contenu [data-restreindre="champs"]').getAttribute('aria-pressed') === 'true'; o.pastille = !!$('#pAlertes [data-onglet-eau]') === (j.bilan.eau.solde < 0); $('#contenu [data-restreindre="champs"]').click(); o.arrose = !j.restrictions && !hexa.grid.cells[champ.c].building.sec; $('#contenu [data-restreindre="piscines"]').click(); o.piscines = hexa.grid.cells[parc.c].building.sec === true;
+    ong('ville'); $('#contenu [data-annee]').click(); return o;
+  });
+  await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/annee.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `cinq nouveautés : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

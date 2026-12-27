@@ -26,6 +26,7 @@ import { Pollution } from './Pollution.js';
 import { Ferries } from './Ferries.js';
 import { Relais } from './Relais.js';
 import { Nocturne } from './Nocturne.js';
+import { Ambiances } from './Ambiances.js';
 import { Littoral } from './Littoral.js';
 import { Especes } from './Especes.js';
 import { Militaire } from './Militaire.js';
@@ -64,6 +65,7 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.ferries = e.add(new Ferries(e));
   e.relais = new Relais(e); // (rien à animer)
   e.nocturne = e.add(new Nocturne(e)); // (les quartiers ouverts la nuit)
+  e.ambiances = e.add(new Ambiances(e)); // (le caractère des quartiers : fresques, fanions, filets…)
   e.especes = e.add(new Especes(e)); // (les animaux revenus)
   e.littoral = e.add(new Littoral(e)); // (quartiers inondés ou surélevés, plages et régate de l'été)
   e.militaire = e.add(new Militaire(e)); // (mode militaire : rien tant que le jeu n'appelle pas e.militaire.set)
@@ -112,6 +114,8 @@ export class Ville {
   eteindre(cases) {
     const S = new Set(cases), { buildings: B, lights, modeles } = this.e; for (const it of B.items.values()) { const x = S.has(it.cell.i); if (!!it.eteint === x) continue; it.eteint = x; B.dirty.add(it.type); modeles?.eteindre(it.cell); if (lights) lights.dirty = true; }
   }
+  /** L'eau manque dans les quartiers de ces cases (indices) : cultures jaunies, bassins à sec. */
+  assecher(cases) { const S = new Set(cases); for (const it of this.e.buildings.items.values()) { const x = S.has(it.cell.i); if (!!it.sec !== x) { it.sec = x; this.e.modeles?.eteindre(it.cell); } } }
   /** Change l'état du quartier (il « pousse » de nouveau). */
   etat(cell, etat) { return this.e.quartiersVie.etat(cell, etat); }
   /** Met le quartier au niveau 1, 2 ou 3. */
