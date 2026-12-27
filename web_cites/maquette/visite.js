@@ -78,8 +78,8 @@ const auxEtudiants = () => { onglet('habitants'); $('#etudiants')?.scrollIntoVie
 let defaire = null; const ranger = () => { const f = defaire; defaire = null; f?.(); };
 /** Joue f sur la ville d'origine : ce que la scène d'avant avait changé est d'abord remis. */
 function scene(f) {
-  ranger(); const Q = j.quartiers.map(q => [q, { ...q, specs: [...q.specs] }]), mois = m.mois, climat = { ...m.climat };
-  defaire = () => agir(() => { for (const [q, avant] of Q) { for (const k in q) delete q[k]; Object.assign(q, avant); } m.mois = mois; m.climat = climat; S.changer(m); S.calculer(m, j); return ''; });
+  ranger(); const Q = j.quartiers.map(q => [q, { ...q, specs: [...q.specs] }]), mois = m.mois, climat = { ...m.climat }, { tresor, humeurs } = j;
+  defaire = () => agir(() => { for (const [q, avant] of Q) { for (const k in q) delete q[k]; Object.assign(q, avant); } m.mois = mois; m.climat = climat; j.tresor = tresor; j.humeurs = humeurs && [...humeurs]; S.changer(m); S.calculer(m, j); return ''; });
   agir(() => { f(); S.changer(m); S.calculer(m, j); return ''; });
 }
 let vue = ''; // (le bouton choisi dans la scène)
