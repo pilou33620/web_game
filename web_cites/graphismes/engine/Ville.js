@@ -119,6 +119,8 @@ export class Ville {
   }
   /** Élargit (oui) la route de la case en avenue, ou la rend simple rue (style de routes 'avenues'). */
   avenue(cell, oui = true) { if (!!cell.avenue !== oui) { cell.avenue = oui; this.routes = true; } }
+  /** Rend (oui) la rue de la case aux passants, ou aux voitures (style de routes 'avenues'). */
+  pietonne(cell, oui = true) { if (!!cell.pieton !== oui) { cell.pieton = oui; this.routes = true; } }
   defricher(cell) { const V = this.e.vegetation; if (V.items.some(it => it.cell === cell)) { V.clearCell(cell); this.arbres = true; } }
 
   /** Refait le feuillage et les routes changés par les poses (sinon fait à l'image suivante). */

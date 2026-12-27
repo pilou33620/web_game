@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Les routes en style 'avenues' (Roads.setStyle), dessinées d'après la maquette voies.html, pour n'importe quel réseau :
 //  - une case où passe un tram : une avenue, le tram au milieu sur sa pelouse (deux voies) ; une case élargie par le jeu (cell.avenue) : la même, un terre-plein planté d'arbres au milieu ; sinon une rue plus étroite ;
+//  - une rue piétonne (cell.pieton) : des pavés d'un bord à l'autre, des terrasses, des arbres et une fontaine au bout ; pas de voiture ;
 //  - virages en courbe, ronds-points aux carrefours, placette au bout d'une route, une rue vers chaque quartier voisin ;
 //  - marches du terrain en rampe, ponts sur les fleuves ;
 //  - la route et le train sur les mêmes cases : chacun de son côté ; s'ils se croisent, un passage à niveau (Passages : feux, barrières).
@@ -13,13 +14,14 @@ import { Geo, STYLE } from './models.js';
 import { quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { routeLiee } from './hex.js';
 import { SAISON, compacter, surfaceMaterial } from './shared.js';
+import { makeRng } from './noise.js';
 
 const R3 = Math.sqrt(3) / 2, SIX = Math.PI / 3;
 export const TRAM = 0.028; // (l'écart des deux voies du tram à l'axe)
-const PLAT = 0.058, VOIE = 0.042, BORD = 0.006, TROT = 0.032, DEMI = PLAT + BORD + VOIE, ETROIT = 0.044, ROND = 0.27, PLACE = 0.12, PONT = 0.075; // (la case a un rayon de 1)
+const PLAT = 0.058, VOIE = 0.042, BORD = 0.006, TROT = 0.032, DEMI = PLAT + BORD + VOIE, ETROIT = 0.044, ROND = 0.27, PLACE = 0.12, PONT = 0.075, FLANE = 0.15; // (FLANE : la demi-largeur d'une rue piétonne)  (la case a un rayon de 1)
 const Y1 = 0.014, Y0 = Y1 - 0.0025, Y2 = Y1 + 0.0045; // la chaussée (celle des raccords des quartiers), le trottoir dessous, la pelouse du tram
 export const YTRAM = Y2 + 0.002 - 0.0081; // (la hauteur de la voie du tram, telle que ses rails, Rails.dessiner, affleurent la pelouse)
-const CHAUSSEE = 0x807b76, TROTTOIR = 0xe9e4d8, LIGNE = 0xf2c84a, BLANC = 0xf4f2ea, PELOUSE = [0x8f9a62, 0x84bd4c, 0x7cb04a, 0x97a04a] /* hiver, printemps, été, automne */, PAVE = 0xc9bba4, RAIL = 0xd8dce4, FEUILLES = [0x9a8a5a, 0x7ab84e, 0x5f9e3a, 0xd08a3a], ROUGE = 0xd8433a, SOMBRE = 0x4a4654, PIERRE = 0xd5cbb8, BOIS = 0x8a5e3c;
+const CHAUSSEE = 0x807b76, TROTTOIR = 0xe9e4d8, LIGNE = 0xf2c84a, BLANC = 0xf4f2ea, PELOUSE = [0x8f9a62, 0x84bd4c, 0x7cb04a, 0x97a04a] /* hiver, printemps, été, automne */, PAVE = 0xc9bba4, DALLE = 0xe6d8c0, RAIL = 0xd8dce4, FEUILLES = [0x9a8a5a, 0x7ab84e, 0x5f9e3a, 0xd08a3a], ROUGE = 0xd8433a, SOMBRE = 0x4a4654, PIERRE = 0xd5cbb8, BOIS = 0x8a5e3c;
 
 const long = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => a + (b - a) * t, doux = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const n6 = (k) => [Math.cos(k * SIX), Math.sin(k * SIX)], lien = (a, b) => (a.i < b.i ? a.i + '-' + b.i : b.i + '-' + a.i), cote = (c, v) => c.n.indexOf(v);
@@ -79,9 +81,12 @@ export function tracerAvenues(roads) {
       for (const k of M) if (!L.includes(k)) S.sorties.set(k, ajouter(rejoindre(S, k, ETROIT), ETROIT, TROT * 0.6, false, k));
     }
     for (const k of Q) if (!T.includes(k)) S.sorties.set(k, Object.assign(ajouter(rejoindre(S, k, W), W, K, false, k), { rue: true }));
+    if (c.pieton) for (const o of S.tronçons) if (!o.tram) { // (elle s'élargit loin des bords, sauf vers une autre rue piétonne)
+      const L = polyligne(o.P).L, ouvert = (k) => k != null && !!c.n[k]?.pieton, [a, b] = o === S.main ? S.axe : [o.k, null]; let s = 0; o.pieton = true; o.P.forEach((p, i) => { if (i) s += long(o.P[i - 1], p); p[4] = o.rue ? 0 : Math.min(ouvert(a) ? 1 : doux((s - 0.04) / 0.26), b == null || ouvert(b) ? 1 : doux((L - s - 0.04) / 0.26)); });
+    }
     // ce que lisent le décor, la banlieue et les ruelles (Roads.decorer, Liaisons) : les axes, et la place prise de chaque côté
-    for (const o of S.tronçons) { S.pieces.push(o.P.map(p => [p[0], p[1]])); S.demis.push(o.demi + o.trot); }
-    if (S.rond) { const { r, l } = S.rond; S.pieces.push(Array.from({ length: 17 }, (_, i) => [c.x + Math.cos(i * Math.PI / 8) * r, c.z + Math.sin(i * Math.PI / 8) * r])); S.demis.push(l / 2 + TROT); if (r < 0.2) { S.pieces.push([[c.x - r, c.z], [c.x + r, c.z]]); S.demis.push(r); } }
+    for (const o of S.tronçons) { S.pieces.push(o.P.map(p => [p[0], p[1]])); S.demis.push(o.pieton && !o.rue ? FLANE : o.demi + o.trot); }
+    if (S.rond) { const { r, l } = S.rond; S.pieces.push(Array.from({ length: 17 }, (_, i) => [c.x + Math.cos(i * Math.PI / 8) * r, c.z + Math.sin(i * Math.PI / 8) * r])); S.demis.push(l / 2 + (c.pieton ? 0.1 : TROT)); if (r < 0.2) { S.pieces.push([[c.x - r, c.z], [c.x + r, c.z]]); S.demis.push(r); } }
     S.large = Math.max(...S.demis); S.pl = polyligne(S.main?.P || S.pieces[0]); for (const k of [...M, ...Q]) S.att.set(k, {}); traces.set(c, S);
   }
   /** Une rue du bord k jusqu'à la route la plus proche, qu'elle rejoint d'équerre (ou jusqu'à l'anneau du rond-point). */
@@ -135,8 +140,9 @@ export function tracerAvenues(roads) {
     const pont = fleuve(c), ici = (x, z) => S.niveaux.every(N => Math.hypot(N.x - x, N.z - z) > N.d + 0.02);
     sol = e.terrain?.tops?.has(c) ? e.terrain.dessus(c) : null;
     for (const o of S.tronçons) {
+      if (o.pieton) { paver(c, S, o, ici); continue; }
       const { P, demi, trot } = o, D = (f) => mix(W, demi, f), l = o.tram ? D : demi, t = o.tram ? (f) => mix(W + K, demi + trot, f) : demi + trot, moins = (g) => (g.call ? (f) => -g(f) : -g);
-      porter(c, P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, CHAUSSEE);
+      porter(c, P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, c.pieton ? DALLE : CHAUSSEE);
       if (o.tram) {
         const g = (x) => (f) => Math.max(0, mix(-0.02, x, f)); bande(P, moins(g(PLAT + BORD)), g(PLAT + BORD), Y2 - 0.0006, TROTTOIR); bande(P, moins(g(PLAT)), g(PLAT), Y2, pont ? PAVE : HERBE);
         if (!S.tram.length && !pont) semer(P, 0.17, (x, z, tx, tz, y, f) => { if (f < 0.95 || !ici(x, z)) return; geo.cyl(0.0045, 0.006, 0.05, 5, 0x7a5236, { x, y: y + Y2, z }); geo.ball(0.036, FEUILLE, { x, y: y + Y2 + 0.07, z }); }); // (pas de tram : des arbres au milieu)
@@ -147,7 +153,7 @@ export function tracerAvenues(roads) {
         roads.lamps.push({ x: a, z: b, y: y + Y0, ry: Math.atan2(tz * s, -tx * s), r: 0.2, k: 0.5 }); // (r, k : une lumière plus petite, ils sont nombreux)
       }, s > 0 ? 0.16 : 0.44);
     }
-    if (S.rond) { // l'anneau, son trottoir, l'îlot planté ; le tram au travers
+    if (S.rond && c.pieton && !S.rond.tram) placette(c, S); else if (S.rond) { // l'anneau, son trottoir, l'îlot planté ; le tram au travers
       const { r, l, tram } = S.rond, y = haut(c), e0 = r + l / 2, i0 = r - l / 2, d = (R, h, col) => geo.cyl(R, R, h, 28, col, { x: c.x, y, z: c.z });
       d(e0 + TROT * (tram ? 1 : 0.6), Y0 + 0.0004, TROTTOIR); d(e0, Y1 + 0.0005, CHAUSSEE); d(i0, Y2 - 0.0005, TROTTOIR); d(i0 - 0.008, Y2, HERBE);
       const voies = tram ? S.tram.flatMap((a, i) => S.tram.slice(i + 1).map(b => axeTram(c, a, b))) : []; for (const P of voies) bande(P.filter(p => Math.hypot(p[0] - c.x, p[1] - c.z) < e0), -PLAT, PLAT, Y2 + 0.0005, PAVE);
@@ -155,6 +161,30 @@ export function tracerAvenues(roads) {
       if (i0 >= 0.04 && !S.tram.length) { const g = tram ? 1.8 : 1; geo.cyl(0.005 * g, 0.008 * g, 0.05 * g, 5, 0x7a5236, { x: c.x, y: y + Y2, z: c.z }); geo.ball(0.04 * g, 0x6aa548, { x: c.x, y: y + Y2 + 0.075 * g, z: c.z }); }
     }
     if (S.main?.tram && S.tram.length && !pont) station(S);
+  }
+  /** Une rue piétonne : ses dalles, un filet clair, puis le long des façades des arbres en pot, des terrasses, des bancs et des lampadaires. */
+  function paver(c, S, o, ici) {
+    const { P } = o, rng = makeRng('pietonne:' + c.i + ':' + (o.k ?? '')), L = (f) => mix(o.demi + o.trot, FLANE, f), l = (x) => (f) => L(f) - x, m = (g) => (f) => -g(f);
+    porter(c, P, L, false, []); bande(P, m(L), L, o.rue ? Y1 - 0.0008 : Y1, PAVE); bande(P, m(l(0.008)), l(0.008), Y1 + (o.rue ? 0 : 0.0006), DALLE); if (o.rue) return;
+    semer(P, 0.1, (x, z, tx, tz, y, f) => bande([[x - tx * 0.004, z - tz * 0.004, y, 0, f], [x + tx * 0.004, z + tz * 0.004, y, 0, f]], m(l(0.008)), l(0.008), Y1 + 0.001, PAVE)); // (un rang de pavés plus foncés)
+    for (const s of [-1, 1]) { let i = s > 0 ? 0 : 2; semer(P, 0.092, (x, z, tx, tz, y, f) => {
+      const w = s * (L(f) - 0.036), a = x - tz * w, b = z + tx * w; i++; if (f < 0.55 || !ici(a, b) || S.tronçons.some(q => q !== o && q.P.some(p => Math.hypot(p[0] - a, p[1] - b) < q.demi + 0.05))) return; const h = y + Y1 + 0.001;
+      if (i % 4 === 1) { geo.cyl(0.013, 0.01, 0.014, 6, PIERRE, { x: a, y: h, z: b }); geo.cyl(0.004, 0.005, 0.045, 5, 0x7a5236, { x: a, y: h + 0.01, z: b }); geo.ball(0.034, FEUILLE, { x: a, y: h + 0.075, z: b }); }
+      else if (i % 4 === 3) { roads.lamps.push({ x: a, z: b, y: y + Y0, ry: Math.atan2(tz * s, -tx * s), r: 0.2, k: 0.6 }); geo.box(0.05, 0.006, 0.014, BOIS, { x: a + tx * 0.04, y: h + 0.009, z: b + tz * 0.04, ry: Math.atan2(-tz, tx) }); }
+      else terrasse(S, rng, a, b, h, Math.atan2(-tz, tx));
+    }, 0.05 + (s > 0 ? 0 : 0.03)); }
+  }
+  /** Un parasol, sa table et ses deux chaises ; quelqu'un peut s'y asseoir (S.assis : [x, z, y, angle]). */
+  function terrasse(S, rng, x, z, y, ry) {
+    const t = rng.pick([0xd8433a, 0xf4f2ea, 0x3f8f6a, 0xf2b84a, 0x3a78b8]), u = [Math.cos(ry), -Math.sin(ry)];
+    geo.cyl(0.0014, 0.0014, 0.05, 5, SOMBRE, { x, y, z }); geo.cone(0.03, 0.012, 8, t, { x, y: y + 0.044, z }); geo.cyl(0.009, 0.009, 0.0015, 8, BLANC, { x, y: y + 0.014, z });
+    for (const s of [-1, 1]) { const a = x + u[0] * s * 0.019, b = z + u[1] * s * 0.019; geo.box(0.007, 0.0085, 0.007, BOIS, { x: a, y, z: b, ry }); geo.box(0.0015, 0.018, 0.007, BOIS, { x: a + u[0] * s * 0.004, y, z: b + u[1] * s * 0.004, ry }); (S.assis ||= []).push([a, b, y, Math.atan2(-u[0] * s, -u[1] * s)]); }
+  }
+  /** Le bout d'une rue piétonne : une placette pavée, sa fontaine, des arbres et des terrasses autour. */
+  function placette(c, S) {
+    const rng = makeRng('placette:' + c.i), y = haut(c), R = S.rond.r + S.rond.l / 2 + 0.1, d = (r, h, col, y0 = y) => geo.cyl(r, r, h, 28, col, { x: c.x, y: y0, z: c.z });
+    d(R, Y1 + 0.0002, PAVE); d(R - 0.008, Y1 + 0.0008, DALLE); d(R * 0.62, Y1 + 0.0013, PAVE); d(R * 0.6, Y1 + 0.0018, DALLE); d(0.055, 0.012, PIERRE, y + Y1); d(0.047, 0.0128, 0x5fb4d8, y + Y1); d(0.012, 0.03, PIERRE, y + Y1); d(0.022, 0.003, PIERRE, y + Y1 + 0.03); d(0.018, 0.0036, 0x5fb4d8, y + Y1 + 0.03);
+    for (let i = 0; i < 10; i++) { const a = (i + 0.5) / 10 * 6.283, x = c.x + Math.cos(a) * (R - 0.04), z = c.z + Math.sin(a) * (R - 0.04), h = y + Y1 + 0.001; if (S.tronçons.some(o => o.P.some(p => Math.hypot(p[0] - x, p[1] - z) < o.demi + 0.045))) continue; if (i % 2) { geo.cyl(0.004, 0.005, 0.05, 5, 0x7a5236, { x, y: h, z }); geo.ball(0.037, FEUILLE, { x, y: h + 0.07, z }); } else terrasse(S, rng, x, z, h, a + 1.57); }
   }
   /** L'axe du tram dans la case c, de l'arête a à l'arête b (au travers du rond-point). */
   function axeTram(c, a, b) {
@@ -202,13 +232,14 @@ export function trottoirs(roads) {
   for (const [c0, S0] of roads.traces) if (S0.main) for (const s of [-1, 1]) {
     const P = []; let c = c0, S = S0, a = S0.axe[0], b = S0.axe[1];
     for (let n = 0; n < 3; n++) {
-      const o = S.main, axe = decale(S.axe[0] === a ? o.P : retour(o.P), o.tram ? (f) => s * mix(W + K * 0.5, o.demi + o.trot * 0.45, f) : s * (o.demi + o.trot * 0.5)); let fini = false;
+      const o = S.main, axe = decale(S.axe[0] === a ? o.P : retour(o.P), o.tram ? (f) => s * mix(W + K * 0.5, o.demi + o.trot * 0.45, f) : o.pieton ? s * 0.035 : s * (o.demi + o.trot * 0.5)); let fini = false;
       for (let i = 0; i < axe.length; i += i + 3 < axe.length || i === axe.length - 1 ? 3 : axe.length - 1 - i) { const p = axe[i]; if ((o.tram && p[4] < 0.5) || S.niveaux.some(N => Math.hypot(N.x - p[0], N.z - p[1]) < N.d + 0.05)) { if (P.length > 2) { fini = true; break; } P.length = 0; continue; } P.push([p[0], p[1], p[2] + Y0 + 0.001]); }
       const v = c.n[b], T = v?.road && roads.traces.get(v), k = T ? v.n.indexOf(c) : -1; if (fini || !T?.main || !T.axe.includes(k) || T.main.tram !== o.tram) break;
       c = v; S = T; a = k; b = T.axe[0] === k ? T.axe[1] : T.axe[0];
     }
-    if (P.length > 2) out.push({ c: c0, tram: S0.main.tram, P });
+    if (P.length > 2) out.push({ c: c0, tram: S0.main.tram, pieton: c0.pieton, P });
   }
+  for (const [c, S] of roads.traces) if (c.pieton && S.rond && !S.rond.tram) for (const r of [0.09, 0.15]) out.push({ c, pieton: true, P: Array.from({ length: 13 }, (_, i) => [c.x + Math.cos(i * SIX / 2) * r, c.z + Math.sin(i * SIX / 2) * r, haut0(S) + Y1 + 0.002]) }); // (autour de la fontaine)
   return out;
 }
 

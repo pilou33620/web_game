@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en sept chapitres.
+//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en neuf chapitres.
 //  « Jouer librement » rend la palette ; « 🎬 Visite », dans la barre, ramène ici. Construite par construire.mjs.
 // ─────────────────────────────────────────────────────────────
 import './avant.js';
@@ -54,6 +54,10 @@ function fete(type, c, d, tour = 0) {
 
 // ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
 const CHAPITRES = [
+  ['🚶 Rues piétonnes', 'Une rue du centre sans voitures : pavés, terrasses, arbres et passants. Les commerces voisins vendent plus ; les voitures passent plus loin.', () => { basculer('sans-cote', true); voir(j.pietonnes[0], 5, 0.85); },
+    () => [...j.pietonnes.map((c, k) => [`Rue ${k + 1}`, () => voir(c, 5, 0.85)]), ['En faire une autre', () => { onglet('transports'); if ($('[data-tr-pietonne].on') == null) $('[data-tr-pietonne]').click(); $('[data-tr-pietonne]').scrollIntoView({ block: 'center' }); }]]],
+  ['👪 Habitants', 'Dans le panneau : les âges, le prix des logements, la délinquance, et ce que les quartiers se fournissent entre eux.', () => { onglet('habitants'); voir(quartier('residentiel').c, 9); },
+    () => [['Loyers', 'loyers'], ['Délinquance', 'delits']].map(([nom, k]) => [`Carte : ${nom.toLowerCase()}`, () => { const oui = window.cites.calque === k; basculerCalque(oui ? '' : k); if (!oui) voir(j.quartiers[0].c, 26); }, window.cites.calque === k])],
   ['🏛️ Merveilles', 'Six chantiers géants. Choisis-en une, puis regarde-la monter étape par étape.', () => { basculer('sans-cote', true); voir(laMerveille().c, 7); },
     () => [...Object.entries(MERVEILLES).map(([k, nom]) => [`${nom} <small>${m.iles.find(i => i.quartiers.some(q => q.type === k)).nom}</small>`, () => { if (laMerveille().etape) etape(5); merveille = k; voir(laMerveille().c, 7); }, k === merveille]),
       'Le chantier, étape', ...[1, 2, 3, 4].map(n => [n, () => etape(n), laMerveille().etape === n]), ['Finie', () => etape(5), !laMerveille().etape]]],

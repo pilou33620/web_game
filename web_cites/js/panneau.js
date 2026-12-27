@@ -15,6 +15,7 @@ import { transports } from './transports.js'; // transports
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 import { courbes, grandCarte } from './idees.js';
 import { carteEtape } from './etapes.js';
+import { habitants } from './habitants.js';
 
 let courbesVues = false; // idees (spectateur : les courbes dépliées)
 let onglet = 'ville', avantReglage = null; // (avantReglage : l'instantané d'avant un réglage au curseur (impôts, budgets), empilé quand on le lâche)
@@ -22,15 +23,15 @@ let onglet = 'ville', avantReglage = null; // (avantReglage : l'instantané d'av
 function montrerOnglet(o) { onglet = o; basculer('sans-cote', false); majCote(); }
 const oublierReglage = () => { avantReglage = null; };
 // ── Le panneau de droite ─────────────────────────────────────
-const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', budget: '💶 Budget', transports: '🚋 Transports', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique', armee: '⚔️ Armée' }; // (Armée : en mode militaire)
+const ONGLETS = { besoins: '🧭 Besoins', ville: '🏙️ Ville', habitants: '👪 Habitants', budget: '💶 Budget', transports: '🚋 Transports', commerce: '🤝 Commerce', recherche: '🔬 Recherche', archipel: '🗺️ Archipel', objectifs: '🎯 Objectifs', journal: '📰 Journal', politique: '🏛️ Politique', armee: '⚔️ Armée' }; // (Armée : en mode militaire)
 ONGLETS.courbes = '📈 Courbes'; // idees
 ONGLETS.secours = '🚨 Secours';
 $('#onglets').innerHTML = Object.entries(ONGLETS).map(([k, n]) => `<button data-onglet="${k}">${n}</button>`).join('');
 $('#onglets').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { onglet = b.dataset.onglet; majCote(); } };
 function majCote() {
   for (const b of document.querySelectorAll('#onglets button')) b.classList.toggle('on', b.dataset.onglet === onglet);
-  if (onglet === 'armee' && !m.militaire) onglet = 'ville';
-  const f = !j ? spectateur : onglet === 'courbes' ? courbes : { besoins, ville, budget, commerce, recherche, archipel, objectifs, journal, politique, armee, secours, transports }[onglet];
+  if ((onglet === 'armee' && !m.militaire) || (onglet === 'habitants' && !m.vie)) onglet = 'ville';
+  const f = !j ? spectateur : onglet === 'courbes' ? courbes : { besoins, ville, habitants, budget, commerce, recherche, archipel, objectifs, journal, politique, armee, secours, transports }[onglet];
   const el = $('#contenu'), haut = el.scrollTop, actif = document.activeElement?.id; el.innerHTML = f(); el.scrollTop = haut; if (actif && $('#' + actif)) $('#' + actif).focus();
 }
 // Le panneau n'est pas reconstruit sous les doigts (le mois qui passe, la visite) : pendant une saisie, il attend que le focus quitte le panneau.
@@ -263,6 +264,7 @@ function aFaire() {
     ['malVue', !!j.malVue, 'Vos émissions de CO₂ indignent l’archipel : énergies propres, pôle de transports, moins d’industrie lourde.'],
     ['bonheur', j.bonheur < 45, 'Les habitants sont mécontents : parcs et loisirs, impôts plus doux, moins de nuisances près des logements.'],
     ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port, des routes, ou des arrêts de bus et de tram (fiche d’un quartier).'],
+    ...S.alertesVie(j).map(([k, txt]) => [k, true, txt]),
   ];
 }
 // ── Le panneau Politique : lois, opinion, élections (graphismes/ville/politique.js) ─

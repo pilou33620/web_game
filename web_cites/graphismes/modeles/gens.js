@@ -164,8 +164,9 @@ export function creerGens(e, monde) {
   /** Les passants d'une case de route : sur ses trottoirs, d'une case à l'autre, et sur les quais de sa station de tram. */
   function peuplerRue({ it, rue }) {
     const rng = makeRng('rue' + it.cell.i), gens = [], pose = poseur(gens, rng);
-    for (const { P, tram } of rue.chemins) { const tr = tracer(P), n = Math.min(tram ? 14 : 6, Math.ceil(tr.L * (tram ? 5 : 2.4))); for (let k = 0; k < n; k++) { const r = rng.pick([PROMENEUR, PROMENEUR, CHALAND, VOYAGEUR, COSTUME, COUREUR]); pose(r, { trajet: tr, serre: true, ph: rng() * 400 }); } }
+    for (const { P, tram, pieton } of rue.chemins) { const tr = tracer(P), n = Math.min(pieton ? 18 : tram ? 14 : 6, Math.ceil(tr.L * (pieton ? 9 : tram ? 5 : 2.4))); for (let k = 0; k < n; k++) { const r = rng.pick([PROMENEUR, PROMENEUR, CHALAND, VOYAGEUR, COSTUME, COUREUR]); pose(r, { trajet: tr, serre: true, ph: rng() * 400 }); } }
     for (const [x, z, y, a] of rue.quais || []) if (rng() < 0.6) pose(rng() < 0.7 ? ATTEND : VOISINS, { x, z, y, a: a + (rng() - 0.5) * 0.7 });
+    for (const [x, z, y, a] of rue.assis || []) if (rng() < 0.6) pose(ASSIS, { x, z, y: y + 0.004, a });
     return { gens, engins: [] };
   }
   const poseur = (gens, rng) => (r, o) => gens.push({ r, quand: r.quand, g: GESTES[r.geste], taille: TAILLE * (r.taille || 1) * (0.94 + rng() * 0.12), haut: rng.pick(r.haut), bas: rng.pick(r.bas), chef: rng.pick(r.chef), tenue: r.tenue | (!(r.tenue & (T_CASQUE | T_CAISSE | T_OUTIL)) && ['marche', 'parle', 'garde'].includes(r.geste) && rng() < 0.8 ? T_PARAPLUIE : 0), ph: rng() * 60, v: 0.034 * (r.vite || 1) * (0.85 + rng() * 0.3), seuil: rng(), ...o });
@@ -217,7 +218,7 @@ export function creerGens(e, monde) {
     /** Les quartiers posés, et les routes (en style 'avenues' : des passants sur leurs trottoirs). */
     suivre(l, roads) {
       liste = l.map(q => ({ ...q, cle: `${q.it.cell.i}:${q.it.type}:${q.it.variant}:${q.it.rot}` }));
-      if (roads?.style === 'avenues') { if (dessin !== roads.traces) { dessin = roads.traces; version++; } const R = new Map(); for (const x of trottoirs(roads)) (R.get(x.c) || R.set(x.c, { chemins: [], quais: roads.traces.get(x.c).quais }).get(x.c)).chemins.push(x); for (const [cell, rue] of R) liste.push({ it: { cell, type: 'rue', variant: 1, rot: 0 }, rue, cle: `rue:${cell.i}:${version}` }); }
+      if (roads?.style === 'avenues') { if (dessin !== roads.traces) { dessin = roads.traces; version++; } const R = new Map(); for (const x of trottoirs(roads)) (R.get(x.c) || R.set(x.c, { chemins: [], quais: roads.traces.get(x.c).quais, assis: roads.traces.get(x.c).assis }).get(x.c)).chemins.push(x); for (const [cell, rue] of R) liste.push({ it: { cell, type: 'rue', variant: 1, rot: 0 }, rue, cle: `rue:${cell.i}:${version}` }); }
       const garde = new Set(liste.map(q => q.cle)); for (const k of villages.keys()) if (!garde.has(k)) villages.delete(k); sale = true; },
     update(dt, t) {
       if (attente > 0) attente--; const loin = e.rig?.dist > PRES * 1.3; foule.visible = parc.visible = !loin; if (loin) return;

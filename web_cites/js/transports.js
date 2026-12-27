@@ -62,6 +62,7 @@ function transports() {
   ${L.map(ligne).join('')}
   <h3>🚚 L’heure des camions</h3>${choix('tr-camions', Object.entries(S.CAMIONS).map(([k, x]) => [k, x.nom]), T.camions, 'L’heure des camions')}<small>${S.CAMIONS[T.camions].desc}</small>
   <h3>↔️ Avenues${S.avenues(j).length ? ` (${S.avenues(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue bouchée devient une avenue : ${fmt(S.AVENUE.cout)} € la case, +${fmt(S.AVENUE.transport)} de capacité, ${S.AVENUE.entretien} €/mois de plus et du bruit pour ses voisins.</small><button data-tr-avenue class="${outil.mode === 'avenue' ? 'on' : ''}">${outil.mode === 'avenue' ? 'Touchez une rue' : '↔️ Élargir'}</button></div>
+  <h3>🚶 Rues piétonnes${S.pietonnes(j).length ? ` (${S.pietonnes(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue à côté du centre, de commerces ou de loisirs, rendue aux passants : ${fmt(S.PIETONNE.cout)} €, +${Math.round(S.PIETONNE.ventes * 100)} % de recettes pour les commerces voisins, du calme et des visiteurs ; plus de voitures un peu plus loin.</small><button data-tr-pietonne class="${outil.mode === 'pietonne' ? 'on' : ''}">${outil.mode === 'pietonne' ? 'Touchez une rue…' : '🚶 Choisir une rue'}</button></div>
   <h3>${S.RELAIS.icone} Parkings relais</h3><small>On laisse sa voiture à la gare ou au pôle de transports : +${fmt(S.RELAIS.transport)} de capacité par niveau (la moitié si aucune ligne n’y passe) et moins de trafic à 2 cases.</small>
   ${places.map(q => { const r = S.peutRelais(j, q.c); return `<div class="carte ligne"><span>${esc(nomQuartier(q.c))}${q.relais ? `<br><small class="bon">parking ouvert · ${S.RELAIS.entretien} €/mois</small>` : ''}</span>${q.relais ? '' : `<button data-tr-relais="${q.c}" ${r ? `disabled title="${esc(r)}"` : ''}>🅿️ ${fmt(S.RELAIS.cout)} €</button>`}</div>`; }).join('') || '<p><small>Il vous faut une gare ou un pôle de transports en service.</small></p>'}`;
 }
@@ -76,6 +77,10 @@ function ficheRelais(q) {
 const ficheAvenue = (c) => { if (j.avenues.includes(c)) return '<p>↔️ <b>Avenue</b> <small>(deux fois plus fluide, plus bruyante)</small></p>'; const r = S.peutElargir(m, j, c); return `<div class="ligne" style="margin-top:8px"><small>${r ? esc(r) : `+${fmt(S.AVENUE.transport)} de capacité, plus de bruit`}</small><button data-tr-elargir="${c}" ${r ? 'disabled' : ''}>↔️ Élargir en avenue (${fmt(S.coutAvenue(m, c))} €)</button></div>`; };
 const elargir = (c) => agir(depense(() => S.elargir(m, j, c), 'Une rue élargie en avenue'), 'La rue devient une avenue');
 
+const pietonne = (c) => agir(depense(() => S.pietonniser(m, j, c), 'Une rue devient piétonne'), 'La rue devient piétonne');
+/** Rue piétonne, dans la fiche d'une route. */
+const fichePietonne = (c) => { if (j.pietonnes?.includes(c)) return `<div class="ligne" style="margin-top:8px"><span>🚶 <b>Rue piétonne</b><br><small>pavés, terrasses, passants ; les commerces voisins vendent plus</small></span><button data-tr-rouvrir="${c}">🚗 Rendre aux voitures</button></div>`; const r = S.peutPietonniser(m, j, c); return `<div class="ligne" style="margin-top:8px"><small>${r ? esc(r) : `+${Math.round(S.PIETONNE.ventes * 100)} % de recettes à côté, plus de voitures ici`}</small><button data-tr-pieton="${c}" ${r ? 'disabled' : ''}>🚶 Rue piétonne (${fmt(S.PIETONNE.cout)} €)</button></div>`; };
+
 function toucher(ev) {
   const d = ev.target.closest('button')?.dataset; if (!d) return;
   if (d.trLigne) { if (suivie === d.trLigne && suit) { suivie = null; suit = false; } else { suivre(d.trLigne); if (suit && innerWidth < 760) basculer('sans-cote', true); } majCote(); } // (petit écran : le panneau laisse voir la carte)
@@ -83,9 +88,12 @@ function toucher(ev) {
   else if (d.trBillet) agir(() => S.reglerBillet(m, j, d.trBillet), `Billet : ${S.BILLETS[d.trBillet].nom.toLowerCase()}`);
   else if (d.trCamions) agir(() => S.reglerCamions(m, j, d.trCamions), `Camions : ${S.CAMIONS[d.trCamions].nom.toLowerCase()}`);
   else if (d.trAvenue != null) { choisirOutil(outil.mode === 'avenue' ? 'inspecter' : 'avenue'); majCote(); }
+  else if (d.trPietonne != null) { choisirOutil(outil.mode === 'pietonne' ? 'inspecter' : 'pietonne'); majCote(); }
+  else if (d.trPieton) pietonne(Number(d.trPieton));
+  else if (d.trRouvrir) agir(() => S.rouvrir(m, j, Number(d.trRouvrir)), 'Les voitures reviennent');
   else if (d.trElargir) elargir(Number(d.trElargir));
   else if (d.trRelais) agir(depense(() => S.poserRelais(m, j, Number(d.trRelais)), 'Parking relais ouvert'), 'Parking relais ouvert');
   else if (d.trSans && confirm('Retirer le parking relais ? Il n’est pas remboursé.')) agir(() => S.retirerRelais(m, j, Number(d.trSans)));
 }
 for (const s of ['#contenu', '#fiche']) $(s).addEventListener('click', toucher);
-export { camionsVus, elargir, ficheAvenue, ficheRelais, installerSuivi, transports, vueFerry, vueLigne };
+export { nomQuartier, pietonne, camionsVus, elargir, ficheAvenue, fichePietonne, ficheRelais, installerSuivi, transports, vueFerry, vueLigne };

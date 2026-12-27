@@ -51,11 +51,12 @@ export function besoins(m, ile) {
     sante: ile.pop > seuil ? sans(q => (q.recu?.sante || 0) > 0) : 0, securite: ile.pop > seuil ? sans(q => (q.recu?.securite || 0) > 0) : 0,
     education: ile.pop > (cle === 'savante' ? 2000 : seuil) ? sans(q => q._eq?.campus) : 0,
   };
+  if (t.vie && ile.pop > seuil) { B.securite = Math.max(B.securite, b((t.vie.delits - 30) / 40)); B.sante = Math.max(B.sante, b(t.vie.sansSoin * 3)); } // (les vols, les aînés loin d'un hôpital)
   if (t.educ.sansGrand) B.education = Math.max(B.education, 0.6); // (des logements bloqués au niveau 2 : un campus ou un hôpital)
   const texte = {
     elec: `L’électricité est à ${pct(r.elec)}`, eau: `L’eau est à ${pct(r.eau)}`, dechets: `Les déchets sont traités à ${pct(r.dechets)}`, alimentation: `L’alimentation est à ${pct(r.alimentation)}`,
     logement: 'Les logements se remplissent', emplois: 'Des habitants cherchent du travail', bonheur: `Le bonheur est à ${Math.round(ile.bonheur)}`, transport: `Les routes sont saturées (${pct(t.congestion)})`,
-    egouts: 'Les égouts débordent', sante: `${pct(B.sante)} des logements sans soins`, securite: `${pct(B.securite)} des logements sans pompiers`, education: t.educ.sansGrand ? 'Des logements bloqués au niveau 2' : `${pct(B.education)} des logements sans campus`,
+    egouts: 'Les égouts débordent', sante: `${pct(B.sante)} des logements sans soins`, securite: t.vie?.delits > 30 ? `La délinquance est à ${Math.round(t.vie.delits)} / 100` : `${pct(B.securite)} des logements sans pompiers`, education: t.educ.sansGrand ? 'Des logements bloqués au niveau 2' : `${pct(B.education)} des logements sans campus`,
   };
   return { B, texte };
 }

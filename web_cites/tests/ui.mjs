@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -56,6 +56,34 @@ if (joue('etapes')) {
   o.nuit = await bouton('🌙') && await p.waitForFunction(() => Math.min(hexa.ambiance.hour, 24 - hexa.ambiance.hour) < 0.3).then(() => true, () => false);
   await p.evaluate(() => { const m = window.cites.monde; m.ciel = { cle: `${m.mois}|${m.meteo}`, parts: [['pluie', 1]] }; }); o.averse = await p.waitForFunction(() => hexa.weather.current === 'pluie' && document.querySelector('#meteoTxt').textContent === '🌧️').then(() => true, () => false);
   for (const [k, v] of Object.entries(o)) ok(v, `étapes : ${k} ${JSON.stringify(o)} ${await heure()}`);
+  await p.context().close();
+}
+
+// ── La vie des quartiers : l'onglet Habitants (âges, loyers, délinquance, filières), la fiche, les calques ; une rue piétonne tracée puis rendue aux voitures
+if (joue('habitants')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  await p.evaluate(() => {
+    const { S } = window.cites; document.querySelector('#aCatastrophes').value = 'aucune'; document.querySelector('#aEtapes').checked = false; document.querySelector('#choixIles button:nth-child(9)').click(); document.querySelector('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6;
+    const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), rue = vides.find(c => C[c].v.includes(c0)); S.poserRoute(m, j, rue); window.rue = rue;
+    ['commerce', 'residentiel', 'residentiel', 'industrie', 'securite', 'agricole', 'theatre'].forEach((type, k) => j.quartiers.push({ type, c: vides.filter(c => c !== rue)[k], niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 20, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }) })); j.pop = 5000; m._occ = null; S.calculer(m, j);
+    window.cites.moisSuivant(); window.cites.moisSuivant();
+  });
+  await p.waitForTimeout(2500);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, G = hexa.grid.cells;
+    $('#onglets [data-onglet="habitants"]').click(); o.ages = $('#contenu .ages').children.length === 3 && /Retraités/i.test(T()); o.filieres = $('#contenu').querySelectorAll('.maillon').length >= 5 && /Récoltes/.test(T()); o.propre = !/NaN|undefined|null|Infinity/.test(T());
+    $('#contenu [data-vie-calque="loyers"]').click(); o.loyers = window.cites.calque === 'loyers' && !$('#legendeVie').hidden && /Très cher/.test($('#legendeVie').textContent); $('#onglets [data-onglet="habitants"]').click(); $('#contenu [data-vie-calque="delits"]').click(); o.delits = window.cites.calque === 'delits' && /Calme/.test($('#legendeVie').textContent);
+    const s = $('#sCalque'); s.value = ''; s.dispatchEvent(new Event('change')); o.cache = $('#legendeVie').hidden;
+    $('#onglets [data-onglet="habitants"]').click(); $('#contenu [data-vie-voir]').click(); o.fiche = /Vie du quartier/.test($('#fiche').textContent) && /Loyer/.test($('#fiche').textContent) && !/NaN|undefined/.test($('#fiche').textContent);
+    const com = j.quartiers.find(q => q.type === 'commerce'); taper(com.c); o.commerce = /Rayons garnis/.test($('#fiche').textContent);
+    const av = j.tresor; $('#onglets [data-onglet="transports"]').click(); $('#contenu [data-tr-pietonne]').click(); taper(window.rue); o.pietonne = j.pietonnes?.includes(window.rue) && j.tresor === av - S.PIETONNE.cout && G[window.rue].pieton === true;
+    o.taille = Math.min(...[...$('#contenu').querySelectorAll('[data-tr-pietonne]')].map(b => b.getBoundingClientRect().height)); $('#palette [data-outil="inspecter"]').click(); taper(window.rue); o.ficheRue = !!$('#fiche [data-tr-rouvrir]'); return o;
+  });
+  await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelector('#onglets [data-onglet="habitants"]').click(); }); await p.screenshot({ path: `${out}/habitants.png` });
+  await p.evaluate(() => { const c = document.querySelector('#contenu'); c.scrollTop = c.scrollHeight; }); await p.screenshot({ path: `${out}/habitants2.png` });
+  o.rendue = await p.evaluate(() => { document.querySelector('#fiche [data-tr-rouvrir]').click(); const m = window.cites.monde; return !m.iles[m.joueur].pietonnes.length && !hexa.grid.cells[window.rue].pieton; });
+  for (const [k, v] of Object.entries(o)) ok(k === 'taille' ? v >= 42 : v, `habitants : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

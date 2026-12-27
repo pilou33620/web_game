@@ -2,11 +2,11 @@
 //  La gestion des transports d'une île : ses lignes (bus, tram, train, ferry : celles que la simulation trace déjà) avec leur remplissage et leur solde,
 //  la fréquence de chacune, le prix du billet, les routes élargies en avenues, l'heure des camions et les parkings relais.
 //  Tout « normal » (l'état de départ, ou une vieille sauvegarde), chaque facteur vaut 1 : l'île vit exactement comme sans ce module.
-//  État : ile.transports = { billet, camions, freq: { cle de ligne: 'rare' | 'renforcee' } }, ile.avenues = [cases], q.relais (parking relais).
+//  État : ile.transports = { billet, camions, freq: { cle de ligne: 'rare' | 'renforcee' } }, ile.avenues et ile.pietonnes = [cases], q.relais (parking relais).
 // ─────────────────────────────────────────────────────────────
-import { TYPES, ARRETS } from './donnees.js';
+import { TYPES, ARRETS, ROUTE } from './donnees.js';
 import { budgetDe, efficacite } from './gestion.js';
-import { calculer, dist, lignes, ferry, entretienFerry, entretienTrain, cle } from './simulation.js';
+import { calculer, dist, lignes, ferry, entretienFerry, entretienTrain, cle, railEn } from './simulation.js';
 import { genes, reserve, revenuNet, penser } from './ia/dirigeants.js';
 
 /** La fréquence d'une ligne : places (et ce qu'elle apporte aux quartiers desservis), frais, envie de la prendre (multiplicateurs). */
@@ -62,10 +62,36 @@ export const avenues = (ile) => (ile.avenues || []).filter(c => ile.routes.inclu
 /** Le bruit des avenues à côté de la case c. */
 export const bruitAvenues = (C, ile, c) => (ile.avenues?.length ? AVENUE.bruit * avenues(ile).filter(a => a === c || C[c].v.includes(a)).length : 0);
 export const coutAvenue = (m, c) => AVENUE.cout * (m.carte.cases[c].fleuve ? 4 : 1);
-export const peutElargir = (m, ile, c) => (!ile.routes.includes(c) ? 'Il faut une route de votre île' : ile.avenues.includes(c) ? 'Déjà une avenue' : ile.tresor < coutAvenue(m, c) ? 'Pas assez d’argent' : '');
+export const peutElargir = (m, ile, c) => (!ile.routes.includes(c) ? 'Il faut une route de votre île' : ile.avenues.includes(c) ? 'Déjà une avenue' : ile.pietonnes?.includes(c) ? 'C’est une rue piétonne' : ile.tresor < coutAvenue(m, c) ? 'Pas assez d’argent' : '');
 export function elargir(m, ile, c) {
   const r = peutElargir(m, ile, c); if (r) return r;
   ile.tresor -= coutAvenue(m, c); ile.avenues = [...avenues(ile), c]; calculer(m, ile); return ''; // (une route démolie depuis n'y est plus)
+}
+
+// ── Les rues piétonnes ───────────────────────────────────────
+/** Une rue rendue aux passants : coût et entretien (en plus de la route) ; pour les commerces et les loisirs voisins, part de recettes en plus (deux rues au plus) et
+ *  attrait ; bruit et camions en moins à côté, voitures en plus à 2 cases ; la rue ne porte plus de circulation (les bus et les trams passent encore). */
+export const PIETONNE = { nom: 'Rue piétonne', icone: '🚶', cout: 300, entretien: 4, ventes: 0.12, attrait: 3, calme: 0.8, report: 0.3, transport: -ROUTE.transport };
+const vivant = (q) => q.etat === 'actif' && !TYPES[q.type].merveille && ['commerce', 'loisir'].includes(TYPES[q.type].genre);
+export const pietonnes = (ile) => (ile.pietonnes || []).filter(c => ile.routes.includes(c));
+export function peutPietonniser(m, ile, c) {
+  const C = m.carte.cases;
+  if (!ile.routes.includes(c)) return 'Il faut une route de votre île'; if (ile.pietonnes?.includes(c)) return 'Déjà une rue piétonne'; if (ile.avenues.includes(c)) return 'Une avenue porte trop de circulation';
+  if (C[c].fleuve) return 'Un pont doit laisser passer les voitures'; if (railEn(m, c)) return 'Le train passe par cette rue';
+  if (!ile.quartiers.some(q => vivant(q) && C[c].v.includes(q.c))) return 'Il faut un centre-ville, des commerces ou des loisirs à côté';
+  return ile.tresor < PIETONNE.cout ? 'Pas assez d’argent' : '';
+}
+export function pietonniser(m, ile, c) { const r = peutPietonniser(m, ile, c); if (r) return r; ile.tresor -= PIETONNE.cout; ile.pietonnes = [...pietonnes(ile), c]; calculer(m, ile); return ''; }
+/** Les voitures reviennent. */
+export function rouvrir(m, ile, c) { if (!ile.pietonnes?.includes(c)) return 'Pas de rue piétonne ici'; ile.pietonnes = ile.pietonnes.filter(x => x !== c); calculer(m, ile); return ''; }
+/** Les rues piétonnes à côté de la case c. */
+export const pietonnesA = (C, ile, c) => (ile.pietonnes?.length ? pietonnes(ile).filter(p => C[c].v.includes(p)).length : 0);
+/** Ce que les passants ajoutent aux recettes du quartier q. */
+export const passants = (C, ile, q) => (ile.pietonnes?.length && vivant(q) ? 1 + PIETONNE.ventes * Math.min(2, pietonnesA(C, ile, q.c)) : 1);
+/** Le calme à côté d'une rue piétonne (sur recu, le voisinage reçu en c), et les voitures qu'elle renvoie un peu plus loin. */
+export function apaiser(C, ile, c, recu) {
+  if (!ile.pietonnes?.length) return; const n = pietonnesA(C, ile, c);
+  if (n) for (const g of ['bruit', 'trafic']) { if (recu[g] > 0) recu[g] = Math.max(0, recu[g] - PIETONNE.calme * n); } else if (pietonnes(ile).some(p => dist(C[p], C[c]) === 2)) recu.trafic = (recu.trafic || 0) + PIETONNE.report;
 }
 
 // ── Les camions ──────────────────────────────────────────────
@@ -145,6 +171,9 @@ export function transportsIA(m, ile) {
   }
   const c = g.economie > 0.8 && ile.pop > 8000 ? 'nuit' : 'partout'; // (la ville soignée : les camions la nuit)
   if (c !== T.camions) { reglerCamions(m, ile, c); return dire(`Camions : ${CAMIONS[c].nom.toLowerCase()}`); }
+  if (m.vie && aise && ile.pop > 8000 && t.congestion < 0.9 && pietonnes(ile).length < 1 + ile.pop / 20000) { // (les rues respirent : une rue du centre pour les passants)
+    const c = ile.routes.filter(c => !peutPietonniser(m, ile, c)).sort((a, b) => dist(C[a], C[ile.quartiers[0].c]) - dist(C[b], C[ile.quartiers[0].c]) || a - b)[0]; if (c != null) { pietonniser(m, ile, c); return dire('Une rue du centre devient piétonne'); }
+  }
   if (!aise || t.congestion < 1.05) return;
   const q = ile.quartiers.find(q => !peutRelais(ile, q.c)); if (q) { poserRelais(m, ile, q.c); return dire('Un parking relais pour désengorger les rues'); }
   const a = ile.routes.filter(c => !peutElargir(m, ile, c) && !C[c].fleuve).map(c => ({ c, n: t.actifs.reduce((s, q) => s + (C[c].v.includes(q.c) ? (TYPES[q.type].genre === 'habitat' ? -2 : 1) : 0), 0) })).sort((x, y) => y.n - x.n)[0]; // (loin des logements : une avenue fait du bruit)

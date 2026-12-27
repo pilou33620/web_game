@@ -30,7 +30,8 @@ import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGr
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
 import { boutonsEvacuer, jouerSecours, legende, majForet, peindreRisque } from './secours.js';
-import { camionsVus, elargir, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
+import { legendeVie, peindreVie } from './habitants.js';
+import { camionsVus, elargir, pietonne, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
 import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
@@ -122,7 +123,7 @@ function synchroniser() {
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
-    for (const r of ile.routes) Vi.avenue(grid.cells[r], ile.avenues.includes(r)); // transports
+    for (const r of ile.routes) { Vi.avenue(grid.cells[r], ile.avenues.includes(r)); Vi.pietonne(grid.cells[r], !!ile.pietonnes?.includes(r)); } // transports
   }
   for (const it of [...e.buildings.items.values()]) if (!vus.has(it.cell.i)) Vi.retirer(it.cell);
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
@@ -165,8 +166,8 @@ function demarrer(monde) {
   tuto.arreter(false); // (une autre partie : sans le tutoriel)
   const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.tilt = e.rig.goalTilt = 0.45; e.rig.focus(c.x, c.z + 2, 40); // (vue plongeante sur le centre-ville et l'île autour)
   for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
-  document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); disposer();
-  for (const o of $('#sCalque').options) if (o.value === 'defenses') o.hidden = !m.militaire;
+  document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); document.body.classList.toggle('vie', !!m.vie && !!j); disposer();
+  for (const o of $('#sCalque').options) { if (o.value === 'defenses') o.hidden = !m.militaire; if (VIE.includes(o.value)) o.hidden = !m.vie; }
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
   acc = 0; horloge = CYCLE_JOUR * 0.22; heureVue = 10; // (on commence le matin)
   creerNoms(); majTout(); vitesse = 1; majVitesse();
@@ -250,6 +251,8 @@ installerSuivi(); // transports
 function reprendreVisite() { visite = true; tVisite = 0; majCote(); }
 function libre() { if (!visite) return; visite = false; majCote(); }
 for (const [el, t] of [[e.renderer.domElement, 'pointerdown'], [e.renderer.domElement, 'wheel'], [bulleCam, 'pointerdown']]) el.addEventListener(t, libre);
+/** La caméra sur la case c, et sa fiche. */
+function voirCase(c) { libre(); const k = grid.cells[c]; e.rig.focus(k.x, k.z, 7); sel = c; majFiche(); }
 function allerA(id) { libre(); const c = grid.cells[carte.iles[id].centre]; e.rig.focus(c.x, c.z + 2, 40); ileVue = id; if (m && !j) majCote(); }
 /** Une partie de spectateur : toutes les îles à l'IA, pendant mois mois. */
 function regarder(graine, options, mois) { const monde = S.creerMonde(carte, null, graine, options); monde.graine = graine; monde.fin = mois; demarrer(monde); }
@@ -260,7 +263,7 @@ function podium() {
   ${m.militaire ? `<p class="doux">${m.annales.guerres} guerre${m.annales.guerres > 1 ? 's' : ''}, ${m.annales.conquetes} quartier${m.annales.conquetes > 1 ? 's' : ''} conquis, ${m.annales.repoussees} attaque${m.annales.repoussees > 1 ? 's' : ''} de pirates ou d’envahisseurs repoussée${m.annales.repoussees > 1 ? 's' : ''}.</p>` : ''}
   <p><button id="pAccueil">🏠 Accueil</button> <button id="pRelancer" class="on">🔁 Relancer (nouvelle graine)</button></p>`);
   $('#pAccueil').onclick = () => { m = null; location.reload(); };
-  $('#pRelancer').onclick = () => regarder(graineDe(''), { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire, stades: m.stades }, m.fin);
+  $('#pRelancer').onclick = () => regarder(graineDe(''), { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire, stades: m.stades, vie: m.vie }, m.fin);
 }
 
 e.on('frame', (dt) => {
@@ -337,6 +340,9 @@ function survol(p, mode = outil.mode) {
   } else if (mode === 'avenue') { // transports
     raison = S.peutElargir(m, j, cell.i);
     html = `↔️ Avenue · ${fmt(S.coutAvenue(m, cell.i))} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : `<span class="bon">+${fmt(S.AVENUE.transport)} de capacité</span>, plus de bruit pour les voisins`}`;
+  } else if (mode === 'pietonne') {
+    raison = S.peutPietonniser(m, j, cell.i);
+    html = `🚶 Rue piétonne · ${fmt(S.PIETONNE.cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : `<span class="bon">+${Math.round(S.PIETONNE.ventes * 100)} % de recettes à côté</span>, plus de voitures ici`}`;
   } else if (mode === 'demolir') {
     raison = raisonDemolir(o);
     html = raison ? `<span class="mal">${raison}</span>` : `🧨 Démolir ${o.q ? esc(TYPES[o.q.type].nom) : o.defense ? esc(S.DEFENSES[o.defense.type].nom) : 'la route'}`;
@@ -378,6 +384,7 @@ function agirSur(cell, mode, t) {
   if (mode === 'route') return agir(() => S.poserRoute(m, j, cell.i));
   if (mode === 'demolir') return agir(() => S.demolir(m, j, cell.i));
   if (mode === 'avenue') return elargir(cell.i); // transports
+  if (mode === 'pietonne') return pietonne(cell.i);
 }
 e.on('rightclick', () => choisirOutil('inspecter'));
 // l'appui long (doigt ou stylet) : inspecter la case, quel que soit l'outil
@@ -422,7 +429,7 @@ function choisirOutil(mode, type = null) { outil = { mode, type }; majPalette();
 function majPalette() {
   if (!m) return;
   let desc = '', vue = ''; // (la description sans survol de l'outil choisi, et sa vignette : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
-  let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['avenue', '↔️', 'Avenue', S.AVENUE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
+  let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['avenue', '↔️', 'Avenue', S.AVENUE.cout + ' €'], ['pietonne', '🚶', 'Piétonne', S.PIETONNE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
     h += `<h3>${titre}</h3>`; if (cat === 'merveilles') { h += paletteMerveilles(outil.type); if (TYPES[outil.type]?.merveille) desc = descMerveille(outil.type); continue; }
     for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat) {
@@ -508,7 +515,7 @@ $('#pAlertes').onclick = (ev) => { if (ev.target.closest('#pEpidemie')) { montre
 
 // ── La carte du voisinage (et de l'environnement) ────────────
 const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', defenses: '🛡️ Défenses (portée)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
-CALQUES.risques = '🚨 Risques et secours';
+CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; const VIE = ['delits', 'loyers'];
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -522,6 +529,7 @@ function dessinerCalque() {
     else if (modeCalque === 'fertile') { const x = carte.cases[c].fertile ? (S.quartierEn(m, c) ? 0.4 : 1) : 0; col.setRGB(1 - x * 0.7, 1, 1 - x); } // (terre fertile : vert vif si libre)
     else if (modeCalque === 'opinion') { const q = S.quartierEn(m, c)?.q, o = j._t.actifs.includes(q) ? q._opinion : null, x = o == null ? 0 : Math.max(-1, Math.min(1, (o - 50) / 30)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); } // (rouge : mécontent, vert : content ; politique)
     else if (modeCalque === 'defenses') { const p = S.porteeDefense(j), x = Math.min(1, (j.armee?.defenses || []).filter(d => S.dist(carte.cases[d.c], carte.cases[c]) <= p).length / 3); col.setRGB(1 - x, 1 - x * 0.4, 1); } // (militaire : couvert par 1, 2, 3 défenses)
+    else if (modeCalque === 'delits' || modeCalque === 'loyers') peindreVie(modeCalque, S.quartierEn(m, c)?.q, col);
     else if (modeCalque === 'risques') peindreRisque(c, col); // (danger et portée des secours : secours.js)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
     else {
@@ -535,11 +543,11 @@ function dessinerCalque() {
 }
 /** Montre le calque mode ('' : aucun) ; sans argument, le suivant. */
 function basculerCalque(mode) {
-  const l = Object.keys(CALQUES).filter(k => k !== 'defenses' || m?.militaire); modeCalque = mode ?? l[(l.indexOf(modeCalque) + 1) % l.length]; $('#sCalque').value = modeCalque;
+  const l = Object.keys(CALQUES).filter(k => (k !== 'defenses' || m?.militaire) && (!VIE.includes(k) || m?.vie)); modeCalque = mode ?? l[(l.indexOf(modeCalque) + 1) % l.length]; $('#sCalque').value = modeCalque;
   if (!modeCalque) { if (calque) { e.scene.remove(calque); calque = null; } }
   else dessinerCalque();
   $('#sCalque').classList.toggle('on', !!calque);
-  legende(modeCalque);
+  legende(modeCalque); legendeVie(modeCalque);
   if (m?.militaire) e.militaire?.portees?.(modeCalque === 'defenses' || outil.mode === 'defense');
 }
 $('#sCalque').onchange = (ev) => { basculerCalque(ev.target.value); ev.target.blur(); };
@@ -685,4 +693,4 @@ if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
 window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
 export { basculerCalque };
-export { ALERTE, agir, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, m, majBarre, majTout, message, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voisinsTxt };
+export { ALERTE, agir, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, m, majBarre, majTout, message, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };

@@ -7,10 +7,11 @@ import { $, esc, fmt, icone, signe } from './commun.js';
 import { apercu, imgApercu } from './apercus.js';
 import { agir, carte, depense, disposer, envTxt, etatTxt, fermerFiche, j, m, occupeTxt, sel, voisinsTxt } from './jeu.js';
 import { montrerOnglet } from './panneau.js';
-import { ficheAvenue, ficheRelais } from './transports.js'; // transports
+import { ficheAvenue, fichePietonne, ficheRelais } from './transports.js'; // transports
 import { ficheBase, ficheDefense } from './militaire.js';
 import { ficheMaire } from './idees.js';
 import { ficheMerveille } from './merveilles.js';
+import { ficheVie } from './habitants.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
@@ -28,6 +29,7 @@ function ficheQuartier({ q, ile }) {
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
   <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
   ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${Math.round(I * 10) / 10} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
+  h += ficheVie(q, ile);
   if (specs.length) {
     h += `<h3>Spécialités</h3>`;
     const choix = moi ? S.choixSpecialites(m, j, q.c) : [];
@@ -91,7 +93,7 @@ function ficheCase(c, o) {
   if (env.sol > 0.3) h += `<p class="mal"><small>Sol trop pollué pour des logements, des écoles ou des hôpitaux.</small></p>`;
   if (moi && env.depollution) h += `<p>🚧 Dépollution en cours : encore ${env.depollution} mois.</p>`;
   else if (moi && dp.cout) h += `<div class="ligne"><small>${o ? 'Démolissez d’abord ce qui est bâti.' : 'Le terrain sera inconstructible pendant les travaux.'}</small><button data-f="depolluer" ${o || j.tresor < dp.cout ? 'disabled' : ''}>🧽 Dépolluer (${fmt(dp.cout)} €, ${dp.mois} mois)</button></div>`;
-  if (moi && o?.route) h += ficheAvenue(c); // transports
+  if (moi && o?.route) h += ficheAvenue(c) + fichePietonne(c); // transports
   if (moi && o?.route) h += `<div class="ligne" style="margin-top:8px"><span></span><button data-f="demolir">🧨 Démolir la route</button></div>`;
   return h;
 }

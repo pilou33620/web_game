@@ -18,6 +18,7 @@ import * as P from './politique.js'; // politique
 import * as Mil from './militaire.js'; // militaire
 import * as Mer from './merveilles.js'; // merveilles
 import * as St from './stades.js';
+import * as Vie from './vie.js';
 import { axesPont } from '../engine/hex.js';
 import * as IA from './ia/index.js';
 import { attribuer } from './ia/dirigeants.js'; // ia
@@ -26,9 +27,10 @@ import * as Dip from './ia/diplomate.js'; // ia
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
 export { EXERCICE, aEvacuer, amisSinistres, couverture, coutExercice, danger, entraine, equipes, evacue, evacuer, menaces, raisonAide } from './secours.js';
-export { FREQUENCES, BILLETS, CAMIONS, AVENUE, RELAIS, LIGNES, cleLigne, frequenceDe, avenues, coutAvenue, peutElargir, elargir, camionsEn, peutRelais, poserRelais, retirerRelais, reglerBillet, reglerCamions, reglerFrequence } from './transports.js'; // transports
+export { FREQUENCES, BILLETS, CAMIONS, AVENUE, PIETONNE, pietonnes, peutPietonniser, pietonniser, rouvrir, RELAIS, LIGNES, cleLigne, frequenceDe, avenues, coutAvenue, peutElargir, elargir, camionsEn, peutRelais, poserRelais, retirerRelais, reglerBillet, reglerCamions, reglerFrequence } from './transports.js'; // transports
 export { MERVEILLES, ETAPES, MOIS_ETAPE, coutEtape, merveilleDe, possibles, avancement, course, refus as refusMerveille, peutPoursuivre, poursuivre, manqueTxt, viaducRelie } from './merveilles.js'; // merveilles
 export { STADES, stadeDe, verrou, verrouNiveau } from './stades.js';
+export { AGES, LOYER, DELITS, causes as causesDelits, alertes as alertesVie } from './vie.js';
 export { MESURES, lits, contamines, coutVaccin, portsFermes, suspendu } from './epidemies.js';
 export { effetsMeteo, saison, SAISONS, recolte, soleil, lumiere, cielA } from './gestion.js';
 export { UNITES, DEFENSES, MISSIONS, TYPES_UNITE, AGRESSIVITE, vueMilitaire, peutRecruter, coutUnite, maxUnites, unitesPour, peutLancer, lancerMission, rappeler, peutDeclarer, enGuerre, guerresDe, bloque, puissance, forceU, ameliorations, porteeDefense, forceDefense, defenseEn, coutAmeliorationDefense, ameliorerDefense, baseDe, soldats, entretien as entretienArmee } from './militaire.js'; // militaire
@@ -89,6 +91,7 @@ export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
 export function creerMonde(carte, joueur, graine = 1, options = {}) {
   const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], ferries: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte, catastrophes: options.catastrophes };
   if (options.stades != null) m.stades = !!options.stades; // (les étapes de la ville : stades.js)
+  if (options.vie) m.vie = true; // (les âges, la délinquance, les loyers et les filières : vie.js)
   if (options.militaire) m.militaire = true; // militaire (sans l'option : le monde et sa sauvegarde comme avant)
   const D = G.difficulte(m);
   Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false });
@@ -100,6 +103,7 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
   });
   for (const a of m.iles) for (const b of m.iles) if (a.id < b.id) m.rel[cle(a.id, b.id)] = Math.round(-10 + alea(m) * 30);
   if (m.stades) for (const ile of m.iles) St.fixer(ile, 1);
+  if (m.vie) for (const ile of m.iles) Vie.reprendre(ile);
   attribuer(m); // ia (les dirigeants des îles IA, tirés au hasard de la graine)
   G.normaliser(m);
   for (const ile of m.iles) calculer(m, ile);
@@ -107,10 +111,11 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
 }
 /** La sauvegarde (sans la carte, refaite depuis le moteur au chargement). */
 export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') ? undefined : v));
-/** options.stades : une partie d'avant les étapes de la ville les adopte, sans rien perdre. */
+/** options.stades, options.vie : une partie d'avant ces règles les adopte, sans rien perdre. */
 export function charger(texte, carte, options = {}) {
   const m = JSON.parse(texte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m);
   if (options.stades && m.stades == null) { m.stades = true; for (const ile of m.iles) St.reprendre(ile); }
+  if (options.vie && m.vie == null) { m.vie = true; for (const ile of m.iles) Vie.reprendre(ile); }
   attribuer(m); // ia (une sauvegarde d'avant n'a pas de dirigeants ; plan, voie et pensées viennent au fil des mois)
   for (const ile of m.iles) calculer(m, ile); return m;
 }
@@ -161,6 +166,7 @@ export function valeurs(q, ile) {
   if (ile) G.ajuster(v, q, ile);
   if (ile) P.ajuster(v, T.genre, ile.lois); // politique
   if (q.occupe) Mil.occupe(v); // militaire (quartier occupé)
+  if (ile && q.loyer) v.logement *= Vie.occupes(q);
   return v;
 }
 
@@ -194,11 +200,12 @@ export function calculer(m, ile) {
     for (const q of ile.quartiers) { const d = dist(C[s.c], C[q.c]); for (const [g, [I, R]] of V1) { if (d > R) continue; const f = (d <= 1 ? 1 : 1 - (d - 1) / R) * (g === 'trafic' && I > 0 ? Tr.camionsEn(C, ile, q.c) : 1); q.recu[g] = (q.recu[g] || 0) + I * f; } } // transports (l'heure des camions)
   }
   for (const q of ile.quartiers) { const b = Tr.bruitAvenues(C, ile, q.c); if (b) q.recu.bruit = (q.recu.bruit || 0) + b; } // transports
+  for (const q of ile.quartiers) Tr.apaiser(C, ile, q.c, q.recu); // transports (les rues piétonnes)
   for (const q of ile.quartiers) {
     const r = q.recu, nat = r.nature || 0, sens = { ...SENSIBILITE[TYPES[q.type].genre] };
     for (const [g, k] of Object.entries(V.get(q).sensibilite)) sens[g] = (sens[g] || 0) + k; // (les vignes du vignoble craignent la pollution…)
     for (const g of ['pollution', 'odeurs']) if (r[g]) r[g] = Math.max(0, r[g] - NATURE_EFFACE * nat);
-    q.cadre = Object.entries(sens).reduce((s, [g, k]) => s + k * (g === 'sante' ? 1 + (bonus.sante || 0) : 1) * Math.min(r[g] || 0, 8), 0) + V.get(q).bonheur;
+    q.cadre = Object.entries(sens).reduce((s, [g, k]) => s + k * (g === 'sante' ? 1 + (bonus.sante || 0) : 1) * Math.min(r[g] || 0, 8), 0) + V.get(q).bonheur - Vie.gene(q);
   }
   // totaux
   const t = { logement: 0, emplois: 0, transport: ROUTE.transport * ile.routes.length * G.efficacite(G.budgetDe(ile, 'transports')), hotel: 0, attrait: 0, loisir: 0, recherche: 0, entretien: ROUTE.entretien * ile.routes.length * G.budgetDe(ile, 'transports'), prod: {}, conso: {}, besoin: {}, impotsEnt: 0, trafic: 0 };
@@ -207,8 +214,8 @@ export function calculer(m, ile) {
   for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b);
   for (const l of ile.trains) t.entretien += entretienTrain(l); // (chaque bout paie l'entretien de la ligne)
   for (const q of ile.quartiers) if (q.arret) t.entretien += ARRETS[q.arret].entretien * G.budgetDe(ile, 'transports');
-  { const n = Tr.avenues(ile).length, b = G.budgetDe(ile, 'transports'); t.transport += Tr.AVENUE.transport * n * G.efficacite(b); t.entretien += (Tr.AVENUE.entretien * n + Tr.RELAIS.entretien * ile.quartiers.filter(q => q.relais).length) * b; } // transports
-  const actifsPop = Math.max(0, ile.pop * 0.55 * (1 - 0.8 * (ile.epidemie?.taux || 0)) - (ile.armee ? Mil.soldats(ile) : 0)); // militaire (les équipages des unités)
+  { const n = Tr.avenues(ile).length, p = Tr.pietonnes(ile).length, b = G.budgetDe(ile, 'transports'); t.transport += Tr.AVENUE.transport * n * G.efficacite(b); t.transport += Tr.PIETONNE.transport * p * G.efficacite(b); t.attrait += Tr.PIETONNE.attrait * p; t.entretien += (Tr.AVENUE.entretien * n + Tr.PIETONNE.entretien * p + Tr.RELAIS.entretien * ile.quartiers.filter(q => q.relais).length) * b; } // transports
+  const actifsPop = Math.max(0, ile.pop * (m.vie ? Vie.actifs(ile, q => V.get(q).logement) : 0.55) * (1 - 0.8 * (ile.epidemie?.taux || 0)) - (ile.armee ? Mil.soldats(ile) : 0)); // militaire (les équipages des unités)
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
   const brut = new Map(); // production avant les besoins
@@ -223,7 +230,7 @@ export function calculer(m, ile) {
     brut.set(q, p);
     for (const [r, x] of Object.entries(v.conso)) t.conso[r] += x * (r === 'elec' || r === 'eau' ? Math.max(0.3, 1 + (bonus.conso || 0)) : 1);
     for (const [r, x] of Object.entries(v.besoin)) t.besoin[r] += x;
-    if (v.emplois) t.impotsEnt += v.emplois * occupationEmplois * v.impots * clamp(1 + q.cadre * 0.03, 0.7, 1.3) * Tr.livraisons(C, ile, q);
+    if (v.emplois) t.impotsEnt += v.emplois * occupationEmplois * v.impots * clamp(1 + q.cadre * 0.03, 0.7, 1.3) * Tr.livraisons(C, ile, q) * Tr.passants(C, ile, q) * (m.vie ? Vie.ventes(q, ile) : 1);
   }
   for (const [r, x] of Object.entries(DEMANDE)) t.conso[r] += ile.pop / 1000 * x;
   t.recherche += EDUC.recherche * hab.filter(q => niveauEducation(q) === 2).length; // (les diplômés du supérieur font un peu de recherche)
@@ -252,8 +259,9 @@ export function calculer(m, ile) {
   const cadreHabitat = logH ? habitat.reduce((s, q) => s + q.cadre * V.get(q).logement, 0) / logH : 0;
   ile.bilan = bilan; ile.ratio = ratio; ile.bonus = bonus;
   ile._t = { ...t, actifs, serv, V, bus, tram, occupationEmplois, satisf: satisf.reduce((a, b) => a + b, 0) / satisf.length, cadreHabitat, actifsPop,
-    congestion: Math.max(0, ile.pop + t.trafic * 250) / Math.max(1, t.transport) * (1 + (bonus.bouchons || 0)), chomage: actifsPop > 0 ? Math.max(0, 1 - t.emplois / actifsPop) : 0 };
+    congestion: Math.min(9.99, Math.max(0, ile.pop + t.trafic * 250) / Math.max(1, t.transport) * (1 + (bonus.bouchons || 0))), chomage: actifsPop > 0 ? Math.max(0, 1 - t.emplois / actifsPop) : 0 };
   { const t = ile._t; let L; Object.defineProperty(t, 'lignes', { get: () => (L ??= Tr.bilanLignes(m, ile)) }); } // transports (à la demande : calculer tourne souvent)
+  if (m.vie) ile._t.vie = Vie.bilan(ile, ile._t, c => equip(C, sources, c));
   ile._opinion = P.opinion(ile.lois, { chomage: ile._t.chomage, manques: { elec: 1 - Math.min(1, ratio.elec), eau: 1 - Math.min(1, ratio.eau), soins: ile.pop > 3000 ? 1 - t.educ.soin : 0, ecoles: (t.educ.sansEcole + t.educ.sansGrand) / Math.max(1, hab.length) }, // politique
     billet: Tr.opinionBillet(ile), bouchons: clamp(ile._t.congestion - 1, 0, 1), impots: ile.taux - 9, loisirs: Math.min(1, t.loisir * 4000 / Math.max(ile.pop, 2000) / 15), sinistres: ile.quartiers.filter(q => q.degats > 0).length / ile.quartiers.length, evts: ile.evts }, // politique
     actifs.map(q => ({ genre: TYPES[q.type].genre, cadre: q.cadre, mer: C[q.c].cote, poids: V.get(q).logement + V.get(q).emplois / 2 }))); actifs.forEach((q, k) => { q._opinion = ile._opinion.quartiers[k]; }); // politique
@@ -276,7 +284,7 @@ export function demandeRCI(ile) {
 export function voisinageEn(m, ile, c) {
   const C = m.carte.cases, t = ile._t, out = {};
   for (const s of t.actifs) for (const [g, [I, R]] of Object.entries(t.V.get(s).voisinage)) { const d = dist(C[s.c], C[c]); if (g !== 'pollution' && d <= R) out[g] = (out[g] || 0) + I * (d <= 1 ? 1 : 1 - (d - 1) / R) * (g === 'trafic' && I > 0 ? Tr.camionsEn(C, ile, c) : 1); }
-  { const b = Tr.bruitAvenues(C, ile, c); if (b) out.bruit = (out.bruit || 0) + b; } // transports
+  { const b = Tr.bruitAvenues(C, ile, c); if (b) out.bruit = (out.bruit || 0) + b; Tr.apaiser(C, ile, c, out); } // transports
   const p = (ile._air?.get(c) || 0) + Env.ENV.solCadre * (Env.etat(m).sol[c] || 0); if (p) out.pollution = p; // (l'air : ce que le stock vaudra, vent du mois compris)
   for (const g of ['pollution', 'odeurs']) if (out[g]) out[g] = Math.max(0, out[g] - NATURE_EFFACE * (out.nature || 0));
   return out;
@@ -537,10 +545,10 @@ export function retirerArret(m, ile, c) { const q = ile.quartiers.find(x => x.c 
 /** La charge des routes et des quartiers reliés de l'île, pour la circulation visible : case → 0 (vide) à 2 (bouchée). La congestion de
  *  l'île, plus forte près des quartiers (selon leur niveau) et de leurs camions (voisinage trafic), allégée le long des lignes de bus et de tram. */
 export function chargeRoutes(m, ile) {
-  const C = m.carte.cases, t = ile._t, av = new Set(Tr.avenues(ile)), sb = new Set(t.bus.flatMap(l => l.cases)), st = new Set(t.tram.flatMap(l => l.cases)), out = new Map();
+  const C = m.carte.cases, t = ile._t, av = new Set(Tr.avenues(ile)), pi = new Set(Tr.pietonnes(ile)), sb = new Set(t.bus.flatMap(l => l.cases)), st = new Set(t.tram.flatMap(l => l.cases)), out = new Map();
   for (const c of t.serv) {
     let x = 0; for (const q of t.actifs) { const d = dist(C[q.c], C[c]), f = d <= 1 ? 1 : d <= 2 ? 0.4 : 0; if (f) x += f * (0.25 * q.niveau + 0.3 * Math.max(0, t.V.get(q).voisinage.trafic?.[0] || 0) * Tr.camionsEn(C, ile, c)); }
-    out.set(c, clamp(t.congestion * x / 4 * (st.has(c) ? 0.4 : sb.has(c) ? 0.6 : 1) * (av.has(c) ? 0.5 : 1), 0, 2)); // transports (une avenue : deux fois plus fluide)
+    out.set(c, pi.has(c) ? 0 : clamp(t.congestion * x / 4 * (st.has(c) ? 0.4 : sb.has(c) ? 0.6 : 1) * (av.has(c) ? 0.5 : 1), 0, 2)); // transports (une avenue : deux fois plus fluide)
   }
   return out;
 }
@@ -651,7 +659,7 @@ function moisIle(m, ile) {
   ile.stock = t.silos.stock + t.silos.entree - t.silos.sortie; // (le stock du mois, une fois ; les silos en travaux le gardent, en ruine il est perdu)
   // les finances
   const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
-  F.impots = Math.round((ile.pop * 0.03 + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
+  F.impots = Math.round((ile.pop * 0.03 * (m.vie ? Vie.revenus(t.vie) : 1) + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
   F.ventes = 0;
   for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) F.ventes += Math.round(ile.bilan[res].solde * RES[res].prix * (port(ile) && !Epi.portsFermes(ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); // le surplus vendu au marché libre
   F.entretien = -Math.round(t.entretien);
@@ -664,13 +672,17 @@ function moisIle(m, ile) {
   // le bonheur
   const loisir = Math.min(15, t.loisir * 4000 / Math.max(ile.pop, 2000)), congestion = clamp((t.congestion - 1) * 40, 0, 25);
   const cible = 52 + clamp(t.cadreHabitat * 1.2, -25, 25) + loisir - (ile.taux - 8) * 2.5 - (1 - Math.min(1, r.elec)) * 40 - (1 - Math.min(1, r.eau)) * 40
-    - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0) + 3 * t.educ.soin + Tr.bonheurBillet(ile); // (un hôpital à portée rassure)
+    - (1 - Math.min(1, r.dechets)) * 25 - t.chomage * 35 - congestion + (t.satisf - 0.6) * 12 + (ile.bonus.bonheur || 0) + 3 * t.educ.soin + Tr.bonheurBillet(ile) + (m.vie ? Vie.bonheur(t.vie, ile.pop) : 0); // (un hôpital à portée rassure)
   ile.bonheur = Math.round((ile.bonheur + (clamp(cible, 0, 100) - ile.bonheur) * 0.25) * 10) / 10;
   ile.moisHeureux = ile.bonheur >= 75 && ile.pop >= 15000 ? ile.moisHeureux + 1 : 0; // (l'objectif bonheur : une vraie ville, pas un village heureux)
   // la population
   const f = clamp(0.35 + ile.bonheur / 90, 0.35, 1.1), cpop = Math.min(t.logement * f, t.emplois * 2.2 + 1500);
   ile.pop = Math.max(0, Math.round(ile.pop + (cpop - ile.pop) * 0.15));
   const stade = St.mois(ile); if (stade) { m.evenements.push({ type: 'stade', ile: ile.id, c: ile.quartiers[0].c, stade: ile.stade }); if (!ile.ia || m.joueur == null) noter(m, `🎉 ${ile.nom} devient ${stade.un} ${stade.nom.toLowerCase()} : ${fmtE(stade.prime)} € de prime`, 'bon', ile.id); }
+  if (m.vie) { // les âges, les loyers, la délinquance, les rayons
+    const C = m.carte.cases, pres = (L) => (q) => L.some(l => l.cases.some(c => c === q.c || C[q.c].v.includes(c))), tram = pres(t.tram), bus = pres(t.bus); if (stade) Vie.rajeunir(ile.quartiers[0]);
+    Vie.mois(m, ile, { dist, pres: (q) => (tram(q) ? 'tram' : bus(q) ? 'bus' : ''), noter: (texte, genre) => noter(m, texte, genre, ile.id) });
+  }
   // la recherche
   ile.rp += t.recherche * (1 + (ile.bonus.recherche || 0));
   if (!ile.recherche && ile.ia) ile.recherche = IA.recherche(m, ile);
@@ -688,7 +700,7 @@ function moisIle(m, ile) {
       if (++q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
     } else q.malus = 0;
     const grandit = q.type === 'centre' ? !q.rang && ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && !raisonTech(q, ile) && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) && !raisonNiveau3(q) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
-    if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
+    if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { Vie.rajeunir(q); q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
     if (q.type !== 'centre' && alea(m) < 0.003 * (ile.pop < 3000 ? 0.3 : 1) / (1 + (recu.securite || 0))) { q.etat = 'ruine'; m.evenements.push({ type: 'incendie', ile: ile.id, c: q.c }); noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
     const risque = t.V.get(q).voisinage.risque?.[0] || 0;
     if (risque && q.etat === 'actif' && alea(m) < 0.002 * risque / (1 + (recu.securite || 0))) { q.etat = 'ruine'; m.evenements.push({ type: 'accident', ile: ile.id, c: q.c }); ile.bonheur -= 8; noter(m, `Accident industriel : ${Tq.nom} détruit`, 'mal', ile.id); }

@@ -52,7 +52,7 @@ $('#pAlertes').addEventListener('click', (ev) => { const b = ev.target.closest('
 function peindreRisque(c, col) { const d = S.danger(m, j, c), p = S.couverture(m, j, c); col.setRGB(1 - p * 0.85 * (1 - d), 1 - Math.max(d * 0.9, p * 0.45), 1 - d * 0.85 * (1 - p * 0.8)); }
 /** La légende, quand ce calque est affiché. */
 function legende(mode) {
-  let l = $('#legende'); if (!l) { l = document.createElement('div'); l.id = 'legende'; l.className = 'panneau'; l.innerHTML = '<span><i style="background:#ff2a26"></i>Danger : fleuve ou côte sans digue, volcan, forêt</span><span><i style="background:#8a1ee0"></i>Danger, mais secours à portée</span><span><i style="background:#268cff"></i>Secours à portée</span>'; document.body.append(l); }
+  let l = $('#legende'); if (!l) { l = document.createElement('div'); l.id = 'legende'; l.className = 'panneau legende'; l.innerHTML = '<span><i style="background:#ff2a26"></i>Danger : fleuve ou côte sans digue, volcan, forêt</span><span><i style="background:#8a1ee0"></i>Danger, mais secours à portée</span><span><i style="background:#268cff"></i>Secours à portée</span>'; document.body.append(l); }
   l.hidden = mode !== 'risques';
 }
 

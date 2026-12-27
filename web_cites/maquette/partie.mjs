@@ -14,7 +14,7 @@ import '../js/regles.js';
 
 const grid = carteArchipel({ terrasses: true }); ajouterBrest(grid); tracerEaux(grid);
 const fleuves = new Set(grid.chains.flat()), carte = S.carteDepuisGrille(grid, ILES, c => fleuves.has(c.i)), MOIS = 100, GRAINE = 7;
-const m = S.creerMonde(carte, null, GRAINE, { catastrophes: 'rares' }), ile = (nom) => m.iles.find(i => i.nom === nom);
+const m = S.creerMonde(carte, null, GRAINE, { catastrophes: 'rares', vie: true }), ile = (nom) => m.iles.find(i => i.nom === nom);
 while (m.mois < MOIS) S.avancer(m);
 
 // ── Les merveilles : les six, achevées, une par île
@@ -43,7 +43,8 @@ const avoir = (type, n = 1) => { let q = j.quartiers.find(q => q.type === type &
 avoir('securite', 2); avoir('hopital', 2); avoir('divertissement', 2); avoir('campus', 2);
 const relais = [avoir('transports', 2), ...j.quartiers.filter(q => q.type === 'gare')].find(q => !S.peutRelais(j, q.c)); assert.ok(relais, 'parking relais'); assert.equal(S.poserRelais(m, j, relais.c), '');
 for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.elargir(m, j, c);
-assert.ok(j.avenues.length, 'avenue'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');
+for (const c of j.routes.filter(c => !S.peutPietonniser(m, j, c)).sort((a, b) => S.dist(carte.cases[a], carte.cases[j.quartiers[0].c]) - S.dist(carte.cases[b], carte.cases[j.quartiers[0].c])).slice(0, 4)) S.pietonniser(m, j, c);
+assert.ok(j.avenues.length, 'avenue'); assert.ok(j.pietonnes?.length, 'rue piétonne'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');
 m.grand = { type: 'jeux', phase: 'candidatures', fin: m.mois + 6, candidats: [ile('Paris').id, ile('Lyon').id] };
 Object.assign(m, { joueur: j.id, graine: GRAINE, alertes: [], feux: [], meteo: 'clair', faillite: false, victoireVue: true }); m.env.air = {}; j.ia = false; j.tresor = 150000; j.evts = {}; j.degats = undefined;
 attribuer(m); for (const i of m.iles) S.calculer(m, i);
