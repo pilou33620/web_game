@@ -281,7 +281,7 @@ export class Vehicles {
   rouler(c, dt, charge) {
     const R = this.e.roads;
     if (c.sa !== R.traces || !c.c) { // (routes redessinées : elle reprend au milieu de sa case)
-      const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; if (c.c?.pieton && !c.ligne) this.ailleurs(c); if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (!(c.c.road || c.c.building) || (c.n && !c.ligne && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); if (c.p && !c.ligne && !this.passe(c.p, c.c)) c.p = null; // (un bus suit sa ligne, même là où les voitures ne passent pas)
+      const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; if ((c.c || c.a).pieton && !c.ligne) this.ailleurs(c); if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (c.p && !c.ligne && !this.passe(c.p, c.c)) c.p = null; /* (avant suivante : sans autre issue, elle y retournerait) */ if (!(c.c.road || c.c.building) || (c.n && !c.ligne && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); // (un bus suit sa ligne, même là où les voitures ne passent pas)
       c.ch = this.chemin(c.c, c.p, c.n); c.d = f * c.ch.L; c.file = null;
     }
     let v = c.urgence ? this.intervenir(c, dt) : c.speed / (1 + charge(c.c));
