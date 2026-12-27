@@ -69,7 +69,7 @@ const CHAPITRES = [
       ['Me porter candidat', () => { onglet('archipel'); $('#gCandidater')?.click(); }, m.grand?.candidats.includes(j.id)]]],
   ['🎩 Maires', 'Facultatif : un maire améliore son quartier tout seul, dans le budget que tu fixes.', () => { basculer('sans-cote', true); maire(); },
     () => [['Voir le maire du campus', maire]]],
-  ['🏘️ Quartiers', 'Les rues se rejoignent au cœur du quartier, bordées d’arbres selon le lieu : platanes à la ferme, cerisiers aux logements, palmiers à la plage.', () => { basculer('sans-cote', true); entree('agricole'); },
+  ['🏘️ Quartiers', 'Les rues se rejoignent au cœur du quartier, bordées d’arbres selon le lieu : cyprès aux vignes, platanes aux commerces, cerisiers aux logements, palmiers à la plage.', () => { basculer('sans-cote', true); entree('agricole'); },
     () => Object.entries({ agricole: 'Ferme', residentiel: 'Logements', commerce: 'Commerces', reserve: 'Réserve', energie: 'Énergie', industrie: 'Industrie', aqueduc: 'Château d’eau', epuration: 'Épuration', port: 'Port', tourisme: 'Tourisme' }).filter(([t]) => desservi(t)).map(([t, nom]) => [nom, () => entree(t)])],
 ];
 /** Un quartier de ce type au bord d'une route, vu de près. */
