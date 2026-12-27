@@ -14,7 +14,7 @@ import { ARMES, arme, joindre } from './Armes.js';
 import { SAISON } from './shared.js';
 import { DECORS_INDE, dome, chhatri } from './QuartiersInde.js';
 import { DECORS_ORIENT } from './QuartiersOrient.js';
-import { Y0, palDe, incruster, modeleDe, arbre, rue, circulation, anime, taille, soldatDe, garnirRue, rueDe, emprise, densifier, repere, DECOR } from './Quartiers.js';
+import { Y0, palDe, incruster, modeleDe, arbre, rue, circulation, anime, taille, soldatDe, garnirRue, rueDe, emprise, densifier, repere, DECOR, ZONES } from './Quartiers.js';
 
 const BORD = 0.866, C30 = Math.cos(Math.PI / 6), PI3 = Math.PI / 3;
 const choix = (rng, l) => l[Math.floor(rng() * l.length)];
@@ -366,6 +366,18 @@ function elaguer(src, R) {
 /** Où une rue rejoint l'anneau (demi-apothème ra) : ses nœuds, du milieu du côté 0 au milieu du côté k, par le plus court. */
 function arc(ra, k) { const pts = [], sens = k <= 3 ? 1 : -1, n = k <= 3 ? k : 6 - k, at = (u) => { const a = u * PI3, r = Number.isInteger(u) ? ra / C30 : ra; return [Math.sin(a) * r, Math.cos(a) * r]; }; for (let i = 0; i <= n * 2; i++) pts.push(at(0.5 + sens * i / 2)); return pts; }
 
+/** Les quartiers techniques et de loisirs, qui ont un parking au moderne : avant l'automobile, une cour d'attelage. */
+const COURS = new Set(['energie', 'industrie', 'aqueduc', 'port', 'aerodrome', 'divertissement']);
+/** La cour d'attelage le long d'une rue (T : son repère, z vers le bord de la case) : une charrette attelée, la barre d'attache, l'abreuvoir, le foin. */
+function cour(m, T, ep) {
+  m.body.box(0.09, 0.0045, 0.18, rueDe(ep).c, T(0, 0)); const g = det(m, 1).body;
+  let c = KIT.charrette(ep === 'industrie' ? 0x5a5660 : 0xe2c25a); if (c.index) c = c.toNonIndexed(); const C = c.attributes.color, teinte = new THREE.Color();
+  m.body.add(c, (x, y, z, i) => teinte.fromBufferAttribute(C, i * 3), { ...T(-0.02, -0.01, 0.004), s: 0.85 });
+  g.box(0.003, 0.003, 0.08, 0x6b4526, T(0.02, -0.035, 0.022)); for (const z of [-0.072, 0.002]) g.box(0.004, 0.024, 0.004, 0x6b4526, T(0.02, z));
+  m.body.box(0.014, 0.012, 0.034, 0x9a9488, T(0.03, 0.03, 0.004)); m.body.box(0.009, 0.001, 0.028, 0x6fb4d8, T(0.03, 0.03, 0.016));
+  for (const [x, z] of [[0.03, 0.066], [0.016, 0.072], [0.034, -0.074]]) m.body.box(0.013, 0.012, 0.017, 0xe2c25a, T(x, z, 0.004));
+}
+
 export function construirePasse(q, s, ep, rng, niveau, liens) {
   if (ep === 'ancien') ep = 'lumieres'; // (1700 et 1750 : un seul XVIIIe siècle)
   const m = M(), g = s.g, W = demiLargeurRoute(), pris = [], voies = [], traverse = s.rues !== false && s.rues !== 'acces', L = traverse ? liens : 0; m.height = 0.2;
@@ -399,6 +411,10 @@ export function construirePasse(q, s, ep, rng, niveau, liens) {
   const rcoin = s.rcoin ?? 0.165, dcoin = s.mur ? 0.575 : 0.625; // les autres sujets, dans les coins de la case (1, 3 puis tous)
   (s.coins || []).slice(0, [2, 4, 6][niveau - 1]).forEach((cle, i) => { if (!cle) return; const k = (q.cote ? [3, 4, 2, 5, 3, 3] : [0, 3, 1, 4, 2, 5])[i], a = k * PI3; sujet(cle, Math.sin(a) * dcoin, Math.cos(a) * dcoin, rcoin, a + Math.PI, i); });
   for (const d of decors) DECOR[d](m, ep, rng, niveau, pris);
+  if (COURS.has(q.id)) for (let k = 0, n = 0; k < 6 && n < 2; k++) if (L >> k & 1) for (const o of [1, -1]) { // (deux entrées au plus, là où rien d'autre n'est posé)
+    const a = (k + 0.5) * PI3, T = repere(Math.sin(a) * 0.64, Math.cos(a) * 0.64, a), u = o * (W + 0.057), P = [-0.045, 0.045].map(z => T(u, z)); if (P.some(({ x, z }) => (q.cote && versMer(x, z) > QUAI - 0.14) || decors.some(d => ZONES[d]?.(x, z)) || pris.some(([X, Z, r]) => Math.hypot(X - x, Z - z) < r + 0.05))) continue;
+    cour(m, (x, z, y = 0) => T(u + x * o, z, y), ep); for (const p of P) pris.push([p.x, p.z, 0.05]); n++; break;
+  }
   if (ILOTS[g]) { const F = ILOTS[g], [h0, dh] = sty(ep).h; densifier(m, q, decors, rng, niveau, pris, voies, { F: (m, T, w, d, h, rng) => F(m, T, w, d, h, ep, rng), genre: g, large: LARGES[g] || 1, jardin: jardin(g, ep), pave: ['agri', 'loisir', 'camp', 'ecurie'].includes(g) ? null : PAVES[ep], place, apo: s.mur ? APO_MUR : 0.735, hd: 0.038 + niveau * 0.005, petits: niveau > 1 && PETITS[g], remplir: [0.6, 0.85, 1][niveau - 1] * (AERE[g] ?? 0.8), zone: (x, z) => q.cote && versMer(x, z) > QUAI - 0.05, hauteur: () => (h0 + dh * niveau) * (0.85 + rng() * 0.4) }); }
   if (s.mur) muraille(m, ep, L, niveau);
   else if (g !== 'agri') for (let k = 0; k < 12; k++) { const a = (k + 0.5) * PI3 / 2, d = 0.79 / Math.max(...[0, 1, 2].map(i => Math.abs(Math.cos(a - (i + 0.5) * PI3)))), x = Math.sin(a) * d, z = Math.cos(a) * d; if (rng() < 0.75 && !(q.cote && versMer(x, z) > 0.36) && !(L && [0, 1, 2, 3, 4, 5].some(i => L >> i & 1 && Math.abs(Math.sin(a - (i + 0.5) * PI3)) < 0.12 && Math.cos(a - (i + 0.5) * PI3) > 0)) && !pris.some(([X, Z, r]) => Math.hypot(X - x, Z - z) < r + 0.03)) arbre(m, x, z, ep, rng, 1.2 + rng() * 0.6); } // (des arbres sur la lisière)

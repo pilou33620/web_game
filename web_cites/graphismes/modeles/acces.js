@@ -25,9 +25,9 @@ const milieu = (c) => [(c % N + 0.5) * PAS - 1, (Math.floor(c / N) + 0.5) * PAS 
 export const coteVers = (dx, dz, eau) => ((Math.round((Math.atan2(dz, dx) - (eau ? PI3 / 2 : 0)) / PI3) % 6) + 6) % 6;
 /** parts : [{ geo, mat, petit }] ; place : a-t-il une place centrale ? ; rend { parts : les mêmes, coupées par masque (bit k : ôtée quand une rue entre par le côté k ; bit 6 : par n'importe lequel ; bit 7 + k : pour le parking de ce côté), parcs : par côté, [r, s], le milieu du parking et sa rive (1 : à droite en sortant), ou null, ronde : l'apothème de la rue qui fait le tour du milieu (0 : aucune), arc : [d, n] s'il est coupé (n pas de 15° depuis d ; null : entier), fin : où s'arrête la rue de chaque côté, masque(x, z) : celui d'un point }. */
 export function couloirs(parts, eau, place, entier, mer) {
-  const L = lire(parts.map(({ geo, mat, petit }) => ({ geo, cle: mat, petit }))); if (entier || eau) return percer(parts, L, eau, 0, entier, mer); // (sur la plage ou le quai, pas de boucle)
-  const notes = RAYONS.map((rayon) => percer(parts, L, eau, rayon, false, mer, true)), k = place && notes[0] < 1 ? 0 : notes.indexOf(Math.min(...notes));
-  return percer(parts, L, eau, notes[k] < 9 ? RAYONS[k] : 0, false, mer);
+  const L = lire(parts.map(({ geo, mat, petit }) => ({ geo, cle: mat, petit }))); if (mer) return percer(parts, L, eau, 0, entier, mer); // (sur la plage, pas de boucle)
+  const notes = RAYONS.map((rayon) => percer(parts, L, eau, rayon, entier, mer, true)), k = place && notes[0] < 1 ? 0 : notes.indexOf(Math.min(...notes));
+  return percer(parts, L, eau, notes[k] < 9 ? RAYONS[k] : 0, entier, mer);
 }
 /** Les cases de la grille sous la rue de chaque côté, hors de la boucle à l'apothème rayon, puis (6) sous cette boucle : Map case → distance. */
 const traces = new Map();
@@ -48,7 +48,7 @@ function percer(parts, L, eau, rayon, entier, mer, essai) { // (entier : rien ne
   const dalles = [...L.plats.filter((m) => m.et >= 0.45 && m.y1 > haute), ...L.sol.filter((m) => m.y1 > haute && m.cells.size < N * N * 0.25)]; // (plus hautes que la rue : elle s'arrête à leur bord)
   // ce qui barrerait la boucle, ou une rue jusqu'à elle, s'efface ; jamais le plus gros du quartier, ni s'il ne fait qu'en découvrir un autre
   const vedette = murs.reduce((v, b) => (b.ms && b.aire * b.h > (v ? v.aire * v.h : 0) ? b : v), null), plaques = dalles.filter((m) => m.cells.size >= 900), cedes = K.map((_, k) => {
-    if (entier) return new Set(); // (tout ce qui est sur la rue, sinon ce qui en barre l'entrée ; à la boucle, elle contourne ce qui reste)
+    if (entier || (eau && k === 6)) return new Set(); // (sur un quai, la boucle ne prend rien aux grues ni aux cuves ; tout ce qui est sur la rue, sinon ce qui en barre l'entrée ; à la boucle, elle contourne ce qui reste)
     for (const seuil of rayon && k < 6 ? [0, ENTREE] : [k === 6 ? 0 : ENTREE]) { const loin = (k === 6 ? [...murs, ...plaques] : [...murs, ...dalles]).filter((b) => touche(b, k) > seuil), cede = loin.filter((b) => b.ms && b !== vedette); if (cede.length && (k === 6 || cede.length === loin.length)) return new Set(cede); }
     return new Set(); });
   const reste = (k) => [...murs, ...(k < 6 ? dalles : plaques)].filter((b) => !cedes[k].has(b)), fin = [0, 1, 2, 3, 4, 5].map((k) => Math.min(0.71, Math.max(PLACE, ...reste(k).map((b) => { const r = touche(b, k); return r && r + 0.012; }))));
@@ -59,7 +59,7 @@ function percer(parts, L, eau, rayon, entier, mer, essai) { // (entier : rien ne
     if (pris.includes(1)) { let n = 0, d = 0; for (let i = 0; i < 24; i++) { let l = 0; while (l < 24 && !pris[(i + l) % 24]) l++; if (l > n) { n = l; d = i; } } if (n < 5) ronde = 0; else { arc = [d, n]; K[6] = new Map([...K[6]].filter(([c]) => (pas(c) - d + 24) % 24 < n)); fin.forEach((f, k) => { if ((k * 4 - d + 24) % 24 >= n) fin[k] = Math.max(f, Math.min(0.71, rayon + D)); }); } }
   }
   if (!ronde) K.length = 6;
-  if (essai) { const poids = (B) => B.reduce((s, b) => s + b.aire * (0.15 + b.h), 0); return (ronde && !(arc && rayon >= ENTREE) ? 0 : 9) + (arc ? 1 + 2 * rayon : 0) + poids([...new Set(cedes.flatMap((S) => [...S]))]) / (poids(L.bat) || 1) + 0.4 * fin.filter((f) => f > PLACE).length + (rayon - RAYONS[0]) * 0.3; }
+  if (essai) { const poids = (B) => B.reduce((s, b) => s + b.aire * (0.15 + b.h), 0); return (!ronde ? 9 : arc && rayon >= ENTREE ? 3 : 0) + (arc ? 1 + 2 * rayon : 0) + poids([...new Set(cedes.flatMap((S) => [...S]))]) / (poids(L.bat) || 1) + 0.4 * fin.filter((f) => f > PLACE).length + (rayon - RAYONS[0]) * 0.3; }
   const libres = K.map((S, k) => new Set([...S].filter(([, r]) => k === 6 || r > fin[k]).map(([c]) => c))), otes = K.map(() => new Set()), marque = (ms, k) => { for (const m of ms) M.set(m, (M.get(m) || 0) | 1 << k); };
   // le parking : le plus près de l'entrée possible, où il gêne le moins, loin des grands bâtiments, des autres rues et de l'eau
   const zones = new Map(libres.entries()), occupe = new Set([...K.flatMap((S) => [...S.keys()]), ...[...murs, ...dalles].flatMap((b) => [...b.cells])]), menus = new Set(L.bat.filter((b) => b.aire > 0.004).flatMap((b) => [...b.cells]));

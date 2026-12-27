@@ -95,7 +95,7 @@ export function debut(m, N) {
   m.interventions = [];
   for (const ile of m.iles) {
     for (const q of ile.quartiers) delete q.evacue;
-    if (ile.exercice === m.mois) { ile.exercice = undefined; N('L’entraînement des secours a un an : un nouvel exercice les garderait au mieux (onglet 🚨 Secours)', 'info', ile.id); }
+    if (ile.exercice === m.mois) { delete ile.exercice; N('L’entraînement des secours a un an : un nouvel exercice les garderait au mieux (onglet 🚨 Secours)', 'info', ile.id); }
   }
   for (const a of m.alertes || []) if (a.mois <= m.mois) for (const id of a.evac || []) {
     const l = menaces(m, m.iles[id], a); for (const q of l) q.evacue = 1;

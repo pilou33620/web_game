@@ -1,7 +1,7 @@
 // Le Bâtisseur : quoi bâtir ou améliorer ce mois-ci (spécification des IA, § 2).
 // score = (0,4 + priorité du tag / priorité max + 2,5 × urgence) × valeur × besoin, ± le hasard léger ; puis les meilleures actions
 // que le trésor et la prévision permettent (épargne pour le meilleur choix trop cher, emprunt via le Trésorier si urgent).
-import { notesCases, caseIA, caseRoute, sortieIA, polluant, suiteAvenue } from './urbaniste.js';
+import { notesCases, caseIA, caseRoute, sortieIA, raccordIA, polluant, suiteAvenue } from './urbaniste.js';
 import { TYPES, PROFILS, ROUTE, ARRETS } from '../donnees.js';
 import * as G from '../gestion.js';
 import * as Mil from '../militaire.js';
@@ -156,6 +156,7 @@ const emprunt = (m, ile, cout, urgence) => T.accepterEmprunt?.(m, ile, cout, urg
  *  moyens : une station au centre et une au bout de chaque branche. En plus des actions du mois : une route coûte 40 €, et le tram attend un trésor à l'aise. */
 function amenager(m, ile) {
   const C = m.carte.cases, faites = (ile.plan?.avenue || []).map(b => { const k = b.findIndex(i => !ile.routes.includes(i)); return k < 0 ? b : b.slice(0, k); }), n = faites.reduce((s, b) => s + b.length, 0);
+  const coupe = raccordIA(m, ile); if (coupe && ile.tresor > ROUTE.cout * 4 * coupe.length) { for (const c of coupe) poserRoute(m, ile, c); penser(m, ile, 'Urbaniste', 'Des quartiers étaient coupés du centre : une route les relie de nouveau'); }
   if (n < Math.floor(ile.quartiers.length / 3) && ile.tresor > 1500) { const c = suiteAvenue(m, ile); if (c != null && !poserRoute(m, ile, c) && !n) penser(m, ile, 'Urbaniste', 'La grande avenue de la ville : la première rue est tracée'); }
   if (ile.pop < 5000 || revenuNet(ile) < 200 || ile.etatMajor?.epargne || (ile.armee && Mil.guerriere(m, ile))) return; // (militaire : l'armée d'abord)
   const centre = ile.quartiers[0], touche = (q, cases) => cases.some(i => C[i].v.includes(q.c)), stations = ile.quartiers.filter(q => q.arret === 'tram' && q !== centre), voulues = [];

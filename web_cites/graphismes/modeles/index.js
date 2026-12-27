@@ -283,8 +283,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { sale = true; }); let herbe = e.terrain?.season; e.on('frame', () => { if (e.terrain && e.terrain.season !== herbe) { herbe = e.terrain.season; sale = true; } }); e.on('bus', () => { sale = true; }); // (liaisons : la banlieue a changé)
   /** Un quartier présente à ses routes ses côtés ouverts : s'il le faut, il tourne d'un ou plusieurs côtés. */
   const seTourner = (it, t) => {
-    if (!t?.ronde || t.eau) return false; const R = it.cell.n.flatMap((v, k) => (v?.road ? [k] : [])), s = Math.round(it.rot / PI3) + 12;
-    const vers = (max) => [0, 1, 2, 3, 4, 5].find((j) => R.every((k) => t.fin[(k + s + j) % 6] <= max)), j = vers(PLACE) ?? vers(ENTREE); if (!j) return false;
+    if (!t?.fin || t.eau) return false; const R = it.cell.n.flatMap((v, k) => (v?.road ? [k] : [])), s = Math.round(it.rot / PI3) + 12;
+    const vers = (max) => [0, 1, 2, 3, 4, 5].find((j) => R.every((k) => t.fin[(k + s + j) % 6] <= max)), longueur = (j) => R.reduce((n, k) => n + t.fin[(k + s + j) % 6], 0), j = vers(PLACE) ?? vers(ENTREE) ?? [0, 1, 2, 3, 4, 5].reduce((a, b) => (longueur(b) < longueur(a) - 1e-6 ? b : a)); if (!j) return false; // (aucun ne convient : là où les rues entrent le plus loin, l'aérodrome et sa piste)
     it.rot += j * PI3; for (const x of e.vehicles.cars) x.sa = null; return true;
   };
   function synchroniser() {

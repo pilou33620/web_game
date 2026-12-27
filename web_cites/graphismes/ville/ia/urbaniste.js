@@ -139,6 +139,17 @@ export function caseRoute(m, ile) {
   }
   return best;
 }
+/** Des quartiers coupés du centre (un pont perdu, un quartier rasé) : les cases de route, six au plus, qui les y raccrochent au plus court ; ou null. */
+export function raccordIA(m, ile) {
+  const C = m.carte.cases, occ = occupation(m), serv = ile._t.serv; if (ile.quartiers.every(q => serv.has(q.c))) return null;
+  const avant = new Map(), file = []; for (const c of serv) { avant.set(c, null); file.push([c, 0]); }
+  for (const [c, d] of file) for (const n of C[c].v) {
+    if (avant.has(n) || !Mer.communique(m, c, n)) continue; const o = occ.get(n);
+    if (o) { if (o.ile !== ile || o.defense || !d) continue; const r = []; for (let x = c; avant.get(x) !== null; x = avant.get(x)) r.unshift(x); return r; }
+    if (d < 6 && C[n].ile === ile.id && (C[n].sol || C[n].fleuve) && !railEn(m, n)) { avant.set(n, c); file.push([n, d + 1]); }
+  }
+  return null;
+}
 /** Ville enfermée (fleuve, montagne, voisins) : la première case, route ou pont, du plus court chemin vers une terre libre. */
 export function sortieIA(m, ile) {
   const C = m.carte.cases, occ = occupation(m), avant = new Map(), file = [];

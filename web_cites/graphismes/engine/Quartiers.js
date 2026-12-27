@@ -138,7 +138,7 @@ const dSeg = (x, z, [[x0, z0], [x1, z1]]) => { const dx = x1 - x0, dz = z1 - z0,
 const REMPLIT = ['bief', 'amenee', 'fourTuiles', 'drapeaux', 'mats', 'gardes']; // les décors qui laissent la place à des petits bâtiments autour
 const pres = (...c) => (x, z) => c.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 /** Les décors qui gardent une zone pour eux (x, z → réservé) : on remplit autour. */
-const ZONES = {
+export const ZONES = {
   bief: (x, z) => Math.abs(x - XR) < 0.2 && Math.abs(z) < 0.6, // (le bief des moulins et ses quais)
   amenee: (x, z) => (Math.abs(x - XR) < 0.2 && Math.abs(z) < 0.6) || (x < XR && Math.abs(z) < 0.12),
   menhirs: pres([0, 0.5, 0.22]), autel: pres([0, 0.5, 0.12]), parking: pres([0, 0.62, 0.26], [0, -0.62, 0.26]), manege: pres([0, -0.55, 0.16]),

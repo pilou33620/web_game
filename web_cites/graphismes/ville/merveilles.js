@@ -137,8 +137,8 @@ function achever(m, ile, q) {
   noter(m, `✨ ${M.nom} est ${ile.id === m.joueur ? 'à vous' : `achevé par ${ile.nom}`} : ${M.effet}`, 'bon', m.joueur == null ? ile.id : null);
   if (!M.ville) for (const i of m.iles) { // la course est finie : les autres chantiers ferment
     const p = i !== ile && i.quartiers.find(x => x.type === q.type); if (!p) continue;
-    const rendu = Math.round(p.paye / 2); i.tresor += rendu; i.quartiers.splice(i.quartiers.indexOf(p), 1);
-    noter(m, `${M.nom} : ${ile.nom} a fini avant ${i.id === m.joueur ? 'vous' : i.nom}, le chantier ferme et rend ${rendu.toLocaleString('fr-FR')} €`, 'mal', i.id);
+    const pont = M.viaduc && !!m.carte.cases[p.c].axes, rendu = Math.round(p.paye / 2); i.tresor += rendu; i.quartiers.splice(i.quartiers.indexOf(p), 1); if (pont) i.routes.push(p.c); // (un pont ordinaire reste : sinon l'autre rive perdait sa route)
+    noter(m, `${M.nom} : ${ile.nom} a fini avant ${i.id === m.joueur ? 'vous' : i.nom}, le chantier ferme et rend ${rendu.toLocaleString('fr-FR')} €${pont ? ' ; un pont ordinaire reste sur la rivière' : ''}`, 'mal', i.id);
   }
   changer(m); for (const i of m.iles) calculer(m, i);
 }
