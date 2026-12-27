@@ -11,12 +11,13 @@ import { lieuxDe } from './monuments.js';
 import { apercu, imgApercu } from './apercus.js';
 import { ALERTE, agir, allerA, basculer, carte, empiler, form, ileVue, j, jauges, m, majBarre, majTout, relationTxt, reprendreVisite, visite } from './jeu.js';
 import { secours } from './secours.js';
-import { transports } from './transports.js'; // transports
+import { nomQuartier, transports } from './transports.js'; // transports
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 import { courbes, grandCarte } from './idees.js';
 import { carteEtape } from './etapes.js';
 import { habitants } from './habitants.js';
 import { archipelVivant } from './conseil.js';
+import { boutonBesoin, quartiersEn } from './besoins.js';
 
 let courbesVues = false; // idees (spectateur : les courbes dépliées)
 let onglet = 'ville', avantReglage = null; // (avantReglage : l'instantané d'avant un réglage au curseur (impôts, budgets), empilé quand on le lâche)
@@ -46,29 +47,31 @@ function besoins() {
   const af = Object.fromEntries(aFaire().filter(([, ok]) => ok).map(([k, , txt]) => [k, txt])), pris = new Set();
   // un besoin : état (0 va, 1 juste, 2 manque), nom, valeur, aide par défaut, puis les clés de aFaire() qui le précisent (leur texte remplace l'aide ; les autres restent en cartes ⚠️)
   const B = (etat, nom, val, aide, ...cles) => { const k = cles.find(k => af[k]); if (k) etat ||= 1; cles.forEach(k => pris.add(k)); return { etat, nom, val, aide: k ? af[k] : aide }; };
+  const avec = (x, outil, part, ...ids) => Object.assign(x, { outil, part, Q: ids.length && x.etat ? quartiersEn(...ids) : [] }); // (le bouton qui le règle, la part couverte, les quartiers touchés)
   const res = (k, nom, aide, ...cles) => { const x = j.bilan[k], e = r[k] >= 1.1 ? 0 : r[k] >= 1 ? 1 : 2;
     return B(e, `${RES[k].icone} ${nom}`, e === 2 ? `il manque <b>${fmt(-x.solde)} ${RES[k].icone}</b> par mois <small>(produit ${fmt(x.prod + x.imp)}, consommé ${fmt(x.conso + x.exp)})</small>` : e ? `tout juste assez (marge ${fmt(x.solde)} par mois)` : '', aide, ...cles); };
-  const e = t.educ, bloques = e.sansEcole + e.sansGrand, isoles = j.quartiers.filter(q => !t.serv.has(q.c)).length;
+  const e = t.educ, bloques = e.sansEcole + e.sansGrand, isoles = j.quartiers.filter(q => !t.serv.has(q.c)).length, genes = quartiersEn('cadre').length;
   const l = [
-    res('elec', 'Électricité', 'Zone énergétique, amélioration ou achat de courant.', 'energie', 'elec'),
-    res('eau', 'Eau', 'Château d’eau, dessalement ou contrat.', 'eau', 'eauP'),
-    res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.', 'dechets', 'dechetsP'),
-    B(t.chomage <= 0.08 ? 0 : t.chomage <= 0.15 ? 1 : 2, '💼 Emplois', `chômage à ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.', 'emplois', 'chomage'),
-    B(j.pop <= t.logement * 0.85 ? 0 : j.pop <= t.logement ? 1 : 2, '🏠 Logements', `${fmt(j.pop)} habitants pour ${fmt(t.logement)} places`, 'Quartiers résidentiels, loin des nuisances.', 'logements'),
-    res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}${t.silos?.cap ? ` Silos : ${Math.round(j.stock || 0)} / ${t.silos.cap} 🥖 en stock (+${Math.round(t.silos.entree)} / −${Math.round(t.silos.sortie)} ce mois).` : ''}`, 'alimentation'),
-    B(t.satisf >= 0.95 ? 0 : t.satisf >= 0.7 ? 1 : 2, '📦 Produits', `seulement ${Math.round(t.satisf * 100)} % des besoins couverts`, 'Industrie, quartiers agricoles, vignobles… ou achats aux autres îles.'),
+    avec(res('elec', 'Électricité', 'Zone énergétique, amélioration ou achat de courant.', 'energie', 'elec'), 'energie', r.elec),
+    avec(res('eau', 'Eau', 'Château d’eau, dessalement ou contrat.', 'eau', 'eauP'), 'aqueduc', r.eau),
+    avec(res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.', 'dechets', 'dechetsP'), 'dechets', r.dechets),
+    avec(B(t.chomage <= 0.08 ? 0 : t.chomage <= 0.15 ? 1 : 2, '💼 Emplois', `chômage à ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.', 'emplois', 'chomage'), 'commerce', 1 - t.chomage),
+    avec(B(j.pop <= t.logement * 0.85 ? 0 : j.pop <= t.logement ? 1 : 2, '🏠 Logements', `${fmt(j.pop)} habitants pour ${fmt(t.logement)} places`, 'Quartiers résidentiels, loin des nuisances.', 'logements'), 'residentiel', t.logement / Math.max(1, j.pop)),
+    avec(res('alimentation', 'Alimentation', `Quartiers agricoles (sur terre fertile : calque « Fertilité ») ; l’hiver, les champs ne donnent presque rien : irrigation et serres, tours agricoles ou achats.${j._meteo.recolte !== 1 ? ` Récoltes du mois ×${j._meteo.recolte.toLocaleString('fr-FR')}.` : ''}${t.silos?.cap ? ` Silos : ${Math.round(j.stock || 0)} / ${t.silos.cap} 🥖 en stock (+${Math.round(t.silos.entree)} / −${Math.round(t.silos.sortie)} ce mois).` : ''}`, 'alimentation'), 'agricole', r.alimentation),
+    avec(B(t.satisf >= 0.95 ? 0 : t.satisf >= 0.7 ? 1 : 2, '📦 Produits', `seulement ${Math.round(t.satisf * 100)} % des besoins couverts`, 'Industrie, quartiers agricoles, vignobles… ou achats aux autres îles.'), 'industrie', t.satisf),
     B(t.congestion <= 0.9 ? 0 : t.congestion <= 1.1 ? 1 : 2, '🚗 Transports', `routes chargées à ${Math.round(t.congestion * 100)} %`, 'Pôle de transports, port, routes ; arrêts de bus et stations de tram (fiche d’un quartier) ; fréquences, billet, avenues : onglet Transports.', 'trafic'),
-    B(traite >= 0.95 || j.pop < 2000 ? 0 : traite >= 0.8 ? 1 : 2, '🚽 Égouts', `seuls ${Math.round(traite * 100)} % traités`, 'Station d’épuration.', 'egouts'),
-    B((j.malades || 0) <= j.pop * 0.01 ? 0 : (j.malades || 0) <= j.pop * 0.02 ? 1 : 2, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.', 'malades'),
-    B(bloques ? 2 : 0, '🎓 Éducation', `${bloques} quartier${bloques > 1 ? 's' : ''} bloqué${bloques > 1 ? 's' : ''} au niveau 2`,
-      [e.sansEcole && `${e.sansEcole} faute d’école : spécialité « École » d’un quartier résidentiel (elle sert aussi ses voisins).`, e.sansGrand && `${e.sansGrand} faute de campus ou de centre hospitalier à 3 cases.`].filter(Boolean).join(' '), 'niveau3'),
+    avec(B(traite >= 0.95 || j.pop < 2000 ? 0 : traite >= 0.8 ? 1 : 2, '🚽 Égouts', `seuls ${Math.round(traite * 100)} % traités`, 'Station d’épuration.', 'egouts'), 'epuration', traite),
+    avec(B((j.malades || 0) <= j.pop * 0.01 ? 0 : (j.malades || 0) <= j.pop * 0.02 ? 1 : 2, '🏥 Santé', `${fmt(j.malades || 0)} malades`, 'Centre hospitalier, nature, moins de fumées.', 'malades'), 'hopital'),
+    avec(B(bloques ? 2 : 0, '🎓 Éducation', `${bloques} quartier${bloques > 1 ? 's' : ''} bloqué${bloques > 1 ? 's' : ''} au niveau 2`,
+      [e.sansEcole && `${e.sansEcole} faute d’école : spécialité « École » d’un quartier résidentiel (elle sert aussi ses voisins).`, e.sansGrand && `${e.sansGrand} faute de campus ou de centre hospitalier à 3 cases.`].filter(Boolean).join(' '), 'niveau3'), e.sansGrand ? 'campus' : '', null, 'ecole', 'superieur'),
     ...(e.bridees ? [B(2, '🔧 Industrie de pointe', 'tourne à 50 %', `Manque de travailleurs qualifiés : il faut ${100 * S.EDUC.qualifies} % des logements en éducation supérieure (école et campus à portée), ${Math.round(100 * e.sup)} % aujourd’hui.`)] : []),
     B(j.bonheur >= 60 ? 0 : j.bonheur >= 45 ? 1 : 2, '😊 Bonheur', `${Math.round(j.bonheur)} / 100`, 'Parcs et loisirs, impôts doux, moins de nuisances.', 'bonheur'),
-    B(isoles ? 2 : 0, '🛣️ Desserte', `${isoles} quartier${isoles > 1 ? 's' : ''} non relié${isoles > 1 ? 's' : ''} au centre-ville`, 'Reliez-les au centre-ville avec l’outil Route (R).', 'route'),
+    avec(B(isoles ? 2 : 0, '🛣️ Desserte', `${isoles} quartier${isoles > 1 ? 's' : ''} non relié${isoles > 1 ? 's' : ''} au centre-ville`, 'Reliez-les au centre-ville avec l’outil Route (R).', 'route'), 'route', null, 'route'),
+    avec(B(genes ? 1 : 0, '🌳 Cadre de vie', `${genes} quartier${genes > 1 ? 's' : ''} gêné${genes > 1 ? 's' : ''} par ${genes > 1 ? 'leurs' : 'ses'} voisins`, 'Trop de nuisances autour : ils ne grandissent plus. Une réserve naturelle à côté, ou éloignez l’industrie et les déchets.'), 'reserve', null, 'cadre'),
   ];
   const manques = l.filter(x => x.etat).sort((a, b) => b.etat - a.etat), autres = Object.entries(af).filter(([k]) => !pris.has(k)).map(([, txt]) => txt);
   return `${epidemie()}<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
-  ${manques.map(x => `<div class="carte besoin${x.etat === 2 ? ' alerte' : ''}">${x.etat === 2 ? '❌' : '🟠'} <b>${x.nom}</b> : ${x.val}<br><small>→ ${esc(x.aide)}</small></div>`).join('')}
+  ${manques.map(x => `<div class="carte besoin${x.etat === 2 ? ' alerte' : ''}"><div class="ligne"><span>${x.etat === 2 ? '❌' : '🟠'} <b>${x.nom}</b> : ${x.val}</span>${x.outil ? boutonBesoin({ outil: x.outil }) : ''}</div>${x.part != null ? `<progress value="${Math.min(1, x.part)}" aria-label="Part couverte"></progress>` : ''}<small>→ ${esc(x.aide)}</small>${x.Q?.length ? `<div class="puces">${x.Q.slice(0, 6).map(q => `<button data-besoin-voir="${q.c}">📍 ${esc(nomQuartier(q.c))}</button>`).join('')}${x.Q.length > 6 ? `<small>et ${x.Q.length - 6} autres</small>` : ''}</div>` : ''}</div>`).join('')}
   ${autres.map(txt => `<div class="carte">⚠️ ${esc(txt)}</div>`).join('')}
   ${manques.length + autres.length ? '' : '<small class="bon">Rien ne manque : la ville tourne bien.</small>'}
   ${manques.length < l.length ? `<p><small>Ça va : ${l.filter(x => !x.etat).map(x => `<span class="besoin">✅ ${x.nom}</span>`).join(' · ')}</small></p>` : ''}

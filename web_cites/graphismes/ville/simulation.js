@@ -697,6 +697,21 @@ function tourisme(m) {
 export function ligne(m, ile) {
   const C = m.carte.cases, pres = (L) => (q) => L.some(l => l.cases.some(c => c === q.c || C[q.c].v.includes(c))), tram = pres(ile._t.tram), bus = pres(ile._t.bus); return (q) => (tram(q) ? 'tram' : bus(q) ? 'bus' : '');
 }
+/** Ce qu'il faut au quartier q pour monter d'un niveau ; au niveau 3 ou en friche, pour ne pas être abandonné (un équipement : la route seule).
+ *  [{ id, ok, x : où il en est, but : ce qu'il faut, grave : il finira à l'abandon }] : la règle de moisIle elle-même, que la fiche affiche. */
+export function conditions(ile, q, t = ile._t, r = ile.ratio) {
+  const T = TYPES[q.type], n = q.niveau, L = [], C = (id, ok, x, but, grave = false) => L.push({ id, ok, x, but, grave: !ok && grave });
+  if (T.merveille) return L;
+  if (q.type === 'centre') { const but = q.rang ? St.STADES[ile.stade]?.pop : [0, 2500, 8000][n]; if (but != null) C('etape', q.rang ? ile.pop >= but : ile.pop > but, ile.pop, but); return L; }
+  C('route', t.serv.has(q.c), 0, 0, true); if (!T.croit) return L;
+  const haut = n >= 3 || q.etat === 'friche', habitat = T.genre === 'habitat', plein = haut ? 0.6 : 1, cadre = haut ? -14 : habitat && n >= 2 ? 2 : -6, joie = haut ? 30 : habitat ? 40 + 12 * n : 35 + 10 * n;
+  C('elec', r.elec >= plein, r.elec, plein, r.elec < 0.6); C('eau', r.eau >= plein, r.eau, plein, r.eau < 0.6);
+  C('cadre', haut || cadre === 2 ? q.cadre >= cadre : q.cadre > cadre, q.cadre, cadre, q.cadre < -14); C('bonheur', ile.bonheur >= joie, ile.bonheur, joie, ile.bonheur < 30);
+  if (haut) return L;
+  C('trafic', t.congestion < 1.15, t.congestion, 1.15); if (habitat) C('habitants', ile.pop > t.logement * 0.8, ile.pop, t.logement * 0.8); else C('travailleurs', t.actifsPop >= t.emplois * 0.95, t.actifsPop, t.emplois * 0.95);
+  if (habitat && n === 2) { C('ecole', !!q._eq?.ecole); C('superieur', !!(q._eq?.campus || q._eq?.hopital)); }
+  const tech = raisonTech(q, ile); C('tech', !tech, tech); return L;
+}
 function moisIle(m, ile) {
   const t = ile._t, r = ile.ratio, F = ile.finances;
   ile.stock = t.silos.stock + t.silos.entree - t.silos.sortie; // (le stock du mois, une fois ; les silos en travaux le gardent, en ruine il est perdu)
@@ -733,7 +748,7 @@ function moisIle(m, ile) {
   const T = TECHS.find(x => x.id === ile.recherche);
   if (T && ile.rp >= T.cout) { ile.rp -= T.cout; ile.techs.push(T.id); ile.recherche = null; noter(m, `Découverte : ${T.nom}`, 'bon', ile.id); }
   // les quartiers : chantiers, croissance, abandon, incendies et accidents
-  const ok = r.elec >= 1 && r.eau >= 1 && t.congestion < 1.15, mauvais = ile.bonheur < 30 || r.elec < 0.6 || r.eau < 0.6;
+  const mauvais = ile.bonheur < 30 || r.elec < 0.6 || r.eau < 0.6;
   for (const q of ile.quartiers) {
     const Tq = TYPES[q.type], desservi = t.serv.has(q.c), recu = q.recu || {};
     if (Tq.merveille) continue; // merveilles (son chantier : Mer.mois ; ni incendie, ni abandon)
@@ -743,8 +758,8 @@ function moisIle(m, ile) {
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
       if (++q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
     } else q.malus = 0;
-    const grandit = q.type === 'centre' ? !q.rang && ile.pop > [0, 2500, 8000][q.niveau] : Tq.croit && ok && desservi && q.cadre > -6 && !raisonTech(q, ile) && (Tq.genre === 'habitat' ? ile.pop > t.logement * 0.8 && ile.bonheur >= 40 + 12 * q.niveau && (q.niveau < 2 || q.cadre >= 2) && !raisonNiveau3(q) : t.actifsPop >= t.emplois * 0.95 && ile.bonheur >= 35 + 10 * q.niveau);
-    if (grandit && q.niveau < 3) { if (++q.bon >= 2 && alea(m) < 0.5) { Vie.rajeunir(q); q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
+    const grandit = (Tq.croit || q.type === 'centre') && !q.rang && q.niveau < 3 && conditions(ile, q, t, r).every(c => c.ok);
+    if (grandit) { if (++q.bon >= 2 && alea(m) < 0.5) { Vie.rajeunir(q); q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;
     if (q.type !== 'centre' && alea(m) < 0.003 * (ile.pop < 3000 ? 0.3 : 1) / (1 + (recu.securite || 0))) { q.etat = 'ruine'; m.evenements.push({ type: 'incendie', ile: ile.id, c: q.c }); noter(m, `Incendie : ${Tq.nom} en ruine${recu.securite ? '' : ' (aucune caserne à proximité)'}`, 'mal', ile.id); }
     const risque = t.V.get(q).voisinage.risque?.[0] || 0;
     if (risque && q.etat === 'actif' && alea(m) < 0.002 * risque / (1 + (recu.securite || 0))) { q.etat = 'ruine'; m.evenements.push({ type: 'accident', ile: ile.id, c: q.c }); ile.bonheur -= 8; noter(m, `Accident industriel : ${Tq.nom} détruit`, 'mal', ile.id); }

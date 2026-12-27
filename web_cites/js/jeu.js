@@ -33,6 +33,7 @@ import { boutonsEvacuer, jouerSecours, legende, majForet, peindreRisque } from '
 import { legendeVie, peindreVie } from './habitants.js';
 import { ouvrirChoix, pastilleChoix } from './choix.js';
 import { pastilleVote } from './conseil.js';
+import { majPastilles, suivrePastilles, urgence } from './besoins.js';
 import { camionsVus, elargir, pietonne, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
@@ -257,6 +258,8 @@ function libre() { if (!visite) return; visite = false; majCote(); }
 for (const [el, t] of [[e.renderer.domElement, 'pointerdown'], [e.renderer.domElement, 'wheel'], [bulleCam, 'pointerdown']]) el.addEventListener(t, libre);
 /** La caméra sur la case c, et sa fiche. */
 function voirCase(c) { libre(); const k = grid.cells[c]; e.rig.focus(k.x, k.z, 7); sel = c; majFiche(); }
+/** Ouvre la fiche du quartier de la case c ; aller : la caméra y va. */
+function montrer(c, aller) { if (aller) return voirCase(c); sel = c; majFiche(); }
 function allerA(id) { libre(); const c = grid.cells[carte.iles[id].centre]; e.rig.focus(c.x, c.z + 2, 40); ileVue = id; if (m && !j) majCote(); }
 /** Une partie de spectateur : toutes les îles à l'IA, pendant mois mois. */
 function regarder(graine, options, mois) { const monde = S.creerMonde(carte, null, graine, options); monde.graine = graine; monde.fin = mois; demarrer(monde); }
@@ -356,6 +359,7 @@ function survol(p, mode = outil.mode) {
   } else if (o?.q) {
     const ile = o.ile;
     html = `<b>${icone(o.q.type)} ${esc(TYPES[o.q.type].nom)}</b>${o.q.specs.length ? ' · ' + o.q.specs.map(id => specialitesDe(o.q.type).find(s => s.id === id)?.icone || '').join('') : ''}<br>${esc(ile.nom)} · ${etatTxt(o.q)}${o.q.degats > 0 ? ' · <span class="mal">endommagé</span>' : ''}${occupeTxt(o.q)}`;
+    const u = ile === j && urgence(o.q); if (u) html += `<br><b class="${u.grave ? 'mal' : 'moyen'}">${u.i} ${esc(u.nom)}</b>`;
   } else if (chez) {
     const env = S.environnementEn(m, cell.i);
     html = `${C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit'}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}${env.air + env.eau + env.sol > 0.1 ? '<br>' + envTxt(env) : ''}`;
@@ -370,7 +374,7 @@ function inspecter(p) {
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on') || !j) return; // (le spectateur n'ouvre pas de fiche : elle permet d'agir)
   sel = carte.cases[cell.i].ile >= 0 ? cell.i : null; majFiche();
 }
-e.on('hover', (p) => survol(p));
+e.on('hover', (p) => survol(p)); e.on('frame', suivrePastilles);
 e.on('tap', (p) => {
   if (appuiLong || !j) return; // (l'appui long a déjà inspecté ; le spectateur ne bâtit pas)
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
@@ -583,7 +587,7 @@ for (const el of [$('#conseilStyle'), $('#mStyle')]) {
 const tuto = new Tuto({ get m() { return m; }, get j() { return j; }, get outil() { return outil; }, get onglet() { return onglet; }, get vitesse() { return vitesse; }, rig: e.rig,
   pause: () => { vitesse = 0; majVitesse(); }, montrerPalette: () => basculer('sans-palette', false), montrerCote: () => basculer('sans-cote', false),
   fin: () => { try { localStorage.setItem(CLE_TUTO, 'fait'); } catch { /* stockage indisponible */ } compris = ''; majConseil(); } });
-function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
+function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
 function disposer() {
@@ -697,4 +701,4 @@ if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
 window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
 export { basculerCalque };
-export { ALERTE, agir, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, m, majBarre, majTout, message, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };
+export { ALERTE, agir, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, m, majBarre, majTout, message, montrer, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };

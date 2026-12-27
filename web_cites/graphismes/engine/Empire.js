@@ -23,6 +23,7 @@ const STYLES = {
   romain: { MURS: [0xf4ecd8, 0xefe0c0, 0xf8f2e4, 0xe8d0a8], ARDOISE: [0xc4593a, 0xb8553a, 0xcf6a45], TUILE: [0xc4593a, 0xb8553a, 0xcf6a45], VOLETS: [0x8a5a3a], CHAUME: [0xc9a85a, 0xb8964a, 0xd4b468], FORME: 'pignon', COLOMB: 0, BRIQUE: [0xd8a070, 0xc98a5a], BLEU: 0xc8402f, DRAPEAU: [0xc8402f, 0xe2b84a, 0xc8402f] },
   industrie: { MURS: [0xb7634a, 0xa8553c, 0xc07a5a, 0xc9a880, 0xd8cdb4], ARDOISE: [0x58606c, 0x5d6f80, 0x6b6470], TUILE: [0x8a4a3a, 0x9a5a45, 0x6b6470], VOLETS: [0x4a5a4a, 0x5a6a7a, 0x3d3a44, 0xe8e2d8], CHAUME: [0xb8964a, 0xa8864a, 0xc9a85a], FORME: 'pignon', COLOMB: 0, BRIQUE: [0xa8553c, 0x9a4a36, 0xb7634a], BLEU: 0x2a3f7a, DRAPEAU: [0x2f5fa8, BLANC, ROUGE] },
 };
+STYLES.inde = { ...STYLES.lumieres, MURS: [0xf2e4c8, 0xecd0a4, 0xe8b890], ARDOISE: [0xb8553c], TUILE: [0xb8553c, 0xc06a48], DRAPEAU: [0xf08a24, 0xf6f1e6, 0x3a7a4a] }; // (les villes d'Inde : QuartiersInde.js)
 let ERE = 'empire';
 function style(ep) { ERE = ep; const S = STYLES[ep]; ({ MURS, ARDOISE, TUILE, VOLETS, CHAUME, FORME, COLOMB, BRIQUE, BLEU, DRAPEAU } = S); }
 const ROY = '#2f5fa8';

@@ -12,19 +12,21 @@ import { ficheBase, ficheDefense } from './militaire.js';
 import { ficheMaire } from './idees.js';
 import { ficheMerveille } from './merveilles.js';
 import { ficheNuit, ficheUsure, ficheVie } from './habitants.js';
+import { ficheBesoins } from './besoins.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
   const T = TYPES[q.type], v = S.valeurs(q, ile), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
   const ress = (obj, s = '') => Object.entries(obj).filter(([, x]) => x).map(([r, x]) => `${RES[r].icone} ${s}${fmt(x)}`).join(' ');
   const vue = q.etat === 'ruine' ? '' : apercu(q.type, q.niveau, q.specs.slice(0, S.slots(q)), ile.nom);
-  let h = `${imgApercu(vue, q.etape ? 'mini' : 'apercu', T.nom)}<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
+  let h = `${imgApercu(vue, q.etape || (moi && S.conditions(j, q).some(c => !c.ok)) ? 'mini' : 'apercu', T.nom)}<h2>${icone(q.type)} ${esc(T.nom)} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   ${ficheUsure(q, moi)}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
+  ${moi ? ficheBesoins(q) : ''}
   ${T.merveille ? ficheMerveille(q, ile) : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
-  ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small>${S.raisonNiveau3(q) ? `<br><span class="mal">Niveau 3 bloqué : ${S.raisonNiveau3(q)}.</span>` : ''}</div>` : ''}
+  ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small></div>` : ''}
   ${q.type === 'agricole' ? ficheAgricole(q, ile, v) : ''}
   ${S.pointeBridee(q, ile) ? `<div class="mal">⚠️ Industrie de pointe à 50 % : manque de travailleurs qualifiés (${Math.round(100 * ile._qualifies)} % des logements en éducation supérieure, ${100 * S.EDUC.qualifies} % voulus).</div>` : ''}
   <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>

@@ -87,6 +87,15 @@ if (joue('habitants')) {
   await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelector('#onglets [data-onglet="habitants"]').click(); }); await p.screenshot({ path: `${out}/habitants.png` });
   await p.evaluate(() => { const c = document.querySelector('#contenu'); c.scrollTop = c.scrollHeight; }); await p.screenshot({ path: `${out}/habitants2.png` });
   o.rendue = await p.evaluate(() => { document.querySelector('#fiche [data-tr-rouvrir]').click(); const m = window.cites.monde; return !m.iles[m.joueur].pietonnes.length && !hexa.grid.cells[window.rue].pieton; });
+  // les besoins des quartiers : la pastille sur la carte ouvre la fiche, la liste dit ce qui manque et son bouton prend l'outil ; l'onglet Besoins y mène ; tout va bien : ni manque ni pastille
+  Object.assign(o, await p.evaluate(() => {
+    const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), o = {}, C = m.carte.cases, c0 = C[j.quartiers[0].c], P = (c) => [...document.querySelectorAll('#pastilles button')].find(b => b.dataset.c == c);
+    const loin = m.carte.iles[j.id].cases.find(c => C[c].sol && !C[c].fleuve && S.dist(C[c], c0) > 4 && !S.quartierEn(m, c) && !C[c].v.some(n => S.quartierEn(m, n))), seul = { type: 'commerce', c: loin, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 1, delits: 0 }; j.quartiers.push(seul); m._occ = null; S.calculer(m, j); window.cites.moisSuivant(); S.calculer(m, j);
+    const b = P(loin); o.pastille = !!b && b.classList.contains('grave') && /Route/.test(b.title); b?.click(); const F = $('#besoins')?.textContent || ''; o.seul = /Pour passer au niveau 2/.test(F) && /À l’abandon dans 1 mois/.test(F) && /aucune route ne le relie/.test(F) && !/NaN|undefined|null/.test(F);
+    const t = $('#fiche [data-besoin-outil="route"]'); o.toucher = t.getBoundingClientRect().height >= 42; t.click(); o.outil = $('#palette [data-outil="route"]').classList.contains('on'); $('#palette [data-outil="inspecter"]').click();
+    $('#onglets [data-onglet="besoins"]').click(); $('#fiche [data-f="fermer"]').click(); $(`#contenu [data-besoin-voir="${loin}"]`).click(); o.mene = $('#fiche').classList.contains('on') && !!$('#besoins'); o.onglet = !!$('#contenu .besoin [data-besoin-outil="energie"]') && !/NaN|undefined/.test($('#contenu').textContent);
+    $('#mPastilles').click(); o.sansPastille = !$('#pastilles button'); $('#mPastilles').click(); j.quartiers.pop(); m._occ = null; S.calculer(m, j); taper(j.quartiers[2].c); o.logement = /Campus ou hôpital/.test($('#besoins').textContent) && /École/.test($('#besoins').textContent); return o;
+  })); await p.screenshot({ path: `${out}/besoins.png` });
   for (const [k, v] of Object.entries(o)) ok(k === 'taille' ? v >= 42 : v, `habitants : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }

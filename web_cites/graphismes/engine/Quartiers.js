@@ -14,6 +14,7 @@ import { feuillage } from './shared.js';
 import { dessinAgricole, solAgricole } from './Agricole.js';
 import { dessinBase } from './ModelesMilitaires.js';
 import { construirePasse, solPasse, DECORS_PASSE } from './QuartiersPasse.js';
+import { INDE } from './QuartiersInde.js';
 
 const XVIII = ['ancien', 'lumieres', 'empire', 'industrie'];
 export const Y0 = 0.022; // le dessus du sol du quartier
@@ -24,6 +25,7 @@ const PALS = {
   romain: { sol: 0xcdbf9e, pave: 0xe0d6c0, pierre: 0xe8e0cc, bois: 0x8a6a48, toit: 0xb5523a, mur: 0xf0e8d8, eau: 0x4f9fc0, feuille: 0x4a6e34 },
   xviii: { sol: 0xb9ae95, pave: 0xa8a29a, pierre: 0xd8ceb8, bois: 0x7a5a3a, toit: 0x5a6070, mur: 0xe6dcc4, eau: 0x4f98c0, feuille: 0x6a9a44 },
   industrie: { sol: 0xa89f8c, pave: 0x8e8a86, pierre: 0xb08a70, bois: 0x6a4a32, toit: 0x4f5560, mur: 0xc08a6a, eau: 0x4a8ab0, feuille: 0x5e8a3e },
+  inde: { sol: 0xc8a878, pave: 0xdcc49a, pierre: 0xd8b48c, bois: 0x7a5236, toit: 0xb8553c, mur: 0xf0e2c4, eau: 0x3f9a9a, feuille: 0x5f8a34 },
   moderne: { sol: 0xa3a29c, pave: 0xd2cfc8, pierre: 0xc8c6c0, bois: 0x8a6a4a, toit: 0x5a5a62, mur: 0xeceae6, eau: 0x3fa6d8, feuille: 0x6ab04a },
 };
 export const palDe = ep => PALS[ep] || PALS.xviii;
@@ -150,6 +152,7 @@ export function arbre(m, x, z, ep, rng, s = 1) {
   s *= 0.55; // (à l'échelle des bâtiments en miniature)
   const P = palDe(ep);
   if (ep === 'romain' && rng() < 0.6) { m.body.cyl(0.006, 0.008, 0.03 * s, 4, 0x6a4a2e, { x, y: Y0, z }); m.body.cone(0.03 * s, 0.17 * s, 6, 0x3e5e30, { x, y: Y0 + 0.02 * s, z }); return; } // cyprès
+  if (ep === 'inde' && rng() < 0.45) { m.body.cyl(0.006 * s, 0.01 * s, 0.17 * s, 5, 0x8a6a48, { x, y: Y0, z }); for (let k = 0; k < 6; k++) m.body.cone(0.014 * s, 0.085 * s, 3, k % 2 ? 0x5a8a36 : 0x6f9a3e, { x, y: Y0 + 0.17 * s, z, ry: k * 1.047, rz: 1.95 }); return; } // palmier
   m.body.cyl(0.007 * s, 0.01 * s, 0.06 * s, 4, 0x7a5236, { x, y: Y0, z });
   const [c, k] = feuillage(rng.pick ? rng.pick([P.feuille, 0x7fa83c, 0x5a8a36]) : P.feuille, x, z); // le feuillage suit la saison, comme la végétation de la carte
   m.body.ball(0.055 * s * k, c, { x, y: Y0 + 0.09 * s, z });
@@ -446,7 +449,7 @@ export const DECOR = {
 };
 
 // ── Rues, gens et véhicules ──────────────────────────────────
-const RUES = { gaulois: { c: 0xa48c5e }, romain: { c: 0xd9cfb6, b: 0xa89e88 }, xviii: { c: 0x9c968c, b: 0x857f75, p: 1 }, industrie: { c: 0x8c8882, b: 0x9c978f, p: 1 }, moderne: { c: 0x807b76, b: 0xe9e4d8, l: 0xf2c84a } /* (de la couleur des routes) */ };
+const RUES = { gaulois: { c: 0xa48c5e }, romain: { c: 0xd9cfb6, b: 0xa89e88 }, xviii: { c: 0x9c968c, b: 0x857f75, p: 1 }, industrie: { c: 0x8c8882, b: 0x9c978f, p: 1 }, inde: { c: 0xb89868, b: 0xa88858 }, moderne: { c: 0x807b76, b: 0xe9e4d8, l: 0xf2c84a } /* (de la couleur des routes) */ };
 export const rueDe = ep => RUES[ep] || RUES.xviii;
 /** Une rue de (x0, z0) à (x1, z1) : chemin de terre, dalles, pavés (joints), ou chaussée et trottoirs à ligne pointillée. */
 export function rue(m, ep, x0, z0, x1, z1, w = 2 * demiLargeurRoute()) { // (la largeur des routes : une seule taille de voie partout)
@@ -466,6 +469,7 @@ export function gens(ep, k) {
   if (ep === 'moderne') g = passant(c([0xe0503a, 0x3a6fd8, 0xf2c94c, 0x6bbf59, 0xb48ce0, 0x2f3446]));
   else if (ep === 'gaulois') g = KIT.perso(c([0x8a5a3a, 0x5a7a3a, 0x9a3a2a, 0x6a5a8a]), c([0xc8742e, 0x6a4a2a, 0xe0b050]), 0x6a5a3a);
   else if (ep === 'romain') g = k % 3 === 2 ? KIT.dame(c([0xe8dcc4, 0xa8546a])) : KIT.perso(c([0xf0ece0, 0xa83a2a, 0xd8c8a0]), 0x3a2a1a, 0xf0ece0);
+  else if (ep === 'inde') g = k % 3 === 2 ? KIT.dame(c([0xd8367a, 0xf08a24, 0x2f8fa8, 0x6a3a9a])) : KIT.perso(c([0xf4efe2, 0xe8d8b8, 0xf6f1e6]), c([0xd8367a, 0xf08a24, 0xf4efe2, 0xe8c030]), 0xf4efe2);   // (saris ; tuniques blanches et turbans)
   else if (k % 5 === 4) g = KIT.enfant(c([0x6a8ac0, 0xc0604a]));
   else if (k % 3 === 2) g = KIT.dame(ep === 'industrie' ? c([0x4a3a5a, 0x6a4a3a, 0x3a4a5a]) : c([0xc06080, 0x6a8ac0, 0xe0c070]));
   else g = KIT.perso(ep === 'industrie' ? c([0x3a3a40, 0x5a4a3a, 0x4a5060]) : c([0x3a4a7a, 0x7a3a3a, 0x4a6a3a, 0x6a5a4a]), 0x2a2a2a, 0xeeeeee);
@@ -1172,7 +1176,8 @@ CATEGORIES.quartiers = 'Quartiers';
 Object.assign(DECOR, DECORS_PASSE);
 /** Les époques passées ont une cheminée ou un foyer par maison : à plein débit, leurs fumées cachent le quartier. */
 const moinsDeFumee = (m, ep) => { if (ep !== 'moderne') for (const f of m.emitters) f.rate *= ep === 'industrie' ? 0.35 : 0.5; return m; };
-for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne']) for (const q of QUARTIERS) {
+for (const q of QUARTIERS) if (INDE[q.id]) q.par.inde = INDE[q.id]; // (QuartiersInde.js : un style, pas une époque)
+for (const ep of ['gaulois', 'romain', ...XVIII, 'moderne', 'inde']) for (const q of QUARTIERS) {
   const s = specDe(q, ep);
   if (!s) continue;
   const id = `${ep}_q_${q.id}`;

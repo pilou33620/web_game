@@ -77,6 +77,8 @@
   .toast { padding: 7px 12px; border-radius: 10px; background: rgba(20, 22, 28, 0.94); border: 1px solid var(--bord); animation: fondu 4.5s forwards; }
   @keyframes fondu { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
   #noms { position: fixed; inset: 0; pointer-events: none; }
+  #pastilles { position: fixed; inset: 0; pointer-events: none; } #pastilles button { position: absolute; left: 0; top: 0; width: 42px; height: 42px; min-width: 0; min-height: 0; padding: 0; font-size: 20px; line-height: 1; border-radius: 50%; background: #ffb43c; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); pointer-events: auto; cursor: pointer; } #pastilles button.grave { background: #ff5a46; }
+  :is(#besoins, #contenu .besoin) progress { width: 100%; accent-color: var(--or); } #besoins h3 { margin: 6px 0 2px; } :is(#besoins .besoin, #contenu .besoin > .ligne) { flex-wrap: nowrap; } :is(#besoins .besoin, #contenu .besoin > .ligne) > span { flex: 1; } :is(#besoins .besoin, #contenu .besoin > .ligne) > button { flex: none; } #besoins .besoin > small { max-width: 40%; } [data-besoin-outil], [data-besoin-onglet], [data-besoin-calque], [data-besoin-voir] { min-height: 42px; }
   .nomile { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; text-align: center; padding: 3px 9px; border-radius: 10px; background: rgba(20, 22, 28, 0.78); white-space: nowrap; font-size: 12px; border-bottom: 3px solid #888; }
   .nomile b { display: block; font-size: 13px; } .nomile.moi { border-color: var(--or); } .nomile.embargo { border-color: var(--rouge); }
   /* écrans */
@@ -245,12 +247,14 @@
   <p><button id="mReprendre">Reprendre</button> <button id="mNouvelle">Nouvelle partie</button></p>
   <p class="doux" id="mInfo"></p>
   <h3>Sauvegardes</h3><div id="mSauvegardes"></div><small>La sauvegarde automatique a lieu tous les trois mois et à la fermeture.</small>
+  <h3>Pastilles</h3><label><input type="checkbox" id="mPastilles"> Afficher sur la carte ce qui manque aux quartiers</label>
   <h3>Conseiller</h3><label><input type="checkbox" id="mConseiller"> Afficher les conseils (les 3 meilleures actions du moment et leurs raisons)</label> <label>Style <select id="mStyle" aria-label="Style du conseiller"></select></label>
   <h3>Aide</h3>
   <p class="doux">Pour apprendre pas à pas : « 🎓 Apprendre à jouer » à l’accueil (Menu → Nouvelle partie).
   Choisissez un quartier dans la palette puis touchez (ou cliquez) une case de votre île ; un quartier ne marche que s'il est relié au centre-ville par d'autres quartiers ou des routes.
   Au doigt : un toucher fait l'action de l'outil ; un appui long sur une case de votre île ouvre la roue des constructions (glisser sur une famille, puis lâcher sur un quartier ; ou lâcher et toucher les bulles), ailleurs il inspecte la case ; deux doigts zooment et tournent, la bulle d'orientation incline la vue.
   Les quartiers montent de niveau (tout seuls pour les zones, avec « Améliorer » pour les équipements) ; aux niveaux 2 et 3, un emplacement de spécialité s'ouvre.
+  Une pastille au-dessus d'un quartier dit ce qui lui manque (orange : il ne grandit plus ; rouge : il finira à l'abandon). Touchez-la : sa fiche liste ses besoins, avec un bouton pour régler chacun. Les pastilles se cachent dans le menu.
   Bâtissez deux gares, puis ouvrez une ligne de train depuis la fiche d'une gare : la voie se trace seule (elle contourne les quartiers, peut longer les routes) ; autour d'une gare desservie, l'industrie produit plus, le tourisme attire plus et les habitants vont plus vite au travail.
   Chaque quartier répand autour de lui pollution, bruit, odeurs… ou sécurité, santé, nature : la carte du voisinage 🗺️ aide à bien les placer.
   L'onglet 👪 Habitants montre les demandes des quartiers (promettre, puis tenir parole), les âges, les loyers, la délinquance, ce qui manque aux commerces et les bâtiments de plus de 25 ans, à rénover depuis leur fiche ; l'onglet Commerce donne le cours du marché, qui bouge avec l'offre et la demande ; l'outil 🚶 rend une rue du centre aux piétons.
