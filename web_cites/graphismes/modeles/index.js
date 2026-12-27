@@ -252,7 +252,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     return p;
   };
   // (la teinte d'une pose ne prend que ce qui dépasse du sol : sinon, le terrain d'un quartier terni trancherait avec celui du voisin)
-  THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', 'vColor *= mix( vec4( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ), smoothstep( 0.012, 0.035, position.y ) );');
+  THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', 'vColor *= mix( vec4( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ), smoothstep( 0.03, 0.07, position.y ) );');
   const usures = new Map(), TERNE = new THREE.Color(), teinter = (p, u) => { TERNE.setRGB(1 - 0.42 * u, 1 - 0.47 * u, 1 - 0.55 * u); for (const [b, id] of p.parts) b.setColorAt(id, TERNE); };
   /** Les parkings à l'entrée des zones techniques (raccords.js) : l'enrobé, ses cinq places et quelques voitures. */
   const parkings = new Map(), TEINTES = [0xd8433a, 0xf0f0ec, 0x3a6fd8, 0xf2a03a, 0x2f3446, 0x4a9a5a];

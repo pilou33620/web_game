@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en neuf chapitres.
+//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en douze chapitres.
 //  « Jouer librement » rend la palette ; « 🎬 Visite », dans la barre, ramène ici. Construite par construire.mjs.
 // ─────────────────────────────────────────────────────────────
 import './avant.js';
@@ -52,8 +52,19 @@ function fete(type, c, d, tour = 0) {
   R.goalYaw = R.yaw = yaw0 + tour; R.apply(true);
 }
 
+// ── Les vieux quartiers, les demandes, le cours du marché
+const vieux = () => quartier('residentiel'), age = (n) => agir(() => { vieux().age = n; S.calculer(m, j); return ''; });
+const demander = () => agir(() => { delete j.humeurs; j.demande = { c: vieux().c, sujet: 'nature', fin: m.mois + S.DEMANDES.reponse }; return ''; });
+const recolte = (v) => { agir(() => { m.cours.alimentation.v = v; return ''; }); onglet('commerce'); };
+
 // ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
 const CHAPITRES = [
+  ['🏚️ Vieux quartiers', 'Après 25 ans sans travaux, les façades se ternissent, les loyers et les impôts baissent. « Rénover », dans la fiche du quartier, le remet à neuf.', () => { basculer('sans-cote', true); if (!S.usure(vieux())) age(480); voir(vieux().c, 5, 0.8); },
+    () => [['40 ans sans travaux', () => age(480), S.usure(vieux()) > 0], ['Rénové', () => age(0), !S.usure(vieux())], ['Carte : état des bâtiments', () => { const oui = window.cites.calque === 'usure'; basculerCalque(oui ? '' : 'usure'); voir(oui ? vieux().c : j.quartiers[0].c, oui ? 5 : 26, 0.8); }, window.cites.calque === 'usure']]],
+  ['🙋 Demandes', 'Un quartier te réclame quelque chose, sans obligation. Tu promets et tu tiens parole : bonheur en hausse. Tu refuses : il boude un peu.', () => { if (!j.demande) demander(); onglet('habitants'); voir(vieux().c, 9); },
+    () => (j.demande && !j.demande.promis ? [['Promettre', () => agir(() => S.repondre(m, j, true))], ['Refuser', () => agir(() => S.repondre(m, j, false))]] : [['Revenir à la demande', demander]])],
+  ['📈 Prix du marché', 'Dans le panneau : le prix du mois de chaque ressource. Il monte quand l’archipel en manque ; un contrat signé garde le sien.', () => { onglet('commerce'); voir(quartier('port')?.c ?? j.quartiers[0].c, 9); },
+    () => [['Mauvaise récolte', () => recolte([1, 1.2, 1.4, 1.55])], ['Récolte abondante', () => recolte([1, 0.9, 0.78, 0.7])]]],
   ['🚶 Rues piétonnes', 'Une rue du centre sans voitures : pavés, terrasses, arbres et passants. Les commerces voisins vendent plus ; les voitures passent plus loin.', () => { basculer('sans-cote', true); voir(pietonnes()[0], 5, 0.85); },
     () => [...pietonnes().map((c, k) => [cell(c).tram ? 'La rue du tram' : `Rue ${k + 1}`, () => voir(c, 5, 0.85)]), ['En faire une autre', () => { onglet('transports'); if ($('[data-tr-pietonne].on') == null) $('[data-tr-pietonne]').click(); $('[data-tr-pietonne]').scrollIntoView({ block: 'center' }); }]]],
   ['👪 Habitants', 'Dans le panneau : les âges, le prix des logements, la délinquance, et ce que les quartiers se fournissent entre eux.', () => { onglet('habitants'); voir(quartier('residentiel').c, 9); },
@@ -98,6 +109,7 @@ function ecrire() {
   boite.innerHTML = `<h2>Les nouveautés</h2><button id="vLibre" class="on">▶ Jouer librement</button><nav>${CHAPITRES.map(([t], n) => `<button data-n="${n}" class="${n === ici ? 'on' : ''}" ${n === ici ? 'aria-current="true"' : ''}>${t}</button>`).join('')}</nav>
   <p>${texte}</p>${k < 0 ? '' : `<h3>${l[k]}</h3><div class="etapier">${l.slice(k + 1).map(bouton).join('')}</div>`}<div class="actions${k < 0 ? '' : ' deux'}">${grands.map(bouton).join('')}</div>
   <h3>Lumière</h3><div class="etapier">${[[11, 'Jour'], [19, 'Soir'], [22.5, 'Nuit']].map(([h, t]) => bouton([t, () => { heure = h; }, heure === h])).join('')}</div>`;
+  const nav = $('#visite nav'), a = nav.querySelector('.on').getBoundingClientRect(), n = nav.getBoundingClientRect(); nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2; // (téléphone : le chapitre ouvert reste en vue)
 }
 function aller(n) { lacher(); e.rig.goalYaw = yaw0; if (window.cites.calque) basculerCalque(''); if (laMerveille().etape) etape(5); if (m.feux.length || m.meteo !== 'clair') { m.feux = []; m.meteo = 'clair'; majTout(); } $('#fiche [data-f="fermer"]')?.click(); heure = 11; ici = n; CHAPITRES[n][2](); garder(); ecrire(); }
 /** Entre dans la visite (le temps s'arrête), ou rend la partie : le temps repart à la vitesse v, la caméra revient sur la ville. */

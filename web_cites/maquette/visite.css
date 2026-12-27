@@ -24,7 +24,7 @@ body.panne:not(.enjeu)::after { content: 'La ville n’a pas pu se charger. Vér
   #pIle, #pTour, #pMeteo, #pTrafic, #pDechets, #pEau, #pElec { display: none; }
   body.visite #barre :is(.pill, #pAlertes, #bAnnuler, #bRefaire, #sCalque, #bPalette, #bCote), body.visite .languette { display: none !important; }
   #visite { top: auto; right: 8px; bottom: 8px; width: auto; max-height: 44%; }
-  #visite h2 { display: none; } #visite nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #visite h2 { display: none; } #visite nav { grid-template: repeat(2, auto) / none; grid-auto-flow: column; grid-auto-columns: 36%; overflow-x: auto; scrollbar-width: none; } /* (les chapitres glissent du doigt : le texte et les boutons restent à l'écran) */
   body.visite .bulle-cam { display: none; }
   body.visite #cote { bottom: calc(44% + 16px); }
 }

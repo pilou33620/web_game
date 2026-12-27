@@ -45,6 +45,7 @@ const relais = [avoir('transports', 2), ...j.quartiers.filter(q => q.type === 'g
 for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.elargir(m, j, c);
 for (const c of j.routes.filter(c => !S.peutPietonniser(m, j, c)).sort((a, b) => S.dist(carte.cases[a], carte.cases[j.quartiers[0].c]) - S.dist(carte.cases[b], carte.cases[j.quartiers[0].c])).slice(0, 4)) S.pietonniser(m, j, c);
 assert.ok(j.avenues.length, 'avenue'); assert.ok(j.pietonnes?.length, 'rue piétonne'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');
+const ages = j.quartiers.filter(q => q.type === 'residentiel' || q.type === 'commerce'); assert.ok(ages.length > 3); ages.forEach((q, k) => { if (k % 3 === 1) q.age = 330 + 30 * (k % 5); }); // (quelques vieux quartiers, pour la carte de l'état des bâtiments)
 m.grand = { type: 'jeux', phase: 'candidatures', fin: m.mois + 6, candidats: [ile('Paris').id, ile('Lyon').id] };
 Object.assign(m, { joueur: j.id, graine: GRAINE, alertes: [], feux: [], meteo: 'clair', faillite: false, victoireVue: true }); m.env.air = {}; j.ia = false; j.tresor = 150000; j.evts = {}; j.degats = undefined;
 attribuer(m); for (const i of m.iles) S.calculer(m, i);
