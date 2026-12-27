@@ -21,7 +21,8 @@ p.on('pageerror', e => erreurs.push(String(e.stack || e))); p.setDefaultTimeout(
 await p.goto(`http://127.0.0.1:${srv.address().port}/apercus`); await p.waitForFunction(() => window.vues);
 const vues = (await p.evaluate(() => window.vues)).filter(v => seulement.split(',').some(d => v.startsWith(d)));
 for (const [k, v] of vues.entries()) {
-  const url = await p.evaluate((v) => window.photo(v), v); await writeFile(join(SORTIE, v + '.webp'), Buffer.from(url.split(',')[1], 'base64'));
+  let img, n = 0; do img = Buffer.from((await p.evaluate((v) => window.photo(v), v)).split(',')[1], 'base64'); while (img.length < 5000 && ++n < 4); // (sans GPU, une photo sort parfois vide)
+  if (img.length < 5000) erreurs.push(`vignette vide : ${v}`); else await writeFile(join(SORTIE, v + '.webp'), img);
   if (k % 20 === 0) console.log(`${k + 1}/${vues.length} ${v}`);
 }
 await b.close(); srv.close();
