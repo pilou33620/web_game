@@ -795,6 +795,7 @@ function moisIle(m, ile) {
   if (T && ile.rp >= T.cout) { ile.rp -= T.cout; ile.techs.push(T.id); ile.recherche = null; noter(m, `Découverte : ${T.nom}`, 'bon', ile.id); }
   // les quartiers : chantiers, croissance, abandon, incendies et accidents
   const triste = ile.bonheur < 30 || (r.eau < 0.6 && !ile.secheresse);
+  const partent = new Set(ile.quartiers.filter(q => q.etat === 'actif' && q.malus >= 2).sort((x, y) => x.cadre - y.cadre || x.c - y.c).slice(0, Math.ceil(ile.quartiers.length / 20))); // (une ville qui va mal se vide peu à peu, les plus mal placés d'abord : toute d'un coup, elle ne s'en relevait jamais)
   for (const q of ile.quartiers) {
     const Tq = TYPES[q.type], desservi = t.serv.has(q.c), recu = q.recu || {};
     if (Tq.sauvage) continue; const mauvais = triste || (r.elec < 0.6 && (!m.vie || q.etat === 'friche' || q.eteint));
@@ -803,7 +804,8 @@ function moisIle(m, ile) {
     if (q.etat === 'ruine') continue;
     if (q.etat === 'friche') { if ((!Tq.croit || !mauvais) && desservi && ++q.bon >= 2) { q.etat = 'actif'; q.bon = 0; q.malus = 0; } continue; }
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
-      if (++q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
+      if (++q.malus >= 3 && desservi && q.cadre >= -14 && !partent.has(q)) q.malus = 2; // (son tour viendra)
+      if (q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
     } else q.malus = 0;
     const grandit = (Tq.croit || q.type === 'centre') && !q.rang && q.niveau < 3 && conditions(ile, q, t, r).every(c => c.ok);
     if (grandit) { if (++q.bon >= 2 && alea(m) < 0.5) { Vie.rajeunir(q); q.niveau++; q.bon = 0; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; } } else q.bon = 0;

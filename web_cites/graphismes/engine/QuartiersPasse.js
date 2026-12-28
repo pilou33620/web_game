@@ -326,7 +326,8 @@ telegraphe: (m) => {
 },
 /** Une forêt : grands arbres serrés, clairière et étang, cerfs ; au milieu, ce que l'époque y a mis. */
 grandeForet: (m, ep, rng, niveau = 3, sujets = []) => {
-  const P = palDe(ep), pris = [];
+  const P = palDe(ep), pris = [], T = repere(0.14, -0.59, Math.atan2(0.19, -0.8)), o = T(0.1, 0); // (au bord du chemin, près de l'entrée : la cour d'attelage, dans une clairière)
+  cour(m, (x, z, y = 0) => T(0.1 + x, z, y), ep); sujets.push([o.x, o.z, 0.09]);
   for (let k = 0; k < 400 && pris.length < 40 + niveau * 14; k++) { const a = rng() * 6.283, r = 0.25 + Math.sqrt(rng()) * 0.58, x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.hypot(x - 0.33, z + 0.12) < 0.2 || Math.abs(x + z * 0.25) < 0.05 || Math.max(Math.abs(x), Math.abs(x / 2 + z * 0.866), Math.abs(x / 2 - z * 0.866)) > 0.79 || pris.some(p => Math.hypot(p[0] - x, p[1] - z) < 0.074) || sujets.some(p => Math.hypot(p[0] - x, p[1] - z) < p[2] + 0.04)) continue; pris.push([x, z]); arbre(m, x, z, ep === 'romain' && k % 4 ? 'lumieres' : ep, rng, 2 + rng() * 1.3); }
   m.body.cyl(0.155, 0.155, 0.004, 16, 0xb8b08a, { x: 0.33, y: Y0, z: -0.12, sz: 0.8 }); m.body.cyl(0.14, 0.14, 0.004, 16, P.eau, { x: 0.33, y: Y0 + 0.001, z: -0.12, sz: 0.8 }); rue(m, 'gaulois', 0.19, -0.8, -0.0, 0.0, 0.04); rue(m, 'gaulois', 0.0, 0.0, -0.18, 0.78, 0.04);
 },

@@ -4,7 +4,7 @@
 import { geoDe } from '../engine/models.js';
 import { SAISON, feuillage } from '../engine/shared.js';
 
-const N = 128, PAS = 2 / N, TOUJOURS = 1 << 15, TRONC = 0x7a5236;
+const N = 128, PAS = 2 / N, TOUJOURS = 1 << 30, TRONC = 0x7a5236;
 const boule = (r, h, cols, d = 0, fleurs = false) => (g, v) => { g.cyl(r * 0.16, r * 0.24, h, 5, TRONC); const [c, k] = fleurs && SAISON.v === 1 ? [cols[v], 1] : feuillage(cols[v], v * 0.37, v * 0.61); /* (en fleurs au printemps) */ g.ball(r * Math.max(k, 0.55), c, { y: h + r * 0.62 }, 1); if (d) g.ball(r * 0.62 * Math.max(k, 0.55), c, { x: r * 0.55, y: h + r * 0.3, z: r * 0.2 }); };
 /** Les essences : leur écart le long de la rue, leur dessin (v : la variante, 0 à 2). */
 const ESSENCES = {
@@ -28,7 +28,7 @@ export const dessiner = (nom, v) => geoDe((g) => ESSENCES[nom].f(g, v));
 
 /** Ce qui occupe le sol d'un quartier (parts : [{ geo, masque }]) → (x, z, rues) → la place est-elle libre quand ces rues y entrent ? */
 export function occupation(parts) {
-  const O = new Uint16Array(N * N).fill(0xffff);
+  const O = new Uint32Array(N * N).fill(0x7fffffff);
   for (const { geo, masque = 0 } of parts) {
     const P = geo.attributes.position, C = geo.attributes.color, I = geo.index, n = I ? I.count : P.count;
     for (let i = 0; i < n; i += 3) {

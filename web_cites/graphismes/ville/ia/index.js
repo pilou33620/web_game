@@ -8,18 +8,19 @@ import { tresorier } from './tresorier.js';
 import { stratege } from './stratege.js';
 import { specialisations, choixTechIA } from './specialisation.js';
 import { batisseur } from './batisseur.js';
+import { INVIVABLE, raccordIA } from './urbaniste.js';
 import { commerceIA } from './negociant.js';
 import { relations } from './diplomate.js';
 import { transportsIA } from '../transports.js'; // transports
-import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine } from '../simulation.js';
-import { TYPES } from '../donnees.js';
+import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, demolir, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, poserRoute, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine } from '../simulation.js';
+import { TYPES, ROUTE } from '../donnees.js';
 import { genes, penser, reserve } from './dirigeants.js';
 
 /** Le mois des IA (après moisIle de chaque île, avant le mode militaire). */
 export function mois(m) {
   for (const ile of m.iles) {
     if (!ile.ia) continue;
-    crise(m, ile);
+    crise(m, ile); entretenir(m, ile);
     if (tresorier(m, ile)) continue;
     stratege(m, ile);
     if (!specialisations(m, ile)) continue;
@@ -29,6 +30,12 @@ export function mois(m) {
   }
   commerceIA(m);
   relations(m);
+}
+/** Avant tout le reste, chaque mois : un quartier au voisinage devenu invivable est démoli, il ne ferait que se vider et se remplir (la place ira à ce qui le supporte) ;
+ *  puis une route raccroche ce qui est coupé du centre. */
+function entretenir(m, ile) {
+  for (const q of ile.quartiers.filter(q => TYPES[q.type].croit && q.cadre < INVIVABLE && (q.malus >= 2 || q.etat === 'friche'))) if (!demolir(m, ile, q.c)) penser(m, ile, 'Urbaniste', `${TYPES[q.type].nom} : voisinage invivable, le quartier est démoli`);
+  const coupe = raccordIA(m, ile); if (coupe && ile.tresor > ROUTE.cout * 4 * coupe.length) { for (const c of coupe) poserRoute(m, ile, c); penser(m, ile, 'Urbaniste', 'Des quartiers étaient coupés du centre : une route les relie de nouveau'); }
 }
 /** La ville la nuit, une fois par an : un quartier de plus reste ouvert loin des logements (plus volontiers chez un commerçant) ; il referme si la délinquance s'y installe. */
 function nuitIA(m, ile) {

@@ -23,7 +23,7 @@ export const interdit = (r, g, b, long) => (b > r * 2.5 && b > 0.25 && long > 0.
 const milieu = (c) => [(c % N + 0.5) * PAS - 1, (Math.floor(c / N) + 0.5) * PAS - 1];
 /** Le côté du modèle (0 à 5) dans la direction [dx, dz] ; au bord de l'eau, les modèles sont tournés d'un demi-côté. */
 export const coteVers = (dx, dz, eau) => ((Math.round((Math.atan2(dz, dx) - (eau ? PI3 / 2 : 0)) / PI3) % 6) + 6) % 6;
-/** parts : [{ geo, mat, petit }] ; place : a-t-il une place centrale ? ; rend { parts : les mêmes, coupées par masque (bit k : ôtée quand une rue entre par le côté k ; bit 6 : par n'importe lequel ; bit 7 + k : pour le parking de ce côté), parcs : par côté, [r, s], le milieu du parking et sa rive (1 : à droite en sortant), ou null, ronde : l'apothème de la rue qui fait le tour du milieu (0 : aucune), arc : [d, n] s'il est coupé (n pas de 15° depuis d ; null : entier), fin : où s'arrête la rue de chaque côté, masque(x, z) : celui d'un point }. */
+/** parts : [{ geo, mat, petit }] ; place : a-t-il une place centrale ? ; rend { parts : les mêmes, coupées par masque (bit k : ôtée quand une rue entre par le côté k ; bit 6 : par n'importe lequel ; bit 7 + k : pour le parking de ce côté ; bit 13 + k : pour la rue qui relie les côtés k et k + 1), parcs : par côté, [r, s], le milieu du parking et sa rive (1 : à droite en sortant), ou null, ronde : l'apothème de la rue qui fait le tour du milieu (0 : aucune), arc : [d, n] s'il est coupé (n pas de 15° depuis d ; null : entier), relie : par côté, l'apothème de la rue vers le côté suivant (0 : aucune), fin : où s'arrête la rue de chaque côté, masque(x, z) : celui d'un point }. */
 export function couloirs(parts, eau, place, entier, mer) {
   const L = lire(parts.map(({ geo, mat, petit }) => ({ geo, cle: mat, petit }))); if (mer) return percer(parts, L, eau, 0, entier, mer); // (sur la plage, pas de boucle)
   const notes = RAYONS.map((rayon) => percer(parts, L, eau, rayon, entier, mer, true)), k = place && notes[0] < 1 ? 0 : notes.indexOf(Math.min(...notes));
@@ -60,9 +60,20 @@ function percer(parts, L, eau, rayon, entier, mer, essai) { // (entier : rien ne
   }
   if (!ronde) K.length = 6;
   if (essai) { const poids = (B) => B.reduce((s, b) => s + b.aire * (0.15 + b.h), 0); return (!ronde ? 9 : arc && rayon >= ENTREE ? 3 : 0) + (arc ? 1 + 2 * rayon : 0) + poids([...new Set(cedes.flatMap((S) => [...S]))]) / (poids(L.bat) || 1) + 0.4 * fin.filter((f) => f > PLACE).length + (rayon - RAYONS[0]) * 0.3; }
+  const parti = (b) => cedes[6].has(b) || (L.plats.includes(b) && b.y1 > haute && b.cells.size < 900 && commun(b.cells, new Set(K[6].keys())) > 3); // (la boucle l'enlève : il n'arrête plus la rue qui y mène)
+  if (ronde && !arc) fin.forEach((f, k) => { if (f > PLACE && reste(k).every((b) => !touche(b, k) || parti(b))) fin[k] = PLACE; });
   const libres = K.map((S, k) => new Set([...S].filter(([, r]) => k === 6 || r > fin[k]).map(([c]) => c))), otes = K.map(() => new Set()), marque = (ms, k) => { for (const m of ms) M.set(m, (M.get(m) || 0) | 1 << k); };
+  // une rue arrêtée tourne et rejoint celle du côté voisin, sur du terrain libre (entier : ni sur un parking peint, qu'on ne peut pas enlever) : relie[k], son apothème entre les côtés k et k + 1 (0 : pas la place)
+  const barre = new Set([...murs, ...dalles, ...(entier ? L.plats : [])].flatMap((b) => [...b.cells])), petits = new Set(L.bat.filter((b) => !grand(b) && b.aire > 0.004).flatMap((b) => [...b.cells])), bras = new Map();
+  const relie = [0, 1, 2, 3, 4, 5].map((k) => {
+    const j = (k + 1) % 6; if (fin[k] === PLACE && fin[j] === PLACE) return 0;
+    for (const r of [...RAYONS, 0.64, 0.68]) {
+      if (r < Math.max(fin[k], fin[j], ronde && ronde + 2 * D)) continue; const S = new Set([...tracer(r, eau, D)[6].keys()].filter((c) => (pas(c) - k * 4 + 24) % 24 <= 4));
+      if (!commun(S, barre) && commun(S, petits) <= (entier ? 0 : S.size * 0.15)) { bras.set(13 + k, S); return r; }
+    }
+    return 0; });
   // le parking : le plus près de l'entrée possible, où il gêne le moins, loin des grands bâtiments, des autres rues et de l'eau
-  const zones = new Map(libres.entries()), occupe = new Set([...K.flatMap((S) => [...S.keys()]), ...[...murs, ...dalles].flatMap((b) => [...b.cells])]), menus = new Set(L.bat.filter((b) => b.aire > 0.004).flatMap((b) => [...b.cells]));
+  const zones = new Map([...libres.entries(), ...bras]), occupe = new Set([...K.flatMap((S) => [...S.keys()]), ...barre, ...[...bras.values()].flatMap((S) => [...S])]), menus = new Set(L.bat.filter((b) => b.aire > 0.004).flatMap((b) => [...b.cells]));
   const parcs = [0, 1, 2, 3, 4, 5].map((k) => {
     const a = k * PI3 + (eau ? PI3 / 2 : 0), dx = Math.cos(a), dz = Math.sin(a); let choix = null;
     for (let r = 0.67; r > Math.max(fin[k], ronde && ronde + D) + PARC[0] / 2 + 0.02; r -= 0.03) for (const s of [1, -1]) {
@@ -71,6 +82,7 @@ function percer(parts, L, eau, rayon, entier, mer, essai) { // (entier : rien ne
     }
     if (!choix) return null; zones.set(7 + k, choix.S); otes[7 + k] = new Set(); for (const c of choix.S) occupe.add(c); return [choix.r, choix.s];
   });
+  for (const k of bras.keys()) otes[k] = new Set();
   for (const [k, libre] of zones) {
     const O = otes[k], autres = L.bat.filter((b) => { if (!cedes[k]?.has(b) && (grand(b) || commun(b.cells, libre) < 2)) return true; marque(b.ms, k); for (const c of b.cells) O.add(c); return false; });
     for (const m of L.plats) if ((m.et < 0.45 && commun(m.cells, libre) > (m.y1 > haute ? 1 : m.cells.size * 0.12)) || (k === 6 && m.y1 > haute && m.cells.size < 900 && commun(m.cells, libre) > 3)) { marque([m], k); for (const c of m.cells) O.add(c); } // (un parking, une pelouse : avec ce qui est dessus ; une allée qui barrerait la rue de la place)
@@ -78,6 +90,6 @@ function percer(parts, L, eau, rayon, entier, mer, essai) { // (entier : rien ne
     for (const m of L.plats) if (m.et < 0.2 && commun(m.cells, O) > m.cells.size * 0.4) marque([m], k);
   }
   for (const m of [...L.sol, ...L.plats, ...L.bat.flatMap((b) => b.ms)]) { const q = M.get(m) || 0, p = bruts.get(m.geo) || bruts.set(m.geo, new Map()).get(m.geo); (p.get(q) || p.set(q, []).get(q)).push(...m.tri); }
-  return { fin, ronde, arc, parcs, masque: (x, z) => { const c = Math.floor((x + 1) / PAS) + N * Math.floor((z + 1) / PAS); return otes.reduce((s, O, k) => s | (O?.has(c) ? 1 << k : 0), 0); },
+  return { fin, ronde, arc, parcs, relie, masque: (x, z) => { const c = Math.floor((x + 1) / PAS) + N * Math.floor((z + 1) / PAS); return otes.reduce((s, O, k) => s | (O?.has(c) ? 1 << k : 0), 0); },
     parts: parts.flatMap(({ geo, mat, petit }) => [...(bruts.get(geo) || [])].map(([masque, tri]) => ({ mat, petit, masque, geo: extraire({ geo, tri }) }))) };
 }

@@ -163,7 +163,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p && p !== src; p = p.parent) if (garde.has(p)) return;
       const { position, color } = o.geometry.attributes, g = new THREE.BufferGeometry(); g.setAttribute('position', position); if (color) g.setAttribute('color', color); g.setIndex(o.geometry.index); o.geometry = g;
     });
-    return { src, garde, parts, eau, fin: A?.fin, ronde: A?.ronde, arc: A?.arc, parcs: A?.parcs, masque: A?.masque, libre, ouvrir };
+    return { src, garde, parts, eau, fin: A?.fin, ronde: A?.ronde, arc: A?.arc, relie: A?.relie, parcs: A?.parcs, masque: A?.masque, libre, ouvrir };
   }
   const types = new Map();
   const type = (cle, fabrique, eau) => types.get(cle) || types.set(cle, preparer(fabrique(), eau)).get(cle);

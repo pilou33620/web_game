@@ -83,6 +83,8 @@ function voisinage(m, ile, c) {
   const V = ile._vois.cases; if (!V.has(c)) V.set(c, voisinageEn(m, ile, c));
   return V.get(c);
 }
+/** En dessous, un quartier finit à l'abandon (moisIle). */
+export const INVIVABLE = -14;
 const cadre = (m, ile, c, type) => Object.entries(SENSIBILITE[TYPES[type].genre] || {}).reduce((s, [g, k]) => s + k * Math.min(voisinage(m, ile, c)[g] || 0, 8), 0);
 
 /** Les cases possibles pour ce type, notées (plus haut = mieux), triées : [{ c, note }]. Ne modifie que le hasard (alea). */
