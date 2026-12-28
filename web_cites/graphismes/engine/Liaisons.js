@@ -15,7 +15,7 @@ import { CATALOG, champs, quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from
 import { CORNERS, HEX_INNER, routeLiee } from './hex.js';
 import { clamp, makeRng } from './noise.js';
 import { palDe, rueDe } from './Quartiers.js';
-import { surfaceMaterial, SAISON, feuillage, compacter } from './shared.js';
+import { surfaceMaterial, SAISON, feuillage, compacter, parSecteurs, avancer, VILLE_NEUVE } from './shared.js';
 
 const PAR_CAT = { ville: 'ville', habitat: 'ville', commerce: 'ville', services: 'ville', artisanat: 'ville', admin: 'ville', batiments: 'ville', agri: 'champ', industrie: 'industrie' };
 /** La famille d'un type du catalogue (def.lien, sinon d'après sa catégorie), ou undefined s'il ne se raccorde à rien. */
@@ -24,6 +24,7 @@ CATALOG.solaire.lien = 'solaire';
 for (const t of ['serre', 'eolienne', 'centrale', 'reacteur', 'geothermie', 'mine', 'fusee', 'antennes', 'meteo', 'dome', 'labo']) if (CATALOG[t]) CATALOG[t].lien = null;
 
 // le sol de chaque famille, par époque (moderne : d'après le style des parcelles)
+const SECTEUR = 32; // (la taille des morceaux de banlieue)
 const PAVE = { gaulois: 0xb39a72, romain: 0xcdbf9e, ancien: 0xc9b488, lumieres: 0xcfbd92, empire: 0xc4b596, industrie: 0xb0a690 }; // rues en terre claire, pas en pavé blanc
 const sol = (fam, ep) => fam === 'champ' ? 0x8a6a3a : fam === 'solaire' ? 0x6a6e78 : fam === 'industrie' ? 0xbdb7aa /* cour de béton clair : en gris de chaussée, elle passait pour une route */
   : ep === 'moderne' ? (STYLE.plots === 'herbe' ? 0x807b76 /* le gris des chaussées : les ruelles sont de la même famille que les routes */ : PAL.asph) : PAVE[ep];
@@ -43,17 +44,19 @@ export class Liaisons {
     this.n = { joints: 0, places: 0, bordures: 0, acces: 0 };
     this.dirty = true;
     this.attente = 0; // (images à laisser passer après un changement : pas dans la même que les quartiers, qui figent déjà un peu)
-    const sale = () => { this.dirty = true; this.attente = 3; };
+    this.travail = null; this.poses = 0; // (le dessin en cours, étalé sur plusieurs images : l'ancien reste montré jusqu'au bout ; les quartiers posés ou retirés depuis le dernier)
+    const sale = (x) => { this.dirty = true; this.attente = 3; if (x?.added || x?.removed) this.poses++; };
     engine.on('roads', sale);
     engine.on('buildings', sale); engine.on('plotstyle', sale); engine.on('rails', sale); // (rails : la banlieue laisse les voies ferrées et de tram)
   }
 
-  rebuild() {
-    this.dirty = false;
-    for (const o of [...this.group.children]) { this.group.remove(o); o.geometry.dispose(); }
-    const B = this.e.buildings, n = this.n = { joints: 0, places: 0, bordures: 0, acces: 0 };
-    this.jonctions = []; // raccords ruelle / grande route : { genre: stop, cedez, feux ou rond, x, z, h }
-    if (!B?.items.size) return;
+  rebuild() { avancer(this.etapes(), Infinity); }
+
+  *etapes() {
+    this.dirty = false; this.poses = 0;
+    const B = this.e.buildings, n = { joints: 0, places: 0, bordures: 0, acces: 0 }, vider = (gardes) => { this.n = n; for (const o of [...this.group.children]) if (!gardes?.has(o)) { this.group.remove(o); o.geometry.dispose(); } };
+    const jonctions = []; // raccords ruelle / grande route : { genre: stop, cedez, feux ou rond, x, z, h }
+    if (!B?.items.size) { vider(); this.secteurs = null; this.jonctions = jonctions; return; }
     // la famille de chaque case bâtie ; deux cases se raccordent si elles sont de même famille, de même époque et à la même hauteur
     const F = new Map();
     for (const it of B.items.values()) { const fam = familleDe(it.type); if (fam) F.set(it.cell, { fam, ep: CATALOG[it.type].epoque || 'moderne', taille: 0 }); }
@@ -189,7 +192,7 @@ export class Liaisons {
           // carrefour à 3 branches → feux, 4 branches et plus → rond-point
           const genre = nb <= 1 ? 'stop' : nb === 2 ? 'cedez' : nb === 3 ? 'feux' : 'rond', L0 = L - 0.07;
           const P = (d, o = 0) => ({ x: mx + ca * d - sa * o, z: mz + sa * d + ca * o });
-          this.jonctions.push({ genre, x: mx + ca * L, z: mz + sa * L, h: v.h }); // point de la ruelle : d vers la route, o en travers
+          jonctions.push({ genre, x: mx + ca * L, z: mz + sa * L, h: v.h }); // point de la ruelle : d vers la route, o en travers
           const B = 0xf4f1ea, cote = (w + 0.06) * (sens > 0 ? 1 : -1); // panneau sur le bas-côté
           for (let d = 0.14; d < L0 - (genre === 'feux' ? 0.22 : 0.13); d += 0.2) g.box(0.09, 0.004, 0.012, B, { ...P(d), y: yr + 0.011, ry: -a }); // pointillés jusqu'à la ligne
           if (genre === 'cedez' || genre === 'rond') for (let o = -w + 0.015; o < w - 0.01; o += 0.034) g.box(0.016, 0.004, 0.02, B, { ...P(L0 + o * k, o), y: yr + 0.011, ry }); // ligne pointillée
@@ -208,12 +211,20 @@ export class Liaisons {
         }
       }
     }
-    this.lotsG = []; this.lotsW = []; this.banlieues(g, win); // (lotsG, lotsW : les banlieues reprises telles quelles, ajoutées à la géométrie sans repasser par des tableaux)
+    const lots = []; yield* this.banlieues(g, win, n, lots); // (lots : la banlieue de chaque case, voir plus bas)
     for (const [x, y, z, k, f, grand, moderne] of coins) if (!pris.has(cle(x, z))) decor(g, win, f, x, y + 0.02, z, k, grand, moderne); // au cœur des îlots : un jardin
-    const reunir = (G, lots) => { const T = [G.pos, G.nor, G.col], o = new THREE.BufferGeometry(); ['position', 'normal', 'color'].forEach((nom, i) => { const A = new Float32Array(T[i].length + lots.reduce((n, l) => n + l[i].length, 0)); A.set(T[i]); let k = T[i].length; for (const l of lots) { A.set(l[i], k); k += l[i].length; } o.setAttribute(nom, new THREE.BufferAttribute(A, 3)); }); return o; };
-    if (!g.empty || this.lotsG.length) { const m = new THREE.Mesh(compacter(reunir(g, this.lotsG)), this.mat); m.castShadow = m.receiveShadow = true; this.group.add(m); }
-    if (!win.empty || this.lotsW.length) this.group.add(new THREE.Mesh(reunir(win, this.lotsW), B.winMat));
-    this.lotsG = this.lotsW = null;
+    // ce qui vient d'être dessiné en un maillage ; les banlieues reprises, un maillage par secteur, gardé tant qu'aucune de ses cases n'a changé
+    const reunir = (lots) => { const o = new THREE.BufferGeometry(); ['position', 'normal', 'color'].forEach((nom, i) => { const A = new Float32Array(lots.reduce((n, l) => n + l[i].length, 0)); let k = 0; for (const l of lots) { A.set(l[i], k); k += l[i].length; } o.setAttribute(nom, new THREE.BufferAttribute(A, 3)); }); return o; };
+    const corps = (geo) => { const m = new THREE.Mesh(compacter(geo), this.mat); m.castShadow = m.receiveShadow = true; return m; }, neufs = [], S = new Map(), vieux = this.secteurs || new Map();
+    for (const K of lots) { const k = Math.floor(K.x / SECTEUR) + ',' + Math.floor(K.z / SECTEUR); (S.get(k) || S.set(k, []).get(k)).push(K); }
+    for (const [k, l] of S) {
+      const v = vieux.get(k); if (v && v.l.length === l.length && v.l.every((K, i) => K === l[i])) { S.set(k, v); continue; }
+      yield; const M = [corps(reunir(l.map(K => K.g)))]; if (l.some(K => K.w[0].length)) M.push(new THREE.Mesh(reunir(l.map(K => K.w)), B.winMat)); S.set(k, { l, M });
+    }
+    yield; if (!g.empty) neufs.push(parSecteurs(corps(g.build()))); if (!win.empty) neufs.push(parSecteurs(new THREE.Mesh(win.build(), B.winMat)));
+    const gardes = new Set([...S.values()].flatMap(v => v.M)); vider(gardes); this.secteurs = S; this.jonctions = jonctions;
+    for (const m of [...gardes, ...neufs]) if (m.parent !== this.group) this.group.add(m);
+    this.bonusLumineux(n);
   }
 
   /** Autour des quartiers (Quartiers.js) :
@@ -223,12 +234,12 @@ export class Liaisons {
    *    pavillons près des quartiers d'habitation, entrepôts près de l'industrie et du port, jardins ouvriers vers la campagne ;
    *    pleine entre deux quartiers, sur la moitié tournée vers le quartier sinon ; fenêtres allumées et réverbères la nuit ;
    *  - les bonus d'adjacence (this.bonus), voir BONUS. */
-  banlieues(g, win) {
-    const grid = this.e.grid, V = this.e.vegetation, n = this.n;
+  *banlieues(g, win, n, lots) {
+    const grid = this.e.grid, V = this.e.vegetation;
     const def = (c) => { const d = c?.building && CATALOG[c.building.type]; return d?.cat === 'quartiers' ? d : null; };
     const epQ = (c) => (def(c)?.nu ? null : def(c)?.epoque), /* (nu : un pont géant sur sa rivière, pas un quartier à prolonger) */ idQ = (c) => def(c)?.quartier;
     const plat = (a, b) => Math.abs(a.h - b.h) < 0.05, dir = (i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)];
-    n.banlieues = 0; n.bonus = 0; this.pavillons = []; // pavillons : les maisons de banlieue posées ({ c : la case, coins }), pour les tests
+    n.banlieues = 0; n.bonus = 0; const pavillons = []; // pavillons : les maisons de banlieue posées ({ c : la case, coins }), pour les tests
     // ── raccords entre quartiers voisins (une arête : une fois), et l'angle commun à trois quartiers
     const HABITE = ['residentiel', 'centre', 'gouvernement', 'diplomatique', 'theatre', 'campus', 'culte', 'commerce'], PROD = ['port', 'industrie', 'camp', 'aerodrome', 'spatioport', 'barrage', 'canal'];
     for (const c of grid.cells) {
@@ -253,17 +264,17 @@ export class Liaisons {
     // ── la banlieue
     const plantes = new Map(), parties = new Set(); if (V) for (const it of V.items) (plantes.get(it.cell) || plantes.set(it.cell, []).get(it.cell)).push(it); // (par case : relire les 40 000 plantes à chaque case prenait l'essentiel du temps)
     const oter = (c, K) => { for (const it of plantes.get(c) || []) if (!garde(K, c.x + it.dx, c.z + it.dz)) parties.add(it); };
-    const copie = (G, i) => [new Float32Array(G.pos.slice(i)), new Float32Array(G.nor.slice(i)), new Float32Array(G.col.slice(i))]; // (float32 : la géométrie bâtie l'est aussi)
+    const copie = (G) => [new Float32Array(G.pos), new Float32Array(G.nor), new Float32Array(G.col)]; // (float32 : la géométrie bâtie l'est aussi)
     for (const c of grid.cells) {
       if (c.building || c.rail || c.tram || c.river || c.reserve || c.lava || c.h < 0 || c.biome === 'marsh' || c.mont) continue; // (reserve : un ouvrage, ou ce qu'un jeu dessine lui-même)
       const q = [], force = []; // les quartiers voisins de niveau 2 ou 3 (le 3 étend sa banlieue plus loin)
       c.n.forEach((v, i) => { if (epQ(v) && !champs(v) && plat(c, v) && (v.building.variant === 1 || v.building.variant === 2)) { q.push(i); force.push(v.building.variant === 2 ? 1 : 0.55); } });
       if (!q.length) continue;
-      n.banlieues++;
+      n.banlieues++; yield;
       // d'un mois à l'autre, la plupart des cases ne changent pas : leur banlieue est gardée sous la signature de ce qu'elle lit (~1,6 s par mois sinon à 270 quartiers)
       const sig = signature(c, this.e.roads?.traces), K = (this.cache ||= new Map()).get(c);
-      if (K?.sig === sig) { this.lotsG.push(K.g); this.lotsW.push(K.w); for (const coins of K.p) this.pavillons.push({ c, coins }); oter(c, K); continue; }
-      const g0 = g.pos.length, w0 = win.pos.length, p0 = this.pavillons.length;
+      if (K?.sig === sig) { lots.push(K); for (const coins of K.p) pavillons.push({ c, coins }); oter(c, K); continue; }
+      const g = new Geo(), win = new Geo(), p0 = pavillons.length;
       const ep = epQ(c.n[q[0]]), P = palDe(ep), rng = makeRng('banlieue:' + c.i), plein = q.length >= 2, y = c.h, moderne = ep === 'moderne';
       const ids = q.map(i => idQ(c.n[i])), entrepots = ids.filter(id => PROD.includes(id)).length > ids.length / 2;
       const murs = entrepots ? [0xb8b4ac, 0xa8a49c, 0xc8c0b0] : moderne ? [0xf2efe8, 0xe8dcc4, 0xdce4ea, 0xf0e0d0] : ep === 'industrie' ? [0xb06a50, 0xc08a6a, 0xd8ccb8] : [P.mur, 0xe2d6bc, 0xd4c4a4];
@@ -326,7 +337,7 @@ export class Liaisons {
           const hx = x + tx * (w / 2 + 0.015) - nx * f / 2, hz = z + tz * (w / 2 + 0.015) - nz * f / 2, fx = x + nx * (d / 2 + 0.035), fz = z + nz * (d / 2 + 0.035);
           if (!entrepots && rng() < 0.5 && dedans(hx, hz, 0.05)) g.box(0.008, 0.016, d + f, 0x4f7a32, { x: hx, y, z: hz, ry }); // une haie entre deux jardins
           else if (!entrepots && rng() < 0.6 && dedans(fx, fz, 0.05) && dRue(fx, fz) > bord + 0.03 && libre(fx, fz, 0.03)) { arbreJardin(fx, fz, 0.6); pris.push([fx, fz, 0.03]); } // un arbre au fond du jardin
-          pris.push([x, z, r]); this.pavillons.push({ c, coins });
+          pris.push([x, z, r]); pavillons.push({ c, coins });
         }
       }
       // derrière les rangs : arbres de jardin ; jardins ouvriers vers la campagne
@@ -340,11 +351,16 @@ export class Liaisons {
         if (rng() < 0.2) { arbreJardin(x, z, 0.75); pris.push([x, z, 0.04]); }
       }
       // les arbres de la carte laissent la place aux maisons, aux ruelles et à l'îlot du rond-point
-      const neuf = { sig, g: copie(g, g0), w: copie(win, w0), p: this.pavillons.slice(p0).map(x => x.coins), rues, pris, bord, ferme: !!T?.ferme }; // (des données, pas une fonction : elle retiendrait g et win)
-      this.cache.set(c, neuf); oter(c, neuf);
+      const neuf = { sig, x: c.x, z: c.z, g: copie(g), w: copie(win), p: pavillons.slice(p0).map(x => x.coins), rues, pris, bord, ferme: !!T?.ferme }; // (des données, pas une fonction : elle retiendrait g et win)
+      this.cache.set(c, neuf); lots.push(neuf); oter(c, neuf);
     }
+    this.pavillons = pavillons;
     if (parties.size) { V.items = V.items.filter(it => !parties.has(it)); V.rebuild(); }
-    // ── bonus d'adjacence : un liseré lumineux le long de l'arête et un losange au-dessus, de la couleur du bonus
+  }
+
+  /** Les bonus d'adjacence : un liseré lumineux le long de l'arête et un losange au-dessus, de la couleur du bonus. */
+  bonusLumineux(n) {
+    const grid = this.e.grid, dir = (i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)];
     this.bonusListe = this.bonus === true ? bonusAdjacence(grid) : Array.isArray(this.bonus) ? this.bonus : [];
     if (this.bonusListe.length) {
       const lum = new Geo();
@@ -360,7 +376,9 @@ export class Liaisons {
   }
 
   update() {
-    if (this.dirty && this.attente-- <= 0) { this.rebuild(); this.e.emit?.('liaisons'); }
+    // un changement (attente) : le dessin s'étale sur plusieurs images ; une ville nouvelle, ou une demande directe (dirty seul, attente à 0) : tout de suite
+    if (this.dirty) { this.travail = null; if (this.attente <= 0 || (--this.attente <= 0 && (this.poses >= VILLE_NEUVE || !this.group.children.length))) { this.rebuild(); this.e.emit?.('liaisons'); } else if (this.attente <= 0) this.travail = this.etapes(); }
+    if (this.travail && avancer(this.travail, 4)) { this.travail = null; this.e.emit?.('liaisons'); }
     this.group.visible = !(this.e.rig?.dist > 150); // au dézoom, maisons et raccords ne font plus qu'un pixel : on les masque
   }
 }

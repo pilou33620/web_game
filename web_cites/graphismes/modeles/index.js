@@ -17,7 +17,7 @@ import { CATALOG, axeDuPont, terne } from '../engine/Buildings.js';
 import { mursAveugles } from './murs.js';
 import { hexDistance } from '../engine/hex.js';
 import { makeRng } from '../engine/noise.js';
-import { U, SAISON, patchSurface, compacter } from '../engine/shared.js';
+import { U, SAISON, patchSurface, compacter, lotRapide, avancer, VILLE_NEUVE } from '../engine/shared.js';
 import { createCatalogue } from './quartiers/catalogue.js';
 import { createTreeLibrary, CATALOG as ARBRES } from './arbres/arbres_forets.js';
 import { CHOIX, DUOS } from './choix.js';
@@ -141,7 +141,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   function lot(mat) {
     let b = lots.get(mat);
     if (!b) {
-      b = new THREE.BatchedMesh(256, 1 << 16, 0, mat); b.frustumCulled = false; ombre(b, mat); monde.add(b);
+      b = lotRapide(new THREE.BatchedMesh(256, 1 << 16, 0, mat)); b.frustumCulled = false; ombre(b, mat); monde.add(b);
       if (mat === B.winMat || mat === B.neonMat) b.castShadow = false;
       if (mat.name === 'Mat_Herbe') b.castShadow = false; // (des millions de brins : leur ombre ne se voit pas)
       b.userData.petit = PETITS.has(mat.name); lots.set(mat, b);
@@ -280,7 +280,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const pousses = new Map(), POUSSE = 0.9, MP = new THREE.Matrix4(), MH = new THREE.Matrix4();
   const pousser = (p, h) => { MP.multiplyMatrices(p.m, MH.makeScale(1, h, 1)); for (const [b, id] of p.parts) b.setMatrixAt(id, MP); for (const o of p.anim) o.visible = h >= 1; };
   let sale = true, enJeu = false, tourner = false, casesMer = new Set(); // (casesMer : les quartiers de bord de mer dont le modèle laisse entrer la mer, voir Terrain.avecMer)
-  e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { sale = true; }); let herbe = e.terrain?.season; e.on('frame', () => { if (e.terrain && e.terrain.season !== herbe) { herbe = e.terrain.season; sale = true; } }); e.on('bus', () => { sale = true; }); // (liaisons : la banlieue a changé)
+  e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { banlieue = true; }); let bords = null, banlieue = false, rivage = false; // (banlieue : elle a changé, la nature lui laisse la place) (bords : les raccords en cours, étalés sur plusieurs images)
+  let herbe = e.terrain?.season; e.on('frame', () => { if (e.terrain && e.terrain.season !== herbe) { herbe = e.terrain.season; sale = true; } }); e.on('bus', () => { sale = true; });
   /** Un quartier présente à ses routes ses côtés ouverts : s'il le faut, il tourne d'un ou plusieurs côtés. */
   const seTourner = (it, t) => {
     if (!t?.fin || t.eau) return false; const R = it.cell.n.flatMap((v, k) => (v?.road ? [k] : [])), s = Math.round(it.rot / PI3) + 12;
@@ -299,20 +300,26 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       seTourner(it, quartiers.get(it.cell.i)?.p.t);
       const i = it.cell.i, cleDe = () => id + (f?.parNiveau ? it.variant : '') + '|' + it.rot + '|' + etapeDe(it), cle = cleDe(), q = quartiers.get(i); vus.add(i);
       if (q?.cle === cle) { q.it = it; continue; }
-      if (aPoser < 12 && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
+      if (aPoser < VILLE_NEUVE && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
       if (q) retirer(q.p);
       const nT = types.size; let p = poserQuartier(id, it); if (types.size > nT) assembles++; if (seTourner(it, p.t)) { retirer(p); p = poserQuartier(id, it); } quartiers.set(i, { cle: cleDe(), p, it, fumees: p.fumees }); if (usures.has(i) || it.eteint || it.sec) teinter(p, usures.get(i) || 0, it); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
-    if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; e.terrain.rebuildPillars(); } // (la mer entre dans ces cases : ~0,1 s, seulement quand on en pose ou en retire une)
-    raccords.refaire([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null, p: quartiers.get(it.cell.i)?.p }))); garer(); aligner();
+    if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; rivage = true; } // (la mer entre dans ces cases : le terrain est à refaire, seulement quand on en pose ou en retire une)
+    bords = aborder([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null, p: quartiers.get(it.cell.i)?.p }))); if (aPoser >= VILLE_NEUVE) border(Infinity); // (une ville nouvelle : tout de suite ; sinon peu à peu, voir update)
     gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && !CATALOG[it.type].nu && (it.variant <= 3 || CATALOG[it.type].merveille)).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
+    nature();
+  }
+  /** Ce qui entoure les quartiers, en étapes : le rivage, les raccords, les parkings, les arbres des rues. */
+  function* aborder(poses) { if (rivage) { yield* e.terrain.piliers(); rivage = false; yield; } yield* raccords.refaire(poses); yield; garer(); yield; aligner(); }
+  const border = (ms = 8) => { if (bords && avancer(bords, ms)) bords = null; };
+  function nature() { banlieue = false;
     // la nature et le décor quittent une case bâtie ou traversée par une route, et reviennent quand elle se libère
     for (const [i, ps] of parCase) if (ps.size && occupee(g.cells[i])) { for (const p of [...ps]) retirer(p); degages.add(i); }
     // une case de banlieue : les maisons et les ruelles du moteur, sans forêt ni champ par-dessus
-    const banlieue = new Set(e.liaisons.pavillons?.map(p => p.c.i)); for (const i of banlieue) { const ps = parCase.get(i); if (ps?.size) { for (const p of [...ps]) retirer(p); degages.add(i); } }
-    for (const i of degages) { const c = g.cells[i]; if (!occupee(c) && !banlieue.has(i)) { degages.delete(i); semer(c); } }
+    const maisons = new Set(e.liaisons.pavillons?.map(p => p.c.i)); for (const i of maisons) { const ps = parCase.get(i); if (ps?.size) { for (const p of [...ps]) retirer(p); degages.add(i); } }
+    for (const i of degages) { const c = g.cells[i]; if (!occupee(c) && !maisons.has(i)) { degages.delete(i); semer(c); } }
   }
 
   // ── La nature, selon le biome et la latitude : forêts et clairières, champs et vignes, plages (palmiers au sud seulement), roches
@@ -428,7 +435,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   e.add({
     update(dt, t) {
       enJeu = true;
-      if (sale) { synchroniser(); if (defriche) { defriche = false; e.vegetation.rebuild(); } }
+      if (sale) synchroniser(); else { border(); if (banlieue) nature(); }
+      if (defriche) { defriche = false; e.vegetation.rebuild(); }
       lod(); gens.update(dt, t);
       for (const [p, ne] of pousses) { const u = (t - ne) / POUSSE, v = u - 1; if (u >= 1 || !p.parts.length) { pousses.delete(p); if (p.parts.length) pousser(p, 1); } else pousser(p, Math.max(0.02, 1 + 2.7 * v ** 3 + 1.7 * v ** 2)); } // (un petit rebond)
       for (const q of quartiers.values()) for (const f of q.fumees || VIDE) if (!(f.masque & q.p.rues)) { f.acc += dt * f.rate; while (f.acc >= 1) { f.acc -= 1; e.particles?.emit(f.type, f.pos.x, f.pos.y, f.pos.z); } } // (les cheminées des fusions, comme celles du moteur)

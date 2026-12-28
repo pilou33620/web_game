@@ -23,6 +23,8 @@ export const PAL = {
   pink: 0xe2607e, lilac: 0xb48ce0, teal: 0x3fb7a8,
 };
 
+const moules = new Map(), moule = (cle, f) => moules.get(cle) || moules.set(cle, f().attributes.position.array).get(cle);
+
 /** Constructeur de géométrie fusionnée à couleurs par facette. */
 export class Geo {
   constructor() { this.pos = []; this.nor = []; this.col = []; }
@@ -39,7 +41,7 @@ export class Geo {
     const s = t.s ?? 1, n = new Float32Array(p.length);
     _m.compose(_p.set(t.x || 0, t.y || 0, t.z || 0), t.q ? _q.copy(t.q) : _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)),
       _s.set((t.sx ?? 1) * s, (t.sy ?? 1) * s, (t.sz ?? 1) * s));
-    const e = _m.elements;
+    const e = _m.elements, { pos, nor, col } = this, uni = typeof color !== 'function'; if (uni) _c.set(color); // (une couleur unie : convertie une fois, pas à chaque triangle)
     for (let i = 0; i < p.length; i += 3) {
       const x = p[i], y = p[i + 1], z = p[i + 2];
       p[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; p[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
@@ -48,11 +50,9 @@ export class Geo {
       const bx = p[i + 3], by = p[i + 4], bz = p[i + 5], cx = p[i + 6] - bx, cy = p[i + 7] - by, cz = p[i + 8] - bz, ax = p[i] - bx, ay = p[i + 1] - by, az = p[i + 2] - bz;
       n[i] = cy * az - cz * ay; n[i + 1] = cz * ax - cx * az; n[i + 2] = cx * ay - cy * ax;
       const l = 1 / (Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1);
-      n[i] *= l; n[i + 1] *= l; n[i + 2] *= l; n.copyWithin(i + 3, i, i + 3); n.copyWithin(i + 6, i, i + 3);
-      if (typeof color === 'function') _c.set(color((p[i] + p[i + 3] + p[i + 6]) / 3, (p[i + 1] + p[i + 4] + p[i + 7]) / 3, (p[i + 2] + p[i + 5] + p[i + 8]) / 3, i / 9));
-      else _c.set(color);
-      for (let k = 0; k < 9; k++) { this.pos.push(p[i + k]); this.nor.push(n[i + k]); }
-      for (let k = 0; k < 3; k++) this.col.push(_c.r, _c.g, _c.b);
+      n[i] *= l; n[i + 1] *= l; n[i + 2] *= l; const nx = n[i], ny = n[i + 1], nz = n[i + 2];
+      if (!uni) _c.set(color((p[i] + p[i + 3] + p[i + 6]) / 3, (p[i + 1] + p[i + 4] + p[i + 7]) / 3, (p[i + 2] + p[i + 5] + p[i + 8]) / 3, i / 9));
+      const { r, g, b } = _c; for (let k = i; k < i + 9; k += 3) { pos.push(p[k], p[k + 1], p[k + 2]); nor.push(nx, ny, nz); col.push(r, g, b); }
     }
     return this;
   }
@@ -61,9 +61,13 @@ export class Geo {
     for (let i = 0; i < 108; i += 3) { p[i] = BOX[i] * w; p[i + 1] = BOX[i + 1] * h; p[i + 1] += h / 2; p[i + 2] = BOX[i + 2] * d; }
     return this.tris(p, c, t);
   }
-  cyl(rt, rb, h, seg, c, t = {}) { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(0, h / 2, 0); return this.add(g, c, t); }
-  cone(r, h, seg, c, t = {}) { const g = new THREE.ConeGeometry(r, h, seg); g.translate(0, h / 2, 0); return this.add(g, c, t); }
-  ball(r, c, t = {}, detail = 0) { return this.add(new THREE.IcosahedronGeometry(r, detail), c, t); }
+  cyl(rt, rb, h, seg, c, t = {}) { // (le cylindre de rayon et de hauteur 1 est gardé, mis à l'échelle : en construire un à chaque arbre coûtait plus que le poser)
+    const T = moule('cyl' + seg + (rt > 0) + (rb > 0), () => new THREE.CylinderGeometry(rt > 0 ? 1 : 0, rb > 0 ? 1 : 0, 1, seg).toNonIndexed()), p = new Float32Array(T.length);
+    for (let i = 0; i < p.length; i += 3) { const haut = T[i + 1] > 0, r = haut ? rt : rb; p[i] = T[i] * r; p[i + 1] = haut ? h : 0; p[i + 2] = T[i + 2] * r; }
+    return this.tris(p, c, t);
+  }
+  cone(r, h, seg, c, t = {}) { return this.cyl(0, r, h, seg, c, t); }
+  ball(r, c, t = {}, detail = 0) { return this.tris(moule('ico' + detail, () => new THREE.IcosahedronGeometry(1, detail)).map(x => x * r), c, t); }
   hexp(r, h, c, t = {}) { return this.cyl(r, r, h, 6, c, t); }
   lathe(pts, seg, c, t = {}) { return this.add(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg), c, t); }
   /** Toit à deux pans, faîtage le long de x. */

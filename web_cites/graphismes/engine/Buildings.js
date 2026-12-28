@@ -5,7 +5,7 @@ import * as THREE from '../three/three.module.js';
 import { MODELS, Geo, vehicleGeo, PAL, STYLE, bench, rot } from './models.js';
 import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
-import { surfaceMaterial, U, SAISON, feuillage, compacter } from './shared.js';
+import { surfaceMaterial, U, SAISON, feuillage, compacter, lotRapide, parSecteurs } from './shared.js';
 import { CORNERS, HEX_INNER as HEX_IN, routeLiee, axePont, axesPont } from './hex.js';
 import { textures } from './Textures.js';
 import { tracerAvenues, signatureVoies, TRAM, YTRAM } from './Avenues.js';
@@ -60,23 +60,7 @@ class Lot {
     const m = this.mesh = new THREE.BatchedMesh(this.maxI, this.maxV, 0, this.mat);
     m.castShadow = this.shadow; m.receiveShadow = true;
     m.frustumCulled = false; // (le tri se fait pièce par pièce : perObjectFrustumCulled)
-    m.sortObjects = false; // lots opaques : trier de l'avant vers l'arrière, à chaque passe, coûtait plus (1 ms et 300 Ko par image) qu'il ne gagnait
-    // Les passes d'une image (ombres, image, AO, arêtes) refont chacune la liste des pièces dans le champ : la même pour une caméra tant que rien
-    // n'a bougé (ni matrice : la version de la texture des matrices ; ni visibilité, instance ou géométrie : _visibilityChanged) ; on la garde par caméra.
-    const maj = m._updateDrawParameters, memo = new WeakMap(), M = new THREE.Matrix4(); let vis = 0;
-    m._updateDrawParameters = function (cam, geo, mat) {
-      if (this._visibilityChanged) vis++;
-      M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-      const ind = this._indirectTexture, ver = this._matricesTexture.version, w = mat.wireframe; let c = memo.get(cam);
-      if (c && c.ver === ver && c.vis === vis && c.w === w && c.M.equals(M)) {
-        this._multiDrawStarts.set(c.s.subarray(0, c.n)); this._multiDrawCounts.set(c.c.subarray(0, c.n)); ind.image.data.set(c.i.subarray(0, c.n)); this._multiDrawCount = c.n; ind.needsUpdate = true; return;
-      }
-      maj.call(this, cam, geo, mat);
-      const n = this._multiDrawCount;
-      if (!c || c.s.length < n) memo.set(cam, c = { M: new THREE.Matrix4(), s: new Int32Array(this._multiDrawStarts.length), c: new Int32Array(this._multiDrawStarts.length), i: new Uint32Array(this._multiDrawStarts.length) });
-      Object.assign(c, { ver, vis, w, n }).M.copy(M);
-      c.s.set(this._multiDrawStarts.subarray(0, n)); c.c.set(this._multiDrawCounts.subarray(0, n)); c.i.set(ind.image.data.subarray(0, n));
-    };
+    lotRapide(m);
     this.group.add(m);
   }
   /** Une géométrie du lot, avec l'interface de l'InstancedMesh qu'elle remplace : setMatrixAt(i, m) et count. */
@@ -781,7 +765,7 @@ export class Roads {
     }
     const reunir = (k) => { const n = lots.reduce((a, l) => a + l[k][0].length, 0), G = new THREE.BufferGeometry(); if (!n) return null; ['position', 'normal', 'color'].forEach((nom, i) => { const A = new Float32Array(n); let o = 0; for (const l of lots) { A.set(l[k][i], o); o += l[k][i].length; } G.setAttribute(nom, new THREE.BufferAttribute(A, 3)); }); return G; };
     const corps = reunir('g'), vitres = reunir('w');
-    if (corps) { const o = new THREE.Mesh(compacter(corps), this.decorMat); o.castShadow = o.receiveShadow = true; this.decor.add(o); }
+    if (corps) { const o = new THREE.Mesh(compacter(corps), this.decorMat); o.castShadow = o.receiveShadow = true; this.decor.add(parSecteurs(o)); }
     if (vitres) this.decor.add(new THREE.Mesh(vitres, this.winMat));
   }
 
@@ -1003,7 +987,7 @@ export class Roads {
         }
       }
     }
-    if (body.p.length) { const m = new THREE.Mesh(compacter(body.build()), this.mat); m.receiveShadow = true; this.group.add(m); }
+    if (body.p.length) { const m = new THREE.Mesh(compacter(body.build()), this.mat); m.receiveShadow = true; this.group.add(parSecteurs(m)); }
     if (neon.p.length) this.group.add(new THREE.Mesh(neon.build(), this.neonMat));
     this.lampadaires();
     // Marquages STOP

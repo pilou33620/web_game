@@ -13,7 +13,7 @@ import * as THREE from '../three/three.module.js';
 import { Geo, STYLE } from './models.js';
 import { quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { routeLiee } from './hex.js';
-import { SAISON, compacter, surfaceMaterial } from './shared.js';
+import { SAISON, compacter, surfaceMaterial, parSecteurs } from './shared.js';
 import { makeRng } from './noise.js';
 
 const R3 = Math.sqrt(3) / 2, SIX = Math.PI / 3;
@@ -220,7 +220,7 @@ export function tracerAvenues(roads) {
     const g = new THREE.BufferGeometry(); for (const [nom, a, n] of [['position', T.P, 3], ['normal', T.P.map((_, i) => +(i % 3 === 1)), 3], ['color', T.K, 3], ['aSoil', T.S, 1]]) g.setAttribute(nom, new THREE.Float32BufferAttribute(a, n)); // (éclairé comme le sol à plat : on ne voit plus la pente)
     const m = new THREE.Mesh(g, roads.talusMat ||= surfaceMaterial({ snow: true, roughness: 0.92, soil: true })); m.receiveShadow = true; m.name = 'talus'; roads.group.add(m);
   }
-  if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(m); }
+  if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(parSecteurs(m)); }
   if (!lum.empty) roads.group.add(new THREE.Mesh(lum.build(), roads.winMat));
   (roads.passages ||= new Passages(e, roads.decorMat)).refaire(passages);
 }

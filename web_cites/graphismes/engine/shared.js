@@ -19,6 +19,58 @@ export function compacter(g, couleurs = true) {
   o.setIndex(g.index); return o;
 }
 
+/** Un lot (THREE.BatchedMesh) sans ses deux travaux cachés :
+ *  - addInstance retriait toutes les places libres à chaque pose : des milliers de poses au changement de saison figeaient l'image plus de 2 s ;
+ *  - chaque passe d'une image (ombres, image, normales) refaisait la liste des pièces dans le champ : la même pour une caméra tant que rien n'a bougé (ni matrice :
+ *    la version de la texture des matrices ; ni visibilité, instance ou géométrie : _visibilityChanged). On la garde par caméra.
+ *  Opaque, il n'est pas trié de l'avant vers l'arrière : à chaque passe, cela coûtait plus (1 ms et 300 Ko par image) que cela ne gagnait. */
+export function lotRapide(m) {
+  m.sortObjects = m.material.transparent; m._availableInstanceIds.sort = function () { return this; };
+  const maj = m._updateDrawParameters, memo = new WeakMap(), M = new THREE.Matrix4(); let vis = 0, dernier = null;
+  m._updateDrawParameters = function (cam, geo, mat) {
+    if (this._visibilityChanged) vis++;
+    M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const ind = this._indirectTexture, ver = this._matricesTexture.version, w = mat.wireframe; let c = memo.get(cam);
+    if (c && c.ver === ver && c.vis === vis && c.w === w && c.M.equals(M)) {
+      if (c === dernier) return; // (la passe d'avant, avec la même caméra : la carte graphique a déjà cette liste)
+      this._multiDrawStarts.set(c.s.subarray(0, c.n)); this._multiDrawCounts.set(c.c.subarray(0, c.n)); ind.image.data.set(c.i.subarray(0, c.n)); this._multiDrawCount = c.n; ind.needsUpdate = true; dernier = c; return;
+    }
+    maj.call(this, cam, geo, mat);
+    const n = this._multiDrawCount;
+    if (!c || c.s.length < n) memo.set(cam, c = { M: new THREE.Matrix4(), s: new Int32Array(this._multiDrawStarts.length), c: new Int32Array(this._multiDrawStarts.length), i: new Uint32Array(this._multiDrawStarts.length) });
+    Object.assign(c, { ver, vis, w, n }).M.copy(M); dernier = c;
+    c.s.set(this._multiDrawStarts.subarray(0, n)); c.c.set(this._multiDrawCounts.subarray(0, n)); c.i.set(ind.image.data.subarray(0, n));
+  };
+  return m;
+}
+
+/** À partir de tant de quartiers posés d'un coup (une partie ouverte), tout se dessine tout de suite ; en dessous (un mois de jeu), peu à peu. */
+export const VILLE_NEUVE = 60;
+/** Avance un long travail écrit en étapes (un générateur) pendant ~ms, pour ne pas figer l'image ; vrai : il est fini. */
+export function avancer(travail, ms = 6) { const t = performance.now(); while (!travail.next().done) if (performance.now() - t > ms) return false; return true; }
+
+/** Un grand maillage fixe découpé par secteurs de taille t : seuls ceux du champ (ou de la carte d'ombres) sont dessinés, au lieu de tout l'archipel à chaque passe.
+ *  Les sommets restent où ils sont, partagés ; seul un index les range par secteur. o ne se dessine plus lui-même (ses calques sont vides), ses morceaux suivent sa
+ *  visibilité ; à rappeler quand sa géométrie change. */
+export function parSecteurs(o, t = 32) {
+  const g = o.geometry, P = g.attributes.position?.array, I = g.index?.array, n = I ? I.length : (P?.length || 0) / 3;
+  o.clear(); o.layers.disableAll(); if (!n) return o;
+  const S = new Map(), rang = new Array(n / 3), v = (k) => 3 * (I ? I[k] : k);
+  for (let k = 0; k < n; k += 3) {
+    const a = v(k), cle = Math.floor(P[a] / t) * 4096 + Math.floor(P[a + 2] / t); let s = S.get(cle); if (!s) S.set(cle, s = { n: 0, b: new THREE.Box3() });
+    s.n += 3; rang[k / 3] = s; const { min, max } = s.b;
+    for (let j = 0; j < 3; j++) { const p = v(k + j), x = P[p], y = P[p + 1], z = P[p + 2]; if (x < min.x) min.x = x; if (y < min.y) min.y = y; if (z < min.z) min.z = z; if (x > max.x) max.x = x; if (y > max.y) max.y = y; if (z > max.z) max.z = z; }
+  }
+  const X = new Uint32Array(n), index = new THREE.BufferAttribute(X, 1), subs = []; let d = 0; for (const s of S.values()) { s.d = s.k = d; d += s.n; }
+  for (let k = 0; k < n; k += 3) { const s = rang[k / 3]; for (let j = 0; j < 3; j++) X[s.k++] = v(k + j) / 3; }
+  for (const s of S.values()) {
+    const q = new THREE.BufferGeometry(); for (const nom in g.attributes) q.setAttribute(nom, g.attributes[nom]); q.setIndex(index); q.setDrawRange(s.d, s.n); q.boundingSphere = s.b.getBoundingSphere(new THREE.Sphere()); subs.push(q);
+    const m = new THREE.Mesh(q, o.material); m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.userData = o.userData; o.add(m);
+  }
+  g.addEventListener('dispose', () => { for (const q of subs) q.dispose(); });
+  return o;
+}
+
 const blankFow = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 blankFow.needsUpdate = true;
 
@@ -47,6 +99,7 @@ export const NOISE_GLSL = `
   float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
   float cloudShade(vec2 p, vec2 off, float k){
+    if (k <= 0.0) return 0.0;
     float n = vnoise(p * 0.045 + off) * 0.6 + vnoise(p * 0.11 + off * 1.7) * 0.4;
     return smoothstep(0.62 - k * 0.28, 0.78 - k * 0.25, n) * min(1.0, k * 1.4);
   }`;
@@ -88,14 +141,16 @@ export function atmosGLSL(wp, fogK = 1, fowK = 1, washK = 0.42) {
       vec3 aFog = vec3(0.8, 0.85, 0.9);
     #endif
     // Brouillard de vallée : épouse les terres basses, les plateaux en sortent
-    float hf = (1.0 - smoothstep(-0.15, uHFogTop, ${wp}.y)) * uHFog * (0.3 + 1.1 * smoothstep(0.3, 0.75, vnoise(${wp}.xz * 0.09 + vec2(uTime * 0.02, uTime * 0.013))));
+    float hf = (1.0 - smoothstep(-0.15, uHFogTop, ${wp}.y)) * uHFog; if (hf > 0.0) hf *= (0.3 + 1.1 * smoothstep(0.3, 0.75, vnoise(${wp}.xz * 0.09 + vec2(uTime * 0.02, uTime * 0.013))));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, aFog, clamp(hf * ${fogK.toFixed(2)}, 0.0, 0.9));
     // Brouillard de guerre : zones inexplorées délavées et voilées
+    if (uFowOn > 0.0) {
     vec2 fuv = (${wp}.xz - uFowCenter) / (2.0 * uFowExtent) + 0.5;
     float un = (1.0 - texture2D(uFowTex, clamp(fuv, 0.0, 1.0)).r) * uFowOn;
     float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
     vec3 wash = mix(vec3(lum), aFog, ${washK.toFixed(2)}) * 0.9 + 0.035;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, wash, un * ${(0.66 * fowK).toFixed(2)});
+    }
   }`;
 }
 
@@ -121,10 +176,10 @@ const TEX_BATI = `{
       diffuseColor.rgb *= 0.9 + 0.17 * (vnoise(vWP.xz * 3.0) * 0.6 + vnoise(vWP.xz * 11.0) * 0.4);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 0.95, 0.85), smoothstep(0.6, 0.8, vnoise(vWP.xz * 1.7 + 4.0)) * 0.5);
     } else if (upT > 0.5) {                        // toits plats : gravillons et taches
-      diffuseColor.rgb *= mix(1.0, 0.9 + 0.16 * (vnoise(vWP.xz * 260.0) * 0.5 + vnoise(vWP.xz * 90.0) * 0.5), fine);
+      if (fine > 0.0) diffuseColor.rgb *= mix(1.0, 0.9 + 0.16 * (vnoise(vWP.xz * 260.0) * 0.5 + vnoise(vWP.xz * 90.0) * 0.5), fine);
       diffuseColor.rgb *= 0.94 + 0.1 * vnoise(vWP.xz * 18.0);
     } else if (sideT > 0.5) {                      // façades : crépi, coulures verticales, pied de mur sali
-      diffuseColor.rgb *= mix(1.0, 0.94 + 0.09 * (vnoise(vec2(uu, vWP.y) * 320.0) * 0.5 + vnoise(vec2(uu, vWP.y) * 120.0) * 0.5), fine);
+      if (fine > 0.0) diffuseColor.rgb *= mix(1.0, 0.94 + 0.09 * (vnoise(vec2(uu, vWP.y) * 320.0) * 0.5 + vnoise(vec2(uu, vWP.y) * 120.0) * 0.5), fine);
       diffuseColor.rgb *= 1.0 - 0.1 * vnoise(vec2(uu * 70.0, vWP.y * 6.0)) * smoothstep(0.35, 0.8, vnoise(vec2(uu * 9.0, 3.0)));
       diffuseColor.rgb *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.05, vLY - 0.03));
     }
@@ -133,7 +188,7 @@ const TEX_BATI = `{
 /** Routes (option tex 'route') : grain du bitume, taches d'huile et rapiéçages ; les terre-pleins (clairs) restent unis. */
 const TEX_ROUTE = `{
     if (vWN.y > 0.8 && dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) < 0.12) {
-      diffuseColor.rgb *= mix(1.0, 0.86 + 0.26 * (vnoise(vWP.xz * 220.0) * 0.5 + vnoise(vWP.xz * 70.0) * 0.5), texVis(0.004, texPx()));
+      float fin = texVis(0.004, texPx()); if (fin > 0.0) diffuseColor.rgb *= mix(1.0, 0.86 + 0.26 * (vnoise(vWP.xz * 220.0) * 0.5 + vnoise(vWP.xz * 70.0) * 0.5), fin);
       diffuseColor.rgb *= 0.9 + 0.2 * vnoise(vWP.xz * 4.0);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.8, smoothstep(0.65, 0.8, vnoise(vWP.xz * 9.0 + 2.0)) * 0.6);
     }
@@ -148,13 +203,16 @@ const SOIL_GLSL = `{
       diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * n, upD);
       float dirt = smoothstep(0.74, 0.82, vnoise(q * 1.1 + 7.0));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.27, 0.16), dirt * 0.22 * upD);
+      float pxS = texPx(), vf = texVis(0.01, pxS), vb = texVis(0.006, pxS);
+      if (vf > 0.0) {
       vec2 fc = floor(q * 26.0); float fh = h21(fc), fd = length(fract(q * 26.0) - 0.3 - 0.4 * vec2(h21(fc + 3.1), h21(fc + 8.7)));   // fleurettes rondes, par plages
-      float fl = (1.0 - smoothstep(0.1, 0.16, fd)) * step(0.72, fh) * smoothstep(0.5, 0.7, vnoise(q * 0.8 + 21.0)) * upD * texVis(0.01, texPx());
+      float fl = (1.0 - smoothstep(0.1, 0.16, fd)) * step(0.72, fh) * smoothstep(0.5, 0.7, vnoise(q * 0.8 + 21.0)) * upD * vf;
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.85, 0.3), step(0.86, fh)), fl * 0.8);
+      }
       // grandes plages plus sèches / plus grasses, brins visibles de près (effacés quand ils tombent sous quelques pixels)
       float m = vnoise(q * 0.35) * 0.6 + vnoise(q * 1.3) * 0.4;
       diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.8, 0.93, 0.86), diffuseColor.rgb * vec3(1.06, 1.0, 0.74), smoothstep(0.3, 0.72, m));
-      diffuseColor.rgb *= mix(1.0, 0.88 + 0.24 * vnoise(q * 160.0), texVis(0.006, texPx()));
+      if (vb > 0.0) diffuseColor.rgb *= mix(1.0, 0.88 + 0.24 * vnoise(q * 160.0), vb);
     } else if (vSoil > 1.5 && vSoil < 2.5) {   // sable : rides de dunes
       float r = sin((q.x * 0.8 + q.y * 0.6) * 9.0 + vnoise(q * 1.5) * 5.0) * 0.5 + 0.5;
       diffuseColor.rgb *= mix(1.0, 0.88 + 0.16 * r + 0.06 * vnoise(q * 22.0), upD);
@@ -253,12 +311,13 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         float sunF = dot(vWN, normalize(uSunDir)) * 0.5 + 0.5;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.26, 0.7) + vec3(0.04, 0.035, 0.0), smoothstep(0.5, 0.95, sunF) * (0.45 + 0.4 * spk));
         diffuseColor.rgb *= mix(vec3(0.6, 0.76, 0.84), vec3(1.0), smoothstep(0.15, 0.6, sunF));` : ''}
-        float green = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 4.0, 0.0, 1.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.45, 0.45, 0.1))) * vec3(1.35, 1.12, 0.55), uDry * green * 0.85);
-        ${snow ? `float snowM = upF * uSnow * (0.85 + 0.15 * vnoise(vWP.xz * 3.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snowM);
-        float frostM = uFrost * (0.35 + 0.65 * upF) * (0.6 + 0.4 * vnoise(vWP.xz * 6.0 + 3.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.9, 1.0), frostM * 0.55);` : ''}
+        if (uDry > 0.0) { float green = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 4.0, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.45, 0.45, 0.1))) * vec3(1.35, 1.12, 0.55), uDry * green * 0.85); }
+        ${snow ? `float frostM = 0.0; // (ni neige ni givre : rien à calculer)
+        if (uSnow > 0.0) { float snowM = upF * uSnow * (0.85 + 0.15 * vnoise(vWP.xz * 3.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snowM); }
+        if (uFrost > 0.0) { frostM = uFrost * (0.35 + 0.65 * upF) * (0.6 + 0.4 * vnoise(vWP.xz * 6.0 + 3.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.9, 1.0), frostM * 0.55); }` : ''}
         diffuseColor.rgb *= 1.0 - uWet * 0.2; // (mouillé : plus sombre, jamais plus lisse : le soleil et la lune y faisaient de grandes taches blanches)
         diffuseColor.rgb *= 1.0 - cloudShade(vWP.xz, uCloudOff, uCloudShadow) * 0.42;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -277,7 +336,7 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.6, frostM * 0.6);' : ''}`)
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
   };
-  mat.customProgramCacheKey = () => `surf12-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
+  mat.customProgramCacheKey = () => `surf13-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
   return mat;
 }
 

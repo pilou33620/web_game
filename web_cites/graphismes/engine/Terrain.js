@@ -6,7 +6,7 @@ import { CORNERS, DIRS, SQRT3, hexToWorld } from './hex.js';
 import { Reflector } from '../three/examples/jsm/objects/Reflector.js';
 import { BIOMES } from './biomes.js';
 import { makeRng, smoothstep } from './noise.js';
-import { U, surfaceMaterial, NOISE_GLSL, ATMOS_PARS, atmosGLSL, EAU_GLSL, compacter } from './shared.js';
+import { U, surfaceMaterial, NOISE_GLSL, ATMOS_PARS, atmosGLSL, EAU_GLSL, compacter, parSecteurs, avancer } from './shared.js';
 import { textures } from './Textures.js';
 
 const BOTTOM = -3.2;   // base des piliers en bordure de carte
@@ -104,10 +104,12 @@ export class Terrain {
   /** La saison (0 hiver … 3 automne) : la couleur des prairies et des forêts change. */
   setSeason(s) { if (s === this.season) return; this.season = s; if (this.mesh) this.avecMer(() => this.buildPillars(true)); } // (seules les couleurs du dessus changent : ni géométrie, ni texture de profondeur, ni lave à refaire)
 
-  rebuildPillars() {
-    if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
-    this.avecMer(() => { this.buildPillars(); this.buildDepthTexture(); });
-    this.buildLava();
+  rebuildPillars() { avancer(this.piliers(), Infinity); }
+  /** La même chose en étapes, pour l'étaler sur plusieurs images (shared.js, avancer) : l'ancien terrain reste montré jusqu'à la fin. */
+  *piliers() {
+    const T = this.etapesPiliers(), dansMer = (f) => { let x; this.avecMer(() => { x = f(); }); return x; };
+    while (!dansMer(() => T.next().done)) yield;
+    yield; dansMer(() => this.buildDepthTexture()); yield; this.buildLava();
   }
 
   dispose() {
@@ -152,21 +154,23 @@ export class Terrain {
   texture(c) { return this.terres?.has(c) ? SOIL.beach : SOIL[c.biome] || 0; }
 
   /** Les piliers ; repeindre : seulement les couleurs des cases que la saison touche, dans la géométrie déjà faite (this.debuts : début de chaque case dans l'attribut couleur). */
-  buildPillars(repeindre = false) {
+  buildPillars(repeindre = false) { avancer(this.etapesPiliers(repeindre), Infinity); }
+  *etapesPiliers(repeindre = false) {
     const grid = this.grid, mb = new MeshBuilder();
     const rng = makeRng(grid.seed + ':terrain');
     const UP = [0, 1, 0], roc = !!grid.terrasses;
     const tops = this.tops = new Map(); for (const c of grid.cells) tops.set(c, this.topColor(c, rng));
-    const col = repeindre && this.mesh.geometry.attributes.color, debuts = repeindre ? this.debuts : this.debuts = new Int32Array(grid.cells.length);
+    const col = repeindre && this.mesh.geometry.attributes.color, debuts = repeindre ? this.debuts : new Int32Array(grid.cells.length);
     if (col) mb.out = col.array; const plates = [];
     // une petite marche (4 cm) entre deux terres n'a ni flanc ni liseré : la case basse monte en pente douce jusqu'au bord de la haute (Rivers y fait descendre l'eau ; this.pentes : gardé pour repeindre, les mêmes sommets)
     const H = (c) => this.terres?.get(c) ?? c.h, douce = (a, b) => !!b && H(a) >= 0 && H(b) >= 0 && Math.abs(H(a) - H(b)) <= 0.06 && !a.lava && !b.lava, rive = (a, b) => a.h >= 0 && !!this.terres?.has(b) && douce(a, b); // (rive : à côté d'une ville où entre la mer, dont le modèle prolonge la terre)
-    if (!repeindre) this.pentes = grid.cells.map(c => {
+    const pentes = repeindre ? this.pentes : grid.cells.map(c => {
       if (c.h < 0) return null; const plats = c.n.map(n => douce(c, n) && (n.h >= 0 || H(n) > c.h + 1e-4)), biseau = c.n.map((n, i) => { const d = plats[i] || rive(c, n) ? 0 : c.h - (n ? n.h : BOTTOM); return d > 0.2 ? 0.045 : d > 0.06 ? 0.025 : 0; });
       const bords = c.n.map((n, i) => (douce(c, n) ? Math.max(c.h, H(n)) : c.h - biseau[i])), coins = c.n.map((n, i) => { const u = c.n[(i + 5) % 6]; return Math.max(c.h, douce(c, n) && (!u || !douce(c, u) || douce(n, u)) ? H(n) : 0, douce(c, u) && (!n || !douce(c, n) || douce(n, u)) ? H(u) : 0) - Math.max(biseau[i], biseau[(i + 5) % 6]); }); // (un coin au bord d'une falaise descend avec son biseau, des deux côtés : sinon, un trou)
       return [...bords, ...coins].some(y => Math.abs(y - c.h) > 1e-4) || c.n.some(n => douce(c, n) && H(n) < c.h - 1e-4) ? { bords, coins, plats } : null;
     });
     for (const [ci, c] of grid.cells.entries()) {
+      if (ci % 400 === 399) yield;
       if (!repeindre) debuts[ci] = 3 * mb.n;
       else if (!VERTS.has(c.biome) && !c.n.some(n => n && VERTS.has(n.biome))) continue; // (ni elle ni ses voisines n'ont de couleur de saison)
       else mb.k = debuts[ci];
@@ -188,7 +192,7 @@ export class Terrain {
         const j = (i + 1) % 6, nb = c.n[i];
         const nh = nb ? nb.h : BOTTOM;
         const drop = h - nh;
-        const pente = this.pentes[ci], cliff = drop > 0.03 && !pente?.plats[i], big = drop > 0.2;
+        const pente = pentes[ci], cliff = drop > 0.03 && !pente?.plats[i], big = drop > 0.2;
         const plan = rive(c, nb), bev = plan ? 0 : big ? 0.045 : cliff && drop > 0.06 ? 0.025 : 0;
         const rimK = c.biome === 'volcanic' ? 0.18 : c.h < 0 ? 0 /* pas de liseré sous l'eau : le fond du lagon reste uni */ : big ? 0.88 : 0.6;
         const rim = cliff && drop > 0.06 && !plan ? (pied ? _rim.copy(top).lerp(LISERE, big ? 0.5 : 0.35) : _rim.copy(top).lerp(_c2.setHex(0xffffff), rimK)) : null;
@@ -219,11 +223,12 @@ export class Terrain {
     }
     if (col) { col.needsUpdate = true; return; }
     const geo = mb.build(), N = geo.attributes.normal; for (const [a, b] of plates) for (let i = a; i < b; i++) N.setXYZ(i, 0, 1, 0);
-    this.mesh = new THREE.Mesh(compacter(geo, false), this.material); // (couleurs en flottants : la saison les repeint sur place)
+    if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
+    this.debuts = debuts; this.pentes = pentes; this.mesh = new THREE.Mesh(compacter(geo, false), this.material); // (couleurs en flottants : la saison les repeint sur place)
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.name = 'pillars';
-    this.group.add(this.mesh);
+    this.group.add(parSecteurs(this.mesh));
   }
 
   /** Flanc de falaise des terrasses, de o0-o1 jusqu'à yb : strates de roche (bandes de STRATE à hauteur fixe, donc alignées d'une case à l'autre),

@@ -115,15 +115,14 @@ class EdgePass extends Pass {
 }
 /** Flou de maquette et rayons de soleil, en une passe (une image plein écran de moins à écrire et relire).
  *  Flou : la distance de chaque pixel est celle du plan du sol sous son rayon (pas de texture de profondeur), le flou grandit avec l'écart
- *  au point visé : |1 − mise au point / distance| (uAmt 0 : coupé). Rayons : diffusion le long de la direction du soleil, seulement sur
- *  les zones très claires de l'image non floutée (uStrength 0 : coupés). */
+ *  au point visé : |1 − mise au point / distance| (uAmt 0 : coupé). Rayons : ajoutés d'après l'image de FxPass (uStrength 0 : coupés). */
 const FxShader = {
   uniforms: { tDiffuse: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() },
     uFocus: { value: 40 }, uPlaneY: { value: 0.3 }, uAmt: { value: 0 }, uPoints: { value: 24 }, uRes: { value: new THREE.Vector2(1, 1) },
-    uSun: { value: new THREE.Vector2(0.5, 1.5) }, uStrength: { value: 0 }, uColor: { value: new THREE.Color(1, 0.9, 0.7) } },
+    tRayons: { value: null }, uStrength: { value: 0 }, uColor: { value: new THREE.Color(1, 0.9, 0.7) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform mat4 uInvProj, uCamWorld; uniform vec3 uCamPos, uColor; uniform float uFocus, uPlaneY, uAmt, uStrength, uPoints;
-    uniform vec2 uRes, uSun; varying vec2 vUv;
+    uniform vec2 uRes; uniform sampler2D tRayons; varying vec2 vUv;
     void main(){
       vec4 base = texture2D(tDiffuse, vUv);
       vec3 col = base.rgb;
@@ -141,21 +140,41 @@ const FxShader = {
           col = acc / uPoints;
         }
       }
-      if (uStrength >= 0.005) {
-        vec2 d = (uSun - vUv); float L = length(d); d = d / max(L, 1e-4) * min(L, 0.9) / 24.0;
-        vec2 uv = vUv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); // départ tramé par pixel : pas de bandes
-        float w = 1.0; vec3 acc = vec3(0.0);
-        for (int i = 0; i < 24; i++) {
-          uv += d;
-          vec3 s = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
-          float l = clamp(dot(s, vec3(0.333)) - 0.85, 0.0, 0.4); // (plafonné : un seul éclat de soleil sur l'eau jetait un faisceau blanc sur toute l'image)
-          acc += l * w; w *= 0.92;
-        }
-        col += uColor * acc * uStrength * 0.055;
-      }
+      if (uStrength >= 0.005) col += uColor * texture2D(tRayons, vUv).r * uStrength * 0.055;
       gl_FragColor = vec4(col, base.a);
     }`,
 };
+/** Les rayons de soleil : diffusion le long de la direction du soleil, seulement sur les zones très claires de l'image non floutée. Un halo flou, calculé à
+ *  demi-taille d'après ses clartés à demi-taille : en pleine taille, ses 24 lectures éparpillées par pixel prenaient à elles seules un quart de l'image. */
+const CLARTE = `uniform sampler2D tDiffuse; uniform vec2 uPas; varying vec2 vUv;
+    float l(vec2 o){ return clamp(dot(texture2D(tDiffuse, vUv + o * uPas).rgb, vec3(0.333)) - 0.85, 0.0, 0.4); } // (plafonné : un seul éclat de soleil sur l'eau jetait un faisceau blanc sur toute l'image)
+    void main(){ gl_FragColor = vec4((l(vec2(-0.5)) + l(vec2(0.5)) + l(vec2(-0.5, 0.5)) + l(vec2(0.5, -0.5))) * 0.25, 0.0, 0.0, 1.0); }`;
+const RAYONS = `uniform sampler2D tDiffuse; uniform vec2 uSun; varying vec2 vUv;
+    void main(){
+        vec2 d = (uSun - vUv); float L = length(d); d = d / max(L, 1e-4) * min(L, 0.9) / 24.0;
+        vec2 uv = vUv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); // départ tramé par pixel : pas de bandes
+        float w = 1.0, acc = 0.0;
+        for (int i = 0; i < 24; i++) { uv += d; acc += texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).r * w; w *= 0.92; }
+        gl_FragColor = vec4(acc, 0.0, 0.0, 1.0);
+    }`;
+class FxPass extends ShaderPass {
+  constructor() {
+    super(FxShader);
+    const rt = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false }), q = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: FxShader.vertexShader, fragmentShader }));
+    this.clair = rt(); this.rayons = rt(); this.uniforms.tRayons.value = this.rayons.texture;
+    this.qc = q({ tDiffuse: { value: null }, uPas: { value: new THREE.Vector2() } }, CLARTE); this.qr = q({ tDiffuse: { value: this.clair.texture }, uSun: { value: new THREE.Vector2(0.5, 1.5) } }, RAYONS);
+    this.soleil = this.qr.material.uniforms.uSun.value;
+  }
+  setSize(w, h) { this.qc.material.uniforms.uPas.value.set(1 / w, 1 / h); for (const t of [this.clair, this.rayons]) t.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); }
+  render(renderer, writeBuffer, readBuffer, ...a) {
+    if (this.uniforms.uStrength.value >= 0.005) {
+      this.qc.material.uniforms.tDiffuse.value = readBuffer.texture;
+      renderer.setRenderTarget(this.clair); this.qc.render(renderer); renderer.setRenderTarget(this.rayons); this.qr.render(renderer);
+    }
+    super.render(renderer, writeBuffer, readBuffer, ...a);
+  }
+  dispose() { super.dispose(); this.clair.dispose(); this.rayons.dispose(); for (const q of [this.qc, this.qr]) { q.material.dispose(); q.dispose(); } }
+}
 
 const _v = new THREE.Color(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 /** Les réglages de la finition : saturation, contraste, teinte d'ambiance, voile, vignette, grain. */
@@ -225,7 +244,7 @@ export class PostFX {
     if (this.edge) this.composer.addPass(this.edge);
     this.dofOn = !!this.q.dof && this.dofEnabled !== false;
     this.raysOn = !!this.q.rays && this.raysEnabled !== false;
-    this.fx = new ShaderPass(FxShader);
+    this.fx = new FxPass();
     this.fx.enabled = this.dofOn || this.raysOn;
     this.composer.addPass(this.fx);
     this.bloom = this.q.bloom ? new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 0.92) : null; // (coupé : pas de cibles)
@@ -272,7 +291,7 @@ export class PostFX {
         const sd = amb2.sunDir, tg = rig.target;
         _a.set(tg.x, tg.y, tg.z).project(cam); _b.set(tg.x + sd.x * 10, tg.y, tg.z + sd.z * 10).project(cam);
         let dx = _b.x - _a.x, dy = _b.y - _a.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
-        this.fx.uniforms.uSun.value.set(0.5 + dx * 1.4, 0.5 + dy * 1.4);
+        this.fx.soleil.set(0.5 + dx * 1.4, 0.5 + dy * 1.4);
         const golden = Math.max(0, 1 - Math.abs(amb2.hour - 17.8) / 2.5) + Math.max(0, 1 - Math.abs(amb2.hour - 7) / 2.2);
         const haze = (W ? W.fog * 0.8 + W.dust * 0.5 : 0) + (U.uHFog?.value || 0) * 0.6;
         const clouds = W ? W.cloud : 0;

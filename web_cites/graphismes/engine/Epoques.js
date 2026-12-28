@@ -34,7 +34,7 @@ export function teinter(engine, type, couleur) {
   return id;
 }
 /** La saison (0 hiver … 3 automne) : le terrain et la végétation la suivent (Terrain, Vegetation) ; les modèles sont réassemblés (peu à peu : Buildings.perimer). */
-export function setSaison(engine, s) { SAISON.v = s; engine.terrain?.setSeason?.(s); engine.vegetation?.setSeason?.(s); engine.buildings.perimer(); if (engine.liaisons) engine.liaisons.dirty = true; }
+export function setSaison(engine, s) { SAISON.v = s; engine.terrain?.setSeason?.(s); engine.vegetation?.setSeason?.(s); engine.buildings.perimer(); if (engine.liaisons) { engine.liaisons.dirty = true; engine.liaisons.attente = 3; } }
 
 Object.assign(CATEGORIES, { habitat: 'Habitat', ressources: 'Ressources', artisanat: 'Artisanat', commerce: 'Commerce', services: 'Services', militaire: 'Militaire', admin: 'Expansion', batiments: 'Bâtiments', armee: 'Armée', agents: 'Agents', defense: 'Défense' });
 
