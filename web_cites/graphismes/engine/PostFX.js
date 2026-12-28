@@ -145,16 +145,18 @@ const PIQUE = `uniform sampler2D tDiffuse; uniform vec2 uPas; varying vec2 vUv;
 const HALTON = Array.from({ length: 8 }, (_, i) => [2, 3].map((b) => { let f = 1, r = 0; for (let n = i + 1; n > 0; n = Math.floor(n / b)) { f /= b; r += f * (n % b); } return r - 0.5; }));
 class TAAPass extends Pass {
   constructor(engine, gb) {
-    super(); this.e = engine; this.gb = gb; this.n = 0; this.neuf = true; this.vp = new THREE.Matrix4(); this.fixe = new THREE.Matrix4();
+    super(); this.e = engine; this.gb = gb; this.n = 0; this.repos = 0; this.neuf = true; this.vp = new THREE.Matrix4(); this.fixe = new THREE.Matrix4();
     this.rt = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.q = new FullScreenQuad(new THREE.ShaderMaterial({ ...TAA, uniforms: THREE.UniformsUtils.clone(TAA.uniforms) })); this.u = this.q.material.uniforms;
     this.p = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uPas: this.u.uPas }, vertexShader: TAA.vertexShader, fragmentShader: PIQUE }));
   }
   setSize(w, h) { for (const t of this.rt) t.setSize(w, h); this.u.uPas.value.set(1 / w, 1 / h); this.neuf = true; }
-  /** Décale la caméra pour l'image à venir ; remettre() la rend droite (le reste du jeu vise avec elle). */
+  /** Décale la caméra pour l'image à venir ; remettre() la rend droite (le reste du jeu vise avec elle). Vue immobile, le décalage s'éteint en une demi-seconde :
+   *  de loin, les détails plus fins qu'un pixel changeraient sinon à chaque image. */
   decaler() {
-    const c = this.e.camera, E = c.projectionMatrix.elements, [x, y] = HALTON[this.n = (this.n + 1) % 8]; this.fixe.copy(c.projectionMatrix); c.userData.fixe = this.fixe;
-    E[8] += x * 2 * this.u.uPas.value.x; E[9] += y * 2 * this.u.uPas.value.y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const c = this.e.camera, E = c.projectionMatrix.elements, [x, y] = HALTON[this.n = (this.n + 1) % 8], V = this.vp.elements; this.fixe.copy(c.projectionMatrix); c.userData.fixe = this.fixe;
+    this.repos = _m.multiplyMatrices(this.fixe, c.matrixWorldInverse).elements.every((v, i) => Math.abs(v - V[i]) < 1e-4) ? this.repos + 1 : 0;
+    const k = 2 * Math.min(1, Math.max(0, (40 - this.repos) / 24)); E[8] += x * k * this.u.uPas.value.x; E[9] += y * k * this.u.uPas.value.y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
   remettre() { const c = this.e.camera; c.projectionMatrix.copy(this.fixe); c.projectionMatrixInverse.copy(this.fixe).invert(); c.userData.fixe = null; }
   render(renderer, writeBuffer, readBuffer) {
