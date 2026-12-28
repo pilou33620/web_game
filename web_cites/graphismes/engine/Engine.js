@@ -8,18 +8,19 @@ import { U } from './shared.js';
 import { CameraRig } from './CameraRig.js';
 import { PostFX } from './PostFX.js';
 
-// edges : arêtes en espace écran (une passe normales + profondeur de plus) ; ibl : éclairage d'environnement (ciel cuit en PMREM) ;
+// edges : arêtes en espace écran (une passe normales + profondeur de plus) ; taa : l'image mêlée aux précédentes, contre le scintillement
+// (lit la même passe normales + profondeur) ; ibl : éclairage d'environnement (ciel cuit en PMREM) ;
 // taps : échantillons du filtrage des ombres (5 : celui de three.js) ; ssaa : suréchantillonnage (rendu à ssaa × la résolution, réduit
 // à l'écran) ; textures : 0 (couleurs unies), 1024 ou 2048 ; details (des bâtiments), eau, ciel : 0, 1 ou 2 ; fpsMax : 0 (libre), 30 ou 60.
 export const QUALITY = {
-  ultra2k: { name: 'Ultra 2K', dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1.5, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
-  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
-  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 0.85, edges: true, ibl: true, taps: 16, textures: 1024, details: 1, eau: 1, ciel: 1, fpsMax: 0 },
-  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: false, rays: true, dof: true, grass: 0.6, edges: false, ibl: true, taps: 16, textures: 1024, details: 0, eau: 1, ciel: 1, fpsMax: 0 },
-  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, ssaa: 1, bloom: false, ao: false, rays: false, dof: false, grass: 0.4, edges: false, ibl: false, taps: 5, textures: 0, details: 0, eau: 0, ciel: 0, fpsMax: 0 },
+  ultra2k: { name: 'Ultra 2K', dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1.5, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, taa: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
+  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, taa: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
+  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 0.85, edges: true, taa: true, ibl: true, taps: 16, textures: 1024, details: 1, eau: 1, ciel: 1, fpsMax: 0 },
+  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: false, rays: true, dof: true, grass: 0.6, edges: false, taa: false, ibl: true, taps: 16, textures: 1024, details: 0, eau: 1, ciel: 1, fpsMax: 0 },
+  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, ssaa: 1, bloom: false, ao: false, rays: false, dof: false, grass: 0.4, edges: false, taa: false, ibl: false, taps: 5, textures: 0, details: 0, eau: 0, ciel: 0, fpsMax: 0 },
 };
 /** Les réglages qui changent en cours de partie (setReglages) ; les autres ne valent qu'au chargement (new Engine). */
-export const EN_DIRECT = ['dpr', 'ssaa', 'fpsMax', 'shadow', 'msaa', 'bloom', 'ao', 'rays', 'dof', 'edges'];
+export const EN_DIRECT = ['dpr', 'ssaa', 'fpsMax', 'shadow', 'msaa', 'bloom', 'ao', 'rays', 'dof', 'edges', 'taa'];
 
 /** Ombres : n échantillons de Vogel au lieu des 5 de three.js (bords doux sans grain). Modifie le morceau de shader commun à tous les matériaux.
  *  shortcut: vaut pour les programmes compilés ensuite ; un changement de qualité en cours de partie garde le réglage du chargement. */

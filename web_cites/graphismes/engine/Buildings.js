@@ -5,7 +5,8 @@ import * as THREE from '../three/three.module.js';
 import { MODELS, Geo, vehicleGeo, PAL, STYLE, bench, rot } from './models.js';
 import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
-import { surfaceMaterial, U, SAISON, feuillage, compacter, lotRapide, parSecteurs } from './shared.js';
+import { ombrager } from './ombrage.js';
+import { surfaceMaterial, U, SAISON, feuillage, classer, compacter, lotRapide, parSecteurs } from './shared.js';
 import { CORNERS, HEX_INNER as HEX_IN, routeLiee, axePont, axesPont } from './hex.js';
 import { textures } from './Textures.js';
 import { tracerAvenues, signatureVoies, TRAM, YTRAM } from './Avenues.js';
@@ -65,7 +66,7 @@ class Lot {
   }
   /** Une géométrie du lot, avec l'interface de l'InstancedMesh qu'elle remplace : setMatrixAt(i, m) et count. */
   add(geo) {
-    const L = this, n = geo.attributes.position.count, ids = [], C = compacter(geo); geo.setAttribute('normal', C.attributes.normal); geo = C; // (le modèle garde ses couleurs en flottants, pas ses normales)
+    const L = this, n = geo.attributes.position.count, ids = [], C = compacter(classer(geo, L.mat.isMeshBasicMaterial)); geo.setAttribute('normal', C.attributes.normal); geo = C; // (le modèle garde ses couleurs en flottants, pas ses normales)
     // une place libérée où elle tient (la plus juste) : seule cette plage part au GPU ; optimize, qui déplace et renvoie tout ce qui suit le premier trou, figeait l'image
     let k = -1; L.libres.forEach(([, p], i) => { if (p >= n && (k < 0 || p < L.libres[k][1])) k = i; });
     let g, place = n;
@@ -345,6 +346,7 @@ export class Buildings {
         const g = new Geo(); for (let n = 1; n <= this.details; n++) if (mod['d' + n]) for (const a of ['pos', 'nor', 'col']) g[a] = g[a].concat(mod['d' + n][k][a]); // (pas Geo.merge : trop d'arguments pour push)
         if (!g.empty) G.det.push([k, g.build()]);
       }
+      if (G.body.attributes.position.count) ombrager([G.body]);
       for (const g of [mod.body, mod.win, mod.neon, mod.d1?.body, mod.d1?.win, mod.d2?.body, mod.d2?.win]) if (g) Object.assign(g, new Geo()); // (ces tableaux pèsent ~3 Mo par quartier : la géométrie suffit)
     }
     m = arr[k] = {

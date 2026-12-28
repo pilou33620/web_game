@@ -14,31 +14,81 @@ import { TEX, TEX_PARS as TX_PARS, TEX_CHOIX, texGLSL, TEX_RUGO, TEX_NORMALE } f
 export function compacter(g, couleurs = true) {
   const { position, normal, color } = g.attributes, n = position.count, o = new THREE.BufferGeometry();
   const quatre = (a, T, k) => { if (a.itemSize === 4) return a; const s = a.array, d = new T(4 * n); for (let i = 0; i < n; i++) { d[4 * i] = Math.round(s[3 * i] * k); d[4 * i + 1] = Math.round(s[3 * i + 1] * k); d[4 * i + 2] = Math.round(s[3 * i + 2] * k); d[4 * i + 3] = k; } return new THREE.BufferAttribute(d, 4, true); };
-  for (const k in g.attributes) o.setAttribute(k, g.attributes[k]);
-  o.setAttribute('normal', quatre(normal, Int8Array, 127)); if (couleurs) o.setAttribute('color', quatre(color, Uint8ClampedArray, 255));
-  o.setIndex(g.index); return o;
+  for (const k in g.attributes) if (k !== 'creux') o.setAttribute(k, g.attributes[k]);
+  o.setAttribute('normal', quatre(normal, Int8Array, 127)); if (couleurs) { const c = quatre(color, Uint8ClampedArray, 255), a = g.attributes.creux; if (a) for (let i = 0; i < n; i++) c.array[4 * i + 3] = a.array[i]; o.setAttribute('color', c); } // (creux : ombrage.js)
+  o.setIndex(g.index); o.userData = g.userData; return o;
+}
+
+/** La finesse utile du moment : k, en pixels, la taille sous laquelle une pièce de quartier n'est pas dessinée ; h, la hauteur de l'image ; ombre, le côté de la carte d'ombres. */
+export const FINESSE = { k: 0.7, h: 1024, ombre: 2048 };
+const TAILLES = [0.004, 0.007, 0.012, 0.018, 0.025, 0.035, 0.05, 0.07, 0.1, 0.14, 0.2]; // (les paliers où la liste d'un modèle peut s'arrêter)
+/** Range les triangles de g (sans index) de la plus grande pièce à la plus petite : de loin, un lot n'en dessine que le début (lotRapide), sans rien garder de plus
+ *  en mémoire. Une pièce : des triangles qui se suivent et partagent des sommets ; un triangle compte aussi pour sa hauteur (un chant très mince disparaît avant la
+ *  face), sans marge pour les vitres (plat). g.userData.paliers[k] : combien de sommets appartiennent à des pièces d'au moins TAILLES[k]. */
+export function classer(g, plat = false) {
+  const P = g.attributes.position.array, nt = P.length / 9, N = TAILLES.length, rang = new Uint8Array(nt), haut = new Float32Array(nt), marge = plat ? 1 : 3;
+  let a = 0, x0, x1, y0, y1, z0, z1;
+  const finir = (b) => {
+    const d = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    for (; a < b; a++) { const v = Math.min(d, haut[a] * marge); let k = N; while (k && v < TAILLES[k - 1]) k--; rang[a] = k; }
+    x0 = y0 = z0 = Infinity; x1 = y1 = z1 = -Infinity;
+  };
+  const touche = (p) => { // (un sommet commun avec l'un des 6 triangles d'avant, de la même pièce)
+    for (let q = p - 3, f = Math.max(9 * a, p - 54); q >= f; q -= 3) for (let i = p; i < p + 9; i += 3) if (P[q] === P[i] && P[q + 1] === P[i + 1] && P[q + 2] === P[i + 2]) return true;
+    return false;
+  };
+  finir(0);
+  for (let t = 0; t < nt; t++) {
+    const p = 9 * t; if (t > a && !touche(p)) finir(t);
+    for (let i = p; i < p + 9; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const ux = P[p + 3] - P[p], uy = P[p + 4] - P[p + 1], uz = P[p + 5] - P[p + 2], vx = P[p + 6] - P[p], vy = P[p + 7] - P[p + 1], vz = P[p + 8] - P[p + 2], wx = ux - vx, wy = uy - vy, wz = uz - vz;
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, l = Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, wx * wx + wy * wy + wz * wz);
+    haut[t] = l ? Math.sqrt((cx * cx + cy * cy + cz * cz) / l) : 0;
+  }
+  finir(nt);
+  const nb = new Uint32Array(N + 1), ou = new Uint32Array(N + 1); for (const k of rang) nb[k]++;
+  for (let k = N - 1; k >= 0; k--) ou[k] = ou[k + 1] + nb[k + 1];
+  g.userData.paliers = Uint32Array.from(TAILLES, (_, k) => 3 * ou[k]); // (au moins TAILLES[k] : les rangs au-dessus de k)
+  const place = Uint32Array.from(rang, k => ou[k]++);
+  for (const n in g.attributes) { const at = g.attributes[n], s = at.array, L = 3 * at.itemSize, d = new s.constructor(s.length); for (let t = 0; t < nt; t++) for (let j = 0, i = t * L, o = place[t] * L; j < L; j++) d[o + j] = s[i + j]; at.array = d; }
+  return g;
 }
 
 /** Un lot (THREE.BatchedMesh) sans ses deux travaux cachés :
  *  - addInstance retriait toutes les places libres à chaque pose : des milliers de poses au changement de saison figeaient l'image plus de 2 s ;
  *  - chaque passe d'une image (ombres, image, normales) refaisait la liste des pièces dans le champ : la même pour une caméra tant que rien n'a bougé (ni matrice :
  *    la version de la texture des matrices ; ni visibilité, instance ou géométrie : _visibilityChanged). On la garde par caméra.
+ *  Et de loin, chaque pose s'arrête aux pièces d'au moins FINESSE.k pixel (classer).
  *  Opaque, il n'est pas trié de l'avant vers l'arrière : à chaque passe, cela coûtait plus (1 ms et 300 Ko par image) que cela ne gagnait. */
 export function lotRapide(m) {
   m.sortObjects = m.material.transparent; m._availableInstanceIds.sort = function () { return this; };
-  const maj = m._updateDrawParameters, memo = new WeakMap(), M = new THREE.Matrix4(); let vis = 0, dernier = null;
+  const maj = m._updateDrawParameters, memos = [new WeakMap(), new WeakMap()], M = new THREE.Matrix4(), paliers = [], pose = m.setGeometryAt; let vis = 0, dernier = null;
+  m.setGeometryAt = function (g, geo) { paliers[g] = geo.userData.paliers; return pose.call(this, g, geo); };
+  const alleger = (cam, k) => { // (k : la taille d'un pixel, à une unité de la caméra ; pour l'ombre, celle d'un point de la carte d'ombres)
+    const D = m._matricesTexture.image.data, I = m._indirectTexture.image.data, A = m._multiDrawStarts, C = m._multiDrawCounts, { x, y, z } = cam.position, ortho = cam.isOrthographicCamera;
+    let v = 0; // (une pose dont il ne reste rien quitte la liste)
+    for (let i = 0; i < m._multiDrawCount; i++) {
+      const o = I[i] * 16, g = m._instanceInfo[I[i]].geometryIndex, P = paliers[g]; I[v] = I[i]; A[v] = A[i]; C[v++] = C[i]; if (!P) continue;
+      const s = Math.hypot(D[o], D[o + 1], D[o + 2]) || 1, B = m._geometryInfo[g].boundingSphere, r = B ? B.radius + B.center.length() : 1; // (r : autour de l'origine du modèle)
+      const t = ortho ? k / s : k * Math.max(0, Math.hypot(D[o + 12] - x, D[o + 13] - y, D[o + 14] - z) / s - r);
+      let n = -1; while (n + 1 < TAILLES.length && TAILLES[n + 1] <= t) n++;
+      if (n >= 0 && !(C[v - 1] = P[n])) v--;
+    }
+    m._multiDrawCount = v;
+  };
   m._updateDrawParameters = function (cam, geo, mat) {
     if (this._visibilityChanged) vis++;
-    M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    const ind = this._indirectTexture, ver = this._matricesTexture.version, w = mat.wireframe; let c = memo.get(cam);
-    if (c && c.ver === ver && c.vis === vis && c.w === w && c.M.equals(M)) {
+    M.multiplyMatrices(cam.userData.fixe || cam.projectionMatrix, cam.matrixWorldInverse); // (fixe : la projection sans le décalage de l'anticrénelage dans le temps, PostFX.js)
+    const ind = this._indirectTexture, ver = this._matricesTexture.version, w = mat.wireframe, E = cam.projectionMatrix.elements, ortho = cam.isOrthographicCamera, nor = !!mat.isMeshNormalMaterial;
+    const memo = memos[+nor], f = FINESSE.k * 2 / (ortho ? E[0] * FINESSE.ombre : E[5] * FINESSE.h); let c = memo.get(cam);
+    if (c && c.ver === ver && c.vis === vis && c.w === w && c.f === f && c.M.equals(M)) {
       if (c === dernier) return; // (la passe d'avant, avec la même caméra : la carte graphique a déjà cette liste)
       this._multiDrawStarts.set(c.s.subarray(0, c.n)); this._multiDrawCounts.set(c.c.subarray(0, c.n)); ind.image.data.set(c.i.subarray(0, c.n)); this._multiDrawCount = c.n; ind.needsUpdate = true; dernier = c; return;
     }
-    maj.call(this, cam, geo, mat);
+    maj.call(this, cam, geo, mat); if (f > 0 && !w) alleger(cam, f);
     const n = this._multiDrawCount;
     if (!c || c.s.length < n) memo.set(cam, c = { M: new THREE.Matrix4(), s: new Int32Array(this._multiDrawStarts.length), c: new Int32Array(this._multiDrawStarts.length), i: new Uint32Array(this._multiDrawStarts.length) });
-    Object.assign(c, { ver, vis, w, n }).M.copy(M); dernier = c;
+    Object.assign(c, { ver, vis, w, f, n }).M.copy(M); dernier = c;
     c.s.set(this._multiDrawStarts.subarray(0, n)); c.c.set(this._multiDrawCounts.subarray(0, n)); c.i.set(ind.image.data.subarray(0, n));
   };
   return m;
@@ -80,6 +130,7 @@ export const U = {
   uSnow: { value: 0 },          // 0 → 1 : couverture neigeuse (ou de grêle)
   uWet: { value: 0 },           // 0 → 1 : sol mouillé, flaques
   uNight: { value: 0 },         // 0 jour → 1 nuit
+  uCreux: { value: new THREE.Vector2(0.9, 0.35) }, // l'ombrage gardé dans les modèles (ombrage.js) : sur la lumière du ciel, sur celle du soleil
   uCloudShadow: { value: 0.2 }, // force des ombres de nuages
   uCloudOff: { value: new THREE.Vector2() }, // décalage des ombres (vent)
   uDry: { value: 0 },           // 0 → 1 : sécheresse (canicule)
@@ -289,7 +340,7 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
           wp4 = instanceMatrix * wp4;
         #endif
         vWP = (modelMatrix * wp4).xyz;`);
-    sh.fragmentShader = `uniform float uSnow, uWet, uCloudShadow, uDry, uFrost, uTime, uNight;
+    sh.fragmentShader = `uniform vec2 uCreux;\nuniform float uSnow, uWet, uCloudShadow, uDry, uFrost, uTime, uNight;
       uniform vec2 uCloudOff; uniform vec3 uSunDir;
       varying vec3 vWN; varying vec3 vWP;
       ${soil ? 'varying float vSoil;' : ''}
@@ -330,13 +381,16 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         ${soil ? 'totalEmissiveRadiance += soilGlow;' : ''}
         ${rim ? `float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * rimF * 0.22 * (1.0 - uNight * 0.6);` : ''}`)
+      .replace('#include <aomap_fragment>', `#ifdef USE_COLOR_ALPHA
+        reflectedLight.indirectDiffuse *= mix(1.0, vColor.a, uCreux.x); reflectedLight.indirectSpecular *= mix(1.0, vColor.a, uCreux.x); reflectedLight.directDiffuse *= mix(1.0, vColor.a, uCreux.y); // (ombrage.js)
+        #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${tx ? TEX_RUGO : ''}
         ${soil || tex ? 'roughnessFactor *= 0.9 + 0.2 * vnoise(vWP.xz * 40.0);' : ''}
         ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.6, frostM * 0.6);' : ''}`)
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
   };
-  mat.customProgramCacheKey = () => `surf13-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
+  mat.customProgramCacheKey = () => `surf14-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
   return mat;
 }
 

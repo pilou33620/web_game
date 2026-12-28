@@ -17,7 +17,8 @@ import { CATALOG, axeDuPont, terne } from '../engine/Buildings.js';
 import { mursAveugles } from './murs.js';
 import { hexDistance } from '../engine/hex.js';
 import { makeRng } from '../engine/noise.js';
-import { U, SAISON, patchSurface, compacter, lotRapide, avancer, VILLE_NEUVE } from '../engine/shared.js';
+import { ombrager } from '../engine/ombrage.js';
+import { U, SAISON, patchSurface, classer, compacter, lotRapide, avancer, VILLE_NEUVE } from '../engine/shared.js';
 import { createCatalogue } from './quartiers/catalogue.js';
 import { createTreeLibrary, CATALOG as ARBRES } from './arbres/arbres_forets.js';
 import { CHOIX, DUOS } from './choix.js';
@@ -153,13 +154,13 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   function inscrire(b, geo) {
     const n = geo.attributes.position.count;
     if (b.unusedVertexCount < n) b.setGeometrySize(Math.max(Math.ceil(b._maxVertexCount * 1.25), b._maxVertexCount + n), 0); // (d'un quart, et non du double : la place vide se paie deux fois, en mémoire et sur la carte graphique)
-    return b.addGeometry(compacter(geo)); // (sans garder geo, copiée dans le lot)
+    return b.addGeometry(compacter(classer(geo, b.material === B.winMat || b.material.name === 'Mat_Fenetre'))); // (sans garder geo, copiée dans le lot)
   }
   /** Un modèle prêt à poser : ses maillages inscrits dans les lots, et ses pièces animées (copiées à chaque pose). */
   function preparer(src, eau) { // (eau : un quartier, au bord de l'eau ou non ; s'il n'a pas de rue, une y entre du côté de chaque route : acces.js)
     src.updateMatrixWorld(true);
     const garde = new Set(); src.traverse(o => { if (ANIMES.has(o.name)) garde.add(o); });
-    const F = fusionner(src, garde), mer = src.userData.entree === null && eau, A = eau === undefined || (src.userData.entree !== undefined && !mer) || src.userData.champs ? null : couloirs(F, eau, src.userData.place, false, mer), libre = eau === undefined ? null : occupation(A?.parts || F), parts = (A?.parts || F).map(({ geo, mat, petit, masque = 0 }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit, masque }; });
+    const F = fusionner(src, garde), mer = src.userData.entree === null && eau, A = eau === undefined || (src.userData.entree !== undefined && !mer) || src.userData.champs ? null : couloirs(F, eau, src.userData.place, false, mer), P = A?.parts || F, libre = eau === undefined ? null : occupation(P); ombrager(P.filter(p => !p.mat.transparent && p.mat !== B.winMat && p.mat !== B.neonMat).map(p => p.geo)); const parts = P.map(({ geo, mat, petit, masque = 0 }) => { const b = lot(mat); return { b, gid: inscrire(b, geo), petit, masque }; });
     // la source ne sert plus qu'à lire son sol (raccords, passants) : positions et couleurs suffisent (les pièces animées, dessinées telles quelles, gardent tout)
     src.traverse((o) => {
       if (!o.isMesh || !o.geometry.attributes.position) return; for (let p = o; p && p !== src; p = p.parent) if (garde.has(p)) return;

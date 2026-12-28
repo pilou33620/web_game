@@ -34,6 +34,7 @@ const OPTIONS = [ // clé, nom, explication, coût, choix [valeur, texte]
   ['dpr', 'Résolution du rendu', 'Pixels calculés par pixel de l’écran (jamais plus que l’écran n’en a).', 'élevé', [[0.85, '×0,85'], [1.15, '×1,15'], [1.5, '×1,5'], [2, '×2']]],
   ['ssaa', 'Suréchantillonnage', 'Calcule l’image plus grande puis la réduit : des bords très lisses.', 'élevé', [[1, 'Non'], [1.5, '×1,5'], [2, '×2']]],
   ['msaa', 'Anticrénelage', 'Lisse le bord des objets.', 'moyen', [[0, 'Non'], [2, '×2'], [4, '×4']]],
+  ['taa', 'Image stable', 'Câbles, clôtures et fenêtres ne scintillent plus quand la vue bouge.', 'faible', OUI_NON],
   ['textures', 'Textures', 'Matières des murs, toits et sols ; sinon des couleurs unies.', 'moyen', [[0, 'Unies'], [1024, '1K'], [2048, '2K']]],
   ['details', 'Détails des bâtiments', 'Balcons, corniches, toits, petits objets.', 'moyen', NIV('Simples', 'Normaux', 'Riches')],
   ['shadow', 'Ombres', 'Finesse des ombres du soleil.', 'moyen', [[1024, 'Basses'], [2048, 'Hautes'], [4096, 'Très hautes']]],
