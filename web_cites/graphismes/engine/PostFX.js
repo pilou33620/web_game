@@ -289,8 +289,8 @@ export class PostFX {
       this.ao = new HexaAOPass(scene, camera, size.x, size.y, { depthTexture: gb.rt.depthTexture, normalTexture: gb.rt.texture });
       this.ao.output = GTAOPass.OUTPUT.Default;
       this.ao.blendIntensity = 1.0;
-      this.ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12, distanceFallOff: 1 });
-      this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+      this.ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: this.q.taa ? 6 : 12, distanceFallOff: 1 });
+      this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: this.q.taa ? 8 : 12 }); // (taa : les images se complètent, et les modèles gardent déjà leur ombrage)
       this.composer.addPass(this.ao);
     }
     this.edge = edges ? new EdgePass(this.e, gb) : null;

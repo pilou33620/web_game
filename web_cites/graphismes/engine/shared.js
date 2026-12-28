@@ -29,7 +29,7 @@ export function classer(g, plat = false) {
   const P = g.attributes.position.array, nt = P.length / 9, N = TAILLES.length, rang = new Uint8Array(nt), haut = new Float32Array(nt), marge = plat ? 1 : 3;
   let a = 0, x0, x1, y0, y1, z0, z1;
   const finir = (b) => {
-    const d = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     for (; a < b; a++) { const v = Math.min(d, haut[a] * marge); let k = N; while (k && v < TAILLES[k - 1]) k--; rang[a] = k; }
     x0 = y0 = z0 = Infinity; x1 = y1 = z1 = -Infinity;
   };
