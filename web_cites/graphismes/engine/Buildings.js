@@ -44,10 +44,12 @@ export const CATALOG = {
 export const CATEGORIES = { energie: 'Énergie', industrie: 'Industrie', ville: 'Ville', agri: 'Agriculture', science: 'Science', outils: 'Outils' };
 
 // (la teinte d'une pose ne prend que ce qui dépasse du sol : sinon, le terrain d'un quartier terni trancherait avec celui du voisin)
-// (un alpha au-dessus de 1 : l'eau manque ; au ras du sol, les cultures virent à la paille et les bassins montrent leur fond)
+// (un alpha de 1,35 : les toits, ce qui regarde le ciel sans être vert, sont peints en blanc)
+// (un alpha de 2 : l'eau manque ; au ras du sol, les cultures virent à la paille et les bassins montrent leur fond)
 THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );', `vec4 teinte = getBatchingColor( getIndirectIndex( gl_DrawID ) ); vColor *= mix( vec4( 1.0 ), vec4( teinte.rgb, min( teinte.a, 1.0 ) ), smoothstep( 0.03, 0.07, position.y ) );
+	if ( teinte.a > 1.2 && teinte.a < 1.5 ) vColor.rgb = mix( vColor.rgb, vec3( 0.94, 0.95, 0.97 ), 0.9 * smoothstep( 0.35, 0.6, normal.y ) * smoothstep( 0.09, 0.11, position.y ) * ( 1.0 - step( max( vColor.r, vColor.b ) * 1.12, vColor.g ) ) );
 	if ( teinte.a > 1.5 && position.y < 0.09 ) { vec3 k = vColor.rgb; float l = dot( k, vec3( 0.3, 0.6, 0.1 ) ); vColor.rgb = mix( k, l * vec3( 1.9, 1.35, 0.55 ), smoothstep( 1.0, 1.35, k.g / max( k.r, 0.01 ) ) * step( k.b, k.g * 0.9 ) ); vColor.rgb = mix( vColor.rgb, vec3( 0.55, 0.5, 0.4 ), smoothstep( 1.25, 1.7, k.b / max( k.r, 0.01 ) ) * step( k.g * 0.9, k.b ) ); }`);
-const TERNE = new THREE.Color();
+const TERNE = new THREE.Color(), BLANCHI = new THREE.Vector4();
 /** La teinte des façades selon leur usure : u de 0 (neuf) à 1 (vieux de 40 ans). */
 export const terne = u => TERNE.setRGB(1 - 0.42 * u, 1 - 0.47 * u, 1 - 0.55 * u);
 
@@ -86,7 +88,7 @@ class Lot {
         while (ids.length > k) { L.nI--; L.mesh.deleteInstance(ids.pop()); }
       },
       setMatrixAt(i, m4) { if (i >= ids.length) this.count = i + 1; L.mesh.setMatrixAt(ids[i], m4); },
-      ternir(i, u) { if (u || L.teint) { L.teint = true; L.mesh.setColorAt(ids[i], terne(u)); } }, // (une place reprise garde la teinte d'avant : la remettre à neuf)
+      ternir(i, u, blanc) { if (u || blanc || L.teint) { L.teint = true; const c = terne(u); L.mesh.setColorAt(ids[i], BLANCHI.set(c.r, c.g, c.b, blanc ? 1.35 : 1)); } }, // (une place reprise garde la teinte d'avant : la remettre à neuf)
       setVisibleAt(i, v) { L.mesh.setVisibleAt(ids[i], v); },
       teindre(i, c) { L.mesh.setColorAt(ids[i], c); },
     };
@@ -376,7 +378,7 @@ export class Buildings {
         const g = age < 0.7 ? easeBack(clamp(age / 0.7, 0, 1)) : 1;
         this.baseMatrix(it, m4, Math.max(0.01, g));
         m.body.setMatrixAt(i, m4); m.win?.setMatrixAt(i, m4); m.neon?.setMatrixAt(i, m4); if (it.eteint) this.noirs = true; if (this.noirs) for (const o of [m.win, m.neon]) o?.teindre(i, it.eteint ? NOIR : JOUR); for (const o of m.det) o.setMatrixAt(i, m4);
-        for (const o of [m.body, ...m.det]) o.ternir(i, it.usure || 0);
+        for (const o of [m.body, ...m.det]) o.ternir(i, it.usure || 0, it.blanc);
       });
       for (const o of m.det) o.count = list.length;
       if (m.det.length) this._vu.x = 1e9; // (des instances de détails refaites, visibles : à trier de nouveau)

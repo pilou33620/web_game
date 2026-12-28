@@ -92,7 +92,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     etape(cell, n) { const v = villes.find(v => v.cell === cell); if (!v || v.etape === n) return; v.etape = n; sale = true; if (enJeu && cell.building) cell.building.born = e.time; },
     /** Les façades du quartier de la case se ternissent : u de 0 (neuf) à 1 (vieux de 40 ans). */
     ternir(cell, u) { u = Math.round(u * 4) / 4; if ((usures.get(cell.i) || 0) === u) return; if (u) usures.set(cell.i, u); else usures.delete(cell.i); const q = quartiers.get(cell.i); if (q) teinter(q.p, u, q.it); },
-    /** Le quartier de la case n'a plus de courant ou plus d'eau, ou en a de nouveau (it.eteint, it.sec). */
+    /** Le quartier de la case n'a plus de courant ou plus d'eau, ou en a de nouveau (it.eteint, it.sec), ou ses toits changent de couleur (it.blanc). */
     eteindre(cell) { const q = quartiers.get(cell.i); if (q) teinter(q.p, usures.get(cell.i) || 0, q.it); },
     /** Les n plus beaux murs aveugles du quartier de la case, pour y peindre : [{ x, y, z, a (l'angle de la façade), l, h }] ; cle change quand il est redessiné. Null : pas encore dessiné. */
     murs(cell, n) { const q = quartiers.get(cell.i); return q ? { cle: q.p, L: mursAveugles(cell, q.p.parts, n, b => b.material === B.winMat || b.material === B.neonMat || b.material.transparent || /Verre|Fenetre/.test(b.material.name)) } : null; }, cleMurs: (cell) => quartiers.get(cell.i)?.p,
@@ -263,7 +263,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     return p;
   };
   THREE.ShaderChunk.emissivemap_fragment += '\n#ifdef USE_COLOR_ALPHA\n\ttotalEmissiveRadiance *= vColor.a;\n#endif'; // (l'alpha de la teinte : 0, plus de courant)
-  const usures = new Map(), TERNE = new THREE.Vector4(), NOIR = new THREE.Vector4(0.1, 0.11, 0.14, 0), teinter = (p, u, { eteint: noir, sec }) => { const f = terne(u); TERNE.set(f.r, f.g, f.b, sec ? 2 : 1); for (const [b, id] of p.parts) b.setColorAt(id, noir && (b.material === B.winMat || b.material === B.neonMat || b.material.emissiveIntensity > 0 && b.material.emissive?.getHex()) ? NOIR : TERNE); };
+  const usures = new Map(), TERNE = new THREE.Vector4(), NOIR = new THREE.Vector4(0.1, 0.11, 0.14, 0), teinter = (p, u, { eteint: noir, sec, blanc }) => { const f = terne(u); TERNE.set(f.r, f.g, f.b, sec ? 2 : blanc ? 1.35 : 1); for (const [b, id] of p.parts) b.setColorAt(id, noir && (b.material === B.winMat || b.material === B.neonMat || b.material.emissiveIntensity > 0 && b.material.emissive?.getHex()) ? NOIR : TERNE); };
   /** Les parkings à l'entrée des zones techniques (raccords.js) : l'enrobé, ses cinq places et quelques voitures. */
   const parkings = new Map(), TEINTES = [0xd8433a, 0xf0f0ec, 0x3a6fd8, 0xf2a03a, 0x2f3446, 0x4a9a5a];
   const garer = () => {
@@ -305,7 +305,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       if (q?.cle === cle) { q.it = it; continue; }
       if (!neuve && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
       if (q) retirer(q.p);
-      const nT = types.size; let p = poserQuartier(id, it); if (types.size > nT) assembles++; if (seTourner(it, p.t)) { retirer(p); p = poserQuartier(id, it); } quartiers.set(i, { cle: cleDe(), p, it, fumees: p.fumees }); if (usures.has(i) || it.eteint || it.sec) teinter(p, usures.get(i) || 0, it); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
+      const nT = types.size; let p = poserQuartier(id, it); if (types.size > nT) assembles++; if (seTourner(it, p.t)) { retirer(p); p = poserQuartier(id, it); } quartiers.set(i, { cle: cleDe(), p, it, fumees: p.fumees }); if (usures.has(i) || it.eteint || it.sec || it.blanc) teinter(p, usures.get(i) || 0, it); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; rivage = true; } // (la mer entre dans ces cases : le terrain est à refaire, seulement quand on en pose ou en retire une)

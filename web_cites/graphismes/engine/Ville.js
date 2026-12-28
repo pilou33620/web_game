@@ -116,6 +116,8 @@ export class Ville {
   }
   /** L'eau manque dans les quartiers de ces cases (indices) : cultures jaunies, bassins à sec. */
   assecher(cases) { const S = new Set(cases); for (const it of this.e.buildings.items.values()) { const x = S.has(it.cell.i); if (!!it.sec !== x) { it.sec = x; this.e.modeles?.eteindre(it.cell); } } }
+  /** Les toits de ces quartiers sont peints en blanc contre la chaleur (les autres non). */
+  blanchir(cases) { const S = new Set(cases), B = this.e.buildings; for (const it of B.items.values()) { const x = S.has(it.cell.i); if (!!it.blanc !== x) { it.blanc = x; B.dirty.add(it.type); this.e.modeles?.eteindre(it.cell); } } }
   /** Change l'état du quartier (il « pousse » de nouveau). */
   etat(cell, etat) { return this.e.quartiersVie.etat(cell, etat); }
   /** Met le quartier au niveau 1, 2 ou 3. */

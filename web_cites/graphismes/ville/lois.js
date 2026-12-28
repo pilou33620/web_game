@@ -7,6 +7,7 @@
 //    genres : par genre de quartier ('*' : tous), la fraction ajoutée à un champ de ses valeurs (emplois, logement, impots, attrait,
 //             loisir, prod, conso…, ou une seule ressource : 'conso.dechets'),
 //    recu : le voisinage ajouté à chaque quartier de l'île (securite, trafic, prestige, education, bruit…),
+//    vie : seulement avec l'option « vie » (l'IA ne la vote que si elle en a besoin : ia/index.js),
 //    avis : les points d'opinion qu'elle vaut à chaque genre de quartier (positif : il aime).
 // ─────────────────────────────────────────────────────────────
 export const FAMILLES = { economie: '💼 Économie', environnement: '🌿 Environnement', social: '🤝 Social', urbanisme: '🏗️ Urbanisme et sécurité', defense: '⚔️ Défense' }; // militaire (defense : seulement en mode militaire)
@@ -23,6 +24,10 @@ export const LOIS = {
     genres: { agriculture: { prod: 0.2 } }, avis: { agriculture: 10, commerce: -2 } },
   zone_franche: { famille: 'economie', nom: 'Zone franche', icone: '🏷️', cout: 0, desc: 'Impôts encaissés −10 % ; emplois des commerces +15 % et des industries +10 %, prix du commerce +10 %.',
     bonus: { impots: -0.1, commerce: 0.1 }, genres: { commerce: { emplois: 0.15 }, industrie: { emplois: 0.1 } }, avis: { commerce: 8, industrie: 5, habitat: -4 } },
+  taxe_sejour: { famille: 'economie', vie: true, nom: 'Taxe de séjour', icone: '🧳', cout: 0, desc: 'Chaque touriste paie 2 € de plus par mois à la ville ; touristes −15 %.',
+    bonus: { tourisme: -0.15 }, avis: { habitat: 4, commerce: -3, loisir: -4 } },
+  taxe_robots: { famille: 'economie', vie: true, nom: 'Taxe sur les robots', icone: '🤖', cout: 0, desc: 'Chaque usine robotisée verse 200 € par niveau et par mois ; elle produit 15 % de moins.',
+    avis: { habitat: 6, industrie: -8, savoir: 1 } },
   // ── Environnement
   quotas_pollution: { famille: 'environnement', nom: 'Quotas de pollution', icone: '📉', cout: 50, desc: 'Pollution émise −25 %, mais production industrielle −10 %.',
     bonus: { pollution: -0.25 }, genres: { industrie: { prod: -0.1 } }, avis: { habitat: 5, agriculture: 4, loisir: 4, soin: 3, industrie: -8 } },
@@ -44,6 +49,8 @@ export const LOIS = {
   semaine_4_jours: { famille: 'social', nom: 'Semaine de 4 jours', icone: '📆', cout: 80, desc: 'Le travail se partage (aidé par l’île) : emplois +10 %, bonheur +4 ; production industrielle −10 %.',
     bonus: { bonheur: 4 }, genres: { '*': { emplois: 0.1 }, industrie: { prod: -0.1 } }, avis: { habitat: 6, loisir: 4, commerce: -6, industrie: -8 } },
   // ── Urbanisme et sécurité
+  locations_limitees: { famille: 'urbanisme', vie: true, nom: 'Locations de vacances limitées', icone: '🔑', cout: 40, desc: 'Les logements restent aux habitants : la foule gêne deux fois moins et fait moins monter les loyers ; touristes −10 %.',
+    bonus: { tourisme: -0.1 }, avis: { habitat: 6, commerce: -3, loisir: -5 } },
   hauteur_maximale: { famille: 'urbanisme', nom: 'Hauteur maximale', icone: '📏', cout: 0, desc: 'Une ville à taille humaine : prestige +0,5, tourisme +5 % ; logements −12 %, emplois des commerces −8 %.',
     bonus: { tourisme: 0.05 }, recu: { prestige: 0.5 }, genres: { habitat: { logement: -0.12 }, commerce: { emplois: -0.08 } }, avis: { habitat: 4, loisir: 3, commerce: -5, industrie: -2 } },
   patrimoine: { famille: 'urbanisme', nom: 'Protection du patrimoine', icone: '🏛️', cout: 100, desc: 'Attrait touristique +20 %, prestige +0,5.',

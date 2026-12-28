@@ -28,6 +28,7 @@ export const coutLois = (lois, pop) => lois.reduce((s, id) => s + coutLoi(id, po
 export function voter(ile, id) {
   if (!LOIS[id]) return 'Loi inconnue';
   if (LOIS[id].militaire && !ile.armee) return 'Seulement en mode militaire'; // militaire
+  if (LOIS[id].vie && ile.rayons == null) return 'Seulement avec la vie des quartiers';
   if (ile.lois.includes(id)) return 'Déjà en vigueur';
   if (ile.mandat?.bloque) return 'Mandat bloqué : pas de nouvelle loi avant les prochaines élections';
   ile.lois.push(id); return '';
@@ -102,7 +103,7 @@ export function mois(ile, mois, A, N, o = {}) {
   if ((o.tresor ?? 0) < 0 && ile.lois.length) { abroger(ile, [...ile.lois].sort((a, b) => coutLoi(b, 1e4) - coutLoi(a, 1e4))[0]); return; }
   if (ile.mandat.bloque || ile.lois.length >= 2 || mois < 12 || mois % 12 !== 3) return;
   if (o.loi && !ile.lois.includes(o.loi) && (o.tresor ?? 0) > 12 * coutLoi(o.loi, o.pop || 0) + 5000) { voter(ile, o.loi); return; } // (la loi de cœur du dirigeant d'abord)
-  const choix = Object.keys(LOIS).filter(id => !LOIS[id].militaire && !ile.lois.includes(id) && (o.tresor ?? 0) > 12 * coutLoi(id, o.pop || 0) + 5000 && popularite(id, ile._opinion?.poids) > 1)
+  const choix = Object.keys(LOIS).filter(id => !LOIS[id].militaire && !LOIS[id].vie && !ile.lois.includes(id) && (o.tresor ?? 0) > 12 * coutLoi(id, o.pop || 0) + 5000 && popularite(id, ile._opinion?.poids) > 1)
     .sort((a, b) => popularite(b, ile._opinion?.poids) - popularite(a, ile._opinion?.poids))[0]; // militaire (les lois de défense : militaire.js)
   if (choix) voter(ile, choix);
 }

@@ -16,7 +16,7 @@ import { MARQUES } from './historique.js';
 import { calculer, changer, charger, attendu, sauver } from './simulation.js';
 
 export const ANNEE = { pages: 20, faits: 6, decisions: 30, seuil: 0.5 };
-const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde'];
+const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats'];
 /** Ce qu'on retient de la ville au 1er janvier. */
 export const releve = (m, ile) => JSON.parse(JSON.stringify({ mois: m.mois, pop: ile.pop, bonheur: ile.bonheur, tresor: ile.tresor, taux: ile.taux, budget: ile.budget, stade: ile.stade, lois: ile.lois, techs: ile.techs, especes: ile.especes || [], trains: ile.trains.length,
   suites: (ile.suites || []).map(s => s.id), pietonnes: ile.pietonnes || [], filets: ile.filets, merveilles: (m.merveilles || []).filter(x => x.ile === ile.id).map(x => x.type), quartiers: ile.quartiers.map(q => Object.fromEntries(GARDE.filter(k => q[k] != null).map(k => [k, q[k]]))) }));
@@ -31,12 +31,15 @@ export function decisions(A, ile) {
     if (!T.croit && !T.merveille && q.niveau > a.niveau) dire('⬆️', `${nom} : passer au niveau ${q.niveau}`, i => { en(i, q.c).niveau = a.niveau; }, q.c, q.type);
     for (const s of q.specs || []) if (!(a.specs || []).includes(s)) dire('✨', `${nom} : ajouter « ${specialite(q.type, s)?.nom || s} »`, i => { en(i, q.c).specs = q.specs.filter(x => x !== s); }, q.c, q.type);
     if (q.nuit && !a.nuit) dire('🌃', `${nom} : l’ouvrir la nuit`, i => { delete en(i, q.c).nuit; }, q.c, q.type);
+    if (q.robots && !a.robots) dire('🤖', `${nom} : la confier aux robots`, i => { delete en(i, q.c).robots; }, q.c, q.type);
+    if (q.mine && !a.mine) dire('🌊', 'Ouvrir une mine sous la mer', i => { delete en(i, q.c).mine; }, q.c, 'port');
     if ((q.bateaux || 0) !== (a.bateaux || 0)) dire('🎣', `La pêche : passer de ${a.bateaux || 0} à ${q.bateaux || 0} bateaux`, i => { en(i, q.c).bateaux = a.bateaux || 0; }, q.c, 'port');
   }
   for (const a of A.quartiers) if (!la.has(a.c) && a.etat === 'actif' && !TYPES[a.type].sauvage) dire('🧨', `${TYPES[a.type].nom} : démolir ce quartier`, i => { if (!i.routes.includes(a.c)) i.quartiers.push({ bon: 0, malus: 0, specs: [], ...a }); }, a.c, a.type);
   for (const [g, icone, texte] of [['tram', '🚊', 'Ouvrir des stations de tram'], ['bus', '🚌', 'Ouvrir des arrêts de bus']]) { const L = ile.quartiers.filter(q => q.arret === g && avant.get(q.c)?.arret !== g).map(q => q.c); if (L.length) dire(icone, texte, i => { for (const c of L) { const x = en(i, c), o = avant.get(c)?.arret; if (o) x.arret = o; else delete x.arret; } }, L[0]); }
   if (ile.trains.length > A.trains) dire('🚆', 'Ouvrir une ligne de train', i => { i.trains = i.trains.slice(0, A.trains); }, ile.trains.at(-1).a, 'gare');
   { const N = (ile.pietonnes || []).filter(c => !A.pietonnes.includes(c)); if (N.length) dire('🚶', 'Rendre des rues aux piétons', i => { i.pietonnes = A.pietonnes; }, N[0]); }
+  { const L = ile.quartiers.filter(q => q.blanc && avant.has(q.c) && !avant.get(q.c).blanc).map(q => q.c); if (L.length) dire('🌡️', 'Peindre des toits en blanc', i => { for (const c of L) delete en(i, c).blanc; }, L[0]); }
   for (const id of ile.lois) if (!A.lois.includes(id)) dire(LOIS[id].icone || '📜', `Voter la loi « ${LOIS[id].nom} »`, i => { i.lois = ile.lois.filter(x => x !== id); });
   for (const id of A.lois) if (!ile.lois.includes(id) && LOIS[id]) dire('📜', `Supprimer la loi « ${LOIS[id].nom} »`, i => { i.lois = [...ile.lois, id]; });
   if (ile.taux !== A.taux) dire('💶', `${ile.taux > A.taux ? 'Monter' : 'Baisser'} les impôts de ${A.taux} à ${ile.taux} %`, i => { i.taux = A.taux; });
@@ -60,6 +63,7 @@ export function faits(m, A, ile) {
   { const d = ile.espace?.dernier; if (d && d.mois > A.mois) dire(86, d.ok ? '🚀' : '💥', d.ok ? `une fusée décolle : ${MISSIONS_ESPACE[d.id].nom.toLowerCase()}` : 'une fusée explose au décollage', 'spatioport'); }
   const tram = (q) => q.arret === 'tram'; if (Q.some(tram) && !A.quartiers.some(tram)) dire(82, '🚊', 'le tram arrive', null, Q.find(tram).c); if (ile.trains.length && !A.trains) dire(80, '🚆', 'le premier train entre en gare', 'gare', ile.trains[0].a);
   for (const id of ile.especes || []) if (!A.especes.includes(id)) dire(78, ESPECES[id].icone, `${ESPECES[id].nom.toLowerCase()} revient`, 'reserve'); for (const id of A.especes) if (!(ile.especes || []).includes(id)) dire(64, ESPECES[id].icone, `${ESPECES[id].nom.toLowerCase()} disparaît`);
+  { const n = Q.filter(q => q.rats).length; if (n && !A.quartiers.some(q => q.rats)) dire(74, '🐀', n > 1 ? `les rats envahissent ${n} quartiers` : 'les rats envahissent un quartier'); const p = Q.find(q => q.mine && !avant.get(q.c)?.mine); if (p) dire(79, '🌊', 'une mine s’ouvre sous la mer', 'port', p.c); const r = Q.find(q => q.robots); if (r && !A.quartiers.some(q => q.robots)) dire(73, '🤖', 'les robots arrivent à l’usine', 'industrie', r.c); }
   { const n = Q.filter(q => q.inonde && !avant.get(q.c)?.inonde).length; if (n) dire(76, '🌊', `la mer entre dans ${nb(n, 'un quartier', 'quartiers')}`); } if (ile.filets && !A.filets) dire(72, '🎣', 'plus de poissons dans les filets', 'port');
   for (const q of Q) { const a = avant.get(q.c); if (q.caractere && q.caractere !== a?.caractere) dire(70, CARACTERES[q.caractere].icone, `un quartier devient « ${CARACTERES[q.caractere].nom} »`, q.type, q.c); if (q.usine && !a?.usine) dire(68, USINES[q.usine].icone, `une vieille usine devient : ${USINES[q.usine].nom.toLowerCase()}`, 'usine_' + q.usine, q.c); }
   if (tranche(ile.pop) > tranche(A.pop)) dire(67, '👥', `la ville passe ${tranche(ile.pop).toLocaleString('fr-FR')} habitants`, 'residentiel');

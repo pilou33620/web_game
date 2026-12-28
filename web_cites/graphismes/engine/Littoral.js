@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Le bord de mer : l'eau dans les rues d'un quartier inondé (des barques entre les maisons), le mur de quai et les vannes d'un quartier surélevé, la digue et ses rochers, et l'été
 //  les parasols, les baigneurs, les pédalos et la régate au large ; les bateaux de pêche et leurs bancs. set({ inondes, sureleves, digues, plages, regates }) : des indices de cases ;
+//  mines : les ports qui ont une plateforme minière au large ;
 //  peche : [[le port, le nombre de bateaux, les poissons de 0 à 1]…] (regates : le port ou
 //  la plage d'où l'on part, la course se place sur la mer libre la plus proche).
 // ─────────────────────────────────────────────────────────────
@@ -32,6 +33,18 @@ const chalutier = () => geoDe(g => { // la proue vers +z : une coque blanche à 
 const ailes = () => geoDe(g => { g.ball(0.007, 0xffffff, { y: 0 }); for (const s of [-1, 1]) g.box(0.034, 0.003, 0.011, 0xf4f6f8, { x: s * 0.018, y: 0.002, rz: s * 0.35 }); }), dos = () => geoDe(g => { g.ball(0.011, 0xb8d4e0, { y: 0 }, 0); g.cone(0.007, 0.016, 4, 0x8fb4c8, { z: -0.014, rx: -Math.PI / 2 }); });
 const bouee = () => geoDe(g => { g.cone(0.05, 0.12, 10, 0xff7a2a); g.cyl(0.052, 0.045, 0.02, 10, 0xff7a2a, { y: -0.012 }); g.box(0.003, 0.05, 0.003, 0x4a4a52, { y: 0.11 }); });
 
+const plateforme = () => geoDe(g => { // la mine sous la mer : quatre jambes, deux ponts, la foreuse et son tuyau, la grue, l'hélicoptère, les logements, une barge de minerai
+  const J = 0xf2a03a, GR = 0x7a838c, S = 0x4a4f5a; for (const x of [-1, 1]) for (const z of [-1, 1]) { g.cyl(0.035, 0.04, 0.5, 10, J, { x: x * 0.24, y: -0.2, z: z * 0.18 }); g.cyl(0.05, 0.05, 0.03, 10, 0xe9ecef, { x: x * 0.24, y: 0.0, z: z * 0.18 }); }
+  for (const z of [-0.18, 0.18]) for (const s of [-1, 1]) g.seg([s * -0.24, 0.05, z], [s * 0.24, 0.26, z], 0.008, J); for (const x of [-0.24, 0.24]) for (const s of [-1, 1]) g.seg([x, 0.05, s * -0.18], [x, 0.26, s * 0.18], 0.008, J);
+  g.box(0.62, 0.03, 0.48, S, { y: 0.27 }); g.box(0.6, 0.008, 0.46, 0xb9bec4, { y: 0.3 }); g.box(0.36, 0.022, 0.44, S, { x: -0.1, y: 0.38 }); for (const x of [-0.26, 0.06]) for (const z of [-0.2, 0.2]) g.box(0.014, 0.08, 0.014, GR, { x, y: 0.305, z });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.seg([x * 0.06, 0.4, z * 0.06], [x * 0.014, 0.86, z * 0.014], 0.007, 0xd8433a); for (let i = 0; i < 6; i++) { const w = 0.115 - i * 0.017; g.box(w, 0.006, w, 0xf4f1ea, { y: 0.44 + i * 0.075 }); } g.box(0.04, 0.03, 0.04, S, { y: 0.86 }); g.cyl(0.008, 0.008, 0.98, 6, 0xc8ccd2, { y: -0.15 });
+  for (let i = 0; i < 3; i++) g.box(0.12, 0.042, 0.13, [0xf4f6f8, 0xe3e8ec, 0xf4f6f8][i], { x: -0.2, y: 0.402 + i * 0.043, z: 0.12 }); for (let i = 0; i < 3; i++) g.box(0.122, 0.012, 0.11, 0x2f5f8a, { x: -0.2, y: 0.42 + i * 0.043, z: 0.12 });
+  g.cyl(0.11, 0.11, 0.012, 16, 0x3f8f6a, { x: -0.24, y: 0.545, z: 0.12 }); g.cyl(0.085, 0.085, 0.002, 16, 0xf4f1ea, { x: -0.24, y: 0.557, z: 0.12 }); g.cyl(0.075, 0.075, 0.002, 16, 0x3f8f6a, { x: -0.24, y: 0.558, z: 0.12 }); g.box(0.012, 0.002, 0.07, 0xf4f1ea, { x: -0.262, y: 0.56, z: 0.12 }); g.box(0.012, 0.002, 0.07, 0xf4f1ea, { x: -0.218, y: 0.56, z: 0.12 }); g.box(0.044, 0.002, 0.012, 0xf4f1ea, { x: -0.24, y: 0.56, z: 0.12 });
+  for (const z of [-0.13, 0, 0.13]) g.cyl(0.04, 0.04, 0.11, 12, 0xe9ecef, { x: 0.24, y: 0.308, z }); for (const z of [-0.13, 0, 0.13]) g.cyl(0.041, 0.041, 0.016, 12, 0x3f8fd8, { x: 0.24, y: 0.375, z });
+  g.cyl(0.022, 0.026, 0.12, 8, 0xf2c23a, { x: 0.14, y: 0.308, z: -0.18 }); g.box(0.05, 0.045, 0.05, 0xf2c23a, { x: 0.14, y: 0.42, z: -0.18 }); g.seg([0.14, 0.45, -0.18], [0.44, 0.66, -0.3], 0.008, 0xf2c23a); g.seg([0.44, 0.66, -0.3], [0.44, 0.2, -0.3], 0.0025, S); g.box(0.05, 0.03, 0.05, 0x8a6a4a, { x: 0.44, y: 0.17, z: -0.3 });
+  g.box(0.36, 0.05, 0.15, 0x3a5a78, { x: 0.52, y: 0.0, z: -0.32 }); g.box(0.34, 0.012, 0.13, 0xd8d4cc, { x: 0.52, y: 0.05, z: -0.32 }); for (const [x, r] of [[0.42, 0.06], [0.52, 0.065], [0.62, 0.05]]) g.cone(r, 0.05, 8, 0x7a5a48, { x, y: 0.058, z: -0.32 });
+});
+
 export class Littoral {
   constructor(engine) {
     this.e = engine; this.group = new THREE.Group(); this.group.name = 'littoral'; engine.scene.add(this.group); this.geos = {}; this.vu = '';
@@ -39,15 +52,15 @@ export class Littoral {
     this.matVoile = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   }
   lots(nom, faire, n, mat = this.mat) { const m = new THREE.InstancedMesh(this.geos[nom] ||= faire(), mat, n); m.frustumCulled = false; m.castShadow = nom !== 'nageur'; this.group.add(m); return m; }
-  set({ inondes = [], sureleves = [], digues = [], plages = [], regates = [], peche = [] } = {}) {
-    const vu = JSON.stringify([inondes, sureleves, digues, plages, regates, peche]); if (vu === this.vu) return; this.vu = vu; const G = this.e.grid; for (const o of [...this.group.children]) { this.group.remove(o); if (o.isInstancedMesh) o.dispose(); else o.geometry.dispose(); }
+  set({ inondes = [], sureleves = [], digues = [], plages = [], regates = [], peche = [], mines = [] } = {}) {
+    const vu = JSON.stringify([inondes, sureleves, digues, plages, regates, peche, mines]); if (vu === this.vu) return; this.vu = vu; const G = this.e.grid; for (const o of [...this.group.children]) { this.group.remove(o); if (o.isInstancedMesh) o.dispose(); else o.geometry.dispose(); }
     this.eau = this.bain = this.flotte = this.chaluts = null; if (!G) return; const B = this.e.buildings, rng = makeRng('littoral'), C = (i) => G.cells[i]; this.mat = B.bodyMat.userData.plain || B.bodyMat;
     if (inondes.length) { this.eau = new THREE.Mesh(this.nappe(inondes.map(C), new Set(inondes)), this.matEau); this.eau.renderOrder = 3; this.group.add(this.eau); const m = this.lots('barque', barque, inondes.length * 2); inondes.forEach((i, k) => [0, 1].forEach(j => { const c = C(i), a = rng() * 6.283, r = 0.71; O.position.set(c.x + Math.cos(a) * r, c.h + EAU - 0.004, c.z + Math.sin(a) * r); O.rotation.set(0, -a + (j ? 0.2 : -0.3), 0); O.scale.setScalar(1.25); O.updateMatrix(); m.setMatrixAt(k * 2 + j, O.matrix); })); }
     O.scale.setScalar(1); for (const [nom, faire, L, d] of [['mur', mur, sureleves, 0.822], ['digue', digue, digues, 0.9]]) {
       const cotes = L.flatMap(i => C(i).n.flatMap((v, k) => (mer(v) ? [[C(i), k]] : []))); if (!cotes.length) continue; const m = this.lots(nom, faire, cotes.length);
       cotes.forEach(([c, k], i) => { const a = this.angle(c, k); O.position.set(c.x + Math.cos(a) * d, c.h, c.z + Math.sin(a) * d); O.rotation.set(0, -a, 0); O.updateMatrix(); m.setMatrixAt(i, O.matrix); });
     }
-    this.ete(plages.map(C), rng); this.regate(regates.map(C), rng); this.pecher(peche.map(([c, n, s]) => [C(c), n, s]), rng); this.update(0, this.e.time || 0);
+    this.ete(plages.map(C), rng); this.regate(regates.map(C), rng); this.miner(mines.map(C)); this.pecher(peche.map(([c, n, s]) => [C(c), n, s]), rng); this.update(0, this.e.time || 0);
   }
   /** L'angle (de +x vers +z) du côté k de la case c. */
   angle(c, k) { const v = c.n[k]; if (v) return Math.atan2(v.z - c.z, v.x - c.x); const j = c.n.findIndex(Boolean), o = c.n[j], sens = c.n[(j + 1) % 6] ? Math.sign(Math.sin(Math.atan2(c.n[(j + 1) % 6].z - c.z, c.n[(j + 1) % 6].x - c.x) - Math.atan2(o.z - c.z, o.x - c.x))) : 1; return Math.atan2(o.z - c.z, o.x - c.x) + sens * (k - j) * PI3; }
@@ -76,11 +89,16 @@ export class Littoral {
     if (!L.length) return; const b = this.lots('bouee', bouee, L.length * 3), n = L.length * BATEAUX, coq = this.lots('coque', coque, n), voi = this.lots('voile', voile, n, this.matVoile);
     this.flotte = { L, coq, voi, b, P: Array.from({ length: n }, (_, i) => { voi.setColorAt(i, COUL.setHex(VIVES[i % BATEAUX % VIVES.length])); return { a: (i % BATEAUX) * 0.42 + rng() * 0.2, r: 1.75 + (rng() - 0.5) * 0.45, v: 0.085 + rng() * 0.012 }; }) };
   }
+  /** Les mines sous la mer : la plateforme se pose sur la mer libre la plus proche du port, hors de la régate. */
+  miner(ports) {
+    const G = this.e.grid; this.forages = ports.flatMap(p => { const d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), c = G.within(p, 20).filter(c => c.h < 0 && d(c, p) > 3 && G.within(c, 1).length === 7 && G.within(c, 1).every(v => v.h < 0 && !v.road && !v.building) && !(this.flotte?.L || []).some(o => d(o, c) < 3.6)).sort((a, b) => d(a, p) - d(b, p))[0]; return c ? [c] : []; });
+    if (!this.forages.length) return; const m = this.lots('plateforme', plateforme, this.forages.length); this.forages.forEach((c, i) => { O.position.set(c.x, 0, c.z); O.rotation.set(0, 0.6, 0); O.scale.setScalar(1); O.updateMatrix(); m.setMatrixAt(i, O.matrix); });
+  }
   /** La pêche : trois bateaux au plus par case de mer libre, au large du port, qui tournent autour d'un banc ; les poissons y sautent et les mouettes suivent, tant qu'il en reste. */
   pecher(ports, rng) {
     const G = this.e.grid, B = [], F = [], M = [];
     for (const [c0, n, stock] of ports) {
-      const L = [], N = Math.ceil(n / 3), R = this.flotte?.L || [], d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), mer = G.within(c0, 20).filter(c => c.h < 0 && d(c, c0) > 3.4).sort((a, b) => d(a, c0) - d(b, c0)); // (la plus proche, même si le port donne sur une anse fermée)
+      const L = [], N = Math.ceil(n / 3), R = [...(this.flotte?.L || []), ...this.forages], d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), mer = G.within(c0, 20).filter(c => c.h < 0 && d(c, c0) > 3.4).sort((a, b) => d(a, c0) - d(b, c0)); // (la plus proche, même si le port donne sur une anse fermée)
       for (const plat of [true, false]) for (const c of mer) { // (d'abord là où le fond est plat ; jamais dans la régate)
         if (L.length >= N) break; if (R.some(o => d(o, c) < 3.6) || L.some(o => d(o, c) < 2.4)) continue; const V = G.within(c, 1); if (V.length === 7 && V.every(v => v.h < 0 && !v.road && !v.building && (!plat || v.h === c.h))) L.push(c);
       }

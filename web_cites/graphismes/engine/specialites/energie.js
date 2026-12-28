@@ -152,6 +152,52 @@ specialite('energie', 'nucleaire', {
   },
 });
 
+// ── Centrale géothermique : les puits et leurs tuyaux d'eau brûlante, la salle des turbines, les aérorefroidisseurs ; au pied d'un volcan seulement (volcan.js).
+specialite('energie', 'geothermie', {
+  nom: 'Centrale géothermique', icone: '🌋', volcan: true,
+  cout: 5000, entretien: 45, tech: null,
+  plus: 'La chaleur du volcan : beaucoup d’électricité propre ⚡, jour et nuit, pour presque rien.', moins: 'À 3 cases au plus du volcan : la prochaine éruption peut la détruire.',
+  effets: { emplois: 80, prod: { elec: 75 } },
+  profils: ['energie'],
+  r: ['-', '-', '-'],
+  dessin(m, rng, k, niveau, O) {
+    parSecteur(m, k, O, (t, j) => {
+      const ACIER = 0xd0d5da, TUILE = 0x3f7f98; dalle(t, 0.34, 0.4, 0x8a8078, 0, 0.04);
+      if (!j) { // la salle des turbines, deux tours à ventilateurs qui fument
+        t.body.box(0.2, 0.085, 0.13, 0xf0ece2, { x: 0, y: 0, z: -0.05 }); t.body.box(0.21, 0.016, 0.14, TUILE, { x: 0, y: 0.085, z: -0.05 }); t.win.box(0.17, 0.022, 0.132, 0xffe2a8, { x: 0, y: 0.045, z: -0.05 });
+        for (const x of [-0.08, 0, 0.08]) { t.body.box(0.07, 0.07, 0.08, 0xc9c3b8, { x, y: 0, z: 0.12 }); t.body.cyl(0.03, 0.026, 0.03, 12, PAL.white, { x, y: 0.07, z: 0.12 }); t.body.cyl(0.024, 0.024, 0.004, 12, DARKM, { x, y: 0.097, z: 0.12 }); t.emitters.push({ x, y: 0.11, z: 0.12, type: 'steam', rate: 2 }); }
+      } else { // un champ de puits : têtes rouges, tuyaux argentés à lyres de dilatation, séparateur, bassin turquoise
+        for (const [x, z] of [[-0.1, 0.17], [0.02, 0.2], [0.12, 0.13]]) { t.body.cyl(0.02, 0.024, 0.012, 10, BETON, { x, y: 0, z }); t.body.cyl(0.008, 0.008, 0.05, 8, 0xd8433a, { x, y: 0.012, z }); t.body.box(0.034, 0.008, 0.008, 0xd8433a, { x, y: 0.042, z }); t.body.pipe([[x, 0.03, z], [x, 0.03, z - 0.05], [x, 0.06, z - 0.05], [x, 0.06, z - 0.09], [x, 0.03, z - 0.09], [x, 0.03, -0.06]], 0.007, ACIER); t.emitters.push({ x, y: 0.07, z, type: 'steam', rate: 1.5 }); }
+        t.body.seg([-0.13, 0.03, -0.06], [0.14, 0.03, -0.06], 0.011, ACIER); t.body.cyl(0.028, 0.028, 0.1, 12, ACIER, { x: -0.08, y: 0, z: -0.11 }); t.body.ball(0.028, ACIER, { x: -0.08, y: 0.1, z: -0.11 }); t.body.cyl(0.055, 0.055, 0.006, 14, 0x5a4f48, { x: 0.06, y: 0.003, z: -0.12 }); t.body.cyl(0.047, 0.047, 0.004, 14, 0x55c8c4, { x: 0.06, y: 0.0065, z: -0.12 });
+      }
+      t.height = 0.2;
+    });
+  },
+});
+
+// ── Batteries géantes : des rangées de conteneurs blancs à liseré vert, leurs transformateurs, et une tour qui stocke l'énergie en soulevant des blocs (stockage.js).
+specialite('energie', 'batteries', {
+  nom: 'Batteries géantes', icone: '🔋',
+  cout: 4500, entretien: 45, tech: 'energie_av',
+  plus: 'Gardent le surplus d’électricité (jusqu’à 150 ⚡) et le rendent les mois où il en manque.', moins: 'Ne produisent rien : sans vent, soleil ou centrale en surplus, elles restent vides.',
+  effets: { emplois: 30 },
+  profils: ['energie'],
+  r: ['-', '-', '-'],
+  dessin(m, rng, k, niveau, O) {
+    parSecteur(m, k, O, (t, j) => {
+      const VERTE = 0x46d08a; dalle(t, 0.34, 0.4, GRAVIER, 0, 0.04);
+      if (j === 1) { // la tour à blocs : un noyau, quatre bras, des blocs de couleur empilés autour
+        t.body.box(0.05, 0.34, 0.05, 0x5f6b78, { x: 0, y: 0, z: 0.05 }); for (const [a, l] of [[0, 0.13], [Math.PI / 2, 0.13]]) t.body.box(l * 2, 0.012, 0.016, 0xf2c23a, { x: 0, y: 0.34, z: 0.05, ry: a }); t.neon.box(0.01, 0.01, 0.01, ROUGE, { x: 0, y: 0.36, z: 0.05 });
+        for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, x = Math.cos(a) * 0.1, z = 0.05 + Math.sin(a) * 0.1, h = 3 + (i * 5 % 4); for (let n = 0; n < h; n++) t.body.box(0.045, 0.028, 0.045, n % 2 ? 0xe9e4d8 : 0x4a90c8, { x, y: n * 0.03, z, ry: -a }); }
+        t.body.box(0.002, 0.14, 0.002, DARKM, { x: 0.12, y: 0.2, z: 0.05 }); t.body.box(0.04, 0.03, 0.04, 0xf08a3c, { x: 0.12, y: 0.17, z: 0.05 }); t.height = 0.38; return;
+      }
+      for (let r = 0; r < 4; r++) for (const x of [-0.075, 0.075]) { const z = -0.1 + r * 0.08; if (r === 0 && j === 2 && x > 0) continue; t.body.box(0.125, 0.048, 0.044, 0xf4f6f8, { x, y: 0.004, z }); t.body.box(0.127, 0.006, 0.046, VERTE, { x, y: 0.034, z }); for (let i = 0; i < 4; i++) t.body.box(0.02, 0.006, 0.03, 0xb4bcc4, { x: x - 0.045 + i * 0.03, y: 0.052, z }); t.neon.box(0.006, 0.006, 0.002, VERTE, { x: x + 0.05, y: 0.02, z: z + 0.023 }); }
+      t.body.box(0.05, 0.05, 0.04, 0x8e9aa4, { x: 0.1, y: 0, z: 0.22 }); for (const x of [0.085, 0.1, 0.115]) t.body.cyl(0.004, 0.004, 0.03, 6, 0xc8703a, { x, y: 0.05, z: 0.22 });
+      t.height = 0.2;
+    });
+  },
+});
+
 // ── Centrale à fusion : le tokamak d'InstallationsEnergie (hall circulaire, tore, plasma), les batteries et le poste de livraison.
 specialite('energie', 'fusion', {
   nom: 'Centrale à fusion', icone: '⚛️',

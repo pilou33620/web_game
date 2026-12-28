@@ -15,6 +15,7 @@
 import { TYPES, NATURE_EFFACE } from './donnees.js';
 import * as Conseil from './conseil.js';
 import * as Choix from './choix.js';
+import { RATS } from './rats.js';
 
 export const ENV = { monte: 0.2, descend: 0.05, vent: 0.5, epuration: 12000, egouts: 0.5, solDecroit: 0.99, solMax: 0.3, solCadre: 10 };
 /** Rejets dans l'eau par mois : base × niveau, spécialité en plus (clé `base~spécialité`). */
@@ -162,7 +163,7 @@ export function moisEnvironnement(m, hasard) {
     let cible = 0;
     for (const q of hab) {
       const r = q.recu || {}, expo = Math.max(0, (E.air[q.c] || 0) - NATURE_EFFACE * (r.nature || 0)) + 0.5 * eauProche(m, q.c) + 3 * (E.sol[q.c] || 0);
-      cible += ile.pop * V.get(q).logement / log * Math.min(0.2, 0.01 * expo) / (1 + 0.4 * Math.max(0, r.sante || 0) * (1 + (ile.bonus.sante || 0))) * (q._eq?.hopital ? 0.6 : 1); // (un hôpital à portée soigne aussi les maux de la pollution)
+      cible += ile.pop * V.get(q).logement / log * Math.min(0.2, 0.01 * expo) / (1 + 0.4 * Math.max(0, r.sante || 0) * (1 + (ile.bonus.sante || 0))) * (q._eq?.hopital ? 0.6 : 1) + (q.rats ? RATS.malades * ile.pop * V.get(q).logement / log : 0); // (un hôpital à portée soigne aussi les maux de la pollution)
     }
     ile.malades = Math.round((ile.malades || 0) + (cible - (ile.malades || 0)) * 0.3);
     ile.pop = Math.max(0, ile.pop - Math.round(ile.malades * 0.03)); // (décès et départs)

@@ -35,6 +35,10 @@ for (const i of m.iles) if (i.nom !== 'Montpellier') {
   const C = carte.cases, but = C[(S.merveilleDe(i) || i.quartiers[0]).c], rang = (q) => (q.type === 'centre' || S.MERVEILLES[q.type] ? -1 : S.dist(C[q.c], but));
   i.quartiers = [...i.quartiers].sort((a, b) => rang(a) - rang(b)).slice(0, GARDES).sort((a, b) => (b.type === 'centre') - (a.type === 'centre'));
 }
+// ── Clermont-Ferrand : une centrale géothermique au pied du volcan
+{ const i = ile('Clermont-Ferrand'), C = carte.cases, v = C[carte.iles[i.id].volcans[0]], pris = new Set([...i.quartiers.map(q => q.c), ...i.routes]); S.changer(m); S.calculer(m, i);
+  const c = carte.iles[i.id].cases.filter(c => C[c].sol && !pris.has(c) && S.auPied(m, i, c)).sort((a, b) => S.dist(C[a], v) - S.dist(C[b], v) || S.dist(C[a], C[i.quartiers[0].c]) - S.dist(C[b], C[i.quartiers[0].c]))[0]; assert.ok(c != null, 'le pied du volcan');
+  i.quartiers.push({ type: 'energie', c, niveau: 3, etat: 'actif', specs: ['geothermie'], bon: 0, malus: 0 }); }
 S.changer(m); for (const i of m.iles) S.calculer(m, i);
 // ── Votre île : ce que la visite montre
 const j = ile('Montpellier'); j.tresor = 5e5; S.changer(m); S.calculer(m, j);

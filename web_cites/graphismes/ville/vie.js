@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 import { TYPES, DEMANDE } from './donnees.js';
 import { NUIT, nuitEn } from './nuit.js';
+import { loyers as loyersTouristes } from './touristes.js';
 
 const borne = (v, a, b) => Math.max(a, Math.min(b, v)), glisse = (de, vers, k) => Math.round((de + (vers - de) * k) * 10) / 10;
 export const AGES = ['Enfants', 'Adultes', 'Retraités'];
@@ -69,7 +70,7 @@ export const revenus = (B) => 1 + (B.loyer - 100) * 0.003;
 /** Vers où vont les loyers du quartier q : le cadre de vie, les transports, le centre, l'école, et le manque de logements. d : distance au centre ; ligne : 'tram', 'bus' ou ''. */
 export function loyerVise(ile, q, d, ligne) {
   const t = ile._t, e = q._acces || {}, tension = t.logement ? borne((ile.pop / t.logement - 0.8) * 100, -20, 20) : 0;
-  const y = 75 + (q.cadre || 0) * 3 + (ligne === 'tram' ? 15 : ligne ? 7 : 0) + Math.max(0, 4 - d) * 6 + (e.ecole ? 5 : 0) + (e.campus ? 5 : 0) + tension + (q.specs?.includes('luxe') ? 30 : 0) - USURE.loyer * usure(q);
+  const y = 75 + (q.cadre || 0) * 3 + (ligne === 'tram' ? 15 : ligne ? 7 : 0) + Math.max(0, 4 - d) * 6 + (e.ecole ? 5 : 0) + (e.campus ? 5 : 0) + tension + (q.specs?.includes('luxe') ? 30 : 0) + loyersTouristes(ile) - USURE.loyer * usure(q);
   return borne(social(q, ile) ? Math.min(95, y * 0.8) : y, 40, 220);
 }
 /** Vers où va la délinquance du quartier q, avec ses causes : [[nom, points]…]. */

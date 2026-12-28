@@ -13,6 +13,7 @@ import { ALERTE, agir, allerA, basculer, carte, empiler, form, ileVue, j, jauges
 import { secours } from './secours.js';
 import { courant } from './littoral.js';
 import { journalAnnees, secheresse } from './annee.js';
+import { quotidien } from './quotidien.js';
 import { nomQuartier, transports } from './transports.js'; // transports
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 import { courbes, grandCarte } from './idees.js';
@@ -73,7 +74,7 @@ function besoins() {
     ...(noyes ? [avec(B(2, '🌊 Bord de mer', `${noyes} quartier${noyes > 1 ? 's' : ''} dans l’eau`, 'Une digue, les surélever ou les laisser à la mer : dans leur fiche.'), '', null, 'mer')] : []),
   ];
   const manques = l.filter(x => x.etat).sort((a, b) => b.etat - a.etat), autres = Object.entries(af).filter(([k]) => !pris.has(k)).map(([, txt]) => txt);
-  return `${epidemie()}${secheresse()}${courant()}<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
+  return `${epidemie()}${secheresse()}${courant()}${quotidien()}<h3>Ce qui manque${manques.length ? ` (${manques.length})` : ''}</h3>
   ${manques.map(x => `<div class="carte besoin${x.etat === 2 ? ' alerte' : ''}"><div class="ligne"><span>${x.etat === 2 ? '❌' : '🟠'} <b>${x.nom}</b> : ${x.val}</span>${x.outil ? boutonBesoin({ outil: x.outil }) : ''}</div>${x.part != null ? `<progress value="${Math.min(1, x.part)}" aria-label="Part couverte"></progress>` : ''}<small>→ ${esc(x.aide)}</small>${x.Q?.length ? `<div class="puces">${x.Q.slice(0, 6).map(q => `<button data-besoin-voir="${q.c}">📍 ${esc(nomQuartier(q.c))}</button>`).join('')}${x.Q.length > 6 ? `<small>et ${x.Q.length - 6} autres</small>` : ''}</div>` : ''}</div>`).join('')}
   ${autres.map(txt => `<div class="carte">⚠️ ${esc(txt)}</div>`).join('')}
   ${manques.length + autres.length ? '' : '<small class="bon">Rien ne manque : la ville tourne bien.</small>'}
@@ -117,7 +118,7 @@ function budget() {
   const F = j.finances, o = S.offreEmprunt(m, j, form.montant, form.duree);
   const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
   return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
-  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Billets des transports', F.billets)}${ligne('Fonctionnement des lignes', F.lignes)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.conseil ? ligne('Conseil de l’archipel', F.conseil) : ''}${F.choix ? ligne('Vos choix (onglet 👪 Habitants)', F.choix) : ''}${F.prime ? ligne('Prime d’étape', F.prime) : ''}${F.espace ? ligne('Satellite de télécoms', F.espace) : ''}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
+  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Billets des transports', F.billets)}${ligne('Fonctionnement des lignes', F.lignes)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.conseil ? ligne('Conseil de l’archipel', F.conseil) : ''}${F.choix ? ligne('Vos choix (onglet 👪 Habitants)', F.choix) : ''}${F.prime ? ligne('Prime d’étape', F.prime) : ''}${F.espace ? ligne('Satellite de télécoms', F.espace) : ''}${F.sejour ? ligne('Taxe de séjour', F.sejour) : ''}${F.robots ? ligne('Taxe sur les robots', F.robots) : ''}${F.mine ? ligne('Mine sous la mer', F.mine) : ''}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
   ${F.grand ? `<small>Billets du grand événement : <b class="bon">+${fmt(F.grand)} €</b></small>` : ''}
   <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
   ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
@@ -307,7 +308,7 @@ function politique() {
   ${j.mandat.score != null ? `<br>Dernière élection (${dateTxt(j.mandat.mois)}) : <b class="${bloque ? 'mal' : 'bon'}">${j.mandat.score} %</b>, ${bloque ? 'battu' : 'réélu'}.` : ''}
   ${bloque ? `<br><b class="mal">Mandat bloqué jusqu’en ${dateTxt(m.mois + n)}</b> : aucune nouvelle loi, impôts encaissés −${P.MANDAT.impots * 100} %. Les lois en vigueur restent (abrogeables).` : ''}</div>
   <h3>Lois en vigueur : ${fmt(P.coutLois(j.lois, j.pop))} €/mois</h3><small>Chaque loi coûte chaque mois (selon la population) et plaît à certains quartiers, déplaît à d’autres.</small>
-  ${Object.entries(P.FAMILLES).filter(([k]) => k !== 'defense' || m.militaire).map(([k, nom]) => `<h3>${nom}</h3>${Object.entries(P.LOIS).filter(([, L]) => L.famille === k).map(([id, L]) => loi(id, L)).join('')}`).join('')}`;
+  ${Object.entries(P.FAMILLES).filter(([k]) => k !== 'defense' || m.militaire).map(([k, nom]) => `<h3>${nom}</h3>${Object.entries(P.LOIS).filter(([, L]) => L.famille === k && (!L.vie || m.vie)).map(([id, L]) => loi(id, L)).join('')}`).join('')}`;
 }
 $('#contenu').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-voter], button[data-abroger]'); if (!b) return;

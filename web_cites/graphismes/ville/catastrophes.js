@@ -6,6 +6,7 @@
 //  (q.degats, réparables) ; les plus graves (éruption, raz-de-marée) laissent plus souvent une ruine.
 // ─────────────────────────────────────────────────────────────
 import { CATASTROPHES, endommager, blesses, protegeDigue } from './gestion.js';
+import { cendrer } from './volcan.js';
 
 const dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
 const tirer = (A, l) => l[Math.floor(A() * l.length)];
@@ -66,6 +67,7 @@ export function frapper(m, A, N, type, ile) {
     ev.zone = trajetTornade(m, A, ile.id); const sur = new Set(ev.zone);
     for (const q of qs) if (sur.has(q.c) && A() < 0.85 / sec(q)) abimer(q, 0.05 / sec(q), 2 + A() * 2);
   }
+  if (type === 'eruption') cendrer(m, ile, N);
   const moi = ile.id === m.joueur, pompiers = ile.quartiers.some(q => q.etat === 'actif' && q.type === 'securite');
   if (digues) N(`${NOMS[type]} : ${digues} quartier${digues > 1 ? 's' : ''} à l’abri derrière la digue`, 'bon', ile.id);
   if (touches.length) blesses(m, N, ile, touches.length, type); else N(`${NOMS[type]} : aucun quartier touché`, 'bon', ile.id);

@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -148,6 +148,32 @@ if (joue('annee')) {
   });
   await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/annee.png` });
   for (const [k, v] of Object.entries(o)) ok(v, `cinq nouveautés : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
+// ── La chaleur, les rats, les robots, la mine sous la mer, le volcan, les touristes, les batteries : les fiches et leurs boutons, l'onglet Besoins, le budget, et ce qu'on en voit sur la carte
+if (joue('quotidien')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS); p.on('dialog', d => d.accept());
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), doigt = (s) => { const L = [...document.querySelectorAll(s)]; return L.length > 0 && L.every(b => b.getBoundingClientRect().height >= 42); };
+    $('#aGraine').value = '42'; $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; j.techs.push('automatisation', 'energie_av'); const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), terre = vides.filter(c => !C[c].cote), plage = vides.filter(c => C[c].cote);
+    const Q = (type, c, x) => { const q = { type, c, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; }, maj = () => { S.changer(m); S.calculer(m, j); }, bat = (q) => hexa.grid.cells[q.c].building;
+    const logis = [0, 1, 2, 3].map(k => Q('residentiel', terre[k])), usine = Q('industrie', terre[4]), pile = Q('energie', terre[5], { specs: ['batteries'] }), port = Q('port', plage[0]); for (let k = 6; k < 10; k++) Q('energie', terre[k]); j.pop = 9000; m.mois = 6; m._occ = null; j.evts.canicule = 2; maj();
+    // la chaleur : le quartier où l'on étouffe, le calque, les toits blancs
+    ong('besoins'); o.canicule = !!$('#etouffe') && propre(T()); const chaud = S.etouffants(j)[0]; taper(chaud.c); o.chaleur = /on y étouffe/.test(F()) && propre(F()); o.doigt = doigt('#fiche [data-quotidien], #chaleur button'); const x = chaud._chaud; let av = j.tresor; $('#fiche [data-quotidien="blanchir"]').click(); o.blanc = chaud.blanc && j.tresor === av - 1500 && chaud._chaud < x && bat(chaud).blanc === true && /toits blancs/.test(F()); $('#chaleur [data-besoin-calque]').click(); o.calque = window.cites.calque === 'chaleur' && !$('#legendeVie').hidden; $('#sCalque').value = ''; $('#sCalque').onchange({ target: $('#sCalque') });
+    // les robots : l'offre, la formation, les bras dans la cour, puis le retour en arrière
+    taper(usine.c); o.robots = $('#robots').querySelectorAll('[data-quotidien]').length === 2 && propre(F()); const biens = j._t.V.get(usine).prod.biens; $('#fiche [data-quotidien="former"]').click(); o.robotisee = usine.robots && j._t.V.get(usine).prod.biens > biens * 1.9 && hexa.ambiances.places.some(p => p.id === 'robots'); $('#fiche [data-quotidien="retirer"]').click(); o.emplois = !usine.robots && !hexa.ambiances.places.some(p => p.id === 'robots'); $('#fiche [data-quotidien="robots"]').click();
+    // la mine : la plateforme au large, l'argent, l'arrêt par le conseil, la fermeture
+    logis[1].rats = 2; taper(port.c); av = j.tresor; $('#fiche [data-quotidien="ouvrir"]').click(); o.mine = port.mine && j.tresor === av - S.MINES.cout && hexa.littoral.forages.length === 1 && /1.100 €/.test(F()) && propre(F()); m.conseil ??= { regles: {}, vote: null, caisse: 0, passes: [] }; m.conseil.regles.fonds_marins = m.mois + 5; maj(); taper(port.c); o.interdite = /protège les fonds marins/.test(F()); delete m.conseil.regles.fonds_marins; maj();
+    // les rats : la pastille, les sacs sur la carte, le nettoyage
+    o.sacs = hexa.ambiances.places.some(p => p.id === 'rats') && /rats/.test(document.querySelector(`#pastilles [data-c="${logis[1].c}"]`).title); ong('besoins'); o.envahis = !!$('#envahis'); $('#envahis [data-besoin-voir]').click(); $('#fiche [data-quotidien="deratiser"]').click(); o.propre = !logis[1].rats && !$('#rats');
+    // les touristes : la foule, les deux lois votées d'ici ; les batteries ; le volcan, absent de cette île
+    j.touristes = 1800; ong('besoins'); o.foule = /Trop de touristes/.test(T()) && propre(T()) && doigt('#foule button'); const g = S.geneTouristes(j); $('#foule [data-voter="locations_limitees"]').click(); $('#foule [data-voter="taxe_sejour"]').click(); o.lois = j.lois.includes('taxe_sejour') && S.geneTouristes(j) < g && !!$('#foule [data-abroger="taxe_sejour"]'); o.batteries = !!$('#batteries'); taper(pile.c); o.volcan = !/géothermique/.test(F()) && /Batteries géantes/.test(F());
+    window.cites.moisSuivant(); ong('budget'); o.budget = /Mine sous la mer/.test(T()) && /Taxe de séjour/.test(T()) && propre(T()); o.charge = j.charge > 0; ong('besoins'); taper(port.c); return o;
+  });
+  await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/quotidien.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `sept nouveautés : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

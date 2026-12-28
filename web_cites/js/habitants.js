@@ -87,13 +87,14 @@ function ficheVie(q, ile) {
   return h && `<h3>👨‍👩‍👧 Vie du quartier</h3>${h}`;
 }
 const VIDE = [0.22, 0.24, 0.3]; // (sombre : les quartiers colorés ressortent)
-/** La couleur de la case du quartier q (null : rien n'y vit) sur les calques des loyers, de la délinquance et de l'état des bâtiments. */
+/** La couleur de la case du quartier q (null : rien n'y vit) sur les calques des loyers, de la délinquance, de la chaleur et de l'état des bâtiments. */
 function peindreVie(mode, q, col) {
   if (mode === 'delits') { const x = Math.min(1, (q?.delits || 0) / 70); return q?.delits == null ? col.setRGB(...VIDE) : col.setRGB(x < 0.5 ? x * 2 : 1, x < 0.5 ? 1 : 2 - 2 * x, 0.25); } // (vert : calme, rouge : les vols)
+  if (mode === 'chaleur') { const x = Math.min(1, (q?._chaud || 0) / 8); return q?._chaud == null ? (q && ['reserve', 'parc'].includes(q.type) ? col.setRGB(0.25, 0.85, 0.45) : col.setRGB(...VIDE)) : col.setRGB(x < 0.5 ? 0.35 + x * 1.3 : 1, x < 0.5 ? 0.75 + x * 0.3 : 1.7 - 1.6 * x, x < 0.5 ? 1 - x * 1.6 : 0.2); } // (bleu : frais, rouge : on étouffe ; vert : les arbres qui rafraîchissent)
   if (mode === 'usure') { const u = q ? S.usure(q) : 0; return !q || q.type === 'centre' || TYPES[q.type].merveille ? col.setRGB(...VIDE) : col.setRGB(u ? 1 : 0.3, u ? 0.85 - 0.7 * u : 1, 0.25); } // (vert : en bon état, orange puis rouge : à rénover)
   if (!q?.loyer) return col.setRGB(...VIDE); const x = Math.max(-1, Math.min(1, (q.loyer - 110) / 60)); return col.setRGB(x < 0 ? 1 + x : 1, 1 - Math.abs(x) * 0.75, x < 0 ? 1 : 1 - x * 0.2); // (bleu : bon marché, rose : cher)
 }
-const LEGENDES = { delits: [['#4dff40', 'Calme'], ['#ffff40', 'Quelques vols'], ['#ff2a26', 'Délinquance forte']], loyers: [['#2a70ff', 'Bon marché'], ['#ffffff', 'Ordinaire'], ['#ff4ccc', 'Très cher']], usure: [['#4dff40', 'Bon état'], ['#ffc040', 'Plus de 25 ans'], ['#ff2640', 'Plus de 40 ans']] };
+const LEGENDES = { chaleur: [['#59bfff', 'Frais'], ['#ffe633', 'Chaud'], ['#ff1a33', 'On étouffe'], ['#40d973', 'Arbres']], delits: [['#4dff40', 'Calme'], ['#ffff40', 'Quelques vols'], ['#ff2a26', 'Délinquance forte']], loyers: [['#2a70ff', 'Bon marché'], ['#ffffff', 'Ordinaire'], ['#ff4ccc', 'Très cher']], usure: [['#4dff40', 'Bon état'], ['#ffc040', 'Plus de 25 ans'], ['#ff2640', 'Plus de 40 ans']] };
 function legendeVie(mode) {
   let l = $('#legendeVie'); if (!l) { l = document.createElement('div'); l.id = 'legendeVie'; l.className = 'panneau legende'; document.body.append(l); }
   l.hidden = !LEGENDES[mode]; l.innerHTML = (LEGENDES[mode] || []).map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');

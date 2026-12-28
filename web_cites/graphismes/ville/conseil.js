@@ -16,6 +16,7 @@ export const REGLES = {
   sanctuaires: { icone: '🦦', nom: 'Sanctuaires naturels', desc: 'Les animaux reviennent deux fois plus vite, et les réserves naturelles attirent 30 % de visiteurs en plus ; mais chaque zone industrielle paie 40 € par mois.', gout: { gardien: 25, savante: 10, batisseuse: 5, marchand: 0, pionnier: -15, conquerant: -15 }, interet: (m, i) => nb(i, 'reserve') * 12 - nb(i, 'industrie') * 5 },
   echanges: { icone: '🎓', nom: 'Échanges d’étudiants', desc: 'Moitié plus de jeunes étudient dans l’archipel ; chaque île verse 0,02 € par habitant.', gout: { savante: 30, batisseuse: 5, marchand: 5, gardien: 0, pionnier: -5, conquerant: -15 }, interet: (m, i) => (nb(i, 'campus') ? 12 : -10) },
   voyages: { icone: '⛴️', nom: 'Billet unique de l’archipel', desc: 'Tourisme +15 % partout ; chaque île verse 0,03 € par habitant.', gout: { marchand: 25, batisseuse: 5, pionnier: 5, savante: 0, gardien: -10, conquerant: -10 }, interet: (m, i) => clamp((i._t?.hotel || 0) / 250 - 8, -12, 25) },
+  fonds_marins: { icone: '🐠', nom: 'Protection des fonds marins', desc: 'Les mines sous la mer s’arrêtent ; la mer plus belle attire 5 % de visiteurs en plus partout.', gout: { gardien: 25, savante: 10, batisseuse: 5, marchand: -10, pionnier: -15, conquerant: -10 }, interet: (m, i) => (i.quartiers.some(q => q.mine) ? -30 : 8) },
   entraide: { icone: '🤝', nom: 'Fonds d’entraide', desc: `Chaque île cotise ${CONSEIL.cotisation} € par mois pour 100 habitants ; les îles sinistrées sont remboursées de leurs réparations.`, gout: { gardien: 20, batisseuse: 15, savante: 5, marchand: 0, pionnier: -5, conquerant: -20 }, interet: (m, i) => (i.quartiers.some(q => q.degats > 0 || q.etat === 'ruine') ? 25 : 0) - i.pop / 4000 },
 };
 /** Cette règle est-elle en vigueur ? */
@@ -33,7 +34,7 @@ export function voterRegle(m, x) { const V = m.conseil?.vote; if (!V) return 'Au
 /** Une île amie accepte de suivre le vote du joueur, contre une petite faveur (relations). */
 export function convaincre(m, id) { const r = peutConvaincre(m, id); if (r) return r; m.conseil.vote.gagnees.push(id); modRel(m, m.joueur, id, -CONSEIL.faveur); return ''; }
 /** Les bonus de la règle sur l'île (lu par calculer). */
-export function ajouterBonus(m, ile, bonus) { if (regle(m, 'voyages')) bonus.tourisme = (bonus.tourisme || 0) + 0.15; }
+export function ajouterBonus(m, ile, bonus) { if (regle(m, 'voyages')) bonus.tourisme = (bonus.tourisme || 0) + 0.15; if (regle(m, 'fonds_marins')) bonus.tourisme = (bonus.tourisme || 0) + 0.05; }
 /** Une réserve naturelle attire davantage quand les sanctuaires sont votés. */
 export const attraitReserve = (m, q) => (q.type === 'reserve' && regle(m, 'sanctuaires') ? 1.3 : 1);
 export const co2 = (m) => (regle(m, 'taxe_charbon') ? 0.85 : 1);

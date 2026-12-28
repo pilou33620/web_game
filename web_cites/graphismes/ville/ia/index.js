@@ -12,7 +12,9 @@ import { INVIVABLE, raccordIA } from './urbaniste.js';
 import { commerceIA } from './negociant.js';
 import { relations } from './diplomate.js';
 import { transportsIA } from '../transports.js'; // transports
-import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, demolir, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, poserRoute, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine } from '../simulation.js';
+import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, demolir, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, poserRoute, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine,
+  MINES, blanchir, coutBlanc, coutRats, coutRobots, deratiser, etouffants, foule, ouvrirMine, refusRobots, robotiser } from '../simulation.js';
+import { LOIS, voter } from '../politique.js';
 import { TYPES, ROUTE } from '../donnees.js';
 import { genes, penser, reserve } from './dirigeants.js';
 
@@ -26,7 +28,7 @@ export function mois(m) {
     if (!specialisations(m, ile)) continue;
     batisseur(m, ile);
     transportsIA(m, ile); // transports (un réglage par trimestre au plus)
-    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); }
+    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); quotidienIA(m, ile); }
   }
   commerceIA(m);
   relations(m);
@@ -70,6 +72,15 @@ function eauIA(m, ile) {
 function espaceIA(m, ile) {
   if (m.mois % 6 !== ile.id % 6 || !ile.quartiers.some(q => q.type === 'spatioport' && q.etat === 'actif')) return; const G = genes(m, ile), essais = G.prudence > 0.45;
   for (const id of G.science > 0.6 ? ['telescope', 'equipage', 'telecom', 'meteo'] : G.prudence > 0.6 ? ['meteo', 'observation', 'telecom'] : ['telecom', 'equipage', 'observation']) if (ile.tresor > 3 * coutMission(id, essais) + reserve(m, ile) && !preparerMission(m, ile, id, essais)) return penser(m, ile, 'Urbaniste', `Une fusée se prépare : ${MISSIONS_ESPACE[id].nom.toLowerCase()}`);
+}
+/** Le quotidien : nettoyer les rats, blanchir le quartier le plus chaud avant l'été, calmer la foule des touristes, robotiser une usine (jamais quand on manque de travail), creuser la mer. */
+function quotidienIA(m, ile) {
+  const G = genes(m, ile), libre = ile.tresor - reserve(m, ile), dire = (t) => penser(m, ile, 'Urbaniste', t), an = (k) => m.mois % 12 === (ile.id + k) % 12;
+  const r = ile.quartiers.find(q => q.rats); if (r && libre > coutRats(r) && !deratiser(m, ile, r.c)) dire('Des rats : un quartier est nettoyé');
+  if ([3, 4].includes(m.mois % 12)) { const q = etouffants(ile).find(q => !q.blanc); if (q && q._chaud > 6 && libre > 3 * coutBlanc(q) && !blanchir(m, ile, q.c)) dire('Avant l’été, des toits blancs contre la chaleur'); }
+  if (an(2) && foule(ile) > 0.3 && !ile.mandat.bloque) { const id = ['taxe_sejour', 'locations_limitees'].find(id => !ile.lois.includes(id)); if (id && !voter(ile, id)) dire(`Trop de touristes : loi « ${LOIS[id].nom} »`); }
+  if (an(7) && ile._t.chomage < 0.08 && G.science + G.economie > 0.9) { const q = ile.quartiers.find(q => q.niveau >= 2 && !refusRobots(ile, q, true)); if (q && libre > 2 * coutRobots(q, true) && !robotiser(m, ile, q.c, true)) dire('Des robots dans une usine, et des formations pour ses ouvriers'); }
+  if (an(9) && G.prudence < 0.5 && libre > 2 * MINES.cout) { const q = ile.quartiers.find(q => q.type === 'port'); if (q && !ouvrirMine(m, ile, q.c)) dire('Une mine sous la mer, au large du port'); }
 }
 /** La prochaine technologie d'une île IA (id, ou null). */
 export const recherche = (m, ile) => choixTechIA(m, ile);
