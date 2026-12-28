@@ -99,7 +99,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     retoucher(type, v, mod) { retoucher(type, v, mod); const f = v <= 2 && CATALOG[type]?.traverse && (centre(type) ? { r: 0.765 } : tour({ type, variant: v })); if (f) mod.rues = TOURS[f.r]; },
     /** Un quartier où l'on ne roule pas d'un côté à l'autre (sauf les bus) : on y entre, et on fait demi-tour. */
     /** Les arbres plantés le long des rues des quartiers : [{ nom, x, y, z… }]. */
-    alignements: () => raccords.arbres,
+    alignements: () => raccords.arbres, ruesSeules: () => raccords.seules,
     ronde: (it) => tour(it)?.ronde || 0, // (l'apothème de la rue autour de la place, 0 s'il n'y en a pas)
     impasse: (it) => { const f = tour(it); return !!f && f.r !== 0.706; }, place: (c, v) => raccords.place(c, v),
     /** La route du viaduc posé sur la case c, vue de la carte et parcourue depuis sa voisine a : [x, z, y]… ; null : ce n'en est pas un. */

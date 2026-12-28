@@ -591,7 +591,7 @@ export const QUARTIERS = [
     industrie: { n: 'Parc d’aérostation', c: 'd:aerostation', rc: 0.38, g: 'ind', sol: 'herbe', coins: ['entrepot', 'filature', 'caserne', 'academie'] },
     moderne: { rues: 'acces', d: 'aeroport', p: [['n:immeuble', 0.5, -0.45]] } } },
   { id: 'spatioport', nom: 'Spatioport', couleur: 0x3a3a5a, par: {
-    moderne: { rues: 'acces', d: 'fuseeSurPas', p: [['m:fusee', 0, 0.15, 0.36], ['m:dome', -0.5, -0.42, 0.28], ['m:antennes', 0.5, -0.42, 0.28]] } } },
+    moderne: { rues: 'acces', d: 'fuseeSurPas', p: [['m:fusee', 0, 0.15, 0.36], ['m:dome', -0.59, -0.34, 0.28], ['m:antennes', 0.59, -0.34, 0.28]] } } },
   { id: 'aqueduc', nom: 'Aqueduc', couleur: 0x3ac0c8, par: {
     gaulois: { n: 'Conduite d’eau', d: 'conduiteBois', g: 'eau', sol: 'herbe', j: [0, 0], p: [['longue', 0, 0.42, 0.32], ['grenier', 0.45, 0.3, 0.28], ['sanctuaire', 0, -0.48, 0.3]] },
     romain: { d: ['arcadesPierre', 'fontaineRomaine'], g: 'eau', j: [0, 0], p: [['thermes', 0, 0.36, 0.3], ['domus', -0.46, 0.28, 0.3, 1.05], ['temple', 0.46, 0.28, 0.28, -1.05]] },
@@ -640,7 +640,7 @@ export const QUARTIERS = [
     empire: null, industrie: null,
     moderne: { c: 'e:poste', cs: 0.32, r: ['e:tac', null, null, null, null, null] } } }, // (ses spécialités : centrales, éolien, solaire… voir specialites/)
   { id: 'dechets', nom: 'Pôle déchets', couleur: 0x7a8a4a, par: { moderne: { p: [['w:incin', -0.15, 0.2, 0.42], ['w:tri', 0.45, -0.25, 0.32], ['w:decheterie', -0.45, -0.4, 0.3], ['w:compost', 0.45, 0.4, 0.28]] } } },
-  { id: 'dessalement', nom: 'Usine de dessalement', couleur: 0x5ab8d8, cote: true, par: { moderne: { p: [['w:dessal', 0, 0.2, 0.55, -Math.PI / 2], ['w:reservoir', -0.45, -0.4, 0.3], ['w:pompage', 0.45, -0.4, 0.3]] } } },
+  { id: 'dessalement', nom: 'Usine de dessalement', couleur: 0x5ab8d8, cote: true, par: { moderne: { p: [['w:dessal', 0, 0.2, 0.55, -Math.PI / 2], ['w:reservoir', -0.33, -0.57, 0.3], ['w:pompage', 0.33, -0.57, 0.3]] } } },
   { id: 'epuration', nom: 'Station d’épuration', couleur: 0x6a9a7a, par: { moderne: { p: [['w:step', 0, 0.05, 0.6], ['w:lagunage', 0.45, -0.45, 0.3], ['n:immeuble', -0.5, -0.45]] } } },
   { id: 'hopital', nom: 'Centre hospitalier', couleur: 0xe85a6a, par: {
     xviii: { n: 'Hôtel-Dieu', c: 'hopital', rc: 0.31, g: 'sante', sol: 'herbe', coins: ['eglise', 'jardin', 'seminaire', 'jardin'] },

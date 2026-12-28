@@ -10,7 +10,7 @@ import { MODELS } from '../engine/models.js';
 import { QUARTIERS } from '../engine/Quartiers.js';
 import '../engine/Specialites.js'; // (les spécialités du campus, inscrites avant qu'on les retouche)
 import { makeRng } from '../engine/noise.js';
-import { arbre, lire, aligner, extraire, dilater, commun, retraitDe, hexagone } from './fusion.js';
+import { arbre, vert as verdure, lire, aligner, extraire, dilater, commun, retraitDe, hexagone } from './fusion.js';
 // le campus : une place gardée libre ('-') sous les dômes et les antennes que ce niveau a vraiment
 const campus = QUARTIERS.find(q => q.id === 'campus').par.moderne;
 for (const id in MODELS) if (id.startsWith('moderne_q_campus')) {
@@ -39,10 +39,13 @@ export function retoucher(type,variant,mod){
   } else { // la réserve : de l'herbe, et des arbres de plus en plus nombreux et hauts
     const vert=lin([0x7fa64a,0x6f9c42,0x5f913c][variant]);
     for(const m of L.sol){mettre(m);if(m.et>1.7&&m.y0<0.01){const g=out[m.cle].at(-1).attributes.color;for(let i=0;i<g.count;i++)g.setXYZ(i,...vert);}}
-    const A=L.bat.filter(arbre),plein=new Set(),net=new Set();
+    const A=L.bat.filter(arbre),plein=new Set(),net=new Set(),oree=new Set(),boise=(b)=>b.aire<0.03&&verdure(b);
+    const fixe=new Set([...L.plats,...L.bat.filter(b=>!boise(b))].flatMap(b=>[...b.cells])); for(let k=0;k<6;k++){ // (une clairière à chaque entrée, du côté sans chemin ni cabane : la rue et son parking, acces.js)
+      const u=Math.cos(k*Math.PI/3),v=Math.sin(k*Math.PI/3),[S]=[1,-1].map(s=>{const Z=new Set();for(let r=0.55;r<0.86;r+=0.01)for(let w=-0.075;w<0.18;w+=0.01)Z.add(Math.floor((u*r-v*w*s+1)*64)+128*Math.floor((v*r+u*w*s+1)*64));return Z;}).sort((a,b)=>commun(a,fixe)-commun(b,fixe));for(const c of S)oree.add(c);
+    }
     const etang=new Set(L.plats.filter(m=>{const C=m.geo.attributes.color,i=m.tri[0];return C.getZ(i)>C.getX(i)*2&&m.cells.size>60;}).flatMap(m=>[...m.cells]));
-    for(const m of L.plats)mettre(m,{bord:0.728});for(const x of L.bat)if(!(x.aire<0.008&&commun(x.cells,etang)))for(const m of x.ms)mettre(m); // (rien ne pousse dans l'étang)
-    for(const m of L.plats)for(const c of m.cells)net.add(c);for(const x of L.bat)for(const c of dilater(x.cells,1))plein.add(c);
+    for(const m of L.plats)mettre(m,{bord:0.728});for(const x of L.bat)if(!(x.aire<0.008&&commun(x.cells,etang))&&!(boise(x)&&commun(x.cells,oree)))for(const m of x.ms)mettre(m); // (rien ne pousse dans l'étang)
+    for(const c of oree)net.add(c);for(const m of L.plats)for(const c of m.cells)net.add(c);for(const x of L.bat)for(const c of dilater(x.cells,1))plein.add(c);
     for(let k=0,n=0;n<[0,22,46][variant]&&k<900&&A.length;k++){const p=A[Math.floor(rng()*A.length)],a=rng()*6.283,d=0.2+Math.sqrt(rng())*0.5,x=Math.cos(a)*d,z=Math.sin(a)*d,s=0.9+rng()*[0,0.55,0.95][variant],c=Math.floor((x+1)*64)+128*Math.floor((z+1)*64);
       if(Math.max(Math.abs(x),Math.abs(x*0.5+z*0.866),Math.abs(x*0.5-z*0.866))>0.66)continue;const Z=dilater([c],3);if(commun(Z,plein)||commun(dilater([c],Math.ceil(Math.sqrt(p.aire/Math.PI)*s*64)+1),net))continue; // (la cime ne couvre ni l'étang ni les chemins)
       for(const q of Z)plein.add(q);n++;for(const m of p.ms)mettre(m,{tr:{s,x0:p.x,z0:p.z,x,z,y:L.ySol,ry:a}});}

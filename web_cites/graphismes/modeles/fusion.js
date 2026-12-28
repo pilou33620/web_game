@@ -64,12 +64,13 @@ export function lire(entrees,souder,couper=9){
 const TRONC=new THREE.Color(0x7a5236);
 /** Un arbre du moteur, en toute saison (son feuillage jaunit, puis tombe) : à la couleur de son tronc. */
 export const arbre=b=>b.aire<0.03&&b.ms.length<4&&b.ms.some(m=>{const C=m.geo.attributes.color,i=m.tri[0];return C&&Math.abs(C.getX(i)-TRONC.r)+Math.abs(C.getY(i)-TRONC.g)+Math.abs(C.getZ(i)-TRONC.b)<0.03;});
+/** De la verdure : un arbre, un buisson, un bosquet. */
+export const vert=b=>arbre(b)||(()=>{const m=b.ms.reduce((a,c)=>c.cells.size>a.cells.size?c:a),C=m.geo.attributes.color,i=m.tri[0];return C&&C.getY(i)>C.getX(i)*1.25&&C.getY(i)>C.getZ(i)*1.25;})();
 /** La parcelle d'un bâtiment retiré part avec lui (vide : ce plat était le sien ; menus : les bouts qui traînaient dessus s'en vont) ; des arbres y poussent. */
 function friches(E,gardes,menus,plein,arbres){
   const K=new Set(gardes),nus=E.bat.filter(b=>!K.has(b)&&b.aire>0.006&&!b.vol),D=new Set(),Gc=new Set(),murs=new Set(gardes.filter(b=>b.aire>0.006).flatMap(b=>[...b.cells]));
   for(const b of nus)for(const c of b.cells)D.add(c); for(const b of K)for(const c of b.cells)Gc.add(c);
   const D2=dilater(D,4),M1=dilater(murs,1),vide=m=>{if(m.y0>E.ySol+0.012&&commun(m.cells,M1)<m.cells.size*0.6)return true;const d=commun(m.cells,D);return (d>m.cells.size*0.25&&commun(m.cells,Gc)<m.cells.size*0.15)||(m.cells.size<40&&commun(m.cells,D2)>m.cells.size*0.8&&commun(m.cells,Gc)<m.cells.size*0.3);};
-  const vert=b=>arbre(b)||(()=>{const m=b.ms.reduce((a,c)=>c.cells.size>a.cells.size?c:a),C=m.geo.attributes.color,i=m.tri[0];return C&&C.getY(i)>C.getX(i)*1.25&&C.getY(i)>C.getZ(i)*1.25;})();
   const baton=b=>{let x0=9,x1=-9,z0=9,z1=-9;for(const m of b.ms){x0=Math.min(x0,m.x0);x1=Math.max(x1,m.x1);z0=Math.min(z0,m.z0);z1=Math.max(z1,m.z1);}const L=Math.hypot(x1-x0,z1-z0);return L>0.06&&b.aire/L<0.04&&!vert(b)&&commun(b.cells,murs)<b.cells.size*0.5;}; // (les balcons d'un immeuble retiré ; ceux du premier étage, tout bas, sont des plats : vide)
   for(let k=menus.length-1;k>=0;k--){const b=menus[k];if(baton(b)||D.has(cel(b.x)+N*cel(b.z))||(b.h<0.05&&vide(b)))menus.splice(k,1);}
   const plants=E.bat.filter(b=>!b.vol&&b.aire<0.008&&b.h>0.045&&b.h<0.2&&arbre(b)),bois=[];
