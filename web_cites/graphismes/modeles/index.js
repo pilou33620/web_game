@@ -85,6 +85,8 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id], t = it.cell && quartiers.get(it.cell.i)?.p.t; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare, ronde: !t?.arc && t?.ronde, fin: t?.fin } : null; };
   e.modeles = {
     modeleDe, ...creerVoies(tour), monde,
+    /** Tout est-il dessiné ? (en cours de partie, le travail s'étale sur plusieurs images) */
+    get pret() { return !sale && !bords; },
     /** Le centre-ville de la case passe à l'étape n (1 à 7, voir stades.js) : il est redessiné, et sort de terre. */
     etape(cell, n) { const v = villes.find(v => v.cell === cell); if (!v || v.etape === n) return; v.etape = n; sale = true; if (enJeu && cell.building) cell.building.born = e.time; },
     /** Les façades du quartier de la case se ternissent : u de 0 (neuf) à 1 (vieux de 40 ans). */
@@ -290,7 +292,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   };
   function synchroniser() {
     sale = false; let assembles = 0;
-    const vus = new Set(), mer = new Set(), aPoser = enJeu ? [...B.items.values()].filter(it => modeleDe(it) && !quartiers.has(it.cell.i)).length : 99;
+    const vus = new Set(), mer = new Set(), aPoser = enJeu ? [...B.items.values()].filter(it => modeleDe(it) && !quartiers.has(it.cell.i)).length : 99, neuve = aPoser >= VILLE_NEUVE || !quartiers.size; // (neuve : une ville qu'on ouvre, petite ou grande)
     for (const it of B.items.values()) {
       const id = modeleDe(it); if (!id) continue;
       const f = cat.builders[id]; if (f?.cote && f.refait) mer.add(it.cell);
@@ -300,13 +302,13 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       seTourner(it, quartiers.get(it.cell.i)?.p.t);
       const i = it.cell.i, cleDe = () => id + (f?.parNiveau ? it.variant : '') + '|' + it.rot + '|' + etapeDe(it), cle = cleDe(), q = quartiers.get(i); vus.add(i);
       if (q?.cle === cle) { q.it = it; continue; }
-      if (aPoser < VILLE_NEUVE && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
+      if (!neuve && assembles > 0) { sale = true; continue; } // (en cours de partie : un nouveau dessin par image, pour ne pas figer ; au chargement, tous d'un coup)
       if (q) retirer(q.p);
       const nT = types.size; let p = poserQuartier(id, it); if (types.size > nT) assembles++; if (seTourner(it, p.t)) { retirer(p); p = poserQuartier(id, it); } quartiers.set(i, { cle: cleDe(), p, it, fumees: p.fumees }); if (usures.has(i) || it.eteint || it.sec) teinter(p, usures.get(i) || 0, it); if (e.time - it.born < POUSSE) { pousses.set(p, it.born); pousser(p, 0.02); }
     }
     for (const [i, q] of quartiers) if (!vus.has(i)) { retirer(q.p); quartiers.delete(i); }
     if (mer.size !== casesMer.size || [...mer].some(c => !casesMer.has(c))) { for (const c of casesMer) c.mer = false; casesMer = mer; for (const c of mer) c.mer = true; rivage = true; } // (la mer entre dans ces cases : le terrain est à refaire, seulement quand on en pose ou en retire une)
-    bords = aborder([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null, p: quartiers.get(it.cell.i)?.p }))); if (aPoser >= VILLE_NEUVE) border(Infinity); // (une ville nouvelle : tout de suite ; sinon peu à peu, voir update)
+    bords = aborder([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && !CATALOG[it.type].nu).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null, p: quartiers.get(it.cell.i)?.p }))); if (neuve) border(Infinity); // (une ville nouvelle : tout de suite ; sinon peu à peu, voir update)
     gens.suivre([...B.items.values()].filter(it => CATALOG[it.type]?.cat === 'quartiers' && CATALOG[it.type].epoque === 'moderne' && !CATALOG[it.type].nu && (it.variant <= 3 || CATALOG[it.type].merveille)).map(it => ({ it, t: quartiers.get(it.cell.i)?.p.t || null })), e.roads); // (4 : ruine, 5 : friche, sans personne)
     if (tourner) { tourner = false; e.rails.suivreRoutes(); e.trams.suivreRoutes(); } // (les voies suivent la gare qui a tourné)
     nature();

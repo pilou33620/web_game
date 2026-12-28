@@ -63,7 +63,7 @@ if (joue('etapes')) {
 if (joue('habitants')) {
   const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
   await p.evaluate(() => {
-    const { S } = window.cites; document.querySelector('#aCatastrophes').value = 'aucune'; document.querySelector('#aEtapes').checked = false; document.querySelector('#choixIles button:nth-child(9)').click(); document.querySelector('#barre [data-v="0"]').click();
+    const { S } = window.cites; document.querySelector('#aCatastrophes').value = 'aucune'; document.querySelector('#aGraine').value = '5'; /* (au hasard, un incendie mettait parfois en ruine le quartier regardé) */ document.querySelector('#aEtapes').checked = false; document.querySelector('#choixIles button:nth-child(9)').click(); document.querySelector('#barre [data-v="0"]').click();
     const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6;
     const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), rue = vides.find(c => C[c].v.includes(c0)); S.poserRoute(m, j, rue); window.rue = rue;
     ['commerce', 'residentiel', 'residentiel', 'industrie', 'securite', 'agricole', 'theatre'].forEach((type, k) => j.quartiers.push({ type, c: vides.filter(c => c !== rue)[k], niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 20, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }) })); j.pop = 5000; m._occ = null; S.calculer(m, j);
