@@ -28,6 +28,8 @@ import { Relais } from './Relais.js';
 import { Nocturne } from './Nocturne.js';
 import { Ambiances } from './Ambiances.js';
 import { Littoral } from './Littoral.js';
+import { Hiver } from './Hiver.js';
+import { Reseaux } from './Reseaux.js';
 import { Especes } from './Especes.js';
 import { Militaire } from './Militaire.js';
 import { STYLE } from './models.js';
@@ -68,6 +70,8 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.ambiances = e.add(new Ambiances(e)); // (le caractère des quartiers : fresques, fanions, filets…)
   e.especes = e.add(new Especes(e)); // (les animaux revenus)
   e.littoral = e.add(new Littoral(e)); // (quartiers inondés ou surélevés, plages et régate de l'été)
+  e.hiver = e.add(new Hiver(e)); // (quartiers sous la neige, chasse-neige)
+  e.reseaux = e.add(new Reseaux(e)); // (tuyaux et lignes à haute tension entre quartiers)
   e.militaire = e.add(new Militaire(e)); // (mode militaire : rien tant que le jeu n'appelle pas e.militaire.set)
   e.ville = e.add(new Ville(e));
   e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');

@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -174,6 +174,30 @@ if (joue('quotidien')) {
   });
   await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/quotidien.png` });
   for (const [k, v] of Object.entries(o)) ok(v, `sept nouveautés : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
+// ── Le grand froid, l'air pollué, les restes qui servent aux voisins, la course aux découvertes : l'onglet Besoins, les fiches, l'onglet Recherche, et ce qu'on en voit sur la carte
+if (joue('hiver')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), doigt = (s) => { const L = [...document.querySelectorAll(s)]; return L.length > 0 && L.every(b => b.getBoundingClientRect().height >= 42); };
+    $('#aGraine').value = '42'; $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), terre = vides.filter(c => !C[c].cote);
+    const Q = (type, c, x) => { const q = { type, c, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; }, maj = () => { S.changer(m); S.calculer(m, j); }, clic = (s) => $(s).click();
+    const usine = Q('industrie', terre[0]), logis = [1, 2, 3, 4].map(k => Q('residentiel', terre[k])), boutiques = [5, 6, 7, 8, 9, 10, 11, 12].map(k => Q('commerce', terre[k])), ferme = Q('agricole', terre[13]), labo = Q('campus', terre[14]); for (let k = 15; k < 26; k++) Q('energie', terre[k], k < 17 ? { specs: ['thermique'] } : {}); const rue = terre.slice(26).find(c => C[c].v.some(n => terre.indexOf(n) > 25)); j.routes.push(rue, C[rue].v.find(n => terre.indexOf(n) > 25)); j.pop = 9000; m._occ = null; m.meteo = 'clair'; maj();
+    // rien ne se perd : l'usine chauffe ses voisins (les tuyaux sur la carte), la ferme donne du gaz
+    window.cites.synchroniser?.(); taper(usine.c); o.offre = /Chauffer les voisins/.test(F()) && propre(F()) && doigt('#fiche [data-hiver]'); let av = j.tresor; clic('#fiche [data-hiver="boucle"]'); o.tuyaux = usine.boucle && j.tresor === av - S.BOUCLES.chaleur.cout && hexa.reseaux.group.children.length > 0 && /servis/.test(F()); taper(ferme.c); clic('#fiche [data-hiver="boucle"]'); o.gaz = ferme.boucle && /⚡/.test($('#boucle').textContent); taper(usine.c); clic('#fiche [data-hiver="fermer"]'); o.enleve = !usine.boucle; clic('#fiche [data-hiver="boucle"]');
+    // le grand froid : les quartiers bloqués, l'ordre des chasse-neige, un quartier en premier, un engin de plus
+    m.meteo = 'neige'; maj(); ong('besoins'); const bloques = () => j.quartiers.filter(q => q.enneige); o.froid = !!$('#froid') && bloques().length > 0 && propre(T()) && doigt('#froid [data-hiver]'); clic('#froid [data-id="logements"]'); o.ordre = j.deneiger === 'logements' && $('#froid [data-id="logements"]').getAttribute('aria-pressed') === 'true'; o.congeres = hexa.hiver.group.children.length > 0 && !!hexa.hiver.engins; const b = bloques()[0]; taper(b.c); o.bloque = /Rues bloquées/.test(F()); clic('#fiche [data-hiver="sel"]'); o.premier = b.sel && !b.enneige && /Déneigé en premier/.test(F()); ong('besoins'); av = j.tresor; clic('#froid [data-hiver="engin"]'); o.engin = j.engins === 1 && j.tresor === av - S.FROID.cout; m.meteo = 'clair'; maj(); ong('ville'); ong('besoins'); o.fond = !$('#froid');
+    // l'air pollué : le voile sur la ville, les usines arrêtées
+    j.smog = 1; maj(); ong('besoins'); o.smog = !!$('#smog') && $('#smog').querySelectorAll('[data-hiver="frein"]').length === 3 && propre(T()); const f = j._fumee; clic('#smog [data-id="usines"]'); o.arret = j.freins?.[0] === 'usines' && j._fumee < f && $('#smog [data-id="usines"]').getAttribute('aria-pressed') === 'true'; o.voile = S.pollutionCases(m).some(x => x.i === logis[0].c && x.air > 0); clic('#smog [data-id="usines"]'); o.rallume = !j.freins; delete j.smog; maj();
+    // la course aux découvertes : la part des laboratoires, la licence d'une autre île, la sienne offerte
+    m.science = { course: { id: 'vaccin', debut: 1, cible: 100, pts: { 0: 30, [j.id]: 20 } }, suivante: 0, trouves: [{ id: 'ble', ile: j.id === 1 ? 2 : 1, mois: 0, fin: 40, offert: false, clients: [] }, { id: 'pile', ile: j.id, mois: 0, fin: 40, offert: false, clients: [j.id === 1 ? 2 : 1] }] }; ong('recherche'); o.course = /Un vaccin/.test($('#course').textContent) && /👉 Vous/.test($('#course').textContent) && propre(T()) && doigt('#contenu [data-hiver]'); clic('#course [data-id="1"]'); o.effort = j.effort === 1; clic('[data-decouverte="ble"] [data-hiver="licence"]'); o.licence = S.recetteLicences(m, j) === 0 && m.science.trouves[0].clients.includes(j.id); clic('[data-decouverte="ble"] [data-hiver="rendre"]'); o.rendue = S.recetteLicences(m, j) === S.COURSE.licence; clic('[data-decouverte="pile"] [data-hiver="offrir"]'); o.offerte = m.science.trouves[1].offert && /À tout l’archipel/.test(T());
+    m.meteo = 'neige'; window.cites.moisSuivant(); ong('budget'); o.budget = /Chasse-neige/.test(T()) && propre(T()); m.meteo = 'neige'; maj(); ong('besoins'); taper(usine.c); return o;
+  });
+  await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/hiver.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `quatre nouveautés : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

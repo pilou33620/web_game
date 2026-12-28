@@ -12,11 +12,13 @@ import { USINES } from './friches.js';
 import { CARACTERES } from './caractere.js';
 import { MISSIONS_ESPACE } from './espace.js';
 import { CHOIX } from './choix.js';
+import { BOUCLES, boucleDe } from './boucles.js';
+import { DECOUVERTES } from './decouvertes.js';
 import { MARQUES } from './historique.js';
 import { calculer, changer, charger, attendu, sauver } from './simulation.js';
 
 export const ANNEE = { pages: 20, faits: 6, decisions: 30, seuil: 0.5 };
-const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats'];
+const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats', 'boucle'];
 /** Ce qu'on retient de la ville au 1er janvier. */
 export const releve = (m, ile) => JSON.parse(JSON.stringify({ mois: m.mois, pop: ile.pop, bonheur: ile.bonheur, tresor: ile.tresor, taux: ile.taux, budget: ile.budget, stade: ile.stade, lois: ile.lois, techs: ile.techs, especes: ile.especes || [], trains: ile.trains.length,
   suites: (ile.suites || []).map(s => s.id), pietonnes: ile.pietonnes || [], filets: ile.filets, merveilles: (m.merveilles || []).filter(x => x.ile === ile.id).map(x => x.type), quartiers: ile.quartiers.map(q => Object.fromEntries(GARDE.filter(k => q[k] != null).map(k => [k, q[k]]))) }));
@@ -33,6 +35,7 @@ export function decisions(A, ile) {
     if (q.nuit && !a.nuit) dire('🌃', `${nom} : l’ouvrir la nuit`, i => { delete en(i, q.c).nuit; }, q.c, q.type);
     if (q.robots && !a.robots) dire('🤖', `${nom} : la confier aux robots`, i => { delete en(i, q.c).robots; }, q.c, q.type);
     if (q.mine && !a.mine) dire('🌊', 'Ouvrir une mine sous la mer', i => { delete en(i, q.c).mine; }, q.c, 'port');
+    if (q.boucle && !a.boucle && boucleDe(q)) dire(BOUCLES[boucleDe(q)].icone, `${nom} : ${BOUCLES[boucleDe(q)].nom.toLowerCase()}`, i => { delete en(i, q.c).boucle; }, q.c, q.type);
     if ((q.bateaux || 0) !== (a.bateaux || 0)) dire('🎣', `La pêche : passer de ${a.bateaux || 0} à ${q.bateaux || 0} bateaux`, i => { en(i, q.c).bateaux = a.bateaux || 0; }, q.c, 'port');
   }
   for (const a of A.quartiers) if (!la.has(a.c) && a.etat === 'actif' && !TYPES[a.type].sauvage) dire('🧨', `${TYPES[a.type].nom} : démolir ce quartier`, i => { if (!i.routes.includes(a.c)) i.quartiers.push({ bon: 0, malus: 0, specs: [], ...a }); }, a.c, a.type);
@@ -61,6 +64,7 @@ export function faits(m, A, ile) {
   for (const x of m.merveilles || []) if (x.ile === ile.id && !A.merveilles.includes(x.type)) dire(97, TYPES[x.type].icone || '🏛️', `${TYPES[x.type].nom} est achevé`, x.type, x.c);
   for (const [t, x] of m.histo?.marques[ile.id] || []) if (t > A.mois && !['elu', 'battu'].includes(x)) dire(90, MARQUES[x][0], MARQUES[x][1].toLowerCase()); else if (t > A.mois) dire(66, '🗳️', x === 'elu' ? 'le maire est réélu' : 'le maire est battu aux élections', 'gouvernement');
   { const d = ile.espace?.dernier; if (d && d.mois > A.mois) dire(86, d.ok ? '🚀' : '💥', d.ok ? `une fusée décolle : ${MISSIONS_ESPACE[d.id].nom.toLowerCase()}` : 'une fusée explose au décollage', 'spatioport'); }
+  for (const x of m.science?.trouves || []) if (x.mois > A.mois && x.ile === ile.id) dire(95, DECOUVERTES[x.id].icone, `vos chercheurs trouvent les premiers : ${DECOUVERTES[x.id].nom.toLowerCase()}`, 'campus');
   const tram = (q) => q.arret === 'tram'; if (Q.some(tram) && !A.quartiers.some(tram)) dire(82, '🚊', 'le tram arrive', null, Q.find(tram).c); if (ile.trains.length && !A.trains) dire(80, '🚆', 'le premier train entre en gare', 'gare', ile.trains[0].a);
   for (const id of ile.especes || []) if (!A.especes.includes(id)) dire(78, ESPECES[id].icone, `${ESPECES[id].nom.toLowerCase()} revient`, 'reserve'); for (const id of A.especes) if (!(ile.especes || []).includes(id)) dire(64, ESPECES[id].icone, `${ESPECES[id].nom.toLowerCase()} disparaît`);
   { const n = Q.filter(q => q.rats).length; if (n && !A.quartiers.some(q => q.rats)) dire(74, '🐀', n > 1 ? `les rats envahissent ${n} quartiers` : 'les rats envahissent un quartier'); const p = Q.find(q => q.mine && !avant.get(q.c)?.mine); if (p) dire(79, '🌊', 'une mine s’ouvre sous la mer', 'port', p.c); const r = Q.find(q => q.robots); if (r && !A.quartiers.some(q => q.robots)) dire(73, '🤖', 'les robots arrivent à l’usine', 'industrie', r.c); }

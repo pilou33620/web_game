@@ -34,6 +34,8 @@ export { Ambiances } from './Ambiances.js';
 export { Nocturne } from './Nocturne.js';
 export { Especes } from './Especes.js';
 export { Littoral } from './Littoral.js';
+export { Hiver } from './Hiver.js';
+export { Reseaux } from './Reseaux.js';
 export { Militaire } from './Militaire.js';
 export { UNITES, modeleUnite, modeleDefense, PLAN_BASE } from './ModelesMilitaires.js';
 export { Liaisons, familleDe, BONUS, BONUS_COULEUR, bonusAdjacence } from './Liaisons.js';
