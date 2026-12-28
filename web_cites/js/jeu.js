@@ -131,7 +131,6 @@ function synchroniser() {
   }
   for (const it of [...e.buildings.items.values()]) if (!vus.has(it.cell.i)) Vi.retirer(it.cell);
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
-  Vi.refaire();
   const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
   Ve.camions = camionsVus(); { const P = m.iles.flatMap(i => i.quartiers.filter(q => q.relais && q.etat === 'actif').map(q => q.c)), k = P.join(); if (k !== relaisPoses) { relaisPoses = k; e.relais.set(P); } } // transports
   { const N = m.iles.flatMap(i => { const ouvert = S.nuitEn(i); return i.quartiers.filter(ouvert).map(q => q.c); }), A = m.vie ? S.animauxVus(m) : [], k = JSON.stringify([N, A, N.map(c => e.nocturne.tour(grid.cells[c]))]); if (k !== vivantPose) { vivantPose = k; e.nocturne.set(N); e.especes.set(A); } e.ambiances.set(m.iles.flatMap(i => i.quartiers.filter(q => q.caractere && q.etat === 'actif').map(q => ({ c: q.c, id: q.caractere })))); } // (enseignes de nuit, animaux revenus)
@@ -150,6 +149,7 @@ function synchroniser() {
   const vues = (g, L) => m.iles.map(i => L(i).map(l => vueLigne(i, g, l))), vT = vues('train', i => i.trains || []).flat(), vB = vues('bus', i => i._t.bus).flat(), vR = m.iles.flatMap(i => [...i._t.tram.map(l => vueLigne(i, 'tram', l)), ...lignesDeTram(e, i).map(() => null)]); // transports (dans l'ordre de tr, bus et trams)
   const kt = JSON.stringify([vT, vB, vR, tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
   if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus, vT, vR, vB); }
+  Vi.refaire(); // (après les lignes : elles changent le dessin des routes, qu'on ne refait ainsi qu'une fois)
   synchroniserMilitaire();
   majForet(); // (feux de forêt et forêt brûlée : secours.js)
   if (calque) dessinerCalque();
@@ -166,7 +166,7 @@ function synchroniserMilitaire() {
 
 // ── La partie ────────────────────────────────────────────────
 function demarrer(monde) {
-  m = monde; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; oublierReglage(); compris = ''; vuePensees.ile = null;
+  m = monde; moisAVoir = null; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; oublierReglage(); compris = ''; vuePensees.ile = null;
   for (const ile of retirerSpecialites(m)) S.calculer(m, ile); // (une sauvegarde d'avant : sans les spécialités disparues)
   attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
@@ -183,9 +183,15 @@ let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à
 function sauvegarder() { if (m && !m.banc && j) try { localStorage.setItem(CLE, S.sauver(m)); pleinDit = false; } catch { if (!pleinDit) message('Sauvegarde automatique impossible : stockage plein', 'mal'); pleinDit = true; } }
 addEventListener('beforeunload', sauvegarder); addEventListener('pagehide', sauvegarder); // (pagehide : les tablettes ne préviennent pas toujours par beforeunload)
 
-function moisSuivant() {
+/** Un mois : la simulation, puis ce qu'on en voit. En jeu, la boucle les met sur deux images de suite (moisAVoir), pour moins figer. */
+const moisSuivant = () => { if (moisAVoir) montrerMois(moisAVoir); montrerMois(simulerMois()); };
+let moisAVoir = null;
+function simulerMois() {
   const avant = m.journal.length ? m.journal[0] : null, niv = new Map(j?.quartiers.map(q => [q.c, q.niveau]));
-  S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
+  S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); return { avant, niv };
+}
+function montrerMois({ avant, niv }) {
+  moisAVoir = null; synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
   jouerSecours(); // (les secours partent, la sirène des évacués)
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
     const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => !['canicule', 'secheresse'].includes(x.type)), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
@@ -284,9 +290,10 @@ e.on('frame', (dt) => {
     const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) el.textContent = d; majCiel();
     heureVue += (((heureLumiere() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); e.ambiance.setHour(heureVue); // (en douceur quand on change de mode)
   }
+  if (m && moisAVoir) return montrerMois(moisAVoir);
   if (!m || !vitesse) return;
   const pas = Math.min(dt, 0.25) * vitesse; acc += pas; horloge += pas;
-  if (acc >= DUREE_MOIS) { acc = 0; moisSuivant(); }
+  if (acc >= DUREE_MOIS) { acc = 0; moisAVoir = simulerMois(); }
 });
 function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); }
 for (const b of document.querySelectorAll('#barre [data-v]')) b.onclick = () => { vitesse = Number(b.dataset.v); majVitesse(); };
