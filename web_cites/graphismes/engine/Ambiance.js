@@ -24,7 +24,7 @@ const TONS = { 0: [[0.78, 0.88, 1.24], [0.9, 1, 1.12], 0.5], 5: [[0.8, 0.86, 1.2
   13: [[0.84, 0.82, 1.2], [1.05, 1.02, 0.92], 0.35], 17: [[0.98, 0.8, 1.04], [1.2, 1.05, 0.7], 0.65], 19: [[0.94, 0.76, 1.14], [1.18, 0.96, 0.78], 0.65], 21: [[0.8, 0.82, 1.24], [0.98, 0.97, 1.08], 0.5] };
 for (const k of KEYS) { const [a, b, f] = TONS[k.h]; k.omb = new THREE.Vector3(...a); k.clair = new THREE.Vector3(...b); k.ton = f; }
 /** Et par saison (hiver, printemps, été, automne) : un filtre léger sur toute l'image, et la saturation. */
-const SAISONS = [[0.9, 0.985, 1.08, 0.82], [0.995, 1.03, 0.975, 1.09], [1.03, 1.01, 0.945, 1.04], [1.075, 0.995, 0.86, 1.02]].map(a => new THREE.Vector4(...a));
+const SAISONS = [[0.9, 0.985, 1.08, 0.82], [0.995, 1.03, 0.975, 1.09], [1.03, 1.01, 0.945, 1.04], [1.075, 0.995, 0.86, 1.02]].map(a => new THREE.Vector4(...a)), NEUTRE = new THREE.Vector4(1, 1, 1, 1);
 KEYS.push({ ...KEYS[0], h: 24 });
 
 /** Préréglages proposés dans l'interface (heure correspondante). */
@@ -59,7 +59,7 @@ export class Ambiance {
     this.speed = 0;           // heures de jeu par seconde réelle (0 = figé)
     this.s = {};
     for (const k of COLOR_KEYS) this.s[k] = new THREE.Color();
-    this.s.omb = new THREE.Vector3(); this.s.clair = new THREE.Vector3(); this.s.saison = SAISONS[SAISON.v].clone();
+    this.s.omb = new THREE.Vector3(); this.s.clair = new THREE.Vector3(); this.s.saison = SAISONS[SAISON.v].clone(); this.saison = this.s.saison.clone();
     this.sunDir = new THREE.Vector3();
 
     const scene = engine.scene;
@@ -211,7 +211,8 @@ export class Ambiance {
     this.interpolate();
     const s = this.s, e = this.e, W = e.weather?.s || { cloud: 0, fog: 0, rain: 0, snow: 0, dust: 0, heat: 0, frost: 0 };
     const rig = e.rig;
-    s.saison.lerp(SAISONS[SAISON.v], Math.min(1, dt * 0.5)); s.sat *= s.saison.w; // (en quelques secondes : la teinte ne saute pas au changement de saison)
+    this.saison.lerp(SAISONS[SAISON.v], Math.min(1, dt * 0.5)); // (en quelques secondes : la teinte ne saute pas au changement de saison)
+    s.saison.copy(this.saison).lerp(NEUTRE, 0.85 * smoothstep(15.5, 17, this.hour) * (1 - smoothstep(19, 20.5, this.hour))); s.sat *= s.saison.w; // (le soir est doré en toute saison : l'hiver ne le bleuit pas)
 
     // Direction du soleil (jour) / de la lune (nuit)
     const dayT = (this.hour - 6) / 12;
