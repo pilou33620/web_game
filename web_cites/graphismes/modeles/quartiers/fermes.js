@@ -12,7 +12,7 @@ const BLANC = 0xf4f1ea, HERBE = 0x83b03e, PRE = 0x8cb84e, TERRE = 0xa88455, CHEM
 // ── Le découpage : le chemin d'ouest en est, trois parcelles au nord (dont la cour), trois au sud, refendues par des haies
 const A = [-0.2, 0.05], B = [0.25, -0.03], OUEST = [-0.76, -0.003], EST = [0.76, 0.004];
 /** Le côté gauche (s = 1) ou droit (−1) de la droite P → D, à e de distance. */
-const cote = (P, D, s, e) => (poly) => { const l = Math.hypot(...D), a = (-D[1] / l) * s, c = (D[0] / l) * s; return demi(poly, a, c, P[0] * a + P[1] * c - e); };
+export const cote = (P, D, s, e) => (poly) => { const l = Math.hypot(...D), a = (-D[1] / l) * s, c = (D[0] / l) * s; return demi(poly, a, c, P[0] * a + P[1] * c - e); };
 /** Le chemin, d'une route à l'autre (raccords.js le borde d'arbres). */
 export const CHEMIN_FERME = [OUEST, A, B, EST];
 const vers = (P, R) => [R[0] - P[0], R[1] - P[1]];
@@ -41,41 +41,43 @@ const DESCRIPTIONS = {
   agricole_elevage: 'Des prés clos, des vaches et des moutons, une longue étable et sa fosse à fourrage.', agricole_vignoble: 'Des rangs de vigne autour d’un domaine de pierre et de son chai.', agricole_silos: 'De grands silos et leur séchoir, au milieu des blés et du maïs.',
 };
 
+
+/** Des rangs parallèles dans la parcelle P : un tous les pas, larges de l ; h : leur hauteur ; cols : leurs teintes en alternance. */
+const rangs = (v, P, angle, pas, l, h, cols) => { const a = Math.cos(angle), c = Math.sin(angle), d = P.map(([x, z]) => x * a + z * c), lo = Math.min(...d), hi = Math.max(...d); let i = 0; for (let t = lo + pas / 2; t < hi; t += pas, i++) v.sol(demi(demi(P, a, c, t + l / 2), -a, -c, -(t - l / 2)), cols[i % cols.length], { h, garde: false }); };
+/** Des points en quinconce dans la parcelle. */
+const semis = (P, pas, f, marge = 0.02) => { const q = rentrer(P, marge); if (!q.length) return; let k = 0; for (let z = -0.8, j = 0; z < 0.8; z += pas * 0.87, j++) for (let x = -0.8 + (j % 2 ? pas / 2 : 0); x < 0.8; x += pas) if (dedans(q, x, z)) f(x, z, k++); };
+const fond = (v, P, col, h = 0.004) => v.sol(P, col, { h });
+const cloture = (v, P) => { const q = rentrer(P, 0.012), t = v.T(0, 0); q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 0.055)), ry = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); if (l < 0.02) return; for (let k = 0; k < n; k++) t.box(0.005, 0.02, 0.005, BOIS, { x: a[0] + ((b[0] - a[0]) * k) / n, z: a[1] + ((b[1] - a[1]) * k) / n, ry }); for (const y of [0.01, 0.017]) t.box(l, 0.0028, 0.0028, 0xb98a58, { x: (a[0] + b[0]) / 2, y, z: (a[1] + b[1]) / 2, ry }); }); };
+const vache = (T, i) => { T.box(0.014, 0.012, 0.028, i % 3 ? BLANC : 0x8a5638, { y: 0.008 }); T.box(0.0145, 0.007, 0.01, i % 3 ? 0x33302e : BLANC, { y: 0.0125, z: -0.004 }); T.box(0.009, 0.009, 0.01, i % 3 ? BLANC : 0x8a5638, { y: 0.014, z: 0.018 }); for (const a of [-1, 1]) for (const b of [-1, 1]) T.box(0.003, 0.009, 0.003, 0x33302e, { x: a * 0.005, z: b * 0.01 }); };
+const mouton = (T) => { T.ball(0.009, 0xf6f2e8, { y: 0.012, sz: 1.3, detail: 1 }); T.box(0.006, 0.006, 0.007, 0x3a3634, { y: 0.012, z: 0.012 }); T.box(0.008, 0.006, 0.012, 0x3a3634, {}); };
+const troupeau = (bete, n) => (v, P) => { fond(v, P, PRE); cloture(v, P); let k = 0; semis(P, n, (x, z, i) => { if ((i * 7) % 3) return; bete(v.T(x + ((i * 5) % 7) * 0.003, z, i * 2.4, 1.15), k++); }, 0.045); const [m, r] = rond(P); v.T(m[0] + r * 0.55, m[1] - r * 0.45).miniTree(0, 0, 0.9, FEUILLE); const T = v.T(m[0] - r * 0.5, m[1] + r * 0.4, 0.4); T.box(0.04, 0.008, 0.014, ACIER); T.box(0.036, 0.0085, 0.01, EAU); };
+/** Les serres : des tunnels côte à côte. */
+const serres = (v, P) => { fond(v, P, 0xd9cfae); const [m, r] = rond(P), n = r > 0.12 ? 4 : 3, l = r * 1.55, w = (r * 1.5) / n; for (let i = 0; i < n; i++) { const T = v.T(m[0] + (i - (n - 1) / 2) * w, m[1], 0); T.cyl(w * 0.42, w * 0.42, l, 12, VERRE, { rx: Q, centerY: true, sy: 1 }); for (let k = 0; k <= 5; k++) T.cyl(w * 0.435, w * 0.435, 0.004, 12, BLANC, { z: (k / 5 - 0.5) * l, rx: Q, centerY: true }); T.box(w * 0.3, w * 0.28, 0.003, 0x7fb06a, { z: l / 2 + 0.002 }); } };
+/** Un pivot d'arrosage : sa culture en couronnes dans un pré. */
+const pivot = (cols, angle = 0.6) => (v, P) => { fond(v, P, PRE); const [m, r0] = rond(P), r = r0 - 0.008, T = v.T(...m); [1, 0.8, 0.6, 0.4, 0.2].forEach((k, i) => T.cyl(r * k, r * k, 0.007 + i * 0.0014, 28, cols[i % cols.length])); T.cyl(0.006, 0.009, 0.04, 6, ACIER); const c = Math.cos(angle), s = Math.sin(angle), L = r * 0.95; T.rod(0, 0.034, 0, c * L, 0.034, s * L, 0.0034, 0.0034, ACIER); for (const u of [0.36, 0.68, 0.98]) { T.rod(c * L * u, 0.034, s * L * u, c * L * u - s * 0.012, 0.01, s * L * u + c * 0.012, 0.002, 0.002, ACIER); T.rod(c * L * u, 0.034, s * L * u, c * L * u + s * 0.012, 0.01, s * L * u - c * 0.012, 0.002, 0.002, ACIER); } };
+/** Les cultures : (v, parcelle, angle des rangs) → dessin. */
+export const CULTURES = {
+  ble: (v, P, a) => { fond(v, P, 0xc79b3c); rangs(v, P, a, 0.017, 0.0155, 0.016, [0xe6bd55, 0xdcaf47, 0xeac766]); },
+  orge: (v, P, a) => { fond(v, P, 0xc9b266); rangs(v, P, a, 0.019, 0.016, 0.013, [0xe2cf84, 0xd6c074]); },
+  colza: (v, P, a) => { fond(v, P, 0x86a53a); rangs(v, P, a, 0.02, 0.017, 0.015, [0xf2d33c, 0xe8c62e]); },
+  mais: (v, P, a) => { fond(v, P, TERRE); rangs(v, P, a, 0.023, 0.013, 0.021, [0x5e9438, 0x6ca444]); },
+  luzerne: (v, P, a) => { fond(v, P, 0x7eb04a); rangs(v, P, a, 0.036, 0.018, 0.0055, [0x92c25a]); },
+  labour: (v, P, a) => { fond(v, P, 0x8a6440); rangs(v, P, a, 0.018, 0.009, 0.008, [0xa67c52, 0x9c7249]); },
+  lavande: (v, P, a) => { fond(v, P, 0xb9a978); rangs(v, P, a, 0.024, 0.014, 0.013, [0x8f6cc0, 0x9d7cce]); },
+  tournesol: (v, P, a) => { fond(v, P, 0x5d8434); rangs(v, P, a, 0.024, 0.013, 0.014, [0x6f9a3e]); semis(P, 0.03, (x, z) => v.T(x, z).cyl(0.008, 0.006, 0.004, 7, 0xf6c22e, { y: 0.017 }), 0.012); },
+  potager: (v, P, a) => { fond(v, P, 0x94704a); rangs(v, P, a, 0.021, 0.012, 0.01, [0x7fb24a, 0xc8503a, 0x9ec85a, 0xe08a34, 0x5f9040, 0x8f5fa8]); },
+  vigne: (v, P, a) => { fond(v, P, 0xb0a868); rangs(v, P, a, 0.027, 0.01, 0.019, [0x5a8a36, 0x689a40]); },
+  verger: (v, P) => { fond(v, P, PRE); semis(P, 0.062, (x, z, i) => { const T = v.T(x, z); T.miniTree(0, 0, 0.62, i % 2 ? 0x6fa040 : 0x7fae4a); for (const [k, s] of [[0.7, 1], [2.9, 1.1], [5, 0.9]]) T.ball(0.0055, [0xd8402f, 0xf0a030][i % 2], { x: Math.cos(k) * 0.024, y: 0.055 * s, z: Math.sin(k) * 0.024, detail: 0 }); }, 0.034); },
+  vaches: troupeau(vache, 0.06), moutons: troupeau(mouton, 0.05), serres,
+  pivot: pivot([0xe6bd55, 0xcda63e, 0xd9b04a]), pivotVert: pivot([0x8cc152, 0x6fa844, 0x7db54c], 2.4),
+  bassin: (v, P) => { fond(v, P, PRE); const q = rentrer(P, 0.02); v.sol(q, 0xd8cdb4, { h: 0.01, garde: false }); v.sol(rentrer(q, 0.012), EAU, { h: 0.012, mat: 'water', garde: false }); const [m, r] = rond(P), T = v.T(m[0] + r * 0.4, m[1] - r * 0.3); T.box(0.05, 0.004, 0.014, 0xc8955c, { y: 0.014, x: 0.02 }); T.box(0.024, 0.026, 0.024, PIERRE, { x: 0.05, y: 0.01 }); T.gable(0.03, 0.012, 0.03, TUILE, { x: 0.05, y: 0.036 }); },
+  solaire: (v, P) => { fond(v, P, PRE); semis(P, 0.07, (x, z) => { const T = v.T(x, z); T.box(0.004, 0.016, 0.004, ACIER); T.box(0.058, 0.003, 0.034, 0x24508f, { y: 0.02, rx: 0.42, centerY: true }); T.box(0.06, 0.0015, 0.036, 0xdfe5ea, { y: 0.0184, rx: 0.42, centerY: true }); }, 0.036); },
+  domes: (v, P) => { fond(v, P, PRE); const [m, r] = rond(P), R = r * 0.86, T = v.T(...m); T.cyl(R, R, 0.008, 24, BLANC); T.cyl(R * 0.94, R * 0.94, 0.011, 24, 0x6fae4a); T.lathe(Array.from({ length: 7 }, (_, k) => [Math.max(0.001, Math.cos((k / 6) * Q) * R * 0.92), 0.01 + Math.sin((k / 6) * Q) * R * 0.72]), 12, 0xcdebf0, {}, 'glass'); for (let k = 0; k < 6; k++) { const a = (k * PI) / 3; for (let i = 0; i < 6; i++) { const p = (u) => [Math.cos(a) * Math.cos(u) * R * 0.93, 0.01 + Math.sin(u) * R * 0.73, Math.sin(a) * Math.cos(u) * R * 0.93]; T.rod(...p((i / 6) * Q), ...p(((i + 1) / 6) * Q), 0.0026, 0.0026, BLANC); } } for (let k = 0; k < 5; k++) T.miniTree(Math.cos(k * 1.26) * R * 0.45, Math.sin(k * 1.26) * R * 0.45, 0.6, 0x5fa040, 0.01); },
+  hydro: (v, P, a) => { fond(v, P, 0xe4e6e2); rangs(v, P, a, 0.034, 0.024, 0.012, [BLANC]); rangs(v, P, a, 0.034, 0.018, 0.017, [0x74c050, 0x9ad25c, 0x5fae52]); },
+};
+
 export function createFermes(kit, makeLocal) {
   const { centre } = createPlan(kit, makeLocal), builders = {};
-
-  /** Des rangs parallèles dans la parcelle P : un tous les pas, larges de l ; h : leur hauteur ; cols : leurs teintes en alternance. */
-  const rangs = (v, P, angle, pas, l, h, cols) => { const a = Math.cos(angle), c = Math.sin(angle), d = P.map(([x, z]) => x * a + z * c), lo = Math.min(...d), hi = Math.max(...d); let i = 0; for (let t = lo + pas / 2; t < hi; t += pas, i++) v.sol(demi(demi(P, a, c, t + l / 2), -a, -c, -(t - l / 2)), cols[i % cols.length], { h, garde: false }); };
-  /** Des points en quinconce dans la parcelle. */
-  const semis = (P, pas, f, marge = 0.02) => { const q = rentrer(P, marge); if (!q.length) return; let k = 0; for (let z = -0.8, j = 0; z < 0.8; z += pas * 0.87, j++) for (let x = -0.8 + (j % 2 ? pas / 2 : 0); x < 0.8; x += pas) if (dedans(q, x, z)) f(x, z, k++); };
-  const fond = (v, P, col, h = 0.004) => v.sol(P, col, { h });
-  const cloture = (v, P) => { const q = rentrer(P, 0.012), t = v.T(0, 0); q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 0.055)), ry = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); if (l < 0.02) return; for (let k = 0; k < n; k++) t.box(0.005, 0.02, 0.005, BOIS, { x: a[0] + ((b[0] - a[0]) * k) / n, z: a[1] + ((b[1] - a[1]) * k) / n, ry }); for (const y of [0.01, 0.017]) t.box(l, 0.0028, 0.0028, 0xb98a58, { x: (a[0] + b[0]) / 2, y, z: (a[1] + b[1]) / 2, ry }); }); };
-  const vache = (T, i) => { T.box(0.014, 0.012, 0.028, i % 3 ? BLANC : 0x8a5638, { y: 0.008 }); T.box(0.0145, 0.007, 0.01, i % 3 ? 0x33302e : BLANC, { y: 0.0125, z: -0.004 }); T.box(0.009, 0.009, 0.01, i % 3 ? BLANC : 0x8a5638, { y: 0.014, z: 0.018 }); for (const a of [-1, 1]) for (const b of [-1, 1]) T.box(0.003, 0.009, 0.003, 0x33302e, { x: a * 0.005, z: b * 0.01 }); };
-  const mouton = (T) => { T.ball(0.009, 0xf6f2e8, { y: 0.012, sz: 1.3, detail: 1 }); T.box(0.006, 0.006, 0.007, 0x3a3634, { y: 0.012, z: 0.012 }); T.box(0.008, 0.006, 0.012, 0x3a3634, {}); };
-  const troupeau = (bete, n) => (v, P) => { fond(v, P, PRE); cloture(v, P); let k = 0; semis(P, n, (x, z, i) => { if ((i * 7) % 3) return; bete(v.T(x + ((i * 5) % 7) * 0.003, z, i * 2.4, 1.15), k++); }, 0.045); const [m, r] = rond(P); v.T(m[0] + r * 0.55, m[1] - r * 0.45).miniTree(0, 0, 0.9, FEUILLE); const T = v.T(m[0] - r * 0.5, m[1] + r * 0.4, 0.4); T.box(0.04, 0.008, 0.014, ACIER); T.box(0.036, 0.0085, 0.01, EAU); };
-  /** Les serres : des tunnels côte à côte. */
-  const serres = (v, P) => { fond(v, P, 0xd9cfae); const [m, r] = rond(P), n = r > 0.12 ? 4 : 3, l = r * 1.55, w = (r * 1.5) / n; for (let i = 0; i < n; i++) { const T = v.T(m[0] + (i - (n - 1) / 2) * w, m[1], 0); T.cyl(w * 0.42, w * 0.42, l, 12, VERRE, { rx: Q, centerY: true, sy: 1 }); for (let k = 0; k <= 5; k++) T.cyl(w * 0.435, w * 0.435, 0.004, 12, BLANC, { z: (k / 5 - 0.5) * l, rx: Q, centerY: true }); T.box(w * 0.3, w * 0.28, 0.003, 0x7fb06a, { z: l / 2 + 0.002 }); } };
-  /** Un pivot d'arrosage : sa culture en couronnes dans un pré. */
-  const pivot = (cols, angle = 0.6) => (v, P) => { fond(v, P, PRE); const [m, r0] = rond(P), r = r0 - 0.008, T = v.T(...m); [1, 0.8, 0.6, 0.4, 0.2].forEach((k, i) => T.cyl(r * k, r * k, 0.007 + i * 0.0014, 28, cols[i % cols.length])); T.cyl(0.006, 0.009, 0.04, 6, ACIER); const c = Math.cos(angle), s = Math.sin(angle), L = r * 0.95; T.rod(0, 0.034, 0, c * L, 0.034, s * L, 0.0034, 0.0034, ACIER); for (const u of [0.36, 0.68, 0.98]) { T.rod(c * L * u, 0.034, s * L * u, c * L * u - s * 0.012, 0.01, s * L * u + c * 0.012, 0.002, 0.002, ACIER); T.rod(c * L * u, 0.034, s * L * u, c * L * u + s * 0.012, 0.01, s * L * u - c * 0.012, 0.002, 0.002, ACIER); } };
-  const CULTURES = {
-    ble: (v, P, a) => { fond(v, P, 0xc79b3c); rangs(v, P, a, 0.017, 0.0155, 0.016, [0xe6bd55, 0xdcaf47, 0xeac766]); },
-    orge: (v, P, a) => { fond(v, P, 0xc9b266); rangs(v, P, a, 0.019, 0.016, 0.013, [0xe2cf84, 0xd6c074]); },
-    colza: (v, P, a) => { fond(v, P, 0x86a53a); rangs(v, P, a, 0.02, 0.017, 0.015, [0xf2d33c, 0xe8c62e]); },
-    mais: (v, P, a) => { fond(v, P, TERRE); rangs(v, P, a, 0.023, 0.013, 0.021, [0x5e9438, 0x6ca444]); },
-    luzerne: (v, P, a) => { fond(v, P, 0x7eb04a); rangs(v, P, a, 0.036, 0.018, 0.0055, [0x92c25a]); },
-    labour: (v, P, a) => { fond(v, P, 0x8a6440); rangs(v, P, a, 0.018, 0.009, 0.008, [0xa67c52, 0x9c7249]); },
-    lavande: (v, P, a) => { fond(v, P, 0xb9a978); rangs(v, P, a, 0.024, 0.014, 0.013, [0x8f6cc0, 0x9d7cce]); },
-    tournesol: (v, P, a) => { fond(v, P, 0x5d8434); rangs(v, P, a, 0.024, 0.013, 0.014, [0x6f9a3e]); semis(P, 0.03, (x, z) => v.T(x, z).cyl(0.008, 0.006, 0.004, 7, 0xf6c22e, { y: 0.017 }), 0.012); },
-    potager: (v, P, a) => { fond(v, P, 0x94704a); rangs(v, P, a, 0.021, 0.012, 0.01, [0x7fb24a, 0xc8503a, 0x9ec85a, 0xe08a34, 0x5f9040, 0x8f5fa8]); },
-    vigne: (v, P, a) => { fond(v, P, 0xb0a868); rangs(v, P, a, 0.027, 0.01, 0.019, [0x5a8a36, 0x689a40]); },
-    verger: (v, P) => { fond(v, P, PRE); semis(P, 0.062, (x, z, i) => { const T = v.T(x, z); T.miniTree(0, 0, 0.62, i % 2 ? 0x6fa040 : 0x7fae4a); for (const [k, s] of [[0.7, 1], [2.9, 1.1], [5, 0.9]]) T.ball(0.0055, [0xd8402f, 0xf0a030][i % 2], { x: Math.cos(k) * 0.024, y: 0.055 * s, z: Math.sin(k) * 0.024, detail: 0 }); }, 0.034); },
-    vaches: troupeau(vache, 0.06), moutons: troupeau(mouton, 0.05), serres,
-    pivot: pivot([0xe6bd55, 0xcda63e, 0xd9b04a]), pivotVert: pivot([0x8cc152, 0x6fa844, 0x7db54c], 2.4),
-    bassin: (v, P) => { fond(v, P, PRE); const q = rentrer(P, 0.02); v.sol(q, 0xd8cdb4, { h: 0.01, garde: false }); v.sol(rentrer(q, 0.012), EAU, { h: 0.012, mat: 'water', garde: false }); const [m, r] = rond(P), T = v.T(m[0] + r * 0.4, m[1] - r * 0.3); T.box(0.05, 0.004, 0.014, 0xc8955c, { y: 0.014, x: 0.02 }); T.box(0.024, 0.026, 0.024, PIERRE, { x: 0.05, y: 0.01 }); T.gable(0.03, 0.012, 0.03, TUILE, { x: 0.05, y: 0.036 }); },
-    solaire: (v, P) => { fond(v, P, PRE); semis(P, 0.07, (x, z) => { const T = v.T(x, z); T.box(0.004, 0.016, 0.004, ACIER); T.box(0.058, 0.003, 0.034, 0x24508f, { y: 0.02, rx: 0.42, centerY: true }); T.box(0.06, 0.0015, 0.036, 0xdfe5ea, { y: 0.0184, rx: 0.42, centerY: true }); }, 0.036); },
-    domes: (v, P) => { fond(v, P, PRE); const [m, r] = rond(P), R = r * 0.86, T = v.T(...m); T.cyl(R, R, 0.008, 24, BLANC); T.cyl(R * 0.94, R * 0.94, 0.011, 24, 0x6fae4a); T.lathe(Array.from({ length: 7 }, (_, k) => [Math.max(0.001, Math.cos((k / 6) * Q) * R * 0.92), 0.01 + Math.sin((k / 6) * Q) * R * 0.72]), 12, 0xcdebf0, {}, 'glass'); for (let k = 0; k < 6; k++) { const a = (k * PI) / 3; for (let i = 0; i < 6; i++) { const p = (u) => [Math.cos(a) * Math.cos(u) * R * 0.93, 0.01 + Math.sin(u) * R * 0.73, Math.sin(a) * Math.cos(u) * R * 0.93]; T.rod(...p((i / 6) * Q), ...p(((i + 1) / 6) * Q), 0.0026, 0.0026, BLANC); } } for (let k = 0; k < 5; k++) T.miniTree(Math.cos(k * 1.26) * R * 0.45, Math.sin(k * 1.26) * R * 0.45, 0.6, 0x5fa040, 0.01); },
-    hydro: (v, P, a) => { fond(v, P, 0xe4e6e2); rangs(v, P, a, 0.034, 0.024, 0.012, [BLANC]); rangs(v, P, a, 0.034, 0.018, 0.017, [0x74c050, 0x9ad25c, 0x5fae52]); },
-  };
 
   // ── Les bâtiments de la cour : façade vers le chemin (+z)
   const grange = (w, h, d, mur, tuile, porte = BLANC) => (T) => { T.box(w, h, d, mur); T.gable(w + 0.012, h * 0.62, d + 0.012, tuile, { y: h }); T.box(w * 0.42, h * 0.72, 0.004, porte, { z: d / 2 + 0.001 }); T.box(w * 0.35, h * 0.64, 0.005, mur, { z: d / 2 + 0.002 }); for (const s of [-0.7, 0.7]) T.box(w * 0.4, 0.004, 0.0065, porte, { y: h * 0.33, z: d / 2 + 0.002, rz: s, centerY: true }); T.box(w * 0.14, h * 0.18, 0.004, porte, { y: h * 1.06, z: d / 2 + 0.006 }); };

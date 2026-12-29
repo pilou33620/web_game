@@ -8,7 +8,8 @@ import { MODELS } from '../engine/models.js';
 import '../engine/Quartiers.js'; // (les quartiers, inscrits avant)
 import { TYPES } from '../ville/donnees.js';
 import { CENTRALES } from '../ville/centrales.js';
-import { createPlan, disque, rect, Y } from './quartiers/villes_plan.js';
+import { createPlan, demi, disque, rect, Y } from './quartiers/villes_plan.js';
+import { cote, CULTURES } from './quartiers/fermes.js';
 import { foule } from './merveilles.js';
 
 /** Inscrit un quartier sans dessin dans le moteur : `comme` le remplace à l'abandon, en chantier et sans src/modeles. */
@@ -38,6 +39,18 @@ function eolienne(v, x, z, h, l, a = 0.5) {
 const mouton = (T, x, z, ry) => { T.ball(0.0075, 0xf6f2e8, { x, y: 0.011, z, sz: 1.3, ry }); T.ball(0.0036, 0x4a403a, { x: x + Math.sin(ry) * 0.011, y: 0.012, z: z + Math.cos(ry) * 0.011, detail: 0 }); };
 const dansHex = (x, z, r) => Math.max(Math.abs(x), Math.abs(x) * 0.5 + Math.abs(z) * 0.866) < r;
 
+// Le parc d'éoliennes, découpé comme une ferme : deux chemins d'ouest en est (les machines au bord), un qui les joint, des haies entre les parcelles.
+const CH1 = [[0, -0.22], [1, 0.03]], CH2 = [[0, 0.24], [1, 0.1]], CH3 = [[0.13, 0], [-0.12, 1]], VERGE = 0.024, LISIERE = 0.012;
+const ILOT = [0, 1, 2, 3, 4, 5].reduce((P, k) => demi(P, Math.cos(k * PI / 3), Math.sin(k * PI / 3), 0.6), [[-1, -1], [1, -1], [1, 1], [-1, 1]]), tailler = (...L) => L.reduce((P, [[A, D], s, e]) => cote(A, D, s, e)(P), ILOT);
+const haie = (x, z, d) => [[x, z], [d, 1]], [H1, H2, H3, H4, H5, H6] = [haie(-0.2, -0.4, 0.14), haie(0.22, -0.4, -0.1), haie(-0.24, 0, 0.1), haie(0.37, 0, -0.1), haie(-0.14, 0.42, -0.12), haie(0.24, 0.42, 0.1)], H7 = [[-0.05, 0], [1, 0.06]], H8 = [[0.4, 0.17], [1, -0.1]];
+const N = [CH1, 1, VERGE], S = [CH2, -1, VERGE], M = [[CH1, -1, VERGE], [CH2, 1, VERGE]], g = (h, e = LISIERE) => [h, -1, e], d = (h, e = LISIERE) => [h, 1, e]; // (au nord, au sud, entre les chemins ; à gauche, à droite d'une haie)
+/** Ce qui se partage le sol du parc : les chemins, la ferme, le poste ; et les champs (tests/parc_eolien.mjs : rien ne se touche). */
+export const FERME = [-0.05, 0.08, 0.1, 0.12], POSTE = [0.44, 0.34, -PI / 3], CHEMINS = [...[[CH1, -0.6, 0.6], [CH2, -0.6, 0.36]].map(([[[, b], [, e]], x0, x1]) => rect((x0 + x1) / 2, b + e * (x0 + x1) / 2, x1 - x0, 0.024, -Math.atan(e))), rect(0.13, 0.01, 0.024, 0.46, -0.12)];
+export const CHAMPS = [ // [parcelle, culture, sens des rangs]
+  [tailler(N, g(H1)), 'colza', 0.3], [tailler(N, d(H1), g(H2)), 'ble', 1.4], [tailler(N, d(H2)), 'luzerne', 0.2],
+  [tailler(...M, g(H3)), 'moutons'], [tailler(...M, d(H3), g(CH3, VERGE), d(H7)), 'lavande', 1.5], [tailler(...M, d(CH3, VERGE), g(H4)), 'orge', 0.4], [tailler(...M, d(H4), d(H8)), 'mais', 1.4],
+  [tailler(S, g(H5)), 'ble', 1.2], [tailler(S, d(H5), g(H6)), 'mais', 0.2]];
+
 const DESSINS = {
   /** Le champ de panneaux : des rangs qui suivent le soleil, des moutons dessous, les armoires ; au niveau 3, la tour solaire et son cercle de miroirs. */
   solaire(v, n, X) {
@@ -51,16 +64,13 @@ const DESSINS = {
     const T = v.T(0, 0, 0, 1, Y + 0.002); for (let i = 0; i < (n === 1 ? 14 : 5); i++) { const x = v.rng.range(-0.5, 0.5), z = n === 1 ? v.rng.range(-0.5, -0.08) : v.rng.range(-0.6, 0.6), P = disque(x, z, 0.016, 6); if (dansHex(x, z, 0.6) && v.libre(P)) { v.reserver(P); mouton(T, x, z, v.rng() * 6); } }
     v.remplir(() => null, {}, { arbres: n === 1 ? 44 : 20 });
   },
-  /** Le parc d'éoliennes : des cultures en bandes, un chemin d'une machine à l'autre ; deux, trois puis cinq éoliennes. */
+  /** Le parc d'éoliennes : des champs, un chemin d'une machine à l'autre, une ferme ; deux, trois puis cinq éoliennes. */
   eolien(v, n, X) {
-    poste(v, X, 0.42, 0.3, -PI / 3); const P = [[-0.28, -0.26, 0.5], [0.2, 0.0, 0.44], [-0.2, 0.32, 0.4], [0.3, -0.36, 0.46], [-0.5, 0.06, 0.38]].slice(0, [2, 3, 5][n - 1]);
-    P.forEach(([x, z, h], i) => v.lieu('Éolienne ' + i, () => { v.T(x, z).cyl(0.062, 0.062, 0.004, 20, CHEMIN); eolienne(v, x, z, h, 0.2 + h * 0.07); }, x, z, 0, 1, 0.066));
-    const T = v.T(0, 0, 0, 1, Y); for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], [c, d] = P[i], l = Math.hypot(c - a, d - b); T.box(0.022, 0.0032, l - 0.1, CHEMIN, { x: (a + c) / 2, z: (b + d) / 2, ry: Math.atan2(c - a, d - b) }); } { const [a, b] = P[1], l = Math.hypot(0.42 - a, 0.3 - b); T.box(0.022, 0.0032, l - 0.14, CHEMIN, { x: (a + 0.42) / 2, z: (b + 0.3) / 2, ry: Math.atan2(0.42 - a, 0.3 - b) }); }
-    for (const [x, z, w, d, ry, col, raie, meules] of [[-0.02, -0.36, 0.3, 0.2, 0.15, 0xe2c25a, 0xcaa844, 5], [-0.42, 0.28, 0.24, 0.22, 0.3, 0x8fbc4e, 0x7aa63e], [0.14, 0.44, 0.34, 0.2, -0.1, 0xb8c85a, 0x9fb248, 3], [0.46, -0.1, 0.18, 0.3, 0.05, 0x9a78c0, 0x7f9c4e], [-0.5, -0.22, 0.16, 0.22, -0.2, 0xd8b04a, 0xbf9838, 2], [0.12, -0.17, 0.16, 0.12, 0.4, 0x7fae46, 0x96c25a], [-0.06, 0.1, 0.18, 0.16, -0.3, 0xe6cf72, 0xceb458, 3]]) {
-      const F = rect(x, z, w, d, ry); if (P.some(([a, b]) => Math.hypot(a - x, b - z) < 0.12)) continue; v.reserver(F); const U = v.T(x, z, ry, 1, Y); U.box(w, 0.005, d, col); for (let k = 0.012; k < d - 0.006; k += 0.017) U.box(w - 0.01, 0.0035, 0.007, raie, { y: 0.005, z: k - d / 2 }); for (let i = 0; i < (meules || 0); i++) U.cyl(0.011, 0.011, 0.016, 12, 0xd8a83c, { x: ((i + 0.5) / meules - 0.5) * w * 0.8, y: 0.01, z: ((i % 2) - 0.5) * d * 0.4, rz: PI / 2 });
-    }
-    v.lieu('Ferme', (F) => { F.box(0.075, 0.034, 0.045, 0xf2e8d4); F.gable(0.083, 0.024, 0.053, 0xb8553c, { y: 0.034 }); F.windows(0.075, 0.034, 0.045, 3, 1, {}, VERRE, 'winWarm'); F.box(0.05, 0.03, 0.036, 0xc87a4a, { x: 0.07, z: 0.012 }); F.gable(0.056, 0.018, 0.042, 0x8a4a34, { x: 0.07, y: 0.03, z: 0.012 }); }, 0.02, 0.26, 0.4, 1, 0.12);
-    for (let i = 0; i < 8; i++) { const x = v.rng.range(-0.5, 0.5), z = v.rng.range(-0.5, 0.5), Q = disque(x, z, 0.016, 6); if (dansHex(x, z, 0.6) && v.libre(Q)) { v.reserver(Q); mouton(T, x, z, v.rng() * 6); } } v.remplir(() => null, {}, { arbres: 46 });
+    poste(v, X, ...POSTE); const z = ([[a, b], [c, e]], x) => b + (x - a) * e / c; for (const P of CHEMINS) v.sol(P, CHEMIN, { h: 0.003 });
+    [[CH1, 0, 0.5], [CH2, -0.22, 0.44], [CH1, 0.4, 0.46], [CH1, -0.4, 0.42], [CH2, 0.15, 0.38]].slice(0, [2, 3, 5][n - 1]).forEach(([ch, x, h]) => { const q = z(ch, x); v.T(x, q).cyl(0.056, 0.058, 0.0215, 24, CHEMIN); eolienne(v, x, q, h, 0.2 + h * 0.07); v.reserver(disque(x, q, 0.066)); });
+    for (const [P, culture, a] of CHAMPS) CULTURES[culture](v, P, a);
+    v.lieu('Ferme', (F) => { F.box(0.075, 0.034, 0.045, 0xf2e8d4); F.gable(0.083, 0.024, 0.053, 0xb8553c, { y: 0.034 }); F.windows(0.075, 0.034, 0.045, 3, 1, {}, VERRE, 'winWarm'); F.box(0.05, 0.03, 0.036, 0xc87a4a, { x: 0.07, z: 0.012 }); F.gable(0.056, 0.018, 0.042, 0x8a4a34, { x: 0.07, y: 0.03, z: 0.012 }); }, ...FERME.slice(0, 3), 1, FERME[3]);
+    v.remplir(() => null, {}, { arbres: 46 });
   },
   /** La centrale thermique : la chaudière haute, la salle des machines, le tas de charbon et sa bande, la cheminée ; puis une seconde tranche et une tour de refroidissement. */
   thermique(v, n, X) {

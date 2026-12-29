@@ -67,7 +67,7 @@ export const ruesTraversee = (a, b, r = 0.706) => { const d = (((b - a) % 6) + 6
 /** Le tour de la rue en anneau, pour un véhicule qui patrouille (sens : 1 ou −1). */
 export const tourAnneau = (r = 0.706, sens = 1) => [0, 1, 2, 3, 4, 5].map((i) => coin(r, i * sens));
 /** Deux polygones convexes se recouvrent-ils ? (se toucher n'est pas se recouvrir) */
-const touche = (A, B) => ![A, B].some((P) => P.some(([px, pz], i) => {
+export const touche = (A, B) => ![A, B].some((P) => P.some(([px, pz], i) => {
   const [qx, qz] = P[(i + 1) % P.length], ax = qz - pz, az = px - qx, l = Math.hypot(ax, az) * 0.002;
   const a = A.map(([x, z]) => x * ax + z * az), c = B.map(([x, z]) => x * ax + z * az);
   return Math.max(...a) <= Math.min(...c) + l || Math.max(...c) <= Math.min(...a) + l;
