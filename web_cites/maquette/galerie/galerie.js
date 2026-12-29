@@ -29,6 +29,7 @@ function vider() {
 const seul = (id, sp) => (n) => { poser(O, id, +n, sp); voisins(); return [O, 2.9]; };
 const N3 = [['1', 'Niveau 1'], ['2', 'Niveau 2'], ['3', 'Niveau 3']];
 const mine = (id, nom, dit, atelier) => ({ id: 'mine-' + id, nom, dit, choix: [...N3, ['f', atelier]], faire: (n) => { poser(O, `mine_${id}${n === 'f' ? '_fonte' : ''}`, n === 'f' ? 3 : +n); voisins(); return [O, 2.9]; } });
+const PRES = [['loin', 'Vue d’ensemble'], ['pres', 'De près']], tuyau = (a, b) => { const L = e.reseaux.chemin(a, b), p = L[L.length >> 1]; return [{ x: p.x, z: p.z, h: 0.14 }, 1.3, 0.3]; };
 const matieres = [['charbon', 'Charbon'], ['fer', 'Fer'], ['aluminium', 'Aluminium'], ['petrole', 'Pétrole'], ['cuivre', 'Cuivre'], ['lithium', 'Lithium'], ['uranium', 'Uranium']];
 
 export const GALERIE = [
@@ -52,7 +53,7 @@ export const GALERIE = [
     { id: 'fusion', nom: 'Centrale à fusion', dit: 'Sous la verrière, un anneau où brille l’énergie des étoiles.', choix: N3, faire: seul('fusion') },
     { id: 'vagues', nom: 'Machines à vagues', dit: 'Des serpents d’acier, des bouées et des volets que la houle fait bouger. Par mer calme, tout s’arrête.', choix: [['1', 'Niveau 1'], ['2', 'Niveau 2'], ['3', 'Niveau 3'], ['calme', 'Mer calme']], faire: (n) => { const c = large(0); e.houlomoteur.set([[c.i, +n || 3, 'actif', n === 'calme' ? 0.05 : 1.2]]); return [c, 2.4, 0.3]; } },
     { id: 'pylones', nom: 'Les pylônes', dit: 'Une centrale collée au quartier électrique se branche seule. Plus loin, des pylônes la relient, même depuis la mer.', choix: [['loin', 'Plus loin'], ['colle', 'Collée'], ['mer', 'Depuis la mer']], faire: (x) => {
-      if (x === 'mer') { const p = pres(-4.5, 0), c = large(0), b = va(p, 0, 3); poser(p, 'energie', 2); poser(b, 'eolien', 2); e.houlomoteur.set([[c.i, 2, 'actif', 1]]); e.reseaux.set({ lignes: [[c.i, p.i], [b.i, p.i]] }); return [{ x: p.x - 2.2, z: p.z, h: 0.14 }, 8.5, 0.3, 0.2]; }
+      if (x === 'mer') { const p = pres(-4.5, 0), c = large(0), b = va(p, 0, 3); poser(p, 'energie', 2); poser(b, 'eolien', 2); e.houlomoteur.set([[c.i, 2, 'actif', 1]]); e.reseaux.set({ lignes: [[c.i, p.i], [b.i, p.i]] }); return [{ x: p.x - 3, z: p.z, h: 0.14 }, 10, 0.3, 0.2]; }
       poser(O, 'energie', 2); voisins(O, ['residentiel', 'commerce', 'residentiel']); if (x === 'colle') { poser(va(O, 3), 'solaire', 2); poser(va(O, 2), 'eolien', 1); return [{ x: O.x - 1, z: O.z, h: 0.14 }, 4.6, 0.4]; }
       const c = va(O, 3, 3); poser(c, 'thermique', 2); const d = va(O, 1, 3); poser(d, 'eolien', 2); e.reseaux.set({ lignes: [[c.i, O.i], [d.i, O.i]] }); return [{ x: (c.x + O.x) / 2, z: (c.z + O.z) / 2, h: 0.14 }, 8.5, 0.3, 0.2]; } }]],
   ['Les rues', [
@@ -61,9 +62,9 @@ export const GALERIE = [
     { id: 'neige', nom: 'Grand froid', dit: 'La neige bloque les rues : congères devant les portes, bonshommes de neige, chasse-neige au travail.', choix: [['neige', 'Rues bloquées'], ['engin', 'Le chasse-neige']], faire: (x) => { ville(); temps('neige'); const R = ligne(O, 0, 5); e.hiver.set({ enneiges: [O.i, R[1].n[1].i, R[1].n[5].i], chasse: [R[0].i, R[1].i, R[1].i, R[2].i] }); return x === 'neige' ? [O, 2.7] : [R[1], 2, 0.4]; } },
     { id: 'air', nom: 'Air pollué', dit: 'Sans vent, la fumée des usines et des voitures reste au-dessus de la ville.', choix: [['smog', 'Sans vent'], ['vent', 'Le vent revient']], faire: (x) => { ville(); poser(va(O, 3), 'industrie', 3); poser(va(O, 2), 'thermique', 2); const L = [...e.buildings.items.values()].map(i => i.cell.i); if (x === 'smog') { temps('brume'); e.pollution.set([...L, ...g.cells.filter(c => c.road).map(c => c.i)].map(i => ({ i, air: 1, eau: 0, sol: 0 }))); } else e.pollution.vent(0.6, 0.9); return [O, 6, 0.3]; } }]],
   ['Rien ne se perd', [
-    { id: 'chaleur', nom: 'La chaleur de l’usine', dit: 'Des tuyaux isolés portent la chaleur perdue de l’usine jusqu’aux logements voisins.', faire: () => { poser(O, 'industrie', 3); voisins(O, []); const L = [1, 2, 4].map(k => va(O, k)); for (const c of L) poser(c, 'residentiel', 2); e.reseaux.set({ tuyaux: [{ de: O.i, vers: L.map(c => c.i), id: 'chaleur' }] }); return [O, 3.8, 0.4]; } },
-    { id: 'eau', nom: 'L’eau rendue aux champs', dit: 'La station d’épuration arrose les fermes d’à côté.', faire: () => { poser(O, 'epuration', 2); voisins(O, []); const L = [2, 3, 4].map(k => va(O, k)); for (const c of L) poser(c, 'agricole', 2); e.reseaux.set({ tuyaux: [{ de: O.i, vers: L.map(c => c.i), id: 'eau' }] }); return [va(O, 3), 4.2, 0.4]; } },
-    { id: 'gaz', nom: 'Le gaz de la ferme', dit: 'Un digesteur au dôme vert change le fumier et les restes des champs en gaz.', faire: () => { poser(O, 'agricole', 2); voisins(O, ['residentiel']); e.reseaux.set({ tuyaux: [{ de: O.i, vers: [], id: 'gaz' }] }); return [O, 2.4, 0.4]; } }]],
+    { id: 'chaleur', nom: 'La chaleur de l’usine', dit: 'Des tuyaux isolés portent la chaleur perdue de l’usine jusqu’aux logements voisins.', choix: PRES, faire: (x) => { poser(O, 'industrie', 3); voisins(O, []); const L = [va(va(O, 4), 5), va(va(O, 1), 2), va(O, 3)]; for (const c of L) poser(c, 'residentiel', 2); e.reseaux.set({ tuyaux: [{ de: O.i, vers: L.map(c => c.i), id: 'chaleur' }] }); return x === 'pres' ? tuyau(O, L[0]) : [va(O, 4), 4.6, 0.45]; } },
+    { id: 'eau', nom: 'L’eau rendue aux champs', dit: 'La station d’épuration arrose les fermes d’à côté.', choix: PRES, faire: (x) => { poser(O, 'epuration', 2); voisins(O, []); const L = [va(va(O, 4), 5), va(va(O, 2), 3), va(O, 4, 2)]; for (const c of L) poser(c, 'agricole', 2); e.reseaux.set({ tuyaux: [{ de: O.i, vers: L.map(c => c.i), id: 'eau' }] }); return x === 'pres' ? tuyau(O, L[0]) : [va(O, 4), 4.6, 0.45]; } },
+    { id: 'gaz', nom: 'Le gaz de la ferme', dit: 'Un digesteur au dôme vert change le fumier et les restes des champs en gaz.', choix: [['pres', 'De près'], ['ferme', 'La ferme entière']], faire: (x) => { poser(O, 'agricole', 2); voisins(O, ['residentiel']); e.reseaux.set({ tuyaux: [{ de: O.i, vers: [], id: 'gaz' }] }); const M = e.reseaux.group.children[0].instanceMatrix.array; return x === 'pres' ? [{ x: M[12], z: M[14], h: 0.14 }, 0.95, 0.3] : [O, 2.6, 0.4]; } }]],
 ];
 const large = (k) => { const L = g.cells.filter(c => c.h < 0 && c.n.every(v => v?.h < 0) && c.n.some(v => v.n.some(w => w?.h > 0))).sort((a, b) => Math.abs(a.z - O.z) - Math.abs(b.z - O.z)); return L[k ? 0 : 1]; };
 const ville = () => { const R = ligne(O, 0, 5); poser(O, 'residentiel', 2); rues(R); [['commerce', 1], ['residentiel', 3], ['residentiel', 2], ['commerce', 2]].forEach(([t, n], i) => { poser(R[i % 2 ? 3 : 1].n[i < 2 ? 1 : 5], t, n); }); poser(va(O, 4), 'residentiel', 1); };
@@ -73,7 +74,7 @@ let hVoulue = 11; const heure = (h) => { hVoulue = h; e.ambiance.setHour(h); };
 const R = e.rig; let tourne = !calme; R.minDist = 0.9; R.maxDist = 40;
 function viser([c, d, tilt = 0.45, tour = 0.6]) {
   const large = innerWidth / innerHeight, k = large < 0.8 ? 1.5 : large < 1.25 ? 1.2 : 1; R.yaw = R.goalYaw = tour; R.tilt = R.goalTilt = tilt; R.focus(c.x, c.z, d * k, c.h > 0 ? c.h + 0.18 : 0.1); R.dist = d * k * 1.35; R.apply(true); tourne = !calme;
-  if (innerWidth < 760) { const p = e.camera.position, L = Math.hypot(c.x - p.x, c.z - p.z) || 1, r = d * k * 0.18 / L; R.focus(c.x + (p.x - c.x) * r, c.z + (p.z - c.z) * r, d * k); R.apply(true); } // (téléphone : le dessin au-dessus de la fiche)
+  { const p = e.camera.position, L = Math.hypot(c.x - p.x, c.z - p.z) || 1, r = d * k * (innerWidth < 760 ? 0.18 : 0.12) / L; R.focus(c.x + (p.x - c.x) * r, c.z + (p.z - c.z) * r, d * k); R.apply(true); } // (le dessin au-dessus de la fiche)
 }
 e.on('frame', (dt) => { if (tourne) R.goalYaw += (typeof dt === 'number' && dt < 0.2 ? dt : 0.016) * 0.07; });
 for (const t of ['pointerdown', 'wheel']) e.renderer.domElement.addEventListener(t, () => { tourne = false; }, { passive: true });
@@ -86,7 +87,7 @@ export function montrer(id, valeur) {
   vider(); const jour = hVoulue; const vue = s.faire(v); if (hVoulue !== jour) voulu = jour; else if (voulu != null) { heure(voulu); voulu = null; } V.refaire(); e.vegetation.items = []; e.vegetation.rebuild(); // (sans les grandes herbes du moteur, hors d'échelle à côté des quartiers)
   const froid = s.id === 'neige'; U.uSnow.value = +froid; if (SAISON.v !== (froid ? 0 : 2)) setSaison(e, froid ? 0 : 2); // (la neige est déjà tombée)
  
-  if (neuf || ['gisements', 'pylones', 'neige'].includes(s.id)) viser(vue);
+  if (neuf || ['gisements', 'pylones', 'neige', 'chaleur', 'eau', 'gaz'].includes(s.id)) viser(vue);
   $('#nom').textContent = s.nom; $('#dit').textContent = s.dit; $('#rang').textContent = `${PLAT.indexOf(s) + 1} sur ${PLAT.length}`; $('#choix').innerHTML = (s.choix || []).map(([x, n]) => `<button data-v="${x}" aria-pressed="${x === v}">${n}</button>`).join('');
   for (const b of document.querySelectorAll('#liste button')) { const oui = b.dataset.s === s.id; b.setAttribute('aria-current', oui); if (oui && neuf) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calme ? 'auto' : 'smooth' }); }
   heures(); if (neuf && location.hash.slice(1) !== s.id) history.replaceState(null, '', '#' + s.id);
