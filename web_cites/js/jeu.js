@@ -462,7 +462,7 @@ const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0
 function choisirOutil(mode, type = null) { const mine = outil.type === 'mine'; outil = { mode, type }; majPalette(); if (type === 'mine') basculerCalque('soussol'); else if (mine && modeCalque === 'soussol') basculerCalque(''); // (une mine se pose sur un gisement : on les montre)
   if (m?.militaire) e.militaire?.portees?.(mode === 'defense' || modeCalque === 'defenses'); }
 function majPalette() {
-  if (!m) return;
+  if (!m || !j) return; // (spectateur : pas de palette)
   let desc = '', vue = ''; // (la description sans survol de l'outil choisi, et sa vignette : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
   let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['avenue', '↔️', 'Avenue', S.AVENUE.cout + ' €'], ['pietonne', '🚶', 'Piétonne', S.PIETONNE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
