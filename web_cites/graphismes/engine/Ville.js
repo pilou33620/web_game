@@ -29,6 +29,7 @@ import { Nocturne } from './Nocturne.js';
 import { Ambiances } from './Ambiances.js';
 import { Littoral } from './Littoral.js';
 import { Hiver } from './Hiver.js';
+import { Prevoyance } from './Prevoyance.js';
 import { Reseaux } from './Reseaux.js';
 import { Houlomoteur } from './Houlomoteur.js';
 import { Gisements } from './Gisements.js';
@@ -45,7 +46,7 @@ import { typeSpecialise } from './Specialites.js'; // (inscrit les spécialités
  *  (quality, reglages, contenu — 'quartiers' par défaut), plus routes (le style des routes : 'bords' ou 'avenues', Roads.setStyle) et graine (le hasard du décor : arbres, nuages, horizon). */
 export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...options } = {}) {
   const e = new Engine(el, { contenu: 'quartiers', ...options });
-  e.weather = e.add(new Weather(e));
+  e.weather = e.add(new Weather(e)); e.weather.crue = 0.03; // (sous les terres les plus basses, à 0,05 : ici, c'est la partie qui décide des crues)
   e.ambiance = e.add(new Ambiance(e)); e.ambiance.setShadowSize?.(e.q.shadow);
   e.terrain = e.add(new Terrain(e));
   e.vegetation = new Vegetation(e);
@@ -74,6 +75,7 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.especes = e.add(new Especes(e)); // (les animaux revenus)
   e.littoral = e.add(new Littoral(e)); // (quartiers inondés ou surélevés, plages et régate de l'été)
   e.hiver = e.add(new Hiver(e)); // (quartiers sous la neige, chasse-neige)
+  e.prevoyance = e.add(new Prevoyance(e)); // (réserves de l'entrepôt, champs inondables, tempête, usine qui part)
   e.reseaux = e.add(new Reseaux(e)); // (tuyaux et lignes à haute tension entre quartiers)
   e.houlomoteur = e.add(new Houlomoteur(e)); // (machines à vagues)
   e.gisements = e.add(new Gisements(e)); // (le sous-sol visible sur la carte)
@@ -152,10 +154,10 @@ export class Ville {
   /** Refait le feuillage et les routes changés par les poses (sinon fait à l'image suivante). */
   refaire() {
     if (this.arbres) { this.arbres = false; this.e.vegetation.rebuild(); }
-    if (this.routes) { this.routes = false; this.e.roads.rebuild(); this.e.emit('roads'); }
+    if (this.routes) { this.routes = false; this.e.roads.rebuild(); }
   }
   /** À chaque image : les poses en attente, et les fleuves suivent la météo (ils gèlent par grand froid, se troublent quand la pluie les gonfle). */
   update() {
-    this.refaire(); const s = this.e.weather?.s; if (s) this.e.rivers?.setTint({ ice: s.ice, flood: Math.min(1, Math.max(0, s.level / 0.24)), winter: SAISON.v ? 0 : 0.3 });
+    this.refaire(); const s = this.e.weather?.s; if (s) this.e.rivers?.setTint({ ice: s.ice, flood: Math.min(1, Math.max(0, s.level / this.e.weather.crue)), winter: SAISON.v ? 0 : 0.3 });
   }
 }

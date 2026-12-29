@@ -281,7 +281,7 @@ export class Vehicles {
   rouler(c, dt, charge) {
     const R = this.e.roads;
     if (c.sa !== R.traces || !c.c) { // (routes redessinées : elle reprend au milieu de sa case)
-      const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; if ((c.c || c.a).pieton && !c.ligne) this.ailleurs(c); if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (c.p && !c.ligne && !this.passe(c.p, c.c)) c.p = null; /* (avant suivante : sans autre issue, elle y retournerait) */ if (!(c.c.road || c.c.building) || (c.n && !c.ligne && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); // (un bus suit sa ligne, même là où les voitures ne passent pas)
+      const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; { const ici = c.c || c.a; if (!c.ligne && (ici.pieton || !(ici.road || ici.building))) this.ailleurs(c); } /* (rue démolie ou rendue aux piétons : ailleurs) */ if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (c.p && !c.ligne && !this.passe(c.p, c.c)) c.p = null; /* (avant suivante : sans autre issue, elle y retournerait) */ if (!(c.c.road || c.c.building) || (c.n && !c.ligne && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); // (un bus suit sa ligne, même là où les voitures ne passent pas)
       c.ch = this.chemin(c.c, c.p, c.n, c.bus); c.d = f * c.ch.L; c.file = null; c.halte = 0;
     }
     let v = c.urgence ? this.intervenir(c, dt) : c.speed / (1 + charge(c.c));
@@ -319,7 +319,7 @@ export class Vehicles {
   suivante(c, charge) {
     if (c.ligne) { const i = c.ligne.indexOf(c.c); if (i >= 0) { const k = i + c.dir; if (!c.ligne[k]) c.dir = -c.dir; return c.ligne[i + c.dir] || c.c; } }
     if (c.p && c.c.building && this.e.modeles?.impasse?.(c.c.building)) return c.p; // (une petite place au bout de l'accès : demi-tour)
-    const nbs = c.c.n.filter(x => this.passe(c.c, x)), fwd = nbs.filter(x => x !== c.p), L = fwd.length ? fwd : nbs; let r = Math.random() * L.reduce((s, x) => s + 0.25 + charge(x), 0); return L.find(x => (r -= 0.25 + charge(x)) < 0) || L[0] || c.p || c.c;
+    const nbs = c.c.n.filter(x => x && this.passe(c.c, x)), fwd = nbs.filter(x => x !== c.p), L = fwd.length ? fwd : nbs; let r = Math.random() * L.reduce((s, x) => s + 0.25 + charge(x), 0); return L.find(x => (r -= 0.25 + charge(x)) < 0) || L[0] || c.p || c.c;
   }
   /** Une voiture va-t-elle de a à b en style 'avenues' ? (pas de rue vers un quartier par le lit de son fleuve, ni de voiture sur les sentiers d'une réserve naturelle ou dans une rue piétonne, sauf les secours) */
   passe(a, b, secours = false) { if (!secours && (a.pieton || b.pieton)) return false; const T = this.e.roads.traces, M = this.e.modeles; if (M?.impasse && a.building && b.building && M.impasse(a.building) && M.impasse(b.building)) return false; if (b.building && CATALOG[b.building.type]?.quartier === 'reserve') return false; const ok = (r, v) => !r.road || !!T.get(r)?.att.has(r.n.indexOf(v)); return voie(a, b) && ok(a, b) && ok(b, a); }
@@ -422,7 +422,7 @@ export class Vehicles {
       s.g.rotation.set(Math.sin(t * 0.9) * 0.02, Math.atan2(tg.x, tg.z) + (s.dir < 0 ? Math.PI : 0), 0);
       // Sillage : écume derrière la poupe, qui s'écarte en V
       const P = this.e.particles;
-      if (P && s.u > 0.001 && s.u < 0.999) {
+      if (P && s.u > 0.001 && s.u < 0.999 && Math.random() < dt * 60) { // (autant d'écume à 30 qu'à 120 images par seconde)
         const hx = tg.x * s.dir, hz = tg.z * s.dir, lvl = (this.e.waterLevel || 0) + 0.02;
         for (let side = -1; side <= 1; side += 2) P.emit('foam', p.x - hx * 0.75 + hz * 0.12 * side, lvl, p.z - hz * 0.75 - hx * 0.12 * side, -hx * 0.15 + hz * 0.18 * side, 0, -hz * 0.15 - hx * 0.18 * side);
       }
@@ -432,7 +432,7 @@ export class Vehicles {
       b.a += dt * b.speed;
       b.g.position.set(b.cx + Math.cos(b.a) * b.r, (this.e.waterLevel || 0) + Math.sin(t * 1.7 + b.cx) * 0.02, b.cz + Math.sin(b.a) * b.r);
       b.g.rotation.set(0, -b.a, Math.sin(t * 1.3 + b.cz) * 0.06 - 0.08);
-      if (this.e.particles && Math.random() < 0.35) this.e.particles.emit('foam', b.g.position.x + Math.sin(b.a) * 0.18, (this.e.waterLevel || 0) + 0.02, b.g.position.z - Math.cos(b.a) * 0.18);
+      if (this.e.particles && Math.random() < dt * 21) this.e.particles.emit('foam', b.g.position.x + Math.sin(b.a) * 0.18, (this.e.waterLevel || 0) + 0.02, b.g.position.z - Math.cos(b.a) * 0.18);
     }
     // Montgolfières : dérivent avec le vent et flottent doucement
     const W = this.e.weather?.s, E = this.e.grid?.extent || 50;

@@ -18,7 +18,7 @@ import { MARQUES } from './historique.js';
 import { calculer, changer, charger, attendu, sauver } from './simulation.js';
 
 export const ANNEE = { pages: 20, faits: 6, decisions: 30, seuil: 0.5 };
-const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats', 'boucle'];
+const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats', 'boucle', 'rabais', 'moderne', 'filiere', 'inondable', 'res', 'reste', 'garde', 'fonderie', 'vide'];
 /** Ce qu'on retient de la ville au 1er janvier. */
 export const releve = (m, ile) => JSON.parse(JSON.stringify({ mois: m.mois, pop: ile.pop, bonheur: ile.bonheur, tresor: ile.tresor, taux: ile.taux, budget: ile.budget, stade: ile.stade, lois: ile.lois, techs: ile.techs, especes: ile.especes || [], trains: ile.trains.length,
   suites: (ile.suites || []).map(s => s.id), pietonnes: ile.pietonnes || [], filets: ile.filets, merveilles: (m.merveilles || []).filter(x => x.ile === ile.id).map(x => x.type), quartiers: ile.quartiers.map(q => Object.fromEntries(GARDE.filter(k => q[k] != null).map(k => [k, q[k]]))) }));
@@ -34,11 +34,12 @@ export function decisions(A, ile) {
     for (const s of q.specs || []) if (!(a.specs || []).includes(s)) dire('✨', `${nom} : ajouter « ${specialite(q.type, s)?.nom || s} »`, i => { en(i, q.c).specs = q.specs.filter(x => x !== s); }, q.c, q.type);
     if (q.nuit && !a.nuit) dire('🌃', `${nom} : l’ouvrir la nuit`, i => { delete en(i, q.c).nuit; }, q.c, q.type);
     if (q.robots && !a.robots) dire('🤖', `${nom} : la confier aux robots`, i => { delete en(i, q.c).robots; }, q.c, q.type);
+    if (q.rabais && !a.rabais) dire('💶', 'Baisser les impôts d’une usine qui voulait partir', i => { delete en(i, q.c).rabais; }, q.c, q.type); if (q.moderne && !a.moderne) dire('🏭', 'Moderniser une usine avec elle', i => { delete en(i, q.c).moderne; }, q.c, q.type);
     if (q.mine && !a.mine) dire('🌊', 'Ouvrir une mine sous la mer', i => { delete en(i, q.c).mine; }, q.c, 'port');
     if (q.boucle && !a.boucle && boucleDe(q)) dire(BOUCLES[boucleDe(q)].icone, `${nom} : ${BOUCLES[boucleDe(q)].nom.toLowerCase()}`, i => { delete en(i, q.c).boucle; }, q.c, q.type);
     if ((q.bateaux || 0) !== (a.bateaux || 0)) dire('🎣', `La pêche : passer de ${a.bateaux || 0} à ${q.bateaux || 0} bateaux`, i => { en(i, q.c).bateaux = a.bateaux || 0; }, q.c, 'port');
   }
-  for (const a of A.quartiers) if (!la.has(a.c) && a.etat === 'actif' && !TYPES[a.type].sauvage) dire('🧨', `${TYPES[a.type].nom} : démolir ce quartier`, i => { if (!i.routes.includes(a.c)) i.quartiers.push({ bon: 0, malus: 0, specs: [], ...a }); }, a.c, a.type);
+  for (const a of A.quartiers) if (!la.has(a.c) && a.etat === 'actif' && !TYPES[a.type].sauvage && (a.type !== 'mine' || a.res)) /* (un relevé d'avant ne dit pas ce que la mine sortait) */ dire('🧨', `${TYPES[a.type].nom} : démolir ce quartier`, i => { if (!i.routes.includes(a.c)) i.quartiers.push({ bon: 0, malus: 0, specs: [], ...a }); }, a.c, a.type);
   for (const [g, icone, texte] of [['tram', '🚊', 'Ouvrir des stations de tram'], ['bus', '🚌', 'Ouvrir des arrêts de bus']]) { const L = ile.quartiers.filter(q => q.arret === g && avant.get(q.c)?.arret !== g).map(q => q.c); if (L.length) dire(icone, texte, i => { for (const c of L) { const x = en(i, c), o = avant.get(c)?.arret; if (o) x.arret = o; else delete x.arret; } }, L[0]); }
   if (ile.trains.length > A.trains) dire('🚆', 'Ouvrir une ligne de train', i => { i.trains = i.trains.slice(0, A.trains); }, ile.trains.at(-1).a, 'gare');
   { const N = (ile.pietonnes || []).filter(c => !A.pietonnes.includes(c)); if (N.length) dire('🚶', 'Rendre des rues aux piétons', i => { i.pietonnes = A.pietonnes; }, N[0]); }

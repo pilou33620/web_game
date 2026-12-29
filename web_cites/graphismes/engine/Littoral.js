@@ -66,7 +66,7 @@ export class Littoral {
   angle(c, k) { const v = c.n[k]; if (v) return Math.atan2(v.z - c.z, v.x - c.x); const j = c.n.findIndex(Boolean), o = c.n[j], sens = c.n[(j + 1) % 6] ? Math.sign(Math.sin(Math.atan2(c.n[(j + 1) % 6].z - c.z, c.n[(j + 1) % 6].x - c.x) - Math.atan2(o.z - c.z, o.x - c.x))) : 1; return Math.atan2(o.z - c.z, o.x - c.x) + sens * (k - j) * PI3; }
   /** L'eau des quartiers inondés : pleine au milieu et du côté de la mer, où elle redescend jusqu'aux vagues ; elle s'efface vers les terres sèches. */
   nappe(cases, inonde) {
-    const P = [], A = []; const tri = (...V) => { for (const [x, y, z, a] of V) { P.push(x, y, z); A.push(1, 1, 1, a); } }, quad = (a, b, c, d) => { tri(a, c, b); tri(b, c, d); };
+    const P = [], A = []; const tri = (...V) => { for (const [x, y, z, a] of V) { P.push(x, y, z); A.push(1, 1, 1, a); } }, quad = (a, b, c, d) => { tri(a, b, c); tri(b, d, c); }; // (tous tournés vers le ciel : à l'envers, le bord de l'eau était gris)
     for (const c of cases) {
       const S = c.n.map((v, k) => ({ a: this.angle(c, k), mer: mer(v), plein: mer(v) || inonde.has(v.i) })).sort((x, y) => x.a - y.a), y = c.h + EAU, pt = (a, d, h, al) => [c.x + Math.cos(a) * d, h, c.z + Math.sin(a) * d, al];
       S.forEach((s, i) => {

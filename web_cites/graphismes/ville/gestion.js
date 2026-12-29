@@ -2,6 +2,8 @@
 //  Simulation de ville : la gestion (budget des services, emprunts, météo et événements, difficulté).
 //  Des fonctions sur l'état du monde, sans rendu, appelées par simulation.js ; le hasard (A) et le journal (N) leur sont passés.
 // ─────────────────────────────────────────────────────────────
+import * as Tem from './tempete.js';
+import * as Ino from './inondables.js';
 import * as Cl from './climat.js';
 import { enOrbite } from './espace.js';
 import { TYPES, VOISINAGE, RES, TRESOR_DEPART, FAILLITE } from './donnees.js';
@@ -230,18 +232,20 @@ export function evenements(m, A, N) {
     for (const id of a.iles) {
       const ile = m.iles[id];
       if (a.type === 'tempete') {
-        if (protegeTempete(ile) && A() < 0.6) { N('Tempête : les garde-côtes ont mis la côte à l’abri', 'bon', id); continue; }
-        if (phareProtege(m, ile)) { N('Tempête : le grand phare a guidé les bateaux, la côte est épargnée', 'bon', id); continue; } // merveilles
+        if (protegeTempete(ile) && A() < 0.6) { Tem.manquer(ile); N('Tempête : les garde-côtes ont mis la côte à l’abri', 'bon', id); continue; }
+        if (phareProtege(m, ile)) { Tem.manquer(ile); N('Tempête : le grand phare a guidé les bateaux, la côte est épargnée', 'bon', id); continue; } // merveilles
         const cands = ile.quartiers.filter(q => q.etat === 'actif' && q.type !== 'centre' && C[q.c].cote).flatMap(q => (q.type === 'port' || q.type === 'tourisme' ? [q, q, q] : [q]));
-        for (let k = 0; k < (D.force > 1.2 ? 2 : 1) && cands.length; k++) endommager(m, A, N, ile, tirer(A, cands), 'tempete');
-        if (!cands.length) N('La tempête passe sans dégâts', 'info', id);
+        for (let k = 0; k < (D.force > 1.2 ? 2 : 1) && cands.length; k++) { const q = tirer(A, cands); if (Tem.abrite(ile, q)) N(`⛵ Les bateaux étaient rentrés : ${TYPES[q.type].nom} épargné`, 'bon', id); else endommager(m, A, N, ile, q, 'tempete'); }
+        if (!cands.length) N('La tempête passe sans dégâts', 'info', id); if (m.vie) Tem.frapper(m, ile, N);
       } else { // (la grande crue, a.forte : catastrophes.js l'annonce ; plus de quartiers noyés, plus gravement, et la nature n'y suffit plus)
-        let n = 0; const F = a.forte, nom = F ? 'Grande crue' : 'Crue', retenue = ile.quartiers.some(q => q.type === 'barrage' && q.etat === 'actif') ? 0.5 : 1; // (le barrage retient la moitié de la crue)
+        let n = 0; const bus = new Map(), F = a.forte, nom = F ? 'Grande crue' : 'Crue', retenue = ile.quartiers.some(q => q.type === 'barrage' && q.etat === 'actif') ? 0.5 : 1; // (le barrage retient la moitié de la crue)
         for (const q of ile.quartiers) if (q.etat === 'actif' && q.type !== 'centre' && !TYPES[q.type].fleuve && C[q.c].bordFleuve && n < (F ? 6 : 3) && A() < (F ? 0.8 : 0.5) * retenue) {
-          if (protegeDigue(m, ile, q.c)) N(`${nom} : ${TYPES[q.type].nom} épargné grâce à la digue`, 'bon', id);
+          if (Ino.boire(q, bus)) continue; if (protegeDigue(m, ile, q.c)) N(`${nom} : ${TYPES[q.type].nom} épargné grâce à la digue`, 'bon', id);
           else if (protegeCrue(q) && (!F || A() < 0.5)) N(`${nom} : ${TYPES[q.type].nom} épargné grâce à la nature toute proche`, 'bon', id);
+          else if (Ino.absorber(m, ile, q, bus)) continue;
           else { if (F) endommager(m, A, N, ile, q, 'inondation', 0.12, 3 + A() * 2); else endommager(m, A, N, ile, q, 'crue'); n++; }
         }
+        Ino.dedommager(m, ile, bus, N);
         if (F) { if (n) blesses(m, N, ile, n, 'inondation'); else N('La grande crue passe sans noyer de quartier', 'bon', id); }
       }
     }

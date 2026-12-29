@@ -115,7 +115,7 @@ export function secourir(m, ile, N) {
   for (const x of evs) x.vu = 1;
   const touches = [...new Map(evs.map(x => [x.c, x])).values()].map(x => ({ x, q: ile.quartiers.find(q => q.c === x.c) })).filter(t => t.q); if (!touches.length) return;
   const legers = touches.filter(t => SANS_BLESSES.includes(t.x.type)).length;
-  if (legers) { const p = Math.min(ile.bonheur, 2 * legers / (sources(ile, 'hopital').length ? 2 : 1)); ile._perte = (ile._perte || 0) + p; ile.bonheur -= p; N(`Après ${SINISTRES[touches[0].x.type]} : bonheur −${p.toLocaleString('fr-FR')}`, 'mal', ile.id); }
+  if (legers) { const p = Math.min(ile.bonheur, 2 * legers / (sources(ile, 'hopital').length ? 2 : 1)); ile._perte = (ile._perte || 0) + p; ile.bonheur = Math.max(0, ile.bonheur - p); N(`Après ${SINISTRES[touches[0].x.type]} : bonheur −${p.toLocaleString('fr-FR')}`, 'mal', ile.id); }
   const type = touches[0].x.type, ruines = (t) => t === 'incendie' || t === 'accident', A = hasard(m), E = equipes(m, ile), fort = entraine(m, ile) ? 0.65 : 0.5, C = m.carte.cases;
   if (touches.some(t => !ruines(t.x.type))) ile.sinistre = { mois: m.mois };
   let n = 0, aides = 0, gagnes = 0, sauves = 0, victimes = 0, evitees = 0; const evac = touches.filter(t => t.q.evacue).length / touches.length;

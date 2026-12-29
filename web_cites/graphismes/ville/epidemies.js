@@ -21,7 +21,7 @@ const actif = (ile, type) => ile.quartiers.filter(q => q.type === type && q.etat
 export const lits = (ile) => Math.round(actif(ile, 'hopital').reduce((s, q) => s + q.niveau, 0) * LITS * efficacite(budgetDe(ile, 'sante')) * soins(ile));
 export const contamines = (ile) => Math.round((ile.epidemie?.taux || 0) * ile.pop);
 export const coutVaccin = (ile) => Math.round(500 + ile.pop * 0.3);
-export const portsFermes = (ile) => !!ile.mesures?.ports;
+export const portsFermes = (ile) => !!(ile.mesures?.ports || ile.tempete); // (ou la tempête, tout le mois : tempete.js)
 /** Ce contrat attend la réouverture d'un port (le courant et l'eau passent par les câbles et les conduites). */
 export const suspendu = (m, c) => !RES[c.res].reseau && (portsFermes(m.iles[c.de]) || portsFermes(m.iles[c.vers]));
 

@@ -15,6 +15,7 @@ const g = generateMap({ seed: 'galerie', radius: 15, shape: 'plaine' });
 for (const c of g.cells) { const mer = c.x < -9 + Math.sin(c.z * 0.5) * 1.2; c.h = mer ? (c.x < -12 ? -0.9 : -0.45) : 0.14; c.road = c.mont = c.river = c.lava = false; c.biome = mer ? (c.h < -0.5 ? 'deep' : 'shallow') : c.biome === 'beach' || c.h < 0 ? 'meadow' : 'grass'; }
 const nue = (oui) => { for (const c of g.cells) if (c.h > 0 && c.x > -12 && Math.hypot(c.x, c.z) < 11) c.reserve = oui; }; nue(true); // (autour du dessin, rien ne pousse : les hautes herbes le cacheraient)
 for (const c of g.cells) c.coast = c.h > 0 && c.n.some(v => v?.h < 0);
+const FLEUVE = []; { let c = g.cells.filter(c => c.h > 0).sort((a, b) => Math.hypot(a.x - 13, a.z + 9) - Math.hypot(b.x - 13, b.z + 9))[0]; while (c?.h > 0) { FLEUVE.push(c); c.river = true; c = c.n[3]; } if (c) FLEUVE.push(c); g.chains = [FLEUVE.map(c => c.i)]; } // (un fleuve au nord, d'est en ouest jusqu'à la mer)
 const e = creerVille($('#app'), g, { quality: petit || matchMedia('(pointer: coarse)').matches ? 'moyenne' : 'haute', reglages: { dof: false } }); e.roads.setStyle('avenues'); installerModeles(e, [], { graine: 'galerie' }); e.ambiance.speed = 0;
 const V = e.ville, pres = (x, z) => g.cells.filter(c => c.h > 0).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], O = pres(3, 0);
 const va = (c, k, n = 1) => { for (let i = 0; i < n; i++) c = c.n[k]; return c; }, ligne = (c, k, n) => Array.from({ length: n }, (_, i) => va(c, k, i + 1));
@@ -24,7 +25,7 @@ function voisins(c = O, L = ['residentiel', 'commerce', 'residentiel', 'industri
 /** Le temps qu'il fait, tout de suite (le moteur, lui, le change en douceur). */
 const temps = (id) => { e.weather.set(id); for (const k in e.weather.s) if (k in WEATHERS[id]) e.weather.s[k] = WEATHERS[id][k]; };
 function vider() {
-  e.hiver.set(); e.reseaux.set(); e.travaux.set(); e.houlomoteur.set(); e.gisements.set(); e.pollution.vider(); e.especes.set([]); e.vehicles.clear(); temps('clair');
+  e.hiver.set(); e.prevoyance.set(); e.reseaux.set(); e.travaux.set(); e.houlomoteur.set(); e.gisements.set(); e.pollution.vider(); e.especes.set([]); e.vehicles.clear(); temps('clair');
   for (const it of [...e.buildings.items.values()]) V.retirer(it.cell); for (const c of g.cells) if (c.road) V.route(c, false); nue(true);
 }
 const seul = (id, sp) => (n) => { poser(O, id, +n, sp); voisins(); return [O, 2.9]; };
@@ -34,6 +35,11 @@ const PRES = [['loin', 'Vue d’ensemble'], ['pres', 'De près']], tuyau = (a, b
 const matieres = [['charbon', 'Charbon'], ['fer', 'Fer'], ['aluminium', 'Aluminium'], ['petrole', 'Pétrole'], ['cuivre', 'Cuivre'], ['lithium', 'Lithium'], ['uranium', 'Uranium']];
 
 export const GALERIE = [
+  ['Prévoir et tenir bon', [
+    { id: 'entrepot', nom: 'L’entrepôt de secours', dit: 'De la nourriture et du carburant pour les mois où plus aucun bateau ne passe. La cour se vide quand la ville puise dedans.', choix: [...N3, ['vide', 'Après la tempête : vide']], faire: (n) => { poser(O, 'entrepot', +n || 3); voisins(); const k = +n ? n / 3 : 0.06; e.prevoyance.set({ reserves: [[O.i, k, k]] }); return [O, 2.7, 0.55]; } },
+    { id: 'tempete', nom: 'La tempête', dit: 'Quelques jours pour se préparer : les bateaux tirés au sec, les sacs de sable devant la mer. Puis les vagues cognent sur la côte.', choix: [['prete', 'Tout est prêt'], ['frappe', 'Elle frappe']], faire: (x) => { const p = cotier(0), a = cotier(2), b = cotier(-2); poser(p, 'port', 2); poser(a, 'residentiel', 2); poser(b, 'tourisme', 2); rues(ligne(p, 0, 3)); poser(va(p, 0).n[5], 'commerce', 1); poser(va(p, 0).n[1], 'thermique', 1); if (x === 'frappe') temps('tempete'); e.prevoyance.set({ rentres: [p.i], sacs: [a.i, b.i, va(p, 0).n[1].i], tempete: x === 'frappe' ? [p.i, a.i, b.i, ...[1, -1].map(k => cotier(k).i)] : [] }); return [{ x: (p.x + a.x) / 2, z: (p.z + a.z) / 2, h: 0.14 }, 3.6, 0.45, -1.1]; } },
+    { id: 'champ', nom: 'Le champ inondable', dit: 'Tu choisis où le fleuve déborde : les vannes s’ouvrent, l’eau reste entre les levées de terre et la ville garde les pieds au sec. L’année suivante, la terre donne plus.', choix: [['pret', 'Prêt pour la crue'], ['noye', 'La crue'], ['vannes', 'Les vannes de près']], faire: (x) => { const c = rive(6), v = [rive(4), rive(8)]; poser(c, 'agricole', 2); v.forEach((o, i) => poser(o, i ? 'commerce' : 'residentiel', 2)); rues([c.n[1], c.n[2]].filter(o => o && !o.river)); const n = x === 'noye' ? [c.i] : []; if (x === 'noye') temps('pluie'); e.prevoyance.set({ inondables: [c.i], noyes: n }); const k = c.n.findIndex(o => o?.river), f = c.n[k]; return x === 'vannes' ? [{ x: (c.x + f.x) / 2, z: (c.z + f.z) / 2, h: 0.14 }, 1.8, 0.5, 3.4] : [{ x: c.x * 0.75 + f.x * 0.25, z: c.z * 0.75 + f.z * 0.25, h: 0.14 }, 3.4, 0.6, 3.6]; } },
+    { id: 'depart', nom: 'L’usine qui veut partir', dit: 'Elle fait ses caisses pour une autre île. Tu la retiens, ou tu la laisses partir et tu reprends le terrain.', choix: [['part', 'Elle fait ses caisses'], ['partie', 'Elle est partie']], faire: (x) => { poser(O, 'industrie', 2); if (x === 'partie') V.poser(O, 'industrie', { etat: 'friche', animer: false }); voisins(); rues(ligne(O, 0, 6)); e.prevoyance.set(x === 'part' ? { departs: [O.i] } : { parties: [O.i] }); return [{ x: O.x + 0.8, z: O.z, h: 0.14 }, 2.8, 0.4, 0.9]; } }]],
   ['Les mines', [
     { id: 'gisements', nom: 'Les gisements', dit: 'Ce que cache le sous-sol se voit tout de suite : la roche affleure, un fanion marque la place.', choix: [['', 'Les sept'], ...matieres], faire: (id) => { const P = matieres.map(([m], k) => [va(va(O, 0, k % 4), k > 3 ? 1 : 0, k > 3 ? 2 : 0), m]); e.gisements.set(P.map(([c, m]) => [c.i, m])); const p = P.find(([, m]) => m === id); return p ? [p[0], 1.5, 0.35] : [{ x: P.reduce((s, p) => s + p[0].x, 0) / 7, z: P.reduce((s, p) => s + p[0].z, 0) / 7, h: 0.14 }, 8, 0.45]; } },
     mine('charbon', 'Mine de charbon', 'Un chevalement, une fosse noire en gradins, des terrils. La cokerie s’ajoute au niveau 2.', 'Cokerie'),
@@ -81,6 +87,8 @@ export const GALERIE = [
       e.reseaux.set({ tuyaux: [{ de: O.i, vers: [F.i], id: 'eau' }] }); const v = x === 'longe' ? 0.45 : 0; return [{ x: (L[m].x + L[m + 1].x) / 2 * (1 - v) + w.x * v, z: (L[m].z + L[m + 1].z) / 2 * (1 - v) + w.z * v, h: 0.14 }, { pont: 1.4, longe: 2.6, quai: 2.2 }[x], x === 'quai' ? 0.75 : 0.5]; } },
     { id: 'gaz', nom: 'Le gaz de la ferme', dit: 'Un digesteur au dôme vert change le fumier et les restes des champs en gaz.', choix: [['pres', 'De près'], ['ferme', 'La ferme entière']], faire: (x) => { poser(O, 'agricole', 2); voisins(O, ['residentiel']); e.reseaux.set({ tuyaux: [{ de: O.i, vers: [], id: 'gaz' }] }); const M = e.reseaux.group.children[0].instanceMatrix.array; return x === 'pres' ? [{ x: M[12], z: M[14], h: 0.14 }, 0.95, 0.3] : [O, 2.6, 0.4]; } }]],
 ];
+const cotier = (k) => { const L = g.cells.filter(c => c.coast && !c.river && Math.abs(c.z) < 7).sort((a, b) => a.z - b.z || a.x - b.x), M = [...new Map(L.map(c => [c.z.toFixed(2), c])).values()], i = M.reduce((m, c, i) => (Math.abs(c.z - 2) < Math.abs(M[m].z - 2) ? i : m), 0); return M[i + k]; }; // (la côte ouest, un rang par case)
+const rive = (k) => FLEUVE[k].n.filter(c => c && !c.river && c.z > FLEUVE[k].z)[0]; // (au sud du fleuve)
 const large = (k) => { const L = g.cells.filter(c => c.h < 0 && c.n.every(v => v?.h < 0) && c.n.some(v => v.n.some(w => w?.h > 0))).sort((a, b) => Math.abs(a.z - O.z) - Math.abs(b.z - O.z)); return L[k ? 0 : 1]; };
 const ville = () => { const R = ligne(O, 0, 5); poser(O, 'residentiel', 2); rues(R); [['commerce', 1], ['residentiel', 3], ['residentiel', 2], ['commerce', 2]].forEach(([t, n], i) => { poser(R[i % 2 ? 3 : 1].n[i < 2 ? 1 : 5], t, n); }); poser(va(O, 4), 'residentiel', 1); };
 
@@ -103,7 +111,7 @@ export function montrer(id, valeur) {
   vider(); const jour = hVoulue; const vue = s.faire(v); if (hVoulue !== jour) voulu = jour; else if (voulu != null) { heure(voulu); voulu = null; } V.refaire(); apres?.(); apres = null; e.vegetation.items = []; e.vegetation.rebuild(); // (sans les grandes herbes du moteur, hors d'échelle à côté des quartiers)
   const froid = s.id === 'neige'; U.uSnow.value = +froid; if (SAISON.v !== (froid ? 0 : 2)) setSaison(e, froid ? 0 : 2); // (la neige est déjà tombée)
  
-  if (neuf || ['gisements', 'pylones', 'animaux', 'neige', 'chaleur', 'eau', 'canal', 'gaz'].includes(s.id)) viser(vue);
+  if (neuf || ['champ', 'gisements', 'pylones', 'animaux', 'neige', 'chaleur', 'eau', 'canal', 'gaz'].includes(s.id)) viser(vue);
   $('#nom').textContent = s.nom; $('#dit').textContent = s.dit; $('#rang').textContent = `${PLAT.indexOf(s) + 1} sur ${PLAT.length}`; $('#choix').innerHTML = (s.choix || []).map(([x, n]) => `<button data-v="${x}" aria-pressed="${x === v}">${n}</button>`).join('');
   for (const b of document.querySelectorAll('#liste button')) { const oui = b.dataset.s === s.id; b.setAttribute('aria-current', oui); if (oui && neuf) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calme ? 'auto' : 'smooth' }); }
   heures(); if (neuf && location.hash.slice(1) !== s.id) history.replaceState(null, '', '#' + s.id);

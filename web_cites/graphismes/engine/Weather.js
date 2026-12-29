@@ -75,7 +75,7 @@ export class Weather {
     this.current = 'clair';
     this.auto = false;
     this.aurora = true;
-    this.windBase = 0.4;
+    this.windBase = 0.4; this.crue = 0.24; // (de combien l'eau monte sous une grosse pluie)
     this.s = { ...W0, wind: 0.4, windDir: 0.6, rainbow: 0, aurora: 0, level: 0, ice: 0 };
     this.nextChange = 60; this.nextBolt = 3; this.rainFor = 0; this.rainbowT = 0;
     const sc = engine.scene;
@@ -192,12 +192,12 @@ export class Weather {
     const frostT = Math.max(s.frost, s.snow * 0.45);
     U.uFrost.value += (frostT - U.uFrost.value) * (1 - Math.exp(-dt * 0.12));
     s.ice += (Math.max(s.frost, s.snow * 0.75) - s.ice) * (1 - Math.exp(-dt * 0.08));
-    const levelT = s.rain > 0.5 ? 0.24 * s.rain : s.heat > 0.5 ? -0.09 * CHALEUR : 0;
+    const levelT = s.rain > 0.5 ? this.crue * s.rain : s.heat > 0.5 ? -0.09 * CHALEUR : 0;
     s.level += clamp(levelT - s.level, -dt * 0.01, dt * 0.008);
     e.waterLevel = s.level;
     if (e.terrain?.water) e.terrain.water.position.y = s.level;
     const wu = e.terrain?.waterUniforms;
-    if (wu) { wu.uRain.value = s.rain; wu.uFlood.value = clamp(s.level / 0.12, 0, 1); wu.uIce.value = s.ice; wu.uFlecks.value = 0.2 + s.wind * 1.3; }
+    if (wu) { wu.uRain.value = s.rain; wu.uFlood.value = clamp(s.level / this.crue * 2, 0, 1); wu.uIce.value = s.ice; wu.uFlecks.value = 0.2 + s.wind * 1.3; }
     U.uWind.value = s.wind;
 
     // ── Ombres de nuages qui défilent avec le vent
@@ -286,7 +286,7 @@ export class Weather {
       }
       D.done();
       D.mat.uniforms.uOpacity.value = s.dust * 0.4; D.mat.uniforms.uColor.value.setHex(0xe8c08a).multiplyScalar(0.55 + (1 - night) * 0.5);
-      for (let q = 0; q < 2; q++) if (P && Math.random() < s.dust * 0.9) { const x = cx + (Math.random() * 2 - 1) * B, z = cz + (Math.random() * 2 - 1) * B; P.emit('dust', x, this.groundY(x, z) + 0.3, z); }
+      for (let q = 0; q < 2; q++) if (P && Math.random() < s.dust * 54 * dt) { const x = cx + (Math.random() * 2 - 1) * B, z = cz + (Math.random() * 2 - 1) * B; P.emit('dust', x, this.groundY(x, z) + 0.3, z); }
     }
     // Tempête : feuilles arrachées aux zones boisées
     if (P && s.leaves > 0.1) {

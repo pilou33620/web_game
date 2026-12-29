@@ -75,7 +75,7 @@ export class Ferries {
       const p = f.curve.getPointAt(f.u), tg = f.curve.getTangentAt(f.u);
       f.g.position.set(p.x, lvl + Math.sin(t * 1.1 + f.L) * 0.012, p.z);
       f.g.rotation.set(Math.sin(t * 0.8 + f.L) * 0.015, Math.atan2(tg.x, tg.z), 0);
-      if (P && f.wait <= 0 && Math.random() < 0.7) { // le sillage : l'écume derrière la poupe (selon le sens de marche), qui s'écarte en V
+      if (P && f.wait <= 0 && Math.random() < dt * 42) { // le sillage : l'écume derrière la poupe (selon le sens de marche), qui s'écarte en V
         const hx = tg.x * f.dir, hz = tg.z * f.dir, s = Math.random() < 0.5 ? -1 : 1;
         P.emit('foam', p.x - hx * 0.6 + hz * 0.1 * s, lvl + 0.02, p.z - hz * 0.6 - hx * 0.1 * s, -hx * 0.15 + hz * 0.16 * s, 0, -hz * 0.15 - hx * 0.16 * s);
       }

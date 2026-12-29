@@ -18,7 +18,7 @@ export const TAGS = {
   port: ['commerce'], aerodrome: ['commerce'], tourisme: ['commerce'], diplomatique: ['commerce'], divertissement: ['commerce', 'bonheur'],
   campus: ['science'], spatioport: ['science'], parc: ['bonheur'], reserve: ['bonheur'], culte: ['bonheur'], theatre: ['bonheur'],
   solaire: ['infrastructure'], eolien: ['infrastructure'], thermique: ['infrastructure'], geothermie: ['infrastructure'], vagues: ['infrastructure'], nucleaire: ['infrastructure'], fusion: ['infrastructure'], mine: ['economie', 'commerce'],
-  securite: ['defense'], hopital: ['defense'], militaire: ['militaire'], camp: ['militaire'],
+  entrepot: ['defense', 'infrastructure'], securite: ['defense'], hopital: ['defense'], militaire: ['militaire'], camp: ['militaire'],
 };
 // gain estimé par mois pour la prévision (à affiner), moins l'entretien
 const GAIN = { residentiel: 300, commerce: 250, industrie: 250, agricole: 120, tourisme: 350, gouvernement: 400, mine: 330 };
@@ -86,6 +86,7 @@ function propositions(m, ile) {
     if (type === 'port') return a('port') ? B.transport * 0.6 : Math.max(B.transport, ile.pop > 3000 ? 0.8 : 0.3); // (le premier port : commerce et transports ; pressant passé 3 000 habitants)
     if (type === 'tourisme') return ile.profil === 'tourisme' && (!a('tourisme') || ile.touristes > t.hotel * 0.8) ? 0.6 : 0.1;
     if (type === 'gouvernement') return ile.pop > 3000 ? 0.4 : 0;
+    if (type === 'entrepot') return m.vie && ile.pop > 4000 && genes(m, ile).prudence > 0.3 ? (ile.pop > 15000 ? 0.7 : 0.4) : 0; // (des réserves avant la prochaine tempête ; un imprudent s'en passe)
     if (type === 'diplomatique') return 0.2;
     if (type === 'spatioport') return 0.3;
     return 0;
@@ -103,7 +104,7 @@ function propositions(m, ile) {
   // bâtir : chaque type à sa meilleure case
   for (const [type, Ty] of Object.entries(TYPES)) {
     if (type === 'centre' || type === 'gare' || Ty.sauvage || Ty.merveille || Ty.militaire || (Ty.unique && a(type)) || verrou(ile, type) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
-    if (Ty.centrale ? type !== elec : autreElec(type)) continue; if (type === 'mine' && (!m.vie || !a('industrie'))) continue;
+    if (Ty.centrale ? type !== elec : autreElec(type)) continue; if (type === 'mine' && (!m.vie || !a('industrie'))) continue; if (type === 'entrepot' && !urgence(type)) continue;
     if (Ty.genre === 'loisir' && type !== 'tourisme' && !loisirsOk) continue;
     const p = { action: 'construire', type, cout: Ty.cout, gain: (GAIN[type] || 0) - Ty.entretien, tags: TAGS[type] || ['economie'], ...urg(type, 1) };
     if (ile.stade < 3 && !p.besoin && VITAL.includes(REPOND[type]?.[0])) continue; // (un hameau a peu de choix : pas de réseaux d'avance, il s'y ruinait)

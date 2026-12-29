@@ -35,8 +35,10 @@ import { creerMerveilles } from './merveilles_jeu.js';
 import { creerUsines } from './usines.js';
 import { creerCentrales } from './centrales.js';
 import { creerMines } from './mines.js';
+import { creerEntrepot } from './entrepot.js';
 export { lignesDeBus, lignesDeTram } from './voies.js';
 
+const BLANC = new THREE.Vector4(1, 1, 1, 1);
 const BATI = 0, VEG = 1, PETIT = 2; // toujours là ; de près et à mi-distance ; de près seulement
 const SECT = 32; // le secteur de végétation du moteur (Vegetation.js : SECTEUR) : de près, ses arbres cèdent la place aux modèles
 const PROCHE = 26, MOYEN = 62; // (au bord du secteur) tout ; arbres sans herbes ni petits objets ; au-delà la végétation du moteur
@@ -60,7 +62,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const g = e.grid, B = e.buildings;
   const cat = createCatalogue(THREE), lib = createTreeLibrary(THREE), IDS = new Set(cat.CATALOG.map(it => it.id));
   Object.assign(cat.builders, creerMerveilles(cat)); // (les merveilles : à toutes les étapes de leur chantier)
-  const usines = { ...creerUsines(cat), ...creerCentrales(cat), ...creerMines(cat) }; Object.assign(cat.builders, usines); for (const id in usines) IDS.add(id); // (les vieilles usines transformées, le marais, les centrales et les mines)
+  const usines = { ...creerUsines(cat), ...creerCentrales(cat), ...creerMines(cat), ...creerEntrepot(cat) }; Object.assign(cat.builders, usines); for (const id in usines) IDS.add(id); // (les vieilles usines transformées, le marais, les centrales et les mines)
   for (const id of DUOS) cat.builders[id] = {}; for (const id in cat.builders) if (id.includes('+')) IDS.add(id); // (deux spécialités ensemble : par fusion.js, ou un modèle à part)
   const rng = makeRng('modeles:' + graine);
   const monde = new THREE.Group(); monde.name = 'modeles'; e.scene.add(monde);
@@ -189,7 +191,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     if (niv !== BATI || t.parts.some(x => x.petit)) { p.S = secteur(m.elements[12], m.elements[14]); p.S.poses.add(p); if (p.veg) p.S.veg++; }
     for (const { b, gid, petit, masque = 0 } of t.parts) {
       if (b.instanceCount >= b.maxInstanceCount) b.setInstanceCount(b.maxInstanceCount * 2);
-      const id = b.addInstance(gid), nv = petit || (niv === VEG && b.userData.petit) ? PETIT : niv;
+      const id = b.addInstance(gid); if (b._colorsTexture) b.setColorAt(id, BLANC); /* (la place d'un quartier éteint reste éteinte) */ const nv = petit || (niv === VEG && b.userData.petit) ? PETIT : niv;
       b.setMatrixAt(id, m); if (p.S) b.setVisibleAt(id, nv <= p.S.etat);
       p.parts.push([b, id, nv, masque]);
     }

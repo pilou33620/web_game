@@ -35,6 +35,7 @@ export { Nocturne } from './Nocturne.js';
 export { Especes } from './Especes.js';
 export { Littoral } from './Littoral.js';
 export { Hiver } from './Hiver.js';
+export { Prevoyance } from './Prevoyance.js';
 export { Reseaux } from './Reseaux.js';
 export { Houlomoteur } from './Houlomoteur.js';
 export { Gisements } from './Gisements.js';

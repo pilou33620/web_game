@@ -13,7 +13,7 @@ const bascule = (attr, oui, texte) => `<button ${attr} class="${oui ? 'on' : ''}
 export function ficheHiver(q) {
   if (!m.vie || q.etat === 'ruine') return ''; const id = S.boucleDe(q), B = S.BOUCLES[id]; let h = '';
   if (q.enneige || (q.sel && S.gele(m))) h += `<div class="carte ligne${q.enneige ? ' alerte' : ''}" id="neige"><span>❄️ <b>${q.enneige ? 'Rues bloquées par la neige' : 'Déneigé en premier'}</b><br><small>${q.enneige ? 'Moins de travail et de clients, et les secours passent mal.' : 'Un chasse-neige passe ici d’abord ; un autre quartier attend.'}</small></span>${bascule('data-hiver="sel"', q.sel, q.sel ? 'Comme les autres' : '🚜 En premier')}</div>`;
-  if (B && q.etat !== 'chantier') {
+  if (B && q.etat !== 'chantier' && !q.partie) {
     const L = S.servisBoucle(m, j, q), r = S.refusBoucle(m, j, q), vers = B.vers ? (L.length ? `${L.length} quartier${s(L.length)} servi${s(L.length)} : ${[...new Set(L.map(x => icone(x.type)))].join(' ')}` : '') : `+${fmt(S.BOUCLE.gaz * q.niveau)} ⚡ et ${fmt(S.BOUCLE.dechets * q.niveau)} déchets de moins par mois`;
     h += `<h3>♻️ Rien ne se perd</h3><div class="carte" id="boucle">${q.boucle ? `<div class="ligne"><span><b class="bon">${B.icone} ${esc(B.nom)}</b><br><small>${vers || 'personne à servir pour l’instant'}</small></span><button data-hiver="fermer">Enlever</button></div>` : choix(`${B.icone} ${esc(B.nom)}`, vers || esc(B.dit), `${S.BOUCLE.entretien} € par mois`, `<button data-hiver="boucle" ${r ? 'disabled' : ''}>${fmt(B.cout)} €</button>`, r) + `<small>${esc(B.dit)}</small>`}</div>`;
   }

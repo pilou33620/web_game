@@ -816,7 +816,7 @@ export class Roads {
   }
 
   rebuild() {
-    for (const o of [...this.group.children]) { this.group.remove(o); if (o.geometry !== this.poleGeo && o.geometry !== this.headGeo && o.geometry !== this.stopGeo) o.geometry.dispose(); }
+    for (const o of [...this.group.children]) { this.group.remove(o); if (o.isInstancedMesh) o.dispose(); if (o.geometry !== this.poleGeo && o.geometry !== this.headGeo && o.geometry !== this.stopGeo) o.geometry.dispose(); }
     this.lamps = []; this.traces = new Map(); this.trainDans = this.tramDans = null; if (this.style !== 'avenues') this.passages?.refaire([]);
     const grid = this.e.grid; if (!grid) return;
     if (this.style === 'avenues') { this.voies = signatureVoies(this.e); tracerAvenues(this); this.lampadaires(); this.e.emit('roads'); return; }

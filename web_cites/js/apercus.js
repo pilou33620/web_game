@@ -26,7 +26,7 @@ const VUES = new Set([
   'energie__geothermie', 'energie__geothermie__batteries', 'energie__geothermie__fusion', 'energie__batteries', 'energie__batteries__fusion', 'energie__thermique__geothermie',
   'energie__thermique__batteries', 'energie__eolien__geothermie', 'energie__eolien__batteries', 'energie__solaire__geothermie', 'energie__solaire__batteries', 'energie__nucleaire__geothermie', 'energie__nucleaire__batteries',
   'energie_n1',
-  'energie_n2', 'energie_n3', 'epuration_n1', 'epuration_n2', 'epuration_n3', 'gare_n1', 'gare_n2', 'gare_n3', 'gouvernement_n1', 'gouvernement_n2',
+  'energie_n2', 'energie_n3', 'entrepot_n1', 'entrepot_n2', 'entrepot_n3', 'epuration_n1', 'epuration_n2', 'epuration_n3', 'gare_n1', 'gare_n2', 'gare_n3', 'gouvernement_n1', 'gouvernement_n2',
   'gouvernement_n3', 'hopital_n1', 'hopital_n2', 'hopital_n3', 'industrie__chimie', 'industrie__electronique', 'industrie__electronique__chimie',
   'industrie__electronique__robotique', 'industrie__robotique', 'industrie__robotique__chimie', 'industrie_n1', 'industrie_n2', 'industrie_n3',
   'militaire_n1', 'militaire_n2', 'militaire_n3', 'parc_n1', 'parc_n2', 'parc_n3', 'port_n1', 'port_n2', 'port_n3', 'reserve_n1', 'reserve_n2',

@@ -63,7 +63,9 @@ avoir('tourisme', 3); avoir('industrie', 2);
   pose('thermique', ici.filter(c => !S.gisementEn(m, c) && !S.peutConstruire(m, j, 'thermique', c) && S.cheminLigne(m, j, c).length >= 3).sort((a, b) => S.cheminLigne(m, j, a).length - S.cheminLigne(m, j, b).length || pres(a, b))[0]);
   pose('vagues', caseIA(m, j, 'vagues'));
   if (!j.quartiers.some(q => q.type === 'industrie' && !S.refusBoucle(m, j, q))) pose('industrie', ici.filter(c => !S.peutConstruire(m, j, 'industrie', c) && j.quartiers.some(q => q.type === 'residentiel' && S.dist(C[q.c], C[c]) <= 2)).sort(pres)[0]);
-  const ferme = j.quartiers.find(q => q.type === 'agricole'); if (!j.quartiers.some(q => q.type === 'epuration' && !S.refusBoucle(m, j, q))) pose('epuration', ici.filter(c => !S.peutConstruire(m, j, 'epuration', c) && S.dist(C[ferme.c], C[c]) <= 3).sort(pres)[0]); }
+  const ferme = j.quartiers.find(q => q.type === 'agricole'); if (!j.quartiers.some(q => q.type === 'epuration' && !S.refusBoucle(m, j, q))) pose('epuration', ici.filter(c => !S.peutConstruire(m, j, 'epuration', c) && S.dist(C[ferme.c], C[c]) <= 3).sort(pres)[0]);
+  pose('entrepot', ici.filter(c => !S.peutConstruire(m, j, 'entrepot', c)).sort(pres)[0]); const rives = (c) => j.quartiers.filter(q => C[q.c].bordFleuve && q.type !== 'centre' && S.dist(C[q.c], C[c]) <= S.INONDABLE.portee).length;
+  if (!j.quartiers.some(q => q.type === 'agricole' && C[q.c].bordFleuve)) pose('agricole', ici.filter(c => C[c].bordFleuve && !S.peutConstruire(m, j, 'agricole', c)).sort((a, b) => rives(b) - rives(a) || pres(a, b))[0]); }
 for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.elargir(m, j, c);
 for (const c of j.routes.filter(c => !S.peutPietonniser(m, j, c)).sort((a, b) => S.dist(carte.cases[a], carte.cases[j.quartiers[0].c]) - S.dist(carte.cases[b], carte.cases[j.quartiers[0].c])).slice(0, 4)) S.pietonniser(m, j, c);
 assert.ok(j.avenues.length, 'avenue'); assert.ok(j.pietonnes?.length, 'rue piétonne'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');

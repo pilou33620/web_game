@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'soussol', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'prevoir', 'soussol', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -178,6 +178,31 @@ if (joue('quotidien')) {
 }
 
 // ── Le grand froid, l'air pollué, les restes qui servent aux voisins, la course aux découvertes : l'onglet Besoins, les fiches, l'onglet Recherche, et ce qu'on en voit sur la carte
+if (joue('prevoir')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), doigt = (s) => { const L = [...document.querySelectorAll(s)]; return L.length > 0 && L.every(b => b.getBoundingClientRect().height >= 42); }, dedans = (L, q) => L?.includes(q.c);
+    $('#aGraine').value = '42'; $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), terre = vides.filter(c => !C[c].cote && !C[c].bordFleuve), cote = vides.filter(c => C[c].cote);
+    const Q = (type, c, x) => { const q = { type, c, niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; }, maj = () => { S.changer(m); S.calculer(m, j); window.cites.rafraichir(); }, clic = (s) => $(s).click(), vu = () => JSON.parse(hexa.prevoyance.vu);
+    const usine = Q('industrie', terre[0]), port = Q('port', cote[0], { bateaux: 4 }), plage = Q('tourisme', cote[2]), ecole = Q('campus', terre[1]), centrale = Q('thermique', terre[2]); for (let k = 3; k < 9; k++) Q('residentiel', terre[k]); const bord = vides.find(c => C[c].bordFleuve) ?? terre[9]; C[bord].bordFleuve = true; const ferme = Q('agricole', bord), autre = C[bord].v.find(c => vides.includes(c) && !S.quartierEn(m, c)); C[autre].bordFleuve = true; Q('commerce', autre); j.pop = 9000; maj();
+    // la tempête : trois préparatifs au plus, les jours comptés, les bateaux au sec
+    m.alertes.push({ type: 'tempete', mois: m.mois + 1, iles: [j.id] }); maj(); ong('ville'); ong('secours'); o.carte = /Tempête en vue/.test(T()) && /\d+ jours?/.test($('#tempete [data-jours]').textContent) && propre(T()) && doigt('#tempete button'); o.pastille = /Préparé : 0\/3/.test($('#pAlertes').textContent); const av = j.tresor; for (const id of ['bateaux', 'ecoles', 'centrales']) clic(`#tempete [data-id="${id}"]`);
+    o.trois = j.abri?.length === 3 && j.tresor === av - S.TEMPETE.renfort && $('#tempete [data-id="ferries"]').disabled; o.sec = dedans(vu().rentres, port) && dedans(vu().sacs, plage) && /3\/3/.test($('#pAlertes').textContent); clic('#tempete [data-id="centrales"]'); o.annule = j.abri.length === 2 && j.tresor === av && !$('#tempete [data-id="ferries"]').disabled; clic('#tempete [data-id="ferries"]');
+    // les réserves : l'outil, l'entrepôt, ce qu'on garde
+    o.sans = /Pas d’entrepôt/.test($('#reserves').textContent) && doigt('#reserves button'); clic('[data-prevoir="batir"]'); o.outil = $('#palette [data-type="entrepot"]')?.classList.contains('on'); clic('[data-outil="inspecter"]'); const e1 = Q('entrepot', terre[12], { niveau: 1 }); j.reserves = { nourriture: 30, carburant: 2 }; maj(); ong('ville'); ong('secours'); o.reserves = /30 sur 40/.test($('#reserves').textContent) && /tient/.test($('#reserves').textContent) && propre(T()); clic('#reserves [data-id="carburant"][data-part="0.5"]'); o.consigne = j.consigne.carburant === 0.5 && $('#reserves [data-id="carburant"][data-part="0.5"]').getAttribute('aria-pressed') === 'true'; o.cour = vu().reserves[0][0] === e1.c && vu().reserves[0][1] === 0.25; taper(e1.c); o.fiche = /Réserves de secours/.test(F()) && propre(F());
+    // le champ inondable
+    taper(ferme.c); o.offre = /Laisser le fleuve déborder/.test(F()) && doigt('#inondable button') && propre(F()); clic('#inondable [data-prevoir]'); o.champ = ferme.inondable && dedans(vu().inondables, ferme) && /il sauve 1 quartier/.test(F()); ferme.noye = 2; maj(); taper(ferme.c); o.noye = /Sous l’eau/.test(F()) && dedans(vu().noyes, ferme); delete ferme.noye;
+    // l'usine : la carte, les trois réponses
+    const vers = m.iles.find(i => i !== j).id; j.depart = { c: usine.c, vers, fin: m.mois + 3, emplois: 800, raisons: ['impots', 'murs'] }; maj(); ong('ville'); ong('besoins'); o.usine = /800 emplois/.test($('#depart').textContent) && $('#depart').querySelectorAll('[data-prevoir="reponse"]').length === 3 && propre(T()) && doigt('#depart button') && /usine part/i.test($('#pAlertes').textContent); o.convoi = dedans(vu().departs, usine); taper(usine.c); o.ficheUsine = /Elle veut partir/.test(F()) && propre(F()); clic('#fiche [data-id="rabais"]'); o.rabais = !j.depart && usine.rabais > 0 && /Impôts réduits/.test(F());
+    j.depart = { c: usine.c, vers, fin: m.mois + 3, emplois: 800, raisons: [] }; maj(); taper(usine.c); window.confirm = () => true; clic('#fiche [data-id="laisser"]'); o.partie = usine.partie && dedans(vu().parties, usine) && /L’usine est partie/.test(F()) && !/Pour rouvrir/.test(F()) && /nouvelle vie/.test(F()) && propre(F());
+    // elle frappe : plus aucun bateau, les vagues sur la côte ; les finances le disent
+    window.cites.moisSuivant(); ong('ville'); ong('secours'); o.frappe = !!j.tempete && /plus aucun bateau/i.test(T()) && dedans(vu().tempete, port) && propre(T()); window.cites.moisSuivant(); ong('budget'); o.budget = /Réserves de secours/.test(T()) && propre(T()); o.fini = !j.tempete && !vu().tempete.length; return o;
+  });
+  await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/prevoir.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `quatre nouveautés (prévoir) : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
 if (joue('hiver')) {
   const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
   const o = await p.evaluate(() => {

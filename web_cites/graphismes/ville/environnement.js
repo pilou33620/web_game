@@ -169,7 +169,7 @@ export function moisEnvironnement(m, hasard) {
     }
     ile.malades = Math.round((ile.malades || 0) + (cible - (ile.malades || 0)) * 0.3);
     ile.pop = Math.max(0, ile.pop - Math.round(ile.malades * 0.03)); // (décès et départs)
-    ile.bonheur = r1(ile.bonheur - 20 * ile.malades / Math.max(1000, ile.pop));
+    ile.bonheur = Math.max(0, r1(ile.bonheur - 20 * ile.malades / Math.max(1000, ile.pop)));
   }
   // le CO₂
   for (const ile of m.iles) {
