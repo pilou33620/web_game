@@ -66,7 +66,7 @@ function ficheFiliere(q) {
   const E = S.effectifs(j), n = S.FORMATION.parNiveau * q.niveau;
   return `<h3>🎓 Il forme…</h3><div class="carte" id="filiere"><div class="puces">${bascule('data-sol="filiere" data-id=""', !q.filiere, '🎲 Un peu de tout')}${Object.entries(S.METIERS).map(([id, X]) => bascule(`data-sol="filiere" data-id="${id}"`, q.filiere === id, `${X.icone} ${X.nom}`)).join('')}</div>${barres(E)}<small>${dit(n)} diplômés par mois${q.filiere ? '' : ', répartis entre les trois'}.</small></div>`;
 }
-const barres = (E) => Object.entries(S.METIERS).map(([id, X]) => { const e = E[id], bas = e.part < 0.95; return `<div class="ligne"><small>${X.icone} ${X.nom}</small><progress max="1" value="${e.part}" aria-label="${X.nom}"></progress><small class="${bas ? 'mal' : 'bon'}">${e.besoin ? `${fmt(e.a)} pour ${fmt(e.besoin)}` : 'aucun poste'}</small></div>${bas ? `<small class="mal">${esc(X.manque)}</small>` : ''}`; }).join('');
+const barres = (E) => Object.entries(S.METIERS).map(([id, X]) => { const e = E[id], bas = e.part < 0.95; return `<div class="ligne"><small>${X.icone} ${X.nom}</small><progress max="1" value="${e.part}" aria-label="${X.nom}"></progress><small class="${bas ? 'mal' : 'bon'}">${e.besoin ? `${fmt(e.a)} pour ${fmt(e.besoin)}` : 'aucun poste'}</small></div>${bas ? `<div><small class="mal">${esc(X.manque)}</small></div>` : ''}`; }).join('');
 /** Les métiers qui manquent à ce quartier : l'hôpital, l'usine de pointe, le quartier avec école. */
 function manqueIci(q) {
   if (q.etat !== 'actif') return ''; for (const [id, X] of Object.entries(S.METIERS)) { const e = X.besoin(q) && S.effectifs(j)[id]; if (e && e.part < 0.95) return `<div class="carte alerte" id="metier">${X.icone} <b>${pct(e.part)} des postes tenus</b> : il manque des ${X.nom.toLowerCase()}<br><small>${esc(X.manque.replace(/^./, x => x.toUpperCase()))}. Un campus peut en former : réglez-le dans sa fiche.</small></div>`; }
@@ -98,7 +98,7 @@ export function voirie() {
   <div><b class="${U.length ? 'mal' : 'bon'}">${U.length ? `${U.length} rue${s(U.length)} pleine${s(U.length)} de trous` : 'Aucune rue abîmée'}</b> · ${C} en travaux sur ${S.chantiersMax(j)} possible${s(S.chantiersMax(j))}</div>${U.length ? `<div class="puces">${U.slice(0, 6).map((c, k) => `<button data-sol="voir" data-id="${c}">📍 Rue ${k + 1}</button>`).join('')}${U.length > 6 ? `<small>et ${U.length - 6} autres</small>` : ''}</div>` : ''}</div>`;
 }
 /** Onglet Habitants : les gens de métier. */
-export const metiers = () => (m.vie ? `<h3>🎓 Les métiers</h3><div class="carte" id="metiers">${barres(S.effectifs(j))}<small>Vos campus les forment : choisissez lesquels dans la fiche d’un campus.</small></div>` : '');
+export const metiers = () => (m.vie ? `<h3>🎓 Les métiers</h3><div class="carte" id="metiers">${barres(S.effectifs(j))}<small style="display:block;margin-top:6px">Vos campus les forment : choisissez lesquels dans la fiche d’un campus.</small></div>` : '');
 /** Onglet Commerce : ce que l'île a sous terre, en stock, et les prix du mois. */
 export function sousSol() {
   if (!m.vie || !m.sousSol) return ''; const ici = {}; for (const [c, id] of Object.entries(m.sousSol)) if (m.carte.cases[c].ile === j.id) (ici[id] ??= []).push(+c); const L = Object.keys(M).filter(id => ici[id] || S.stockMine(j, id)), K = S.compteMines(m, j), E = j.quartiers.filter(q => q.type === 'mine' && !q.vide);

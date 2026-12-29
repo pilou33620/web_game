@@ -1,6 +1,7 @@
 // La chaleur, les rats, les robots, les mines sous la mer, le volcan, les touristes et les batteries à l'écran
 // (graphismes/ville/chaleur.js, rats.js, robots.js, mines.js, volcan.js, touristes.js, stockage.js) : leurs parties de la fiche et de l'onglet Besoins.
 import * as S from '../graphismes/ville/simulation.js';
+import { TYPES } from '../graphismes/ville/donnees.js';
 import * as P from '../graphismes/ville/politique.js';
 import { dateTxt, esc, fmt } from './commun.js';
 import { agir, depense, j, m, sel } from './jeu.js';
@@ -11,7 +12,8 @@ const choix = (titre, plus, moins, bouton, raison = '') => `<div class="choix"><
 const puces = (L) => `<div class="puces">${L.slice(0, 6).map(q => `<button data-besoin-voir="${q.c}">📍 ${esc(nomQuartier(q.c))}</button>`).join('')}${L.length > 6 ? `<small>et ${L.length - 6} autres</small>` : ''}</div>`;
 
 function chaleur(q) {
-  const x = q._chaud; if (!(x > S.CHALEUR.seuil) && !q.blanc) return ''; const dur = x > S.CHALEUR.seuil, r = S.refusBlanc(j, q);
+  const x = q._chaud; if (!['habitat', 'commerce'].includes(TYPES[q.type].genre) || (!(x > S.CHALEUR.seuil) && !q.blanc)) return ''; // (on n'étouffe que là où il y a du monde)
+  const dur = x > S.CHALEUR.seuil, r = S.refusBlanc(j, q);
   return `<h3>🌡️ Chaleur l’été</h3><div class="carte${dur && S.forceChaleur(j) === 1 ? ' alerte' : ''}" id="chaleur"><div class="ligne"><span><b class="${dur ? 'mal' : 'bon'}">${dit(x || 0)} sur 10</b> ${dur ? 'on y étouffe' : 'on y respire'}${q.blanc ? ' · ⬜ toits blancs' : ''}</span><button data-besoin-calque="chaleur">🗺️ Voir</button></div><progress class="chaud" max="10" value="${x || 0}" aria-label="Chaleur du quartier"></progress>
   ${dur ? `<small>Trop de murs serrés, pas assez d’arbres : l’été, on y vit mal et la climatisation consomme plus.</small>${q.blanc ? '' : choix('⬜ Peindre les toits en blanc', `${dit(S.CHALEUR.blanc)} points de moins, tout de suite`, 'cela ne suffit pas toujours', `<button data-quotidien="blanchir" ${r ? 'disabled' : ''}>${fmt(S.coutBlanc(q))} €</button>`, r)}${choix('🌳 Un parc ou une réserve à côté', 'de l’ombre pour tout le voisinage', 'il faut une case libre', '<button data-besoin-outil="reserve">Bâtir</button>')}` : ''}</div>`;
 }

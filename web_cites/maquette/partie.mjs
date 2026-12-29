@@ -38,7 +38,8 @@ for (const i of m.iles) if (i.nom !== 'Montpellier') {
 // ── Clermont-Ferrand : une centrale géothermique au pied du volcan
 { const i = ile('Clermont-Ferrand'), C = carte.cases, v = C[carte.iles[i.id].volcans[0]], pris = new Set([...i.quartiers.map(q => q.c), ...i.routes]); S.changer(m); S.calculer(m, i);
   const c = carte.iles[i.id].cases.filter(c => C[c].sol && !pris.has(c) && S.auPied(m, i, c)).sort((a, b) => S.dist(C[a], v) - S.dist(C[b], v) || S.dist(C[a], C[i.quartiers[0].c]) - S.dist(C[b], C[i.quartiers[0].c]))[0]; assert.ok(c != null, 'le pied du volcan');
-  i.quartiers.push({ type: 'energie', c, niveau: 3, etat: 'actif', specs: ['geothermie'], bon: 0, malus: 0 }); }
+  i.quartiers.push({ type: 'geothermie', c, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0 }); S.changer(m); S.calculer(m, i);
+  if (!i.quartiers.some(q => q.type === 'energie')) { const p = caseIA(m, i, 'energie'); assert.ok(p != null, 'un quartier électrique à Clermont'); i.quartiers.push({ type: 'energie', c: p, niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0 }); } }
 S.changer(m); for (const i of m.iles) S.calculer(m, i);
 // ── Votre île : ce que la visite montre
 const j = ile('Montpellier'); j.tresor = 5e5; S.changer(m); S.calculer(m, j);
@@ -52,7 +53,17 @@ const relais = [avoir('transports', 2), ...j.quartiers.filter(q => q.type === 'g
 avoir('tourisme', 3); avoir('industrie', 2);
 { const C = carte.cases, pose = (type, c, n) => { assert.equal(S.construire(m, j, type, c), '', type); Object.assign(j.quartiers.at(-1), { etat: 'actif', niveau: n, mois: 0 }); S.changer(m); S.calculer(m, j); };
   for (let k = 0; k < 2; k++) { const c = carte.iles[j.id].cases.filter(c => C[c].cote && S.seuilMer(m, c) <= 3 && !S.peutConstruire(m, j, 'residentiel', c) && C[c].v.some(v => j._t.serv.has(v))).sort((a, b) => S.seuilMer(m, a) - S.seuilMer(m, b) || S.dist(C[a], C[j.quartiers[0].c]) - S.dist(C[b], C[j.quartiers[0].c]))[0]; assert.ok(c != null, 'un quartier au bord de la mer'); pose('residentiel', c, 3); }
-  for (let k = 0; k < 6 && j.quartiers.some(q => q.eteint); k++) pose('energie', caseIA(m, j, 'energie'), 3); assert.ok(!j.quartiers.some(q => q.eteint || q.inonde), 'du courant partout, au sec'); }
+  for (let k = 0; k < 6 && j.quartiers.some(q => q.eteint); k++) pose(k % 2 ? 'energie' : 'solaire', caseIA(m, j, k % 2 ? 'energie' : 'solaire'), 3); assert.ok(!j.quartiers.some(q => q.eteint || q.inonde), 'du courant partout, au sec'); }
+// Le sous-sol et le courant : une mine, une centrale à charbon loin du quartier électrique, des machines à vagues au large, une usine près des logements
+{ const C = carte.cases, o = C[j.quartiers[0].c], poste = C[j.quartiers.find(q => q.type === 'energie').c], pres = (a, b) => S.dist(C[a], o) - S.dist(C[b], o), pose = (type, c) => { assert.ok(c != null, `${type} : pas de place`); assert.equal(S.construire(m, j, type, c), '', type); Object.assign(j.quartiers.at(-1), { etat: 'actif', niveau: 3, mois: 0 }); S.changer(m); S.calculer(m, j); return j.quartiers.at(-1); };
+  j.tresor += 1e5; const ici = carte.iles[j.id].cases, mine = pose('mine', ici.filter(c => S.gisementEn(m, c) && !S.peutConstruire(m, j, 'mine', c)).sort(pres)[0]); mine.reste = 300;
+  { const pris = new Set([...j.quartiers.map(q => q.c), ...j.routes]), de = new Map([[mine.c, null]]), file = [mine.c]; let but = null; // (la rue la plus courte jusqu'à la ville)
+    while (file.length && but == null) { const c = file.shift(); for (const n of C[c].v) { if (de.has(n) || C[n].ile !== j.id) continue; if (j._t.serv.has(n) || j.routes.includes(n)) { but = c; break; } if (!pris.has(n) && (C[n].sol || C[n].fleuve)) { de.set(n, c); file.push(n); } } }
+    assert.ok(but != null, 'la mine : pas de rue possible'); for (let c = but; c !== mine.c; c = de.get(c)) assert.equal(S.poserRoute(m, j, c), ''); assert.ok(j._t.serv.has(mine.c), 'la mine est reliée'); }
+  pose('thermique', ici.filter(c => !S.gisementEn(m, c) && S.dist(C[c], poste) >= 3 && !S.peutConstruire(m, j, 'thermique', c)).sort((a, b) => S.dist(C[a], poste) - S.dist(C[b], poste) || pres(a, b))[0]);
+  pose('vagues', C.keys().filter(c => !S.peutConstruire(m, j, 'vagues', c)).toArray().sort((a, b) => S.dist(C[a], poste) - S.dist(C[b], poste))[0]);
+  if (!j.quartiers.some(q => q.type === 'industrie' && !S.refusBoucle(m, j, q))) pose('industrie', ici.filter(c => !S.peutConstruire(m, j, 'industrie', c) && j.quartiers.some(q => q.type === 'residentiel' && S.dist(C[q.c], C[c]) <= 2)).sort(pres)[0]);
+  const ferme = j.quartiers.find(q => q.type === 'agricole'); if (!j.quartiers.some(q => q.type === 'epuration' && !S.refusBoucle(m, j, q))) pose('epuration', ici.filter(c => !S.peutConstruire(m, j, 'epuration', c) && S.dist(C[ferme.c], C[c]) <= 3).sort(pres)[0]); }
 for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.elargir(m, j, c);
 for (const c of j.routes.filter(c => !S.peutPietonniser(m, j, c)).sort((a, b) => S.dist(carte.cases[a], carte.cases[j.quartiers[0].c]) - S.dist(carte.cases[b], carte.cases[j.quartiers[0].c])).slice(0, 4)) S.pietonniser(m, j, c);
 assert.ok(j.avenues.length, 'avenue'); assert.ok(j.pietonnes?.length, 'rue piétonne'); assert.equal(nommer(j, j.quartiers.find(q => q.type === 'campus' && q.etat === 'actif').c, 'savant'), '');

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en trente-cinq chapitres.
+//  La maquette des nouveautés : le vrai jeu, une partie déjà avancée (partie.mjs), et à la place de la palette une visite en quarante-quatre chapitres.
 //  « Jouer librement » rend la palette ; « 🎬 Visite », dans la barre, ramène ici. Construite par construire.mjs.
 // ─────────────────────────────────────────────────────────────
 import './avant.js';
@@ -9,6 +9,8 @@ import { montrerOnglet } from '../js/panneau.js';
 import { ouvrirChoix } from '../js/choix.js';
 import { ouvrirAnnee } from '../js/annee.js';
 import * as S from '../graphismes/ville/simulation.js';
+import { U } from '../graphismes/engine/shared.js';
+import { WEATHERS } from '../graphismes/engine/Weather.js';
 
 const $ = (s) => document.querySelector(s), body = document.body.classList, cell = (c) => grid.cells[c];
 const quartier = (type) => j.quartiers.filter(q => q.type === type && q.etat === 'actif').sort((a, b) => b.niveau - a.niveau)[0];
@@ -79,15 +81,16 @@ const auxEtudiants = () => { onglet('habitants'); $('#etudiants')?.scrollIntoVie
 let defaire = null; const ranger = () => { const f = defaire; defaire = null; f?.(); };
 /** Joue f sur la ville d'origine : ce que la scène d'avant avait changé est d'abord remis. */
 function scene(f) {
-  ranger(); const Q = j.quartiers.map(q => [q, { ...q, specs: [...q.specs] }]), mois = m.mois, climat = { ...m.climat }, { tresor, humeurs } = j, ile = Object.fromEntries(['poisson', 'filets', 'secheresse', 'humide', 'restrictions', 'espace', 'charge', 'evts', 'lois', 'techs', 'talents', 'touristes', 'sacs'].map(k => [k, j[k] && structuredClone(j[k])]));
-  defaire = () => agir(() => { for (const [q, avant] of Q) { for (const k in q) delete q[k]; Object.assign(q, avant); } m.mois = mois; m.climat = climat; j.tresor = tresor; j.humeurs = humeurs && [...humeurs]; for (const k in ile) if (ile[k] == null) delete j[k]; else j[k] = ile[k]; S.changer(m); S.calculer(m, j); return ''; });
+  ranger(); const Q = j.quartiers.map(q => [q, { ...q, specs: [...q.specs] }]), mois = m.mois, climat = { ...m.climat }, { tresor, humeurs } = j, ile = Object.fromEntries(['poisson', 'filets', 'secheresse', 'humide', 'restrictions', 'espace', 'charge', 'evts', 'lois', 'techs', 'talents', 'touristes', 'sacs', 'smog', 'freins', 'voituresSmog', 'givre', 'engins', 'usures', 'chantiers', 'metiers', 'stocks', 'effort'].map(k => [k, j[k] && structuredClone(j[k])])), monde = Object.fromEntries(['vent', 'meteo', 'science'].map(k => [k, m[k] && structuredClone(m[k])]));
+  defaire = () => agir(() => { for (const [q, avant] of Q) { for (const k in q) delete q[k]; Object.assign(q, avant); } m.mois = mois; m.climat = climat; j.tresor = tresor; j.humeurs = humeurs && [...humeurs]; for (const k in ile) if (ile[k] == null) delete j[k]; else j[k] = ile[k]; Object.assign(m, monde); if (U.uSnow.value) ciel(S.cielA(m, 0)); S.changer(m); S.calculer(m, j); return ''; });
   agir(() => { f(); S.changer(m); S.calculer(m, j); return ''; });
 }
+const ciel = (id, neige = 0) => { e.weather.set(id); for (const k in e.weather.s) if (k in WEATHERS[id]) e.weather.s[k] = WEATHERS[id][k]; U.uSnow.value = neige; }; // (le temps change d'un coup)
 let vue = ''; // (le bouton choisi dans la scène)
 const rive = () => j.quartiers.filter(q => ['residentiel', 'commerce'].includes(q.type) && S.seuilMer(m, q.c) < 9).sort((a, b) => S.seuilMer(m, a.c) - S.seuilMer(m, b.c))[0];
 const eaux = (deg, fait) => { const q = rive(); scene(() => { m.climat = { stock: deg * S.CLIMAT.parDegre, deg, dit: Math.floor(deg) }; for (const x of j.quartiers) if (!S.MERVEILLES[x.type] && S.seuilMer(m, x.c) <= deg) x.inonde = 1; if (fait === 'sureleve') { q.sureleve = true; delete q.inonde; } if (fait === 'digue') S.endiguer(m, j, q.c); if (fait === 'marais') S.laisserMer(m, j, q.c); }); vue = fait || String(deg); voir(q.c, fait || deg < 3 ? 6 : 12, 0.8); };
 /** Des centrales tombent en panne, une par une, jusqu'à ce que `n` quartiers soient dans le noir. */
-const panne = (n, reglage) => { scene(() => { for (const q of j.quartiers.filter(q => q.type === 'hopital')) if (reglage) q.courant = reglage; for (const q of j.quartiers.filter(q => q.type === 'energie' || q.type === 'barrage')) { if (j.quartiers.filter(x => x.eteint).length >= n) break; q.etat = 'friche'; S.calculer(m, j); } });
+const panne = (n, reglage) => { scene(() => { for (const q of j.quartiers.filter(q => q.type === 'hopital')) if (reglage) q.courant = reglage; for (const q of j.quartiers.filter(q => S.estCentrale(q) || q.type === 'barrage')) { if (j.quartiers.filter(x => x.eteint).length >= n) break; q.etat = 'friche'; S.calculer(m, j); } });
   vue = reglage || 'panne'; const noir = j.quartiers.find(q => q.eteint && q.type === (reglage ? 'hopital' : 'commerce')) ?? (reglage ? quartier('hopital') : j.quartiers.find(q => q.eteint)); if (noir) voir(noir.c, 9, 0.75); };
 const usineIci = () => quartier('industrie').c;
 const vieUsine = (id) => { let c; scene(() => { const q = j.quartiers.find(x => x.c === (c = usine0)); if (id) Object.assign(q, { usine: id, type: S.USINES[id].type, niveau: 3, etat: 'actif', specs: [] }); else q.etat = 'friche'; }); vue = id || 'friche'; voir(c, 5, 0.75); };
@@ -103,19 +106,54 @@ let decor0; const decor = (id) => { decor0 ??= j.quartiers.filter(q => q.type ==
 const pas = () => quartier('spatioport'), decollage = (rate) => { ranger(); vue = rate ? 'rate' : 'reussi'; voir(pas().c, 7, 0.4); e.ville.evenement('lancement', cell(pas().c), { rate }); };
 
 // ── La chaleur, le volcan, les touristes, les robots, les batteries, les rats, la mine sous la mer
-const chaud = () => S.etouffants(j)[0] ?? quartier('residentiel'), clermont = () => m.iles.find(i => i.quartiers.some(q => q.specs.includes('geothermie'))), geo = () => clermont().quartiers.find(q => q.specs.includes('geothermie'));
+const chaud = () => S.etouffants(j)[0] ?? quartier('residentiel'), clermont = () => m.iles.find(i => i.quartiers.some(q => q.type === 'geothermie')), geo = () => clermont().quartiers.find(q => q.type === 'geothermie');
 let four; const canicule = (blanc) => { four ??= chaud().c; scene(() => { m.mois += (6 - m.mois % 12 + 12) % 12; j.evts = { canicule: 2 }; if (blanc) for (const q of j.quartiers) if (['residentiel', 'commerce', 'centre'].includes(q.type)) q.blanc = true; }); vue = blanc ? 'blanc' : 'chaud'; if (window.cites.calque) basculerCalque(''); voir(four, 5, 0.85); };
 const carteChaleur = () => { if (window.cites.calque !== 'chaleur') basculerCalque('chaleur'); voir(j.quartiers[0].c, 24, 0.85); };
 const eruption = () => { voir(geo().c, 9, 0.6); e.catastrophes.eruption(cell(carte.iles[clermont().id].volcans[0])); };
 const foule = (...lois) => { scene(() => { j.lois = lois; j.touristes = Math.round(Math.max(j.pop, S.TOURISTES.pop) * 0.2); }); vue = lois[0] || 'foule'; onglet('besoins'); $('#foule')?.scrollIntoView({ block: 'center' }); };
 const atelier = (robots) => { scene(() => { if (!j.techs.includes('automatisation')) j.techs.push('automatisation'); const q = quartier('industrie'); if (robots) q.robots = true; else delete q.robots; }); vue = robots ? 'robots' : 'mains'; voir(quartier('industrie').c, 2.6, 0.8); };
-const accus = (hiver) => { let c; scene(() => { const q = j.quartiers.filter(q => q.type === 'energie' && q.etat === 'actif').sort((a, b) => a.specs.length - b.specs.length || b.niveau - a.niveau)[0]; c = q.c; q.niveau = 3; q.specs = ['batteries']; j.charge = hiver ? 140 : 60; if (hiver) for (const x of j.quartiers.filter(x => x !== q && ['energie', 'barrage'].includes(x.type))) { S.calculer(m, j); if (j._t.accus.sortie > 20) break; x.etat = 'friche'; } }); vue = hiver ? 'hiver' : 'ete'; voir(c, 4, 0.7); };
+const accus = (hiver) => { let c; scene(() => { const q = j.quartiers.filter(q => q.type === 'energie' && q.etat === 'actif').sort((a, b) => a.specs.length - b.specs.length || b.niveau - a.niveau)[0]; c = q.c; q.niveau = 3; q.specs = ['batteries']; j.charge = hiver ? 140 : 60; if (hiver) for (const x of j.quartiers.filter(x => x !== q && (S.estCentrale(x) || x.type === 'barrage'))) { S.calculer(m, j); if (j._t.accus.sortie > 20) break; x.etat = 'friche'; } }); vue = hiver ? 'hiver' : 'ete'; voir(c, 4, 0.7); };
 const infester = (oui) => { const c = j.quartiers.filter(q => q.type === 'commerce' && q.etat === 'actif')[0].c; scene(() => { for (const q of j.quartiers) if (oui && (q.c === c || (carte.cases[c].v.includes(q.c) && ['residentiel', 'commerce'].includes(q.type)))) q.rats = 2; }); vue = oui ? 'rats' : 'propre'; voir(c, 3, 0.8); };
 const forer = (interdite) => { scene(() => { if (!j.techs.includes('automatisation')) j.techs.push('automatisation'); port().mine = true; port().bateaux = 0; if (interdite) { m.conseil ??= { regles: {}, vote: null, caisse: 0, passes: [] }; m.conseil.regles.fonds_marins = m.mois + 24; } }); vue = interdite ? 'interdite' : 'mine'; const f = defaire; if (interdite) defaire = () => { delete m.conseil.regles.fonds_marins; f(); }; const c = e.littoral.forages?.[0]; if (c) voir(c.i, 5, 0.75); };
 
+// ── Les mines, le courant, les vagues, les rues en travaux, les métiers
+const lieux = {}, lieu = (type) => (lieux[type] ??= j.quartiers.filter(q => q.type === type && q.etat === 'actif').at(-1).c), q0 = (type) => j.quartiers.find(q => q.c === lieu(type)); // (la case reste la même quand la scène change son type)
+const mine = (res, fonderie = true) => { const c = lieu('mine'); scene(() => Object.assign(q0('mine'), { res, fonderie, niveau: 3 })); vue = res + (fonderie ? '' : '-'); voir(c, 3.4, 0.6); };
+const mineVide = (type) => { const c = lieu('mine'); scene(() => { const q = q0('mine'); if (type) Object.assign(q, { type, niveau: type === 'lac' ? 1 : 2, specs: [] }); else Object.assign(q, { vide: true, reste: 0 }); }); vue = type || 'vide'; voir(c, 3.4, 0.6); };
+const centrale = (type, d = 4.5) => { const c = lieu('thermique'); scene(() => { q0('thermique').type = type; }); vue = type; voir(c, d, 0.45); };
+const pylones = () => { centrale('eolien'); vue = 'pylones'; const a = cell(lieu('thermique')), b = cell(quartier('energie').c), R = e.rig; voir(a.i, 8, 0.5); R.focus((a.x + b.x) / 2, (a.z + b.z) / 2, 8); };
+const vagues = (force) => { scene(() => { m.vent = { ...m.vent, force }; }); vue = force > 0.5 ? 'fort' : 'calme'; voir(lieu('vagues'), 4, 0.5); };
+let rue0; const travaux = (quoi) => { rue0 ??= j.routes.filter(c => !j.avenues.includes(c) && !j.pietonnes?.includes(c) && cell(c).n.filter(v => v?.road).length === 2).sort((a, b) => Math.hypot(cell(a).x - cell(j.quartiers[0].c).x, cell(a).z - cell(j.quartiers[0].c).z) - Math.hypot(cell(b).x - cell(j.quartiers[0].c).x, cell(b).z - cell(j.quartiers[0].c).z))[0] ?? j.routes[0];
+  scene(() => { j.usures = { [rue0]: 1.3 }; if (quoi !== 'trous') S.refaireRue(m, j, rue0, quoi === 'nuit'); }); vue = quoi; heure = quoi === 'nuit' ? 22.5 : 11; voir(rue0, 2.2, 0.6); };
+const metier = (manque) => { scene(() => { quartier('hopital').niveau = 3; j.metiers = Object.fromEntries(Object.entries(S.effectifs(j)).map(([id, x]) => [id, manque && id === 'soignants' ? 0 : x.besoin])); }); vue = manque ? 'manque' : 'bien'; onglet('habitants'); $('#metiers')?.scrollIntoView({ block: 'center' }); voir(quartier('hopital').c, 4.5, 0.7); };
+
+// ── Le grand froid, l'air pollué, rien ne se perd, la course aux découvertes
+const froid = (engins) => { scene(() => { m.meteo = 'neige'; j.givre = true; j.engins = engins; }); ciel('neige', 1); vue = engins ? 'libre' : 'neige'; const q = j.quartiers.find(q => q.enneige && q.type === 'residentiel') ?? j.quartiers.find(q => q.enneige); if (!froid.c && q) froid.c = q.c; voir(froid.c ?? j.quartiers[0].c, 4, 0.6); };
+const smog = (freins) => { scene(() => { if (freins !== 'vent') { m.vent = { ...m.vent, force: 0.1 }; j.smog = 1; j.voituresSmog = 1; if (freins) j.freins = [freins]; } }); vue = freins || 'smog'; voir(j.quartiers[0].c, 14, 0.5); };
+const boucle = (type) => { const q = j.quartiers.filter(q => q.type === type && !S.refusBoucle(m, j, { ...q, niveau: 3 }))[0]; scene(() => { q.niveau = Math.max(2, q.niveau); q.boucle = true; }); vue = type; const L = [q, ...S.servisBoucle(m, j, q).sort((a, b) => (b.type === 'residentiel') - (a.type === 'residentiel') || S.dist(carte.cases[a.c], carte.cases[q.c]) - S.dist(carte.cases[b.c], carte.cases[q.c])).slice(0, 1)].map(x => cell(x.c)); voir(q.c, 7, 0.7); e.rig.focus(L.reduce((s, c) => s + c.x, 0) / L.length, L.reduce((s, c) => s + c.z, 0) / L.length, type === 'agricole' ? 3 : 7); };
+const course = (trouve) => { scene(() => { const autre = m.iles.find(i => i.nom === 'Paris').id; m.science = trouve ? { course: null, suivante: m.mois + 18, trouves: [{ id: 'vaccin', ile: j.id, mois: m.mois, fin: m.mois + 60, offert: false, clients: [autre] }] } : { course: { id: 'vaccin', debut: m.mois - 6, cible: 240, pts: { [autre]: 160, [j.id]: 130 } }, suivante: 0, trouves: [] }; j.effort = 0.5; }); vue = trouve ? 'trouve' : 'course'; onglet('recherche'); $(trouve ? '[data-decouverte]' : '#course')?.scrollIntoView({ block: 'center' }); voir(quartier('campus').c, 5, 0.6); };
+
 // ── Les chapitres : [titre, texte, à l'arrivée, boutons [texte, action, choisi ?]]
-const NEUFS = 7; // (les premiers chapitres : les dernières nouveautés ; les autres sont rangés derrière un bouton)
+const NEUFS = 9; // (les premiers chapitres : les dernières nouveautés ; les autres sont rangés derrière un bouton)
 const CHAPITRES = [
+  ['⛏️ Mines', 'Le sous-sol se voit sur la carte. Ouvre une mine, puis vends, garde pour tes usines et tes centrales, ou transforme sur place. Un jour, elle sera vide.', () => { basculer('sans-cote', true); mine('charbon'); },
+    () => [...Object.entries(S.MATIERES).map(([id, X]) => [`${X.icone} ${X.nom}`, () => mine(id), vue === id]), ['Vide', () => mineVide(), vue === 'vide'], ['🏞️ Devenue un lac', () => mineVide('lac'), vue === 'lac'], ['Vendre ou garder', () => { mine('fer', false); fiche(lieu('mine'), '#mine'); }], ['🗺️ Voir les gisements', () => { ranger(); vue = 'carte'; if (window.cites.calque !== 'soussol') basculerCalque('soussol'); voir(j.quartiers[0].c, 26, 0.85); }, vue === 'carte']]],
+  ['⚡ Centrales', 'Chaque centrale a sa case. Le quartier électrique transforme et stocke. Collée à lui, elle se branche seule ; plus loin, des pylônes la relient.', () => { basculer('sans-cote', true); pylones(); },
+    () => [['Les pylônes', pylones, vue === 'pylones'], ...Object.entries(S.CENTRALES).filter(([id]) => id !== 'vagues').map(([id, X]) => [`${X.icone} ${X.nom}`, () => centrale(id), vue === id]), ['Le quartier électrique', () => { ranger(); vue = 'poste'; fiche(quartier('energie').c, '#poste'); }]]],
+  ['🌊 Vagues', 'Au large, des serpents d’acier et des bouées changent la houle en électricité. Plus il y a de vent, plus ils produisent. Mer calme : plus rien.', () => { basculer('sans-cote', true); vagues(0.9); },
+    () => [['Grosse houle', () => vagues(0.9), vue === 'fort'], ['Mer calme', () => vagues(0.05), vue === 'calme'], ['Ce qu’elles rapportent', () => { vagues(0.9); fiche(lieu('vagues'), '#centrale'); }]]],
+  ['🚧 Travaux', 'Les voitures et le gel usent les rues. Refais-les de jour en deux mois, ou de nuit en un seul, mais les voisins dorment mal.', () => { basculer('sans-cote', true); travaux('jour'); },
+    () => [['Pleine de trous', () => travaux('trous'), vue === 'trous'], ['☀️ Le jour', () => travaux('jour'), vue === 'jour'], ['🌙 La nuit', () => travaux('nuit'), vue === 'nuit'], ['Choisir les équipes', () => { onglet('transports'); $('#voirie')?.scrollIntoView({ block: 'center' }); }]]],
+  ['🩺 Métiers', 'Tes campus forment des soignants, des ingénieurs ou des professeurs. Sans soignants, l’hôpital ne tourne qu’à moitié.', () => metier(true),
+    () => [['Il manque des soignants', () => metier(true), vue === 'manque'], ['Tout le monde est là', () => metier(false), vue === 'bien'], ['Choisir ce que forme le campus', () => { ranger(); vue = ''; fiche(quartier('campus').c, '#filiere'); }]]],
+  ['❄️ Grand froid', 'La neige bloque les rues. Les chasse-neige ne peuvent pas aller partout : choisis qui passe d’abord, ou achètes-en d’autres.', () => { basculer('sans-cote', true); froid(0); },
+    () => [['Sous la neige', () => froid(0), vue === 'neige'], ['Avec huit chasse-neige', () => froid(8), vue === 'libre'], ['Qui d’abord ?', () => { froid(0); onglet('besoins'); $('#froid')?.scrollIntoView({ block: 'center' }); }]]],
+  ['🌫️ Air pollué', 'Un mois sans vent, et la fumée reste sur la ville. Arrête les usines, le charbon ou les voitures, sinon l’hôpital se remplit.', () => { basculer('sans-cote', true); smog(); },
+    () => [['Plus de vent', () => smog(), vue === 'smog'], ...Object.entries(S.FREINS).map(([id, X]) => [`${X.icone} ${X.nom}`, () => smog(id), vue === id]), ['Le vent revient', () => smog('vent'), vue === 'vent'], ['Que faire ?', () => { smog(); onglet('besoins'); $('#smog')?.scrollIntoView({ block: 'center' }); }]]],
+  ['♻️ Rien ne se perd', 'La chaleur de l’usine chauffe les voisins, l’eau nettoyée arrose les champs, le fumier devient du gaz.', () => { basculer('sans-cote', true); boucle('industrie'); },
+    () => [['🔥 Chauffer les voisins', () => boucle('industrie'), vue === 'industrie'], ['💧 Arroser les champs', () => boucle('epuration'), vue === 'epuration'], ['🐄 Du gaz à la ferme', () => boucle('agricole'), vue === 'agricole']]],
+  ['🧪 Découvertes', 'Toutes les îles cherchent la même invention. La première la garde cinq ans : elle la vend, ou l’offre à tout l’archipel.', () => course(false),
+    () => [['La course', () => course(false), vue === 'course'], ['Tu as trouvé !', () => course(true), vue === 'trouve']]],
   ['🌡️ Chaleur', 'Pendant une canicule, on étouffe dans les quartiers serrés et sans arbres. Des toits peints en blanc ou un parc à côté les rafraîchissent.', () => { basculer('sans-cote', true); canicule(false); },
     () => [['Toits d’avant', () => canicule(false), vue === 'chaud'], ['⬜ Toits blancs', () => canicule(true), vue === 'blanc'], ['🗺️ Carte de la chaleur', carteChaleur], ['Que faire ici ?', () => fiche(four, '#chaleur')]]],
   ['🌋 Volcan', 'Au pied du volcan, à Clermont-Ferrand, la chaleur de la terre donne de l’électricité propre et presque gratuite. Mais la prochaine éruption peut tout détruire.', () => { basculer('sans-cote', true); voir(geo().c, 4.5, 0.7); },

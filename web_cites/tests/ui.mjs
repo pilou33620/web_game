@@ -419,7 +419,7 @@ if (joue('militaire')) {
     $('#contenu [data-mil="lancer"]').click(); const mi = M().missions.find(x => x.camp === j().id); o.mission = !!mi && /en route/.test($('#contenu').textContent);
     const phases = []; for (let k = 0; k < 8 && M().missions.includes(mi); k++) { window.cites.moisSuivant(); phases.push(mi.phase); }
     o.phases = phases.includes('combat') ? phases.join(',') : ''; o.journal = M().journal.some(x => /Raid sur/.test(x.texte));
-    o.vue = Object.keys(S.vueMilitaire(M(), [])).length === 9; o.paix = !!$('#contenu [data-paix]');
+    o.vue = Object.keys(S.vueMilitaire(M(), [])).length === 9; $('#onglets [data-onglet="armee"]').click(); o.paix = !!$('#contenu [data-paix]'); // (la première neige du mois ouvre l'onglet Besoins)
     $('#contenu').scrollTop = 0; $('#bulle').style.display = 'none'; $('#conseil [data-c="compris"]')?.click();
     const c = hexa.grid.cells[S.baseDe(j()).c]; hexa.rig.focus(c.x, c.z + 2, 30); return o;
   });
