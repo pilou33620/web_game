@@ -28,6 +28,7 @@ function suivre(k) {
   suivie = k; const l = j._t.lignes.find(l => l.cle === k), p = vehicule(k) || (l?.cases && grid.cells[l.cases[l.cases.length >> 1]]); suit = !!p;
   if (p) { e.rig.tilt = e.rig.goalTilt = 0.45; e.rig.focus(p.x, p.z, l.genre === 'ferry' ? 18 : 8); }
 }
+const oublierSuivi = () => { suivie = null; suit = false; };
 const lacher = () => { if (suit) { suit = false; if (onglet === 'transports') majCote(); } };
 /** Branché par jeu.js, une fois le moteur prêt. */
 function installerSuivi() {
@@ -97,4 +98,4 @@ function toucher(ev) {
   else if (d.trSans && confirm('Retirer le parking relais ? Il n’est pas remboursé.')) agir(() => S.retirerRelais(m, j, Number(d.trSans)));
 }
 for (const s of ['#contenu', '#fiche']) $(s).addEventListener('click', toucher);
-export { nomQuartier, pietonne, camionsVus, elargir, ficheAvenue, fichePietonne, ficheRelais, installerSuivi, transports, vueFerry, vueLigne };
+export { nomQuartier, pietonne, camionsVus, elargir, ficheAvenue, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };

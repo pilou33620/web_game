@@ -60,7 +60,7 @@ function ficheQuartier({ q, ile }) {
     const bloque = !T.croit && S.raisonTech(q, j);
     if (bloque) h += `<small class="mal">Niveau ${q.niveau + 1} : ${bloque}</small> `;
     if (!T.croit && q.niveau < (T.niveaux?.length || 3)) h += `<button data-f="ameliorer" ${bloque || q.etat !== 'actif' || j.tresor < S.coutAmelioration(q) ? 'disabled' : ''}>⬆️ Améliorer (${fmt(S.coutAmelioration(q))} €)</button> `;
-    if (q.etat === 'ruine') h += `<button data-f="reconstruire">🏗️ Reconstruire (${fmt(T.cout * 0.4)} €)</button> `;
+    if (q.etat === 'ruine') h += `<button data-f="reconstruire" ${j.tresor < Math.round(T.cout * 0.4) ? 'disabled' : ''}>🏗️ Reconstruire (${fmt(T.cout * 0.4)} €)</button> `;
     h += `<button data-f="demolir">🧨 Démolir</button></span></div>`;
   }
   return h;
@@ -112,6 +112,7 @@ function ficheCase(c, o) {
 function majFiche() {
   const f = $('#fiche'), o = sel != null && m && S.quartierEn(m, sel);
   if (sel == null || !m) { f.classList.remove('on'); disposer(); return; }
+  if (!o && carte.cases[sel].ile < 0) return fermerFiche(); // (en mer, une machine à vagues démolie ne laisse rien à montrer)
   f.innerHTML = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button>` + (o?.q ? ficheQuartier(o) : o?.defense ? ficheDefense(o) : ficheCase(sel, o)); f.classList.add('on'); disposer();
 }
 $('#fiche').onclick = (ev) => {

@@ -131,7 +131,7 @@ export const coutUnite = (ile, modele) => Math.round(UNITES[modele].cout * (UNIT
 export function peutRecruter(m, ile, modele) {
   const U = Object.hasOwn(UNITES, modele) && UNITES[modele]; if (!U) return 'Unité inconnue';
   if (!m.militaire || !ile.armee) return 'Mode militaire désactivé';
-  const b = baseActive(ile); if (!b) return 'Il faut une base militaire en service';
+  const b = baseActive(ile); if (!b) return 'Il faut une base militaire en service'; if (b.occupe) return 'Base occupée par l’ennemi';
   if (b.niveau < U.niveau) return `Base de niveau ${U.niveau} nécessaire`;
   if (U.tech && !ile.techs.includes(U.tech)) return `Recherche : ${TECHS.find(t => t.id === U.tech)?.nom}`;
   if (U.port && !portDe(ile)) return 'Il faut un port en service';
@@ -193,7 +193,7 @@ export function peutDeclarer(m, a, b) {
   if (loi(A, 'pacifisme')) return 'La loi « Pacifisme » interdit de déclarer une guerre';
   if (!baseDe(A)) return 'Il faut une base militaire';
   if (treve(m, a, b)) return 'Trêve en cours après la dernière paix';
-  if ((m.alliances || []).includes(cle(a, b))) return 'Alliée commerciale : rompez d’abord l’alliance';
+  if ((m.alliances || []).includes(cle(a, b))) return 'Alliée commerciale : pas de guerre tant que vos relations dépassent 50';
   if (A.vassal && A.vassal.fin > m.mois) return 'Votre île a capitulé : pas de guerre avant la fin du tribut';
   return '';
 }
@@ -346,10 +346,10 @@ function frapper(m, ctx, ile, c, k, texte) {
 /** Le combat d'une mission qui arrive (ou qui tient sa position : blocus, escorte). */
 function resoudre(m, ctx, mi) {
   const ia = m.iles[mi.camp], B = m.iles[mi.cible], us = mi.unites.map(id => ia.armee.unites.find(u => u.id === id)).filter(Boolean);
-  if (!us.length || (mi.type === 'blocus' && !portDe(B)) || (mi.type === 'conquete' && !B.quartiers.some(q => q.c === mi.vers))) { replier(mi); return; } // (cible démolie : on rentre)
+  if (!us.length || (mi.type === 'blocus' && !portDe(B)) || (mi.type === 'conquete' && !B.quartiers.some(q => q.c === mi.vers && !q.occupe))) { replier(mi); return; } // (cible démolie, ou déjà prise par une autre île : on rentre)
   if (mi.type === 'escorte') return; // (elle défend le port : voir maison)
   const r = combat(m, ctx, ia.id, us, B, mi.vers, mi.type === 'blocus' || mi.type === 'bombardement' ? merPres(m, mi.vers) : null, mi.type);
-  mi.unites = mi.unites.filter(id => ia.armee.unites.some(u => u.id === id));
+  mi.unites = mi.unites.filter(id => ia.armee.unites.some(u => u.id === id)); if (mi.type === 'conquete' && !us.some(u => u.n > 0 && sol(u))) r.gagne = false; // (plus personne pour tenir le quartier)
   const N = (t, g, i = -1) => ctx.N(t, g, i), nom = MISSIONS[mi.type].nom, gA = r.gagne ? 'bon' : 'mal';
   N(`${MISSIONS[mi.type].icone} ${nom} de ${ia.nom} sur ${B.nom} : ${r.gagne ? 'succès' : 'repoussé'}${r.tirs ? ` (${r.tirs} défense${r.tirs > 1 ? 's' : ''} ont tiré)` : ''}`, 'info');
   if (mi.camp === m.joueur) N(`${MISSIONS[mi.type].icone} ${nom} sur ${B.nom} : ${r.gagne ? 'succès' : 'échec, vos unités rentrent'}`, gA, m.joueur);
@@ -702,7 +702,7 @@ export function mois(m, ctx) {
     const b = baseDe(ile), F = ile.finances || (ile.finances = {}); ile.armee.base = b ? { c: b.c, niveau: b.niveau } : null; ile.armee.puissance = puissance(ile);
     let tribut = 0; const payer = (x, id) => { if (x <= 0) return; tribut += x; m.iles[id].tresor += x; m.iles[id].finances.tribut = (m.iles[id].finances.tribut || 0) + x; };
     if (ile.vassal) { if (ile.vassal.fin <= m.mois) { ctx.N(`${ile.nom} a fini de payer son tribut à ${m.iles[ile.vassal.de].nom}`, 'info', ile.id); delete ile.vassal; } else payer(Math.round(0.15 * Math.max(0, F.impots || 0)), ile.vassal.de); }
-    for (const q of ile.quartiers) if (q.occupe && q.occupe.par >= 0) payer(100 * q.niveau, q.occupe.par);
+    for (const q of ile.quartiers) if (q.occupe && q.occupe.par >= 0 && q.etat !== 'ruine') payer(100 * q.niveau, q.occupe.par);
     if (tribut) { ile.tresor -= tribut; F.tribut = (F.tribut || 0) - tribut; }
     if (loi(ile, 'pacifisme')) for (const i of m.iles) if (i !== ile) ctx.modRel(ile.id, i.id, 0.3);
   }
@@ -712,7 +712,7 @@ export function mois(m, ctx) {
 }
 function finir(m, mi) {
   m.missions = m.missions.filter(x => x !== mi);
-  if (mi.camp < 0) { for (const q of m.iles[mi.cible].quartiers) if (q.occupe?.par === -1) delete q.occupe; return; } // (les envahisseurs repartent)
+  if (mi.camp < 0) { if (!m.missions.some(x => x.camp < 0 && x.cible === mi.cible)) for (const q of m.iles[mi.cible].quartiers) if (q.occupe?.par === -1) delete q.occupe; return; } // (les derniers envahisseurs repartent)
   for (const u of m.iles[mi.camp].armee.unites) if (u.mission === mi.id) { u.ou = u.type === 'navire' ? 'port' : 'base'; u.mission = null; }
 }
 /** Un quartier occupé produit et loge moins (valeurs de simulation.js). */

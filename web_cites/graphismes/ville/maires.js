@@ -46,9 +46,9 @@ export function projet(m, ile, q) {
   if (q.degats > 0) return { cout: coutReparation(q), texte: 'réparations', faire: () => reparer(m, ile, q.c) };
   if (q.etat !== 'actif') return null;
   if (usure(q) >= 0.3) return { cout: coutRenovation(q), texte: 'rénovation', faire: () => renover(m, ile, q.c) };
-  const s = q.specs.length < slots(q) && choixSpecialites(m, ile, q.c).filter(x => !x.raison || x.raison.startsWith('Pas assez')).map(x => ({ s: x.s, n: note(m, ile, q, x.s, cle) })).sort((a, b) => b.n - a.n)[0];
-  const spec = s && s.n > 0 && { cout: s.s.cout, texte: `spécialité « ${s.s.nom} »`, faire: () => specialiser(m, ile, q.c, s.s.id) };
-  const plus = !T.croit && q.niveau < (T.niveaux?.length || 3) && !raisonNiveau3(q) && !raisonTech(q, ile) && !(cle === 'ecologiste' && polluant(q.type))
+  const s = q.specs.length < slots(q) && choixSpecialites(m, ile, q.c).filter(x => !x.raison || x.raison.startsWith('Pas assez')).map(x => ({ s: x.s, cout: x.cout, n: note(m, ile, q, x.s, cle) })).sort((a, b) => b.n - a.n)[0];
+  const spec = s && s.n > 0 && { cout: s.cout, texte: `spécialité « ${s.s.nom} »`, faire: () => specialiser(m, ile, q.c, s.s.id) };
+  const plus = !T.croit && !T.sauvage && q.niveau < (T.niveaux?.length || 3) && !raisonNiveau3(q) && !raisonTech(q, ile) && !(cle === 'ecologiste' && polluant(q.type))
     && { cout: coutAmelioration(q), texte: `passage au niveau ${q.niveau + 1}`, faire: () => ameliorer(m, ile, q.c) };
   return (cle === 'batisseur' ? plus || spec : spec || plus) || null;
 }

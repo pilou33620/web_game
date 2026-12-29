@@ -44,7 +44,7 @@ function majCote() {
 }
 // Le panneau n'est pas reconstruit sous les doigts (le mois qui passe, la visite) : pendant une saisie, il attend que le focus quitte le panneau.
 let coteEnAttente = false;
-function majCoteHorsSaisie() { if (document.activeElement?.matches('#contenu input, #contenu select')) coteEnAttente = true; else majCote(); }
+function majCoteHorsSaisie() { if (document.activeElement?.matches('#contenu input, #contenu select') || avantReglage) coteEnAttente = true; else majCote(); }
 $('#contenu').addEventListener('toggle', (ev) => { if (ev.target.id === 'dCourbes' && ev.target.open !== courbesVues) { courbesVues = ev.target.open; majCote(); } }, true); // idees
 $('#contenu').addEventListener('focusout', (ev) => { if (coteEnAttente && !$('#contenu').contains(ev.relatedTarget)) { coteEnAttente = false; majCote(); } });
 /** L'aide « besoins de la ville » : d'abord ce qui manque (le plus grave en tête, combien et quoi faire), ce qui va sur une ligne, puis la demande RCI et la météo. */
@@ -106,7 +106,7 @@ function ville() {
   <tr><td>Logements</td><td>${fmt(t.logement)}</td></tr><tr><td>Emplois</td><td>${fmt(t.emplois)} <small>(${fmt(t.actifsPop)} actifs)</small></td></tr>
   <tr><td>Chômage</td><td class="${t.chomage > 0.1 ? 'mal' : ''}">${Math.round(t.chomage * 100)} %</td></tr><tr><td>Transports</td><td class="${t.congestion > 1 ? 'mal' : ''}">${fmt(Math.max(0, j.pop + t.trafic * 250))} / ${fmt(t.transport)}</td></tr>
   <tr><td>Cadre de vie des logements</td><td class="${t.cadreHabitat < 0 ? 'mal' : 'bon'}">${signe(t.cadreHabitat)}</td></tr><tr><td>Produits disponibles</td><td>${Math.round(t.satisf * 100)} %</td></tr>
-  <tr><td>Quartiers non desservis</td><td class="${j.quartiers.length - t.serv.size > 0 ? 'mal' : ''}">${j.quartiers.filter(q => !t.serv.has(q.c)).length}</td></tr></table>
+  <tr><td>Quartiers non desservis</td><td class="${j.quartiers.some(q => !t.serv.has(q.c)) ? 'mal' : ''}">${j.quartiers.filter(q => !t.serv.has(q.c)).length}</td></tr></table>
   <h3>Environnement et santé</h3><table>
   <tr><td>CO₂ ce mois-ci</td><td class="${j.malVue ? 'mal' : ''}">${(j.co2 || 0).toLocaleString('fr-FR')} kt${j.malVue ? ' · 😠 mal vue' : ''}</td></tr>
   <tr><td>CO₂ cumulé</td><td>${fmt(j.co2Cumul || 0)} kt</td></tr>
@@ -145,7 +145,7 @@ function commerce() {
   const prop = m.propositions.map(p => { const vend = p.de === p.auteur, tr2 = S.transport(m, p.de, p.vers, p.res);
     return `<div class="carte"><b>${esc(m.iles[p.auteur].nom)}</b> ${vend ? 'vous vend' : 'vous achète'} <b>${p.qte} ${RES[p.res].icone}</b>/mois à <b>${p.prix} €</b> pendant ${p.mois} mois<br><small>${RES[p.res].nom}${m.cours ? ` · cours ${euros(S.prix(m, p.res))}` : ''} · expire dans ${p.expire - m.mois} mois${tr2.cout ? ` · ${(p.paye ?? p.auteur) === m.joueur ? `câble à vos frais (${tr2.cout} €)` : `${esc(m.iles[p.auteur].nom)} pose le câble`}` : ''}</small><div class="ligne"><span></span><span><button data-accepter="${p.id}">Accepter</button> <button data-refuser="${p.id}">Refuser</button></span></div></div>`; }).join('');
   const mes = m.contrats.filter(c => c.de === j.id || c.vers === j.id).map(c => { const vend = c.de === j.id, a = m.iles[vend ? c.vers : c.de];
-    return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois${m.cours ? `, cours ${euros(S.prix(m, c.res))}` : ''})${S.suspendu(m, c) ? ' · <span class="mal">suspendu : ' + portFerme(j, a) + '</span>' : ''}</small></span><button data-rompre="${c.id}" title="Rompre (relations −10)">✖</button></div>`; }).join('');
+    return `<div class="carte ligne"><span>${vend ? '➡️ Vente à' : '⬅️ Achat à'} <b>${esc(a.nom)}</b> : ${c.qte} ${RES[c.res].icone} × ${c.prix} € <small>(${c.mois} mois${m.cours ? `, cours ${euros(S.prix(m, c.res))}` : ''})${S.suspendu(m, c) ? ' · <span class="mal">suspendu : ' + portFerme(j, a) + '</span>' : ''}</small></span><button data-rompre="${c.id}" title="Rompre (relations −15 environ)">✖</button></div>`; }).join('');
   const ferries = S.lignes(m, j.id).map(([a, b]) => { const x = m.iles[a === j.id ? b : a];
     return `<div class="carte ligne"><span>⛴️ <b>${esc(x.nom)}</b><br><small>${S.ferry(m, a, b) ? 'en service' : `<span class="mal">à l’arrêt : ${S.portsFermes(j) || S.portsFermes(x) ? portFerme(j, x) : 'un port est hors service'}</span>`} · entretien ${fmt(S.entretienFerry(m, a, b))} €/mois</small></span><button data-fermer-ferry="${x.id}">Fermer</button></div>`; }).join('');
   const dejaF = S.lignes(m, j.id).some(l => l.includes(cible.id));
@@ -159,7 +159,7 @@ function commerce() {
   <label>Durée <select id="fMois">${[6, 12, 24].map(x => `<option ${x === form.mois ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
   <p><small>${esc(cible.nom)} : solde ${signe(sol(cible))} ${RES[form.res].icone} · vous : ${signe(sol(j))} · ${m.cours ? 'cours du mois' : 'prix de référence'} ${euros(S.prix(m, form.res))} · relations ${relationTxt(cible)}${S.embargo(m, cible.id, j.id) ? ' · <span class="mal">embargo</span>' : ''}<br>
   ${tr.raison ? `<span class="mal">${tr.raison}</span>` : tr.cout ? `Il faut poser un ${form.res === 'eau' ? 'aqueduc sous-marin' : 'câble sous-marin'} : ${fmt(tr.cout)} €, payés par vous.` : RES[form.res].reseau ? 'Le câble existe déjà.' : 'Livraison par cargo.'}</small></p>
-  <div class="ligne"><span class="doux">Total : ${fmt(form.qte * form.prix)} €/mois</span><button id="fProposer">Proposer</button></div></div>
+  <div class="ligne"><span class="doux">Total : <span id="fTotal">${fmt(form.qte * form.prix)}</span> €/mois</span><button id="fProposer">Proposer</button></div></div>
   <h3>Lignes de ferry</h3><small>Entre deux ports en service : les touristes de chaque île viennent deux fois plus volontiers chez l’autre, et la ligne entretient les relations. Chaque île paie son entretien.</small>
   ${ferries}
   <div class="carte ligne"><span>Vers <b>${esc(cible.nom)}</b><br><small>${fmt(S.coutFerry(m, j.id, cible.id))} €, puis ${fmt(S.entretienFerry(m, j.id, cible.id))} €/mois</small></span><button id="fFerry" ${dejaF ? 'disabled' : ''}>⛴️ ${dejaF ? 'Ligne ouverte' : 'Ouvrir la ligne'}</button></div>
@@ -231,22 +231,23 @@ $('#contenu').oninput = (ev) => {
   if (el.dataset.budget) { S.fixerBudget(j, el.dataset.budget, Number(el.value)); S.calculer(m, j); el.previousElementSibling.querySelector('b').textContent = Math.round(j.budget[el.dataset.budget] * 100) + ' %'; majBarre(); return; }
   if (id === 'eMontant') { form.montant = Number(el.value); majOffre(); return; }
   if (id === 'fQte') form.qte = Math.max(1, Number(el.value) || 1); if (id === 'fPrix') form.prix = Math.max(0.1, Number(el.value) || 0.1);
+  if (id === 'fQte' || id === 'fPrix') $('#fTotal').textContent = fmt(form.qte * form.prix); // (sans refaire le panneau : le bouton « Proposer » resterait sourd au premier clic)
 };
 $('#contenu').onchange = (ev) => {
   const id = ev.target.id;
-  if ((id === 'taux' || ev.target.dataset.budget) && avantReglage) { empiler(avantReglage); avantReglage = null; majBarre(); return; } // (le curseur lâché : annulable)
+  if ((id === 'taux' || ev.target.dataset.budget) && avantReglage) { empiler(avantReglage); avantReglage = null; majBarre(); if (coteEnAttente) { coteEnAttente = false; majCote(); } return; } // (le curseur lâché : annulable)
   if (id === 'eDuree') { form.duree = Number(ev.target.value); majOffre(); return; }
   if (id === 'pFiltre') { vuePensees.ia = ev.target.value; majCote(); return; } // ia
   if (id === 'fIle') form.ile = Number(ev.target.value); if (id === 'fSens') form.sens = ev.target.value; if (id === 'fMois') form.mois = Number(ev.target.value);
   if (id === 'fRes') { form.res = ev.target.value; form.prix = S.prix(m, form.res); }
-  if (['fIle', 'fSens', 'fRes', 'fMois', 'fQte', 'fPrix'].includes(id)) majCote();
+  if (['fIle', 'fSens', 'fRes', 'fMois'].includes(id)) majCote();
 };
 $('#contenu').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.aller) return allerA(Number(b.dataset.aller));
   if (b.dataset.pensees) { const id = Number(b.dataset.pensees); vuePensees.ile = vuePensees.ile === id ? null : id; vuePensees.ia = ''; return majCote(); } // ia
   if (b.id === 'bVisite') { reprendreVisite(); return; }
-  if (b.id === 'fProposer') { const de = form.sens === 'acheter' ? form.ile : j.id, vers = form.sens === 'acheter' ? j.id : form.ile; agir(() => { const r = S.proposer(m, { de, vers, res: form.res, qte: form.qte, prix: form.prix, mois: form.mois }); return r.ok ? '' : r.raison; }, 'Contrat accepté !'); }
+  if (b.id === 'fProposer') { const de = form.sens === 'acheter' ? form.ile : j.id, vers = form.sens === 'acheter' ? j.id : form.ile; if (!agir(() => { const r = S.proposer(m, { de, vers, res: form.res, qte: form.qte, prix: form.prix, mois: form.mois }); return r.ok ? '' : r.raison; }, 'Contrat accepté !')) majCote(); } // (refusée, elle peut revenir avec une contre-offre)
   else if (b.id === 'fFerry') agir(() => S.ouvrirFerry(m, j, form.ile), 'Ligne de ferry ouverte');
   else if (b.dataset.fermerFerry) { if (confirm('Fermer cette ligne de ferry ? Rien n’est remboursé.')) agir(() => S.fermerFerry(m, j, Number(b.dataset.fermerFerry)), 'Ligne fermée'); }
   else if (b.id === 'eEmprunter') agir(() => S.emprunter(m, j, form.montant, form.duree), `Prêt accordé : ${fmt(form.montant)} €`);

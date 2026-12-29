@@ -106,7 +106,7 @@ export function tresorier(m, ile) {
     penser(m, ile, 'tresorier', e ? `${p.raison} : ${e}` : p.raison, !!e);
   }
   const P = reglages(m).pause, r = ile.ratio || {}, vital = Math.min(r.elec ?? 2, r.eau ?? 2, r.dechets ?? 2) < 1;
-  if (P > 0 && m.mois % P === 0) return true;
+  if (P > 0 && (m.mois + Math.floor(m.mois / 12)) % P === 0) return true; // (décalée d'un mois par an : elle ne tombe pas toujours sur la même décision annuelle)
   if (enSurvie(ile)) { penser(m, ile, 'tresorier', `Mode survie : aucune dépense non vitale (trésor ${fmt(ile.tresor)} €, faillite à ${fmt(FAILLITE)} €)`, true); return true; }
   const extra = reserveCrise(m, ile);
   if (extra && ile.tresor < reserve(m, ile) + extra && !vital) { penser(m, ile, 'tresorier', `Crise annoncée : on garde ${fmt(reserve(m, ile) + extra)} € de réserve`, true); return true; }

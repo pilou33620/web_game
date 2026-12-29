@@ -22,6 +22,7 @@ function offre(m, de, vers, res, paye) {
   const v = prixIA(m, de, vers, res).vend, a = vers.ia ? prixIA(m, vers, de, res).achete : v, prix = r1(v <= a ? (v + a) / 2 : v);
   if (!de.ia && v > a) return null; // (conseil au joueur vendeur : l'IA refuserait au-dessus de son prix d'achat)
   const qte = Math.max(1, Math.round(Math.min(solde(de, res), -solde(vers, res))));
+  if (RES[res].produit && vers.ia && vers.tresor < qte * prix * 3) return null; // (pas les moyens, comme face au joueur ; l'eau et le courant passent toujours)
   return { action: 'contrat', de: de.id, vers: vers.id, res, qte, prix, mois: relation(m, de.id, vers.id) > 40 ? 24 : 12, cout: tr.cout, rendu: prix + tr.cout / (qte * 12) };
 }
 

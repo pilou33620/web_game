@@ -37,7 +37,7 @@ export const ficheQuotidien = (q) => (m.vie && q.etat !== 'ruine' ? rats(q) + ch
 /** Une spécialité que l'île ne pourra jamais avoir (la géothermie, sans volcan) : on ne la propose pas. */
 export const impossible = (s) => !!s.volcan && (!m.vie || S.duCratere(m, j, j.quartiers[0].c) === Infinity);
 
-const loi = (id) => { const L = P.LOIS[id], oui = j.lois.includes(id); return `<div class="choix"><span><b>${L.icone} ${esc(L.nom)}</b><br><small>${esc(L.desc)}</small></span><button data-${oui ? 'abroger' : 'voter'}="${id}" class="${oui ? 'on' : ''}" aria-pressed="${oui}">${oui ? 'Abroger' : 'Voter'}</button></div>`; };
+const loi = (id) => { const L = P.LOIS[id], oui = j.lois.includes(id); return `<div class="choix"><span><b>${L.icone} ${esc(L.nom)}</b><br><small>${esc(L.desc)}</small></span><button data-${oui ? 'abroger' : 'voter'}="${id}" class="${oui ? 'on' : ''}" aria-pressed="${oui}" ${!oui && j.mandat.bloque ? 'disabled title="Mandat bloqué jusqu’aux prochaines élections"' : ''}>${oui ? 'Abroger' : 'Voter'}</button></div>`; };
 /** Onglet Besoins : la canicule, les rats, la foule des touristes, les batteries. */
 export function quotidien() {
   if (!m.vie) return ''; let h = ''; const E = S.forceChaleur(j) >= S.CHALEUR.secheresse ? S.etouffants(j) : [], R = j.quartiers.filter(q => q.rats), f = S.foule(j), A = j._t.accus;

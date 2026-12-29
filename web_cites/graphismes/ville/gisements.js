@@ -39,7 +39,7 @@ export function sonder(m) {
 export const gisementEn = (m, c) => m.sousSol?.[c];
 export function refusMine(m, ile, c) { return !m.vie ? 'Inconnu' : !gisementEn(m, c) ? 'Pas de gisement ici : voyez le calque « Sous-sol »' : ile.quartiers.some(q => q.type === 'industrie' && q.etat !== 'ruine') ? '' : 'Il faut d’abord une zone industrielle sur l’île'; }
 /** Ce que la mine sait d'elle-même : posé quand elle ouvre. */
-export const ouvrir = (m, q) => { q.res = gisementEn(m, q.c); q.reste = GISEMENT.reserve; q.garde = 0; };
+export const ouvrir = (m, q) => { q.res = gisementEn(m, q.c); q.reste = m.restes?.[q.c] ?? GISEMENT.reserve; q.garde = 0; };
 
 export const facteurMetal = (m, id) => m.metaux?.[id]?.at(-1) ?? 1;
 /** Le prix du mois d'une unité de matière, et ce qu'il a gagné ou perdu en six mois. */
@@ -73,7 +73,7 @@ export function mois(m, ile, dire) {
     q.reste -= q.niveau; if (q.reste <= 0) { q.reste = 0; q.vide = true; dire(`⛏️ Le gisement (${MATIERES[id].nom.toLowerCase()}) est vide : la mine peut devenir un lac ou un champ de panneaux solaires`, 'info'); m.evenements.push({ type: 'minevide', ile: ile.id, c: q.c }); } else if (!q.averti && moisRestants(q) <= GISEMENT.fin) { q.averti = true; dire(`⛏️ ${MATIERES[id].icone} ${MATIERES[id].nom} : il reste deux ans de minerai`, 'info'); }
   }
   const prendre = (id, n) => { const x = Math.min(n, stock(ile, id)); if (x) S[id] = r2(stock(ile, id) - x); if (!S[id]) delete S[id]; return x; };
-  let manque = B.thermique - prendre('charbon', B.thermique); manque -= prendre('petrole', manque); r.achats += manque * prixMetal(m, 'charbon'); r.achats += (B.uranium - prendre('uranium', B.uranium)) * prixMetal(m, 'uranium'); r.achats = Math.round(r.achats * GISEMENT.continent); // (une centrale ne s'arrête jamais : ce qui manque vient du continent, plus cher)
+  let manque = B.thermique - prendre('charbon', B.thermique); manque -= prendre('petrole', manque); r.achats += (ile._coupee ? 0 : manque) * prixMetal(m, 'charbon'); /* (coupée du monde : vivres.js l'a déjà pris ou payé) */ r.achats += (B.uranium - prendre('uranium', B.uranium)) * prixMetal(m, 'uranium'); r.achats = Math.round(r.achats * GISEMENT.continent); // (une centrale ne s'arrête jamais : ce qui manque vient du continent, plus cher)
   const servis = {}; for (const id of ['fer', 'aluminium', 'cuivre']) if (B[id]) { const x = prendre(id, B[id]) / B[id]; if (x > 0) servis[id] = r2(x); } if (Object.keys(servis).length) ile.servis = servis; else delete ile.servis; if (!Object.keys(S).length) delete ile.stocks;
   return r;
 }
@@ -91,6 +91,8 @@ export function convertir(m, ile, q, id) {
   const r = refusFin(ile, q, id); if (r) return r; ile.tresor -= GISEMENT[id]; delete m.sousSol[q.c]; for (const k of ['res', 'reste', 'garde', 'fonderie', 'vide', 'averti']) delete q[k];
   q.type = id === 'lac' ? 'lac' : 'solaire'; q.niveau = id === 'lac' ? 1 : 2; q.specs = []; q.etat = id === 'lac' ? 'actif' : 'chantier'; q.mois = 2; q.apres = null; return '';
 }
+/** Une mine démolie : son gisement garde ce qu'il reste ; vide, il a disparu. */
+export function quitter(m, q) { if (q.vide) delete m.sousSol[q.c]; else (m.restes ??= {})[q.c] = q.reste; }
 /** Le prix des batteries géantes : le double sans lithium en stock (il en prend `lithium`). */
 export const surcout = (m, ile, base, id) => (m.vie && base === 'energie' && id === 'batteries' && stock(ile, 'lithium') < GISEMENT.lithium ? 2 : 1);
 export function payerLithium(ile, base, id) { if (base === 'energie' && id === 'batteries' && stock(ile, 'lithium') >= GISEMENT.lithium) { ile.stocks.lithium = r2(ile.stocks.lithium - GISEMENT.lithium); if (!ile.stocks.lithium) delete ile.stocks.lithium; if (!Object.keys(ile.stocks).length) delete ile.stocks; } }

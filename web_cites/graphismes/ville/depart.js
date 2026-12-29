@@ -26,7 +26,7 @@ export const REPONSES = {
 };
 const enC = (ile, c) => ile.quartiers.find(q => q.c === c);
 export function repondre(m, ile, id, noter) {
-  const D = ile.depart, q = D && enC(ile, D.c), R = REPONSES[id]; if (!D || !q) return 'Aucune usine ne veut partir'; if (!R) return 'Inconnu'; const cout = R.cout(q); if (ile.tresor < cout) return 'Pas assez d’argent';
+  const D = ile.depart, q = D && enC(ile, D.c), R = REPONSES[id]; if (!D || q?.type !== 'industrie') return 'Aucune usine ne veut partir'; if (!usine(q)) return 'Attendez la fin des travaux'; if (!R) return 'Inconnu'; const cout = R.cout(q); if (ile.tresor < cout) return 'Pas assez d’argent';
   ile.tresor -= cout; delete ile.depart; delete q.agace; ile.prochainDepart = m.mois + DEPART.pause; if (id === 'rabais') q.rabais = DEPART.duree;
   else if (id === 'moderniser') { q.age = 0; q.moderne = true; q.etat = 'chantier'; q.mois = 2; q.apres = 'actif'; }
   else {
@@ -46,7 +46,7 @@ export function mois(m, ile, A, noter) {
     if (q.type !== 'industrie') continue; const p = usine(q) ? total(plaintes(ile, q)) : 0, a = Math.max(0, Math.min(DEPART.seuil * 1.5, (q.agace || 0) + (p > 0.4 ? p : -1))); if (a) q.agace = Math.round(a * 10) / 10; else delete q.agace;
   }
   const D = ile.depart;
-  if (D) { const q = enC(ile, D.c); if (!q || !usine(q)) { delete ile.depart; return; } if (m.mois >= D.fin) { repondre(m, ile, 'laisser', noter); noter(`🏭 Sans réponse, l’usine est partie pour ${m.iles[D.vers].nom} : ${D.emplois} emplois perdus`, 'mal', ile.id); } return; }
+  if (D) { const q = enC(ile, D.c); if (q?.type !== 'industrie' || q.occupe || !['actif', 'chantier'].includes(q.etat)) { delete ile.depart; return; } if (q.etat === 'chantier') return; /* (des travaux ne règlent rien : elle attend) */ if (m.mois >= D.fin) { repondre(m, ile, 'laisser', noter); noter(`🏭 Sans réponse, l’usine est partie pour ${m.iles[D.vers].nom} : ${D.emplois} emplois perdus`, 'mal', ile.id); } return; }
   if (m.mois < (ile.prochainDepart ??= m.mois + DEPART.premier + ile.id % 6) || ile.pop < 3000) return;
   const q = ile.quartiers.filter(q => usine(q) && q.agace >= DEPART.seuil).sort((a, b) => b.agace - a.agace || a.c - b.c)[0]; if (!q || A() > DEPART.chance) return; const vers = ailleurs(m, ile, q); if (!vers) return;
   const emplois = Math.round((ile._t.V.get(q)?.emplois || TYPES.industrie.emplois * q.niveau) / 10) * 10; ile.depart = { c: q.c, vers: vers.id, fin: m.mois + DEPART.delai, emplois, raisons: Object.entries(plaintes(ile, q)).sort((a, b) => b[1] - a[1]).map(([k]) => k) };

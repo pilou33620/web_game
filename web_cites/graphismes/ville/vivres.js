@@ -20,16 +20,16 @@ export function besoin(ile, id) {
 /** Combien de mois les réserves tiendraient (Infinity : rien à couvrir). */
 export const tenir = (ile, id) => { const b = besoin(ile, id); return b > 0 ? r1(reserve(ile, id) / b) : Infinity; };
 export function regler(ile, id, part) { if (!RESERVES[id] || !(part >= 0 && part <= 1)) return 'Inconnu'; ile.consigne = { ...ile.consigne, [id]: Math.round(part * 4) / 4 }; return ''; }
-const remplir = (ile, id) => { const X = RESERVES[id], cap = capacite(ile, id); return Math.max(0, Math.min(cap * VIVRES.tiers, cap * consigne(ile, id) - reserve(ile, id), Math.max(0, ile.tresor) / X.prix)); };
+const remplir = (ile, id, argent) => { if (!ile.quartiers.some(q => q.type === 'entrepot' && q.etat === 'actif')) return 0; const X = RESERVES[id], cap = capacite(ile, id); return Math.max(0, Math.min(cap * VIVRES.tiers, cap * consigne(ile, id) - reserve(ile, id), Math.max(0, argent) / X.prix)); };
 /** Ce que coûtera le remplissage du mois. */
-export const frais = (ile) => Math.round(Object.keys(RESERVES).reduce((s, id) => s + remplir(ile, id) * RESERVES[id].prix, 0));
+export const frais = (ile) => Math.round(Object.keys(RESERVES).reduce((s, id) => s + remplir(ile, id, ile.tresor - s) * RESERVES[id].prix, 0));
 /** Un mois : on puise (coupee : plus rien n'arrive par la mer), ou l'on remplit. noter(texte, genre). */
 export function mois(m, ile, coupee, noter) {
-  const R = {}, avant = ile.privations; delete ile.privations; let cout = 0; const manques = [], tenus = [];
+  ile._coupee = coupee; const R = {}, avant = ile.privations; delete ile.privations; let cout = 0; const manques = [], tenus = [];
   for (const id in RESERVES) {
     const X = RESERVES[id], s = reserve(ile, id); let n = s;
     if (coupee) { const b = besoin(ile, id), pris = Math.min(s, b); n -= pris; if (pris) tenus.push(X.nom.toLowerCase()); if (b - pris > 0.05) { (ile.privations ??= {})[id] = Math.round((b - pris) / b * 100) / 100; cout += (b - pris) * X.prix * VIVRES.double; manques.push(X.nom.toLowerCase()); } }
-    else { const plus = remplir(ile, id); n += plus; cout += plus * X.prix; }
+    else { const plus = remplir(ile, id, ile.tresor - cout); n += plus; cout += plus * X.prix; }
     if (n > 0) R[id] = r1(n);
   }
   if (Object.keys(R).length) ile.reserves = R; else delete ile.reserves; cout = Math.round(cout); if (cout) { ile.finances.reserves = -cout; ile.tresor -= cout; }

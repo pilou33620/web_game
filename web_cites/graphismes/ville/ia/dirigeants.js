@@ -55,8 +55,8 @@ export const bruit = (m, x) => x * (1 + (alea(m) * 2 - 1) * reglages(m).hasard);
 
 /** La réserve minimale de trésor (Trésorier) : 1 500 € + 6 000 € × prudence. */
 export const reserve = (m, ile) => 1500 + 6000 * genes(m, ile).prudence;
-/** Le revenu net du mois (finances de l'île). */
-export const revenuNet = (ile) => Object.values(ile.finances || {}).reduce((a, b) => a + b, 0);
+/** Le revenu net du mois (finances de l'île) ; le tribut, versé après le tour des IA, compte comme le mois d'avant. */
+export const revenuNet = (ile) => { const F = ile.finances || {}; return Object.values(F).reduce((a, b) => a + b, F.tribut === undefined ? ile.tributAvant || 0 : 0); };
 /** Prévision : la dépense `cout` (et son gain mensuel estimé) garde-t-elle le trésor au-dessus de la réserve sur l'horizon de la difficulté ? */
 export function peutDepenser(m, ile, cout, gain = 0) {
   const h = reglages(m).horizon, net = revenuNet(ile);

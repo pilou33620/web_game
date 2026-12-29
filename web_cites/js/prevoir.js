@@ -25,7 +25,7 @@ export function montrerPrevoyance(e) {
 export function tempeteEcran() {
   if (!m.vie) return ''; const a = S.alerteTempete(m, j), L = j.abri || [];
   if (!a) return j.tempete ? '<h3>🌪️ La tempête est là</h3><div class="carte alerte" id="tempete">Plus aucun bateau ne passe ce mois-ci : ni ferries, ni pêche, ni cargos. La ville vit sur ses réserves.</div>' : '';
-  const P = S.preparatifs(j); return `<h3>🌪️ Tempête en vue</h3><div class="carte${L.length ? '' : ' alerte'}" id="tempete">Elle frappe dans ${compte(a.mois)}. ${P.length ? `Le temps de faire <b>${S.TEMPETE.max} choses</b> au plus : <b class="${L.length ? 'bon' : 'mal'}">${L.length} faite${s(L.length)}</b>` : '<small>Rien à préparer sur votre île.</small>'}
+  const P = S.preparatifs(m, j); return `<h3>🌪️ Tempête en vue</h3><div class="carte${L.length ? '' : ' alerte'}" id="tempete">Elle frappe dans ${compte(a.mois)}. ${P.length ? `Le temps de faire <b>${S.TEMPETE.max} choses</b> au plus : <b class="${L.length ? 'bon' : 'mal'}">${L.length} faite${s(L.length)}</b>` : '<small>Rien à préparer sur votre île.</small>'}
   ${P.map(id => { const X = S.PREPARER[id], oui = L.includes(id), r = oui ? '' : L.length >= S.TEMPETE.max ? 'Plus le temps : annulez autre chose' : X.cout > j.tresor ? 'Pas assez d’argent' : ''; return `<div class="choix"><span><b>${X.icone} ${esc(X.nom)}</b> <small>· ${esc(X.dit)}</small><br><small>${oui ? '<span class="bon">✔ C’est prêt</span>' : `<span class="mal">Sinon : ${esc(X.sans)}</span>`}${r ? `<br><i>${esc(r)}</i>` : ''}</small></span>${bascule(`data-prevoir="abri" data-id="${id}" ${r ? 'disabled' : ''}`, oui, oui ? 'Annuler' : 'Préparer')}</div>`; }).join('')}</div>`;
 }
 
@@ -62,7 +62,7 @@ export function fichePrevoir(q) {
 }
 
 // ── Les pastilles, les boutons ──
-export const pastillePrevoir = () => { if (!m.vie) return ''; const a = S.alerteTempete(m, j), n = j.abri?.length || 0, P = a ? Math.min(S.TEMPETE.max, S.preparatifs(j).length) : 0;
+export const pastillePrevoir = () => { if (!m.vie) return ''; const a = S.alerteTempete(m, j), n = j.abri?.length || 0, P = a ? Math.min(S.TEMPETE.max, S.preparatifs(m, j).length) : 0;
   return (P ? `<button class="pill ${n < P ? 'mal' : 'moyen'}" data-prevoir="secours" title="Onglet 🚨 Secours">🌪️ Préparé : ${n}/${P}</button>` : '') + (j.depart ? `<button class="pill mal" data-prevoir="usine" title="Voir l’usine">🏭 Une usine part dans ${compte(j.depart.fin)}</button>` : ''); };
 /** Pourquoi le port de l'une de ces îles est fermé. */
 export const portFerme = (...I) => (I.some(i => i.tempete) ? 'plus de bateaux pendant la tempête' : 'port fermé par l’épidémie');

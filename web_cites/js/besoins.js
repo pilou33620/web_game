@@ -39,7 +39,7 @@ function boutonBesoin(B) {
 }
 /** En tête de la fiche d'un de ses quartiers : ce qui lui manque et quoi faire, puis ce qui va, sur une ligne. */
 function ficheBesoins(q) {
-  const T = TYPES[q.type]; if (q.etat === 'chantier' || q.etat === 'ruine' || T.merveille) return '';
+  const T = TYPES[q.type]; if (q.etat === 'chantier' || q.etat === 'ruine' || q.partie || T.merveille) return '';
   const L = S.conditions(j, q), manque = L.filter(c => !c.ok).sort((a, b) => b.grave - a.grave), va = L.length - manque.length, grandit = q.niveau < 3 && (T.croit || q.type === 'centre') && q.etat !== 'friche'; if (!L.length || (!T.croit && q.type !== 'centre' && !manque.length)) return '';
   const titre = q.etat === 'friche' ? 'Pour rouvrir' : q.type === 'centre' ? 'Pour s’agrandir' : grandit ? `Pour passer au niveau ${q.niveau + 1}` : 'Pour rester en service', perdu = q.malus > 0 && manque.some(c => c.grave);
   return `<div id="besoins"><div class="ligne"><h3>🧭 ${titre}</h3>${L.length > 1 ? `<b class="${manque.length ? 'moyen' : 'bon'}">${va} sur ${L.length}</b>` : ''}</div>${L.length > 1 ? `<progress value="${va / L.length}" aria-label="Besoins couverts"></progress>` : ''}

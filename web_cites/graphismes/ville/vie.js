@@ -96,6 +96,7 @@ export function mois(m, ile, { dist, pres, noter, possible }) {
     if (q.loyer != null) { const avant = q.loyer; q.loyer = glisse(q.loyer, loyerVise(ile, q, dist(C[q.c], centre), pres(q)), 0.08); if (avant <= LOYER.cher && q.loyer > LOYER.cher) dire(m, ile, 'loyer', () => noter(`${TYPES[q.type].nom} : les loyers s’envolent, les revenus modestes partent`, 'mal')); }
     if (q.delits != null) { const avant = q.delits; q.delits = glisse(q.delits, delitsVises(ile, q), 0.12); if (avant <= DELITS && q.delits > DELITS) dire(m, ile, 'delits', () => noter(`${TYPES[q.type].nom} : les vols se multiplient`, 'mal')); }
   }
+  if (ile.humeurs) { ile.humeurs = ile.humeurs.filter(h => h.fin > m.mois); if (!ile.humeurs.length) delete ile.humeurs; }
   if (ile.id === m.joueur) demandes(m, ile, pres, noter, possible);
 }
 
@@ -113,10 +114,9 @@ export const DEMANDES = { reponse: 6, delai: 18, pause: 8, duree: 18, merci: 4, 
 const humeur = (m, ile, c, x) => { (ile.humeurs ??= []).push({ c, x, fin: m.mois + DEMANDES.duree }); };
 const clore = (m, ile) => { delete ile.demande; ile.prochaine = m.mois + DEMANDES.pause; };
 function demandes(m, ile, pres, noter, possible) {
-  if (ile.humeurs) { ile.humeurs = ile.humeurs.filter(h => h.fin > m.mois); if (!ile.humeurs.length) delete ile.humeurs; }
   const D = ile.demande, q = D && ile.quartiers.find(q => q.c === D.c), nom = (q) => TYPES[q.type].nom;
   if (D) {
-    const S = SUJETS[D.sujet]; if (!q || q.etat === 'ruine' || q.etat === 'friche') return clore(m, ile); if (q.etat !== 'actif') return;
+    const S = SUJETS[D.sujet]; if (!q?.ages || q.etat === 'ruine' || q.etat === 'friche') return clore(m, ile); if (q.etat !== 'actif') return;
     if (S.a(q, pres(q))) { humeur(m, ile, q.c, DEMANDES.merci); noter(`💚 ${nom(q)} a obtenu ${S.texte} : les habitants vous remercient`, 'bon'); return clore(m, ile); }
     if (m.mois >= D.fin) { humeur(m, ile, q.c, D.promis ? DEMANDES.trahi : DEMANDES.boude); noter(`${D.promis ? '💔 Promesse non tenue' : '😒 Sans réponse'} : ${nom(q)} attendait ${S.texte}`, 'mal'); clore(m, ile); }
     return;

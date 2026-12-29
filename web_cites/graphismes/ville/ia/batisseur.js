@@ -8,7 +8,7 @@ import * as Mil from '../militaire.js';
 import * as T from './tresorier.js';
 import { choixElec } from '../centrales.js';
 import { degres } from '../climat.js';
-import { dist, clamp, demandeRCI, coutAmelioration, construire, ameliorer, poserRoute, poserArret, voieTrain, coutTrain, ouvrirTrain, desservis, occupation, raisonTech, raisonNiveau3, quartierEn, verrou } from '../simulation.js';
+import { dist, clamp, demandeRCI, coutAmelioration, construire, demolir, ameliorer, poserRoute, poserArret, voieTrain, coutTrain, ouvrirTrain, desservis, occupation, raisonTech, raisonNiveau3, quartierEn, verrou } from '../simulation.js';
 import { dirigeantDe, genes, priorites, actions, bruit, peutDepenser, penser, revenuNet } from './dirigeants.js';
 
 // les tags de chaque quartier (priorités du Stratège qu'il sert)
@@ -118,7 +118,7 @@ function propositions(m, ile) {
   // améliorer un équipement
   for (const q of ile.quartiers) {
     const Ty = TYPES[q.type];
-    if (q.etat !== 'actif' || q.vide || autreElec(q.type) || Ty.croit || q.type === 'centre' || Ty.militaire || q.niveau >= (Ty.niveaux?.length || 3) || raisonNiveau3(q) || raisonTech(q, ile) || luxe(Ty, coutAmelioration(q))) continue;
+    if (q.etat !== 'actif' || q.vide || autreElec(q.type) || Ty.croit || Ty.sauvage || q.type === 'centre' || Ty.militaire || q.niveau >= (Ty.niveaux?.length || 3) || raisonNiveau3(q) || raisonTech(q, ile) || luxe(Ty, coutAmelioration(q))) continue;
     const p = { action: 'ameliorer', type: q.type, c: q.c, cout: coutAmelioration(q), gain: -Ty.entretien * 0.5, tags: TAGS[q.type] || ['economie'], ...urg(q.type, 0.9) };
     p.score = score(p, p.tags, (prefere.includes(q.type) ? 1 : 0.55) * 0.95);
     p.raison = raison(p, `${Ty.nom.toLowerCase()} au niveau ${q.niveau + 1}`);
@@ -182,6 +182,7 @@ function amenagerTrain(m, ile) {
   if (ile.trains.length || ile.plan?.sansTrain > m.mois) return;
   if (G.length >= 2) { const [a, b] = G; if (a.etat !== 'actif' || b.etat !== 'actif') return; const v = voieTrain(m, ile, a.c, b.c); if (!v || v.length > 14) { ile.plan.sansTrain = m.mois + 24; delete ile.plan.voie; return; }
     if (ile.tresor > coutTrain(m, v) + 3000 && !ouvrirTrain(m, ile, a.c, b.c)) { delete ile.plan.voie; penser(m, ile, 'Urbaniste', 'La première ligne de train est ouverte'); } return; }
+  if (G.length === 1 && G[0].etat === 'actif') { demolir(m, ile, G[0].c); return; } // (seule, elle ne mène nulle part : on repartira de zéro)
   if (G.length || ile.pop < 12000 || revenuNet(ile) < 500 || ile.etatMajor?.epargne || (ile.armee && Mil.guerriere(m, ile))) return; // (militaire : l'armée d'abord)
   const cout = TYPES.gare.cout * 2; if (ile.tresor < cout + (dirigeantDe(m, ile).cle === 'savante' ? 50000 : 14000)) return; // (la Savante : la recherche d'abord)
   const serv = desservis(m, ile), occ = occupation(m), avenue = new Set(ile.plan?.avenue?.flat()), but = (c) => c.v.filter(n => ['industrie', 'port', 'tourisme', 'aerodrome'].includes(occ.get(n)?.q?.type)).length;

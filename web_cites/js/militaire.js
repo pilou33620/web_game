@@ -8,6 +8,7 @@ import { majCote } from './panneau.js';
 
 // ── Le mode militaire : l'onglet Armée, l'arbre militaire, les fiches de la base et des défenses (graphismes/ville/militaire.js) ─
 const formMil = { type: 'raid', cible: null, unites: null, guerre: null };
+const oublierForces = () => { Object.assign(formMil, { cible: null, unites: null, guerre: null }); };
 const nomIle = (id) => (id < 0 ? 'pirates' : esc(m.iles[id].nom));
 const PHASES = { aller: 'en route', combat: 'au combat', retour: 'sur le retour' };
 const UNITE_TXT = (u) => `${S.UNITES[u.modele].icone} <b>${esc(S.UNITES[u.modele].nom)}</b> ×${u.n}`;
@@ -93,4 +94,4 @@ $('#contenu').addEventListener('change', (ev) => {
   else return;
   majCote();
 });
-export { arbreMilitaire, armee, ficheBase, ficheDefense, guerresArchipel };
+export { arbreMilitaire, armee, ficheBase, ficheDefense, guerresArchipel, oublierForces };

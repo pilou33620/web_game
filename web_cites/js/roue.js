@@ -29,7 +29,7 @@ export class Roue {
 
   /** x, y : le doigt ; doigt : son pointerId (glisser puis lâcher) ; entrees : l'anneau intérieur ; agir(entree) : le choix. */
   ouvrir(x, y, doigt, entrees, agir) {
-    Object.assign(this, { x, y, doigt, agir, bouge: false, famille: null, parId: new Map() });
+    Object.assign(this, { x, y, doigt, agir, bouge: false, famille: null, anneau2: null, parId: new Map() });
     const vx = innerWidth / 2 - x, vy = innerHeight / 2 - y;
     this.a0 = Math.hypot(vx, vy) < 40 ? -90 : Math.atan2(vy, vx) / RAD; // (vers le milieu de l'écran : la roue ne sort pas du bord)
     this.anneau1 = this.placer(entrees, this.a0, R1, PAS1);

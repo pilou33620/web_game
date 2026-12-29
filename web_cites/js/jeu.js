@@ -35,7 +35,8 @@ import { ouvrirChoix, pastilleChoix } from './choix.js';
 import { ouvertureSeule, ouvrirAnnee, pastilleSecheresse } from './annee.js';
 import { pastilleVote } from './conseil.js';
 import { majPastilles, suivrePastilles, urgence } from './besoins.js';
-import { camionsVus, elargir, pietonne, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
+import { oublierForces } from './militaire.js';
+import { camionsVus, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { typeVu } from './littoral.js';
 import { montrerPrevoyance, pastillePrevoir } from './prevoir.js';
 import { bulleSousSol, sousLigne, montrerSousSol, peindreSousSol } from './soussol.js'; // (mines, électricité, rues en travaux)
@@ -107,9 +108,10 @@ function postale(src, texte) {
 }
 /** Une action du joueur : f() la fait et rend '' ou la raison du refus. Réussie, elle peut s'annuler. */
 function agir(f, ok) {
-  const avant = S.sauver(m), raison = f();
+  const avant = S.sauver(m), haut = m.journal[0], raison = f();
   if (raison) { message(raison, 'mal'); return false; }
   empiler(avant);
+  for (const l of m.journal) { if (l === haut) break; if (l.mois === m.mois) l.mois++; } // (le journal date ses lignes du mois écoulé : ce que fait le joueur est de ce mois-ci)
   if (ok) message(ok, 'bon');
   synchroniser(); majTout(); return true;
 }
@@ -177,6 +179,7 @@ function demarrer(monde) {
   for (const ile of retirerSpecialites(m)) S.calculer(m, ile); // (une sauvegarde d'avant : sans les spécialités disparues)
   attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
+  for (const x of document.querySelectorAll('#choix, #annee, #annonce')) x.remove(); choisirOutil('inspecter'); oublierSuivi(); oublierForces(); // (rien de la partie d'avant)
   tuto.arreter(false); // (une autre partie : sans le tutoriel)
   const c = grid.cells[(j || m.iles[0]).quartiers[0].c]; e.rig.tilt = e.rig.goalTilt = 0.45; e.rig.focus(c.x, c.z + 2, 40); // (vue plongeante sur le centre-ville et l'île autour)
   for (const x of document.querySelectorAll('.ecran')) x.classList.remove('on');
@@ -347,7 +350,7 @@ const niveau = (x) => (x < 0.05 ? 'sain' : x < 0.3 ? 'faible' : x < 0.6 ? 'moyen
 const classeNiveau = (x) => (x < 0.05 ? 'bon' : x < 0.3 ? '' : 'mal');
 const envTxt = (env) => `<span class="voisin ${classeNiveau(env.air / 6)}" title="Pollution de l’air (stock)">🌫️ Air ${niveau(env.air / 6)}</span><span class="voisin ${classeNiveau(env.eau / 6)}" title="Pollution de l’eau au bord de la case">💧 Eau ${niveau(env.eau / 6)}</span><span class="voisin ${classeNiveau(env.sol)}" title="Pollution du sol">🟫 Sol ${Math.round(env.sol * 100)} %</span>`;
 const raisonRoute = (C, o) => C.ile !== j.id ? 'Hors de votre île' : o ? 'Case occupée' : !(C.sol || C.fleuve) ? 'Impraticable' : '';
-const raisonDemolir = (o) => o?.ile === j && o.q !== j.quartiers[0] ? '' : 'Rien à démolir chez vous';
+const raisonDemolir = (o) => o?.ile === j && o.q !== j.quartiers[0] && !TYPES[o.q?.type]?.sauvage ? '' : 'Rien à démolir chez vous';
 let tBulle = 0;
 function survol(p, mode = outil.mode) {
   const cell = m && e.pickCell(p.x, p.y), b = $('#bulle');
@@ -639,12 +642,12 @@ new ResizeObserver(disposer).observe($('#barre')); addEventListener('resize', di
 // ── Clavier, menu, écrans ────────────────────────────────────
 addEventListener('keydown', (ev) => {
   if (!m || ev.target.matches('input, select') || $('.ecran.on')) return; // (rien derrière le menu, l'écran de fin ou le test des performances)
-  const k = ev.key.toLowerCase();
+  const k = ev.key.toLowerCase(), n = /^(?:Digit|Numpad)([123])$/.exec(ev.code)?.[1]; // (la touche, pas son signe : sur un clavier AZERTY, « 1 » est « & »)
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) refaire(); else annuler(); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if (!j) { if (/^(arrow|[zqsdwae+=-]$)/.test(k)) libre(); if (!/^[ 123]$/.test(ev.key)) return; } // (spectateur : la caméra et les vitesses seulement)
+  if (!j) { if (/^(arrow|[zqsdwae+=-]$)/.test(k)) libre(); if (ev.key !== ' ' && !n) return; } // (spectateur : la caméra et les vitesses seulement)
   if (ev.key === ' ') { ev.preventDefault(); vitesse = vitesse ? 0 : 1; majVitesse(); }
-  else if (ev.key === '1' || ev.key === '2' || ev.key === '3') { vitesse = Number(ev.key); majVitesse(); }
+  else if (n) { vitesse = Number(n); majVitesse(); }
   else if (ev.key === 'Escape') { choisirOutil('inspecter'); fermerFiche(); }
   else if (k === 'v') basculerCalque();
   else if (k === 'r') choisirOutil('route');

@@ -331,7 +331,7 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
   const bilan = {}, ratio = {};
   for (const r in RES) {
     const conso = t.conso[r] + clamp(t.prod[r] + imp[r] - exp[r], 0, t.besoin[r]); // (exporter plus qu'on n'a ne fait pas consommer moins)
-    bilan[r] = { prod: Math.round(t.prod[r]), conso: Math.round(conso), imp: imp[r], exp: exp[r], solde: Math.round(t.prod[r] + imp[r] - conso - exp[r]) };
+    bilan[r] = { prod: Math.round(t.prod[r]), conso: Math.round(conso), imp: imp[r], exp: exp[r], solde: Math.round(t.prod[r] + imp[r] - exp[r] - t.conso[r] - t.besoin[r]) }; // (le manque d'une matière première se voit, et s'achète)
     ratio[r] = conso + exp[r] > 0 ? clamp((t.prod[r] + imp[r]) / (conso + exp[r]), 0, 2) : 2;
   }
   // couverture des besoins de la population en produits
@@ -383,7 +383,7 @@ export function peutConstruire(m, ile, type, c) {
   if (!T || !T.cat) return 'Inconnu';
   const attend = St.verrou(ile, type); if (attend) return attend;
   if (T.militaire && !m.militaire) return 'Mode militaire désactivé'; // militaire
-  if (T.mer ? !Cen.auLarge(m, ile, c) : !C || C.ile !== ile.id) return T.mer ? 'En mer, à 2 cases de la côte au plus' : 'Hors de votre île';
+  if (T.mer ? !Cen.auLarge(m, ile, c) : !C || C.ile !== ile.id) return T.mer ? 'En mer, à 2 cases de la côte au plus' : 'Hors de votre île'; if (T.mer && C.v.filter(i => m.carte.cases[i].mer).length < 3) return 'En mer ouverte : la houle n’entre pas dans une baie';
   if (T.centrale) { const r = Cen.refusCentrale(m, ile); if (r) return r; } if (type === 'mine') { const r = Gis.refusMine(m, ile, c); if (r) return r; }
   if (T.merveille) { const r = Mer.refus(m, ile, type); if (r) return r; } // merveilles
   if (T.enjambe) { if (!C.enjambe) return C.fleuve ? 'Le fleuve tourne trop, ou une rive manque' : 'Doit enjamber un fleuve : posez-la sur la rivière'; } else // merveilles
@@ -413,7 +413,7 @@ export const coutAmelioration = (q) => Math.round(TYPES[q.type].cout * 0.6 * q.n
 export function ameliorer(m, ile, c) {
   const q = ile.quartiers.find(x => x.c === c); if (!q) return 'Pas de quartier';
   const T = TYPES[q.type];
-  if (q.type === 'centre') return 'Le centre-ville grandit avec la ville';
+  if (q.type === 'centre') return 'Le centre-ville grandit avec la ville'; if (T.sauvage) return 'La nature s’en occupe'; if (q.occupe) return 'Occupé par l’ennemi';
   const bloque = raisonNiveau3(q) || raisonTech(q, ile);
   if (T.croit) return 'Ce quartier grandit tout seul quand la ville va bien' + (bloque ? ` ; pour le niveau ${q.niveau + 1}, ${bloque}` : '');
   if (q.etat !== 'actif') return 'Le quartier doit être en service'; if (q.vide) return 'La mine est vide';
@@ -426,7 +426,7 @@ export function ameliorer(m, ile, c) {
 export function choixSpecialites(m, ile, c) {
   const q = ile.quartiers.find(x => x.c === c); if (!q) return [];
   const bord = m.carte.cases[c].cote || m.carte.cases[c].bordFleuve; // (la digue : seulement en bord de mer ou de fleuve)
-  return specialitesDe(q.type).filter(s => (m.vie ? !Cen.deplacee(q.type, s.id) : !s.vie)).map(s => ({ s, cout: s.cout * Gis.surcout(m, ile, q.type, s.id), raison: s.volcan && !Vol.auPied(m, ile, c) ? `Seulement à ${Vol.VOLCAN.pied} cases au plus d’un volcan` : s.bord && !bord ? 'Seulement en bord de mer ou de fleuve' : q.specs.includes(s.id) ? 'Déjà là' : q.specs.length >= slots(q) ? (slots(q) ? 'Plus d’emplacement libre' : 'Niveau 2 nécessaire') : !aDesTechs(ile, s.tech) ? `Recherche : ${TECHS.find(x => x.id === s.tech)?.nom}` : q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < s.cout * Gis.surcout(m, ile, q.type, s.id) ? 'Pas assez d’argent' : '' }));
+  return specialitesDe(q.type).filter(s => (m.vie ? !Cen.deplacee(q.type, s.id) : !s.vie)).map(s => ({ s, cout: s.cout * Gis.surcout(m, ile, q.type, s.id), raison: s.volcan && !Vol.auPied(m, ile, c) ? `Seulement à ${Vol.VOLCAN.pied} cases au plus d’un volcan` : s.bord && !bord ? 'Seulement en bord de mer ou de fleuve' : q.specs.includes(s.id) ? 'Déjà là' : s.id === 'robotique' && q.robots ? 'Déjà robotisée' : q.specs.length >= slots(q) ? (slots(q) ? 'Plus d’emplacement libre' : 'Niveau 2 nécessaire') : !aDesTechs(ile, s.tech) ? `Recherche : ${TECHS.find(x => x.id === s.tech)?.nom}` : q.occupe ? 'Occupé par l’ennemi' : q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < s.cout * Gis.surcout(m, ile, q.type, s.id) ? 'Pas assez d’argent' : '' }));
 }
 export function specialiser(m, ile, c, id) {
   const ch = choixSpecialites(m, ile, c).find(x => x.s.id === id); if (!ch) return 'Spécialité inconnue';
@@ -437,8 +437,9 @@ export function despecialiser(m, ile, c, id) { const q = ile.quartiers.find(x =>
 export function demolir(m, ile, c) {
   const k = ile.quartiers.findIndex(x => x.c === c);
   if (k === 0) return 'On ne démolit pas le centre-ville'; if (TYPES[ile.quartiers[k]?.type]?.sauvage) return ile.quartiers[k].type === 'lac' ? 'On garde le lac' : 'La mer a repris ce terrain';
+  if (ile.quartiers[k]?.occupe) return 'Occupé par l’ennemi';
   if (k < 0 && ile.armee && Mil.retirerDefense(ile, c)) { changer(m); calculer(m, ile); return ''; } // militaire (une défense)
-  if (k > 0) { Env.polluerSol(m, ile.quartiers.splice(k, 1)[0]); ile.trains = ile.trains.filter(l => l.a !== c && l.b !== c); } else if (ile.routes.includes(c)) { ile.routes = ile.routes.filter(x => x !== c); ile.avenues = Tr.avenues(ile); } else return 'Rien à démolir'; // (une gare démolie : ses lignes ferment)
+  if (k > 0) { const [q] = ile.quartiers.splice(k, 1); Env.polluerSol(m, q); if (q.res) Gis.quitter(m, q); if (ile.depart?.c === c) delete ile.depart; ile.trains = ile.trains.filter(l => l.a !== c && l.b !== c); } else if (ile.routes.includes(c)) { ile.routes = ile.routes.filter(x => x !== c); ile.avenues = Tr.avenues(ile); if (ile.pietonnes) ile.pietonnes = Tr.pietonnes(ile); } else return 'Rien à démolir'; // (une gare démolie : ses lignes ferment)
   changer(m); calculer(m, ile); return '';
 }
 /** Dépolluer le sol d'une case libre (coût et durée : coutDepollution) ; on ne peut rien y bâtir pendant les travaux. */
@@ -446,20 +447,20 @@ export const depolluer = (m, ile, c) => Env.depolluer(m, ile, c, !libre(m, c));
 export function poserRoute(m, ile, c) {
   const C = m.carte.cases[c];
   if (!C || C.ile !== ile.id) return 'Hors de votre île';
-  if (!(C.sol || C.fleuve) || !libre(m, c)) return 'Case occupée ou impraticable';
+  if (!(C.sol || C.fleuve) || !libre(m, c)) return 'Case occupée ou impraticable'; const sol = Env.raisonSol(m, 'transports', c); if (sol) return sol;
   if (ile.tresor < ROUTE.cout * (C.fleuve ? 4 : 1)) return 'Pas assez d’argent';
   ile.tresor -= ROUTE.cout * (C.fleuve ? 4 : 1); ile.routes.push(c); changer(m); calculer(m, ile); return ''; // (un pont coûte quatre fois plus)
 }
 export function reconstruire(m, ile, c) {
   const q = ile.quartiers.find(x => x.c === c); if (q?.etat !== 'ruine') return 'Pas en ruine';
   const cout = Math.round(TYPES[q.type].cout * 0.4); if (ile.tresor < cout) return 'Pas assez d’argent';
-  ile.tresor -= cout; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; return '';
+  ile.tresor -= cout; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; delete q.partie; return '';
 }
 /** Répare un quartier endommagé (q.degats : mois de production réduite restants) ; coût : coutReparation(q). */
 export function reparer(m, ile, c) { const r = G.reparer(m, ile, c); if (!r) calculer(m, ile); return r; }
 /** Remet à neuf un quartier qui a vieilli (vie.js, usure) : un mois de travaux ; coût : coutRenovation(q). */
 export function renover(m, ile, c) {
-  const q = ile.quartiers.find(x => x.c === c); if (!q || !Vie.usure(q)) return 'Pas besoin de travaux';
+  const q = ile.quartiers.find(x => x.c === c); if (!q || !Vie.usure(q)) return 'Pas besoin de travaux'; if (q.occupe) return 'Occupé par l’ennemi';
   if (q.etat !== 'actif') return 'Le quartier doit être en service';
   const cout = Vie.coutRenovation(q); if (ile.tresor < cout) return 'Pas assez d’argent';
   ile.tresor -= cout; q.etat = 'chantier'; q.mois = 1; q.apres = 'actif'; calculer(m, ile); return '';
@@ -473,7 +474,7 @@ export function laisserMer(m, ile, c) { const r = Lit.laisser(m, ile, enC(ile, c
 /** Le rang du quartier dans les coupures de courant : 'premier', 'dernier' ou '' (l'ordre habituel). */
 export function reglerCourant(m, ile, c, r) { const q = enC(ile, c); if (!q || !['', 'premier', 'dernier'].includes(r)) return 'Inconnu'; if (r) q.courant = r; else delete q.courant; calculer(m, ile); return ''; }
 /** La vieille usine devient des lofts, une salle de concert ou un musée (friches.js). */
-export function transformer(m, ile, c, id) { const r = Fri.convertir(ile, enC(ile, c), id); if (!r) { delete Env.etat(m).sol[c]; changer(m); calculer(m, ile); } return r; }
+export function transformer(m, ile, c, id) { const r = Fri.convertir(ile, enC(ile, c), id); if (!r) { delete Env.etat(m).sol[c]; if (ile.depart?.c === c) delete ile.depart; changer(m); calculer(m, ile); } return r; }
 /** Le quartier reste ouvert la nuit (ou referme) ; '' ou la raison du refus. */
 export function ouvrirNuit(m, ile, c) { const q = ile.quartiers.find(q => q.c === c), r = Nuit.refus(ile, q); if (r) return r; q.nuit = true; ile.tresor -= Nuit.NUIT.cout; calculer(m, ile); return ''; }
 export function fermerNuit(m, ile, c) { const q = ile.quartiers.find(q => q.c === c); if (!q?.nuit) return 'Déjà fermé la nuit'; delete q.nuit; calculer(m, ile); return ''; }
@@ -599,11 +600,11 @@ export function proposer(m, c) {
 }
 export function accepterProposition(m, id) {
   const p = m.propositions.find(x => x.id === id); if (!p) return 'Proposition expirée';
-  m.propositions = m.propositions.filter(x => x !== p); m.iles[p.auteur].refus = 0;
   const r = evaluer(m, m.iles[p.auteur], p), tr = transport(m, p.de, p.vers, p.res), paye = m.iles[p.paye ?? p.auteur];
-  if (!r.ok && !r.prix) return r.raison; // (le prix, l'IA s'y est engagée en proposant ; le reste — surplus, besoin, moyens, embargo, transport — doit encore tenir)
-  if (paye.tresor < tr.cout) return `Le câble coûte ${tr.cout} €`;
-  const k = signer(m, p, paye.id);
+  const retirer = () => { m.propositions = m.propositions.filter(x => x !== p); m.iles[p.auteur].refus = 0; };
+  if (!r.ok && !r.prix) { retirer(); return r.raison; } // (le prix, l'IA s'y est engagée en proposant ; le reste — surplus, besoin, moyens, embargo, transport — doit encore tenir)
+  if (paye.tresor < tr.cout) return `Le câble coûte ${tr.cout} €`; // (elle attend l'argent, jusqu'à son terme)
+  retirer(); const k = signer(m, p, paye.id);
   noter(m, `Contrat signé avec ${nom(m, p.auteur)} : ${k.qte} ${RES[k.res].icone} par mois à ${k.prix} €`, 'bon'); return '';
 }
 // ── Les trains ───────────────────────────────────────────────
@@ -635,8 +636,8 @@ export function voieTrain(m, ile, a, b) {
   return l;
 }
 export function ouvrirTrain(m, ile, a, b) {
-  const gare = (c) => ile.quartiers.find(q => q.c === c && q.type === 'gare');
-  if (a === b || !gare(a) || !gare(b)) return 'Il faut deux gares de votre île';
+  const gare = (c) => ile.quartiers.find(q => q.c === c && q.type === 'gare' && q.etat !== 'ruine' && q.etat !== 'friche');
+  if (a === b || !gare(a) || !gare(b)) return 'Il faut deux gares debout sur votre île';
   if (ile.trains.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return 'La ligne existe déjà';
   const cases = voieTrain(m, ile, a, b); if (!cases) return 'Pas de passage : la voie ne traverse ni les quartiers ni la mer';
   const cout = coutTrain(m, cases); if (ile.tresor < cout) return `Pas assez d’argent (${fmtE(cout)} €)`;
@@ -754,7 +755,7 @@ export function avancer(m) {
   catastrophes(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (éruption, raz-de-marée, grande crue, séisme, tornade)
   Sec.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (feux de forêt, puis les secours : secours.js)
   for (const ile of m.iles) {
-    ile.finances = {}; if (ile._fermiers) { ile.finances.fermiers = -ile._fermiers; delete ile._fermiers; }
+    ile.tributAvant = ile.finances?.tribut; if (!ile.tributAvant) delete ile.tributAvant; ile.finances = {}; if (ile._fermiers) { ile.finances.fermiers = -ile._fermiers; delete ile._fermiers; }
     if (m.vie) Viv.mois(m, ile, coupee(m, ile), (texte, genre) => noter(m, texte, genre, ile.id)); calculer(m, ile);
   }
   const env = Env.moisEnvironnement(m, () => alea(m)); // (environnement.js : stocks d'air et d'eau, sols, malades, CO₂, vent)
@@ -834,7 +835,7 @@ function impotsDe(m, ile, t = ile._t) {
   return Math.round((ile.pop * 0.03 * (m.vie ? Vie.revenus(t.vie) : 1) + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
 }
 function ventesDe(m, ile) {
-  let s = 0; for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) s += Math.round(ile.bilan[res].solde * Co.prix(m, res) * (port(ile) && !Epi.portsFermes(ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); return s; // le surplus vendu au marché libre
+  let s = 0; for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) s += Math.round(ile.bilan[res].solde * Co.prix(m, res) * (port(ile) && !coupee(m, ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); return s; // le surplus vendu au marché libre
 }
 function bonheurVise(m, ile, t = ile._t, r = ile.ratio) {
   const loisir = Math.min(15, t.loisir * 4000 / Math.max(ile.pop, 2000)), congestion = clamp((t.congestion - 1) * 40, 0, 25);
@@ -891,7 +892,7 @@ function moisIle(m, ile) {
     if (Tq.merveille) continue; // merveilles (son chantier : Mer.mois ; ni incendie, ni abandon)
     if (q.etat === 'chantier') { if (--q.mois <= 0) { q.etat = 'actif'; if (m.vie && Vie.vieillit(q)) q.age = 0; if (!q.apres) noter(m, `${Tq.nom} : travaux terminés`, 'info', ile.id); q.apres = null; } continue; }
     if (q.etat === 'ruine') continue;
-    if (q.etat === 'friche') { if (!q.partie && (!Tq.croit || !mauvais) && desservi && ++q.bon >= 2) { q.etat = 'actif'; q.bon = 0; q.malus = 0; } continue; }
+    if (q.etat === 'friche') { if (!q.partie && (!Tq.croit || (!mauvais && q.cadre >= -14)) && desservi && ++q.bon >= 2) { q.etat = 'actif'; q.bon = 0; q.malus = 0; } continue; }
     if (q.type !== 'centre' && (!desservi || (Tq.croit && (mauvais || q.cadre < -14)))) { // (un équipement ne s'arrête pas quand la ville va mal : il la ferait aller plus mal)
       if (++q.malus >= 3 && desservi && q.cadre >= -14 && !partent.has(q)) q.malus = 2; // (son tour viendra)
       if (q.malus >= 3) { q.etat = 'friche'; q.malus = 0; noter(m, `${Tq.nom} à l’abandon (${!desservi ? 'non desservi' : q.cadre < -14 ? 'voisinage invivable' : 'la ville va mal'})`, 'mal', ile.id); }
@@ -927,7 +928,7 @@ function caseDefense(m, ile, type) {
   const C = m.carte.cases, D = Mil.DEFENSES[type], centre = C[(D.cote && ile.quartiers.find(q => q.type === 'port') || ile.quartiers[0]).c];
   let best = null, score = Infinity;
   for (const c of m.carte.iles[ile.id].cases.map(i => C[i])) {
-    if (!c.sol || (D.cote && !c.cote) || !libre(m, c.i) || railEn(m, c.i) || (m.vie && Cen.refusLigne(m, ile, type, c.i)) || !c.v.some(n => occupation(m).get(n)?.ile === ile)) continue;
+    if (!c.sol || (D.cote && !c.cote) || !libre(m, c.i) || railEn(m, c.i) || ile.plan?.voie?.includes(c.i) || (m.vie && Cen.refusLigne(m, ile, type, c.i)) || !c.v.some(n => occupation(m).get(n)?.ile === ile)) continue;
     const s = Math.abs(dist(c, centre) - 3) + alea(m); if (s < score) { score = s; best = c.i; }
   }
   return best;

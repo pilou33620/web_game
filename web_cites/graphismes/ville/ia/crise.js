@@ -62,9 +62,9 @@ function contratCourt(m, ile, res) {
 }
 /** La case de police-pompiers qui couvre le plus de quartiers encore peu protégés (collée à la ville). */
 function caseSecurite(m, ile) {
-  const C = m.carte.cases, occ = occupation(m), serv = desservis(m, ile); let best = null, score = 0;
+  const C = m.carte.cases, occ = occupation(m), serv = desservis(m, ile), voie = ile.plan?.voie || []; let best = null, score = 0;
   for (const c of m.carte.iles[ile.id].cases.map(i => C[i])) {
-    if (!c.sol || occ.has(c.i) || !c.v.some(n => serv.has(n))) continue;
+    if (!c.sol || occ.has(c.i) || voie.includes(c.i) || !c.v.some(n => serv.has(n))) continue;
     const s = ile.quartiers.reduce((x, q) => { const d = dist(c, C[q.c]); return x + (d <= 3 && q.type !== 'centre' ? (d <= 1 ? 1 : 1 - (d - 1) / 3) * ((q.recu?.securite || 0) < 1 ? 1 : 0.2) : 0); }, 0);
     if (s > score) { score = s; best = c.i; }
   }

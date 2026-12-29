@@ -20,7 +20,7 @@ export function refusRue(ile, c, nuit = false) { return !ile.routes.includes(c) 
 export function refaire(ile, c, nuit = false) { const r = refusRue(ile, c, nuit); if (r) return r; ile.tresor -= coutRue(ile, c, nuit); (ile.chantiers ??= {})[c] = nuit ? VOIRIE.nuit : VOIRIE.jour; if (nuit) (ile.veilles ??= []).push(c); else if (ile.veilles) ile.veilles = ile.veilles.filter(x => x !== c); return ''; }
 export function regler(ile, v) { if (!EQUIPES[v]) return 'Inconnu'; if (v === 'jour') delete ile.voirie; else ile.voirie = v; return ''; }
 /** La capacité de transport perdue ce mois-ci. */
-export const perdu = (ile) => ile.routes.reduce((s, c) => s + (enTravaux(ile, c) ? 1 : usee(ile, c) ? 0.5 : 0), 0) * ROUTE.transport;
+export const perdu = (ile) => ile.routes.reduce((s, c) => s + (ile.pietonnes?.includes(c) ? 0 : enTravaux(ile, c) ? 1 : usee(ile, c) ? 0.5 : 0), 0) * ROUTE.transport;
 /** Ce que les voisins d'une rue en travaux subissent : le bruit la nuit pour les logements ; des clients en moins pour les boutiques (q._travaux, lu par ajuster). */
 export function relier(m, ile) { const K = m.carte.cases; for (const q of ile.quartiers) q._travaux = ile.chantiers ? K[q.c].v.filter(c => enTravaux(ile, c)).length : 0; }
 export const bruitTravaux = (m, ile, q) => (q._travaux && TYPES[q.type].genre === 'habitat' && m.carte.cases[q.c].v.some(c => enTravaux(ile, c) && ile.veilles?.includes(c)) ? VOIRIE.bruit : 0);

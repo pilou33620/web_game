@@ -26,7 +26,7 @@ export function regler(ile, q, n) {
 }
 /** Un mois : les bancs se refont, moins ce qu'on pêche ; la nouvelle, une fois par passage. */
 export function mois(ile, noter) {
-  const nb = bateaux(ile), p = pression(ile, nb); if (!p && ile.poisson == null) return; ile.poisson = r3(suivant(poisson(ile), p));
+  const nb = ile.tempete ? 0 : bateaux(ile), p = pression(ile, nb); if (!p && ile.poisson == null) return; ile.poisson = r3(suivant(poisson(ile), p));
   if (!ile.filets && ile.poisson < PECHE.vide) { ile.filets = true; noter(`🎣 Les filets remontent presque vides : trop de bateaux (${nb}) pour ce qu’il reste de poissons`, 'mal'); }
   else if (ile.filets && ile.poisson > PECHE.plein) { delete ile.filets; noter('🐟 Les bancs de poissons sont revenus autour de l’île', 'bon'); }
   if (!p && ile.poisson >= 0.98) delete ile.poisson;

@@ -228,14 +228,14 @@ export function evenements(m, A, N) {
   m.meteo = tirer(A, METEO[saison(s)]);
   // les tempêtes et les crues annoncées arrivent (l'éruption annoncée : catastrophes.js)
   for (const a of m.alertes.filter(a => a.mois <= m.mois && a.type !== 'eruption' && a.type !== 'canicule')) {
-    m.meteo = a.type === 'tempete' ? 'tempete' : 'pluie';
+    if (a.type === 'tempete') m.meteo = 'tempete'; else if (m.meteo !== 'tempete') m.meteo = 'pluie';
     for (const id of a.iles) {
       const ile = m.iles[id];
       if (a.type === 'tempete') {
         if (protegeTempete(ile) && A() < 0.6) { Tem.manquer(ile); N('Tempête : les garde-côtes ont mis la côte à l’abri', 'bon', id); continue; }
         if (phareProtege(m, ile)) { Tem.manquer(ile); N('Tempête : le grand phare a guidé les bateaux, la côte est épargnée', 'bon', id); continue; } // merveilles
         const cands = ile.quartiers.filter(q => q.etat === 'actif' && q.type !== 'centre' && C[q.c].cote).flatMap(q => (q.type === 'port' || q.type === 'tourisme' ? [q, q, q] : [q]));
-        for (let k = 0; k < (D.force > 1.2 ? 2 : 1) && cands.length; k++) { const q = tirer(A, cands); if (Tem.abrite(ile, q)) N(`⛵ Les bateaux étaient rentrés : ${TYPES[q.type].nom} épargné`, 'bon', id); else endommager(m, A, N, ile, q, 'tempete'); }
+        for (let k = 0; k < (D.force > 1.2 ? 2 : 1) && cands.length; k++) { const L = cands.filter(q => q.etat === 'actif'); if (!L.length) break; const q = tirer(A, L); if (Tem.abrite(ile, q)) N(`⛵ Les bateaux étaient rentrés : ${TYPES[q.type].nom} épargné`, 'bon', id); else endommager(m, A, N, ile, q, 'tempete'); }
         if (!cands.length) N('La tempête passe sans dégâts', 'info', id); if (m.vie) Tem.frapper(m, ile, N);
       } else { // (la grande crue, a.forte : catastrophes.js l'annonce ; plus de quartiers noyés, plus gravement, et la nature n'y suffit plus)
         let n = 0; const bus = new Map(), F = a.forte, nom = F ? 'Grande crue' : 'Crue', retenue = ile.quartiers.some(q => q.type === 'barrage' && q.etat === 'actif') ? 0.5 : 1; // (le barrage retient la moitié de la crue)

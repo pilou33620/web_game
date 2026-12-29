@@ -18,7 +18,7 @@ export function ajuster(v, q) {
 }
 /** '' si l'usine peut devenir id, sinon la raison. */
 export function refus(ile, q, id) {
-  if (!USINES[id]) return 'Inconnu'; if (!vieilleUsine(q)) return 'Seulement une usine à l’abandon ou de plus de 25 ans'; if (!ile._t.serv.has(q.c)) return 'Reliez-la d’abord par une route';
+  if (!USINES[id]) return 'Inconnu'; if (!vieilleUsine(q)) return 'Seulement une usine à l’abandon ou de plus de 25 ans'; if (q.occupe) return 'Occupé par l’ennemi'; if (!ile._t.serv.has(q.c)) return 'Reliez-la d’abord par une route';
   return ile.tresor < USINES[id].cout ? 'Pas assez d’argent' : '';
 }
 /** Lance les travaux (le sol : à l'appelant). */

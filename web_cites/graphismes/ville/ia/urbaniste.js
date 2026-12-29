@@ -109,6 +109,7 @@ export function notesCases(m, ile, type) {
     const c = C[i];
     if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || (type === 'mine' && !gisementEn(m, i)) || railEn(m, i) || Env.raisonSol(m, type, i) || (!T.fleuve && eviter?.(m, ile, i))) continue; // (crue, tempête, volcan annoncés ; zones à risque d'un prudent)
     if (front.length === 1 && !c.v.some(libre) && cases.some(j => j !== i && libre(j))) continue; // (jamais la case qui enferme la ville)
+    if (T.croit && cadre(m, ile, i, type) < INVIVABLE) continue; // (on n'y bâtirait que pour raser trois mois plus tard)
     const ligne = T.centrale ? longueurLigne(m, ile, i) : 0; if (ligne === Infinity) continue; // (aucun passage pour ses pylônes)
     const d = dist(c, centre);
     let s = -0.3 * ligne + clamp(cadre(m, ile, i, type) / 8, -1, 1) // voisinage

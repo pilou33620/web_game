@@ -40,7 +40,7 @@ const puces = (L) => `<div class="puces">${L.slice(0, 8).map(q => `<button data-
 /** Onglet Besoins : qui est dans le noir, et qui le sera ensuite. */
 export function courant() {
   if (!m.vie) return ''; const L = S.ordreCoupures(j), noirs = L.filter(q => q.eteint), suite = L.filter(q => !q.eteint).slice(0, 3); if (!noirs.length) return '';
-  return `<h3>🔌 Coupures de courant</h3><div class="carte alerte" id="coupures"><b>${noirs.length} quartier${noirs.length > 1 ? 's' : ''} dans le noir</b> <small>pour que le reste de la ville tienne</small>${puces(noirs)}${suite.length ? `<small>Ensuite : ${suite.map(q => esc(nomQuartier(q.c))).join(', ')}.</small><br>` : ''}<small>Touchez un quartier pour choisir s’il est coupé en premier ou en dernier. Le vrai remède : une zone énergétique de plus.</small></div>`;
+  return `<h3>🔌 Coupures de courant</h3><div class="carte alerte" id="coupures"><b>${noirs.length} quartier${noirs.length > 1 ? 's' : ''} dans le noir</b> <small>pour que le reste de la ville tienne</small>${puces(noirs)}${suite.length ? `<small>Ensuite : ${suite.map(q => esc(nomQuartier(q.c))).join(', ')}.</small><br>` : ''}<small>Touchez un quartier pour choisir s’il est coupé en premier ou en dernier. Le vrai remède : une centrale ou un quartier électrique de plus.</small></div>`;
 }
 /** Onglet Archipel : ce que la mer a pris, et ce qu'elle prendra. */
 export function mer() {

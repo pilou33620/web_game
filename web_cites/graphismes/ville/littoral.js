@@ -35,7 +35,7 @@ export function refusDigue(m, ile, q) {
 export function endiguer(m, ile, q) { const r = refusDigue(m, ile, q); if (r) return r; ile.tresor -= LITTORAL.digue; q.digue = true; for (const x of ile.quartiers) if (x.inonde && protegeDigue(m, ile, x.c)) delete x.inonde; return ''; }
 /** Le quartier est rendu à la mer : un marais, que plus rien ne menace. Ses habitants le pleurent un an. */
 export function laisser(m, ile, q) {
-  if (!q?.inonde) return 'Seulement un quartier que la mer a gagné'; if (q.type === 'centre') return 'On n’abandonne pas le centre-ville';
+  if (!q?.inonde) return 'Seulement un quartier que la mer a gagné'; if (q.type === 'centre') return 'On n’abandonne pas le centre-ville'; if (q.occupe) return 'Occupé par l’ennemi';
   const c = q.c; for (const k in q) delete q[k]; Object.assign(q, { type: 'marais', c, niveau: 1, etat: 'actif', specs: [], bon: 0, malus: 0 });
   ile.trains = ile.trains.filter(l => l.a !== c && l.b !== c); (ile.humeurs ??= []).push({ c, x: LITTORAL.tristesse, fin: m.mois + LITTORAL.deuil }); return '';
 }
@@ -52,7 +52,7 @@ const liste = (L) => { const n = L.map(q => TYPES[q.type].nom); return n.length 
 export function mois(m, ile, noter) {
   const deg = degres(m), noyes = [], secs = [];
   for (const q of ile.quartiers) {
-    if (TYPES[q.type].sauvage) { q.etat = 'actif'; delete q.degats; continue; } // (la nature se remet seule d'une catastrophe)
+    if (TYPES[q.type].sauvage) { q.etat = 'actif'; delete q.degats; delete q.inonde; continue; } // (la nature se remet seule d'une catastrophe)
     if (deg < LITTORAL.debut - 0.2 && !q.inonde) continue; const s = seuilMer(m, q.c); if (s === Infinity) continue;
     if (deg >= s - (q.inonde ? 0.2 : 0) && expose(m, ile, q)) { if (!q.inonde) noyes.push(q); q.inonde = (q.inonde || 0) + 1; } else if (q.inonde) { delete q.inonde; secs.push(q); } // (0,2 °C de marge : pas de va-et-vient)
   }

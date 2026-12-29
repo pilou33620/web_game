@@ -75,9 +75,9 @@ export function ajuster(v, q, ile) {
 // ── Le mois ──────────────────────────────────────────────────
 function appliquer(m, ile, id, r, c, rebond) {
   const R = CHOIX[id].reponses[r], E = (rebond ? R.rebond.effet : R.effet) || {};
-  ile.tresor += E.argent || 0; if (E.pop) ile.pop += E.pop; if (E.evt) { ile.evts[E.evt] = E.mois; if (E.evt === 'greve') m.evenements.push({ type: 'greve', ile: ile.id }); }
+  ile.tresor += E.argent || 0; if (E.pop) ile.pop += E.pop; if (E.evt) { ile.evts[E.evt] = E.mois + 1; /* (le mois en cours est déjà compté) */ if (E.evt === 'greve') m.evenements.push({ type: 'greve', ile: ile.id }); }
   if (E.relations) for (const i of m.iles) if (i !== ile) modRel(m, ile.id, i.id, E.relations);
-  if (E.duree) (ile.suites ??= []).push({ id, r, c, fin: m.mois + E.duree, ...(rebond && { rebond: true }) });
+  if (E.duree) (ile.suites ??= []).push({ id, r, c, fin: m.mois + E.duree, t: quartier(ile, c)?.type, ...(rebond && { rebond: true }) });
 }
 /** Répond à la carte ouverte par la réponse r. '' ou la raison. */
 export function choisir(m, ile, r) {
@@ -86,7 +86,7 @@ export function choisir(m, ile, r) {
 }
 export function mois(m, ile) {
   const A = () => alea(m.aleaChoix ??= { alea: m.alea }), moi = ile.id === m.joueur, dire = (t, g) => noter(m, t, g, ile.id);
-  if (ile.suites) { ile.suites = ile.suites.filter(s => s.fin > m.mois && quartier(ile, s.c)); if (!ile.suites.length) delete ile.suites; }
+  if (ile.suites) { ile.suites = ile.suites.filter(s => { const q = quartier(ile, s.c); return s.fin > m.mois && q && !q.partie && (!s.t || q.type === s.t); }); /* (le quartier a changé : la suite s'arrête) */ if (!ile.suites.length) delete ile.suites; }
   const F = mensuel(ile); ile.finances.choix = F; ile.tresor += F;
   for (const b of (ile.rebonds || []).filter(b => b.mois <= m.mois)) {
     const R = CHOIX[b.id].reponses[b.r].rebond; if (!quartier(ile, b.c)) continue;
