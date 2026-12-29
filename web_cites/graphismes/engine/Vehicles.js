@@ -318,11 +318,11 @@ export class Vehicles {
   /** La case où va la voiture c après c.c (le bus : sa ligne ; les autres : plutôt vers les routes chargées, sans faire demi-tour si elle peut). */
   suivante(c, charge) {
     if (c.ligne) { const i = c.ligne.indexOf(c.c); if (i >= 0) { const k = i + c.dir; if (!c.ligne[k]) c.dir = -c.dir; return c.ligne[i + c.dir] || c.c; } }
-    if (c.p && c.c.building && this.e.modeles?.impasse?.(c.c.building)) return c.p; // (une petite place au bout de l'accès : demi-tour)
-    const nbs = c.c.n.filter(x => x && this.passe(c.c, x)), fwd = nbs.filter(x => x !== c.p), L = fwd.length ? fwd : nbs; let r = Math.random() * L.reduce((s, x) => s + 0.25 + charge(x), 0); return L.find(x => (r -= 0.25 + charge(x)) < 0) || L[0] || c.p || c.c;
+    const M = this.e.modeles, clos = c.p && c.c.building && M?.impasse?.(c.c.building), ouvre = (x) => !clos || M.place(c.c, x)?.[0] === 0; if (!ouvre(c.p)) return c.p; // (d'un côté à l'autre par la rue qui fait le tour du milieu ; un accès qui n'y mène pas : demi-tour)
+    const nbs = c.c.n.filter(x => x && this.passe(c.c, x) && ouvre(x)), fwd = nbs.filter(x => x !== c.p), L = fwd.length ? fwd : nbs; let r = Math.random() * L.reduce((s, x) => s + 0.25 + charge(x), 0); return L.find(x => (r -= 0.25 + charge(x)) < 0) || L[0] || c.p || c.c;
   }
   /** Une voiture va-t-elle de a à b en style 'avenues' ? (pas de rue vers un quartier par le lit de son fleuve, ni de voiture sur les sentiers d'une réserve naturelle ou dans une rue piétonne, sauf les secours) */
-  passe(a, b, secours = false) { if (!secours && (a.pieton || b.pieton)) return false; const T = this.e.roads.traces, M = this.e.modeles; if (M?.impasse && a.building && b.building && M.impasse(a.building) && M.impasse(b.building)) return false; if (b.building && CATALOG[b.building.type]?.quartier === 'reserve') return false; const ok = (r, v) => !r.road || !!T.get(r)?.att.has(r.n.indexOf(v)); return voie(a, b) && ok(a, b) && ok(b, a); }
+  passe(a, b, secours = false) { if (!secours && (a.pieton || b.pieton)) return false; const T = this.e.roads.traces, M = this.e.modeles; if (M?.impasse && a.building && b.building && M.impasse(a.building) && M.impasse(b.building) && !(M.place(a, b) && M.place(b, a))) return false; /* (deux quartiers sans rue tracée entre eux) */ if (b.building && CATALOG[b.building.type]?.quartier === 'reserve') return false; const ok = (r, v) => !r.road || !!T.get(r)?.att.has(r.n.indexOf(v)); return voie(a, b) && ok(a, b) && ok(b, a); }
   /** Le chemin dans la case c, de a (null : du milieu) à b : { P : [x, z, y]…, s, L }. */
   chemin(c, a, b, bus = false) {
     const T = c.road && b !== c && trajet(this.e.roads, c, a, b); if (T) return T;
