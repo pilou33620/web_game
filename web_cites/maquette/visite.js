@@ -106,7 +106,7 @@ let decor0; const decor = (id) => { decor0 ??= j.quartiers.filter(q => q.type ==
 const pas = () => quartier('spatioport'), decollage = (rate) => { ranger(); vue = rate ? 'rate' : 'reussi'; voir(pas().c, 7, 0.4); e.ville.evenement('lancement', cell(pas().c), { rate }); };
 
 // ── La chaleur, le volcan, les touristes, les robots, les batteries, les rats, la mine sous la mer
-const chaud = () => S.etouffants(j)[0] ?? quartier('residentiel'), clermont = () => m.iles.find(i => i.quartiers.some(q => q.type === 'geothermie')), geo = () => clermont().quartiers.find(q => q.type === 'geothermie');
+const chaud = () => S.etouffants(j)[0] ?? quartier('residentiel'), clermont = () => m.iles.find(i => carte.iles[i.id].volcans.length), geo = () => clermont().quartiers.find(q => q.type === 'geothermie' && q._pied);
 let four; const canicule = (blanc) => { four ??= chaud().c; scene(() => { m.mois += (6 - m.mois % 12 + 12) % 12; j.evts = { canicule: 2 }; if (blanc) for (const q of j.quartiers) if (['residentiel', 'commerce', 'centre'].includes(q.type)) q.blanc = true; }); vue = blanc ? 'blanc' : 'chaud'; if (window.cites.calque) basculerCalque(''); voir(four, 5, 0.85); };
 const carteChaleur = () => { if (window.cites.calque !== 'chaleur') basculerCalque('chaleur'); voir(j.quartiers[0].c, 24, 0.85); };
 const eruption = () => { voir(geo().c, 9, 0.6); e.catastrophes.eruption(cell(carte.iles[clermont().id].volcans[0])); };
@@ -156,7 +156,7 @@ const CHAPITRES = [
     () => [['La course', () => course(false), vue === 'course'], ['Tu as trouvé !', () => course(true), vue === 'trouve']]],
   ['🌡️ Chaleur', 'Pendant une canicule, on étouffe dans les quartiers serrés et sans arbres. Des toits peints en blanc ou un parc à côté les rafraîchissent.', () => { basculer('sans-cote', true); canicule(false); },
     () => [['Toits d’avant', () => canicule(false), vue === 'chaud'], ['⬜ Toits blancs', () => canicule(true), vue === 'blanc'], ['🗺️ Carte de la chaleur', carteChaleur], ['Que faire ici ?', () => fiche(four, '#chaleur')]]],
-  ['🌋 Volcan', 'Au pied du volcan, à Clermont-Ferrand, la chaleur de la terre donne de l’électricité propre et presque gratuite. Mais la prochaine éruption peut tout détruire.', () => { basculer('sans-cote', true); voir(geo().c, 4.5, 0.7); },
+  ['🌋 Volcan', 'Au pied du volcan, à Clermont-Ferrand, une centrale géothermique donne deux fois plus de courant qu’ailleurs. Mais la prochaine éruption peut tout détruire.', () => { basculer('sans-cote', true); voir(geo().c, 4.5, 0.7); },
     () => [['La centrale', () => voir(geo().c, 4.5, 0.7)], ['🌋 L’éruption', eruption]]],
   ['🧳 Touristes', 'Trop de visiteurs : les loyers montent et les habitants râlent. Limite les locations de vacances, ou fais payer une taxe de séjour.', () => { voir(quartier('tourisme').c, 6, 0.7); foule(); },
     () => [['Trop de touristes', () => foule(), vue === 'foule'], ['🔑 Limiter les locations', () => foule('locations_limitees'), vue === 'locations_limitees'], ['🧳 Taxe de séjour', () => foule('taxe_sejour'), vue === 'taxe_sejour']]],

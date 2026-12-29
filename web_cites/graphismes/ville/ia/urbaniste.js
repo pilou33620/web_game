@@ -2,7 +2,9 @@
 // Note d'une case = voisinage + compacité + accès + goût − gêne − risque + hasard, plus le plan de ville et les particularités du dirigeant.
 import { TYPES, VOISINAGE, SENSIBILITE } from '../donnees.js';
 import * as Env from '../environnement.js';
-import { alea, occupation, dist, EDUC, voisinageEn, railEn, clamp } from '../simulation.js';
+import { alea, occupation, dist, EDUC, voisinageEn, railEn, clamp, peutConstruire } from '../simulation.js';
+import { COURANT, coutLigne } from '../centrales.js';
+import { VOLCAN } from '../volcan.js';
 import { dirigeantDe, genes } from './dirigeants.js';
 import * as Crise from './crise.js';
 import { gisementEn } from '../gisements.js';
@@ -90,6 +92,7 @@ const cadre = (m, ile, c, type) => Object.entries(SENSIBILITE[TYPES[type].genre]
 
 /** Les cases possibles pour ce type, notées (plus haut = mieux), triées : [{ c, note }]. Ne modifie que le hasard (alea). */
 export function notesCases(m, ile, type) {
+  if (TYPES[type].mer) return notesMer(m, ile, type);
   const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c], cle = cleDe(m, ile), G = genes(m, ile), gout = GOUT[cle] || GOUT.batisseuse;
   const libre = (i) => C[i].ile === ile.id && C[i].sol && !occ.has(i);
   const ville = (i) => { const o = occ.get(i); return o?.ile === ile && !o.defense; };
@@ -113,6 +116,7 @@ export function notesCases(m, ile, type) {
       + (gout.terrain(c) ? 0.3 : 0) + (cle === 'pionnier' ? 0.3 * Math.min(1, d / 6) : 0) // goût (le Pionnier : vers les bords)
       - (gene ? 0.4 * pres(habitat, c, 2) * (cle === 'batisseuse' && T.genre === 'industrie' ? 2 : 1) : 0) - (sensible ? 0.4 * pres(pollueurs, c, 2) : 0) // gêne
       - G.prudence * ((c.bordFleuve ? 0.5 : 0) + (volcan.some(v => dist(v, c) <= 3) ? 1 : 0) + (c.cote && !T.cote ? 0.3 : 0)) // risque (crue, coulée, raz-de-marée)
+      + (type === 'geothermie' && volcan.some(v => dist(v, c) <= VOLCAN.pied) ? 2 : 0) // (là où la terre est la plus chaude)
       - (m.vie && type !== 'mine' && gisementEn(m, i) ? 0.6 : 0) // (le sous-sol servira à une mine)
       + (alea(m) * 2 - 1) * 0.1; // hasard
     // le plan de ville
@@ -129,6 +133,11 @@ export function notesCases(m, ile, type) {
     out.push({ c: i, note: s });
   }
   return out.sort((a, b) => b.note - a.note);
+}
+/** En mer, au large de l'île : près du quartier électrique (moins de pylônes), loin des pêcheurs. */
+function notesMer(m, ile, type) {
+  const C = m.carte.cases, L = new Set(m.carte.iles[ile.id].cases.filter(i => C[i].cote).flatMap(i => C[i].v).flatMap(i => [i, ...C[i].v]).filter(i => C[i].mer)), ports = ile.quartiers.filter(q => q.type === 'port');
+  return [...L].filter(i => i !== Mer.reservee(m, ile) && !peutConstruire(m, { ...ile, tresor: Infinity }, type, i)).map(i => ({ c: i, note: 1 - coutLigne(m, ile, i) / COURANT.pylone / 4 - (ports.some(q => dist(C[q.c], C[i]) <= COURANT.poissons) ? 1 : 0) })).sort((a, b) => b.note - a.note || a.c - b.c);
 }
 /** La meilleure case pour un quartier de l'IA (ou null). */
 export const caseIA = (m, ile, type) => notesCases(m, ile, type)[0]?.c ?? null;

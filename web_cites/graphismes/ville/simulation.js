@@ -376,7 +376,7 @@ export function peutConstruire(m, ile, type, c) {
   const attend = St.verrou(ile, type); if (attend) return attend;
   if (T.militaire && !m.militaire) return 'Mode militaire désactivé'; // militaire
   if (T.mer ? !Cen.auLarge(m, ile, c) : !C || C.ile !== ile.id) return T.mer ? 'En mer, à 2 cases de la côte au plus' : 'Hors de votre île';
-  if (T.centrale) { const r = Cen.refusCentrale(m, ile, type, c); if (r) return r; } if (type === 'mine') { const r = Gis.refusMine(m, ile, c); if (r) return r; }
+  if (T.centrale) { const r = Cen.refusCentrale(m, ile); if (r) return r; } if (type === 'mine') { const r = Gis.refusMine(m, ile, c); if (r) return r; }
   if (T.merveille) { const r = Mer.refus(m, ile, type); if (r) return r; } // merveilles
   if (T.enjambe) { if (!C.enjambe) return C.fleuve ? 'Le fleuve tourne trop, ou une rive manque' : 'Doit enjamber un fleuve : posez-la sur la rivière'; } else // merveilles
   if (!C.sol && !T.mer) return C.fleuve ? 'Sur le fleuve' : 'Terrain trop accidenté';

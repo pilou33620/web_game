@@ -65,7 +65,7 @@ export function besoins(m, ile) {
 }
 // le besoin auquel répond chaque type, et sa part
 const REPOND = {
-  energie: ['elec', 1], solaire: ['elec', 1], eolien: ['elec', 1], thermique: ['elec', 1], nucleaire: ['elec', 1], fusion: ['elec', 1], mine: ['emplois', 0.9], aqueduc: ['eau', 0.8], dessalement: ['eau', 0.5], dechets: ['dechets', 1], agricole: ['alimentation', 0.6], epuration: ['egouts', 1],
+  energie: ['elec', 1], solaire: ['elec', 1], eolien: ['elec', 1], thermique: ['elec', 1], nucleaire: ['elec', 1], fusion: ['elec', 1], geothermie: ['elec', 1], vagues: ['elec', 1], mine: ['emplois', 0.9], aqueduc: ['eau', 0.8], dessalement: ['eau', 0.5], dechets: ['dechets', 1], agricole: ['alimentation', 0.6], epuration: ['egouts', 1],
   residentiel: ['logement', 1], commerce: ['emplois', 1], industrie: ['emplois', 0.8], hopital: ['sante', 1], securite: ['securite', 1], campus: ['education', 1],
   barrage: ['elec', 0.9], canal: ['transport', 0.6], aerodrome: ['transport', 0.7], transports: ['transport', 0.8], parc: ['bonheur', 0.5], reserve: ['bonheur', 0.5], culte: ['bonheur', 0.4], theatre: ['bonheur', 0.4], divertissement: ['bonheur', 0.3],
 };

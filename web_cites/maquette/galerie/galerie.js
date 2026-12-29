@@ -48,7 +48,7 @@ export const GALERIE = [
     { id: 'solaire', nom: 'Champ solaire', dit: 'Des rangées de panneaux, et au niveau 3 une tour où convergent les miroirs.', choix: N3, faire: seul('solaire') },
     { id: 'eolien', nom: 'Parc d’éoliennes', dit: 'De plus en plus hautes, elles tournent avec le vent du mois.', choix: N3, faire: (n) => [seul('eolien')(n)[0], 3.6, 0.3] },
     { id: 'thermique', nom: 'Centrale thermique', dit: 'Un tas de charbon, un convoyeur, de hautes cheminées : beaucoup de courant, beaucoup de fumée.', choix: N3, faire: (n) => [seul('thermique')(n)[0], 3.3, 0.35] },
-    { id: 'geothermie', nom: 'Centrale géothermique', dit: 'La chaleur du volcan monte par des puits et ressort en vapeur blanche.', choix: N3, faire: seul('geothermie') },
+    { id: 'geothermie', nom: 'Centrale géothermique', dit: 'La chaleur de la terre monte par des puits et ressort en vapeur blanche.', choix: N3, faire: seul('geothermie') },
     { id: 'nucleaire', nom: 'Centrale nucléaire', dit: 'Les dômes des réacteurs et les tours de refroidissement.', choix: N3, faire: (n) => [seul('nucleaire')(n)[0], 3.5, 0.35] },
     { id: 'fusion', nom: 'Centrale à fusion', dit: 'Sous la verrière, un anneau où brille l’énergie des étoiles.', choix: N3, faire: seul('fusion') },
     { id: 'vagues', nom: 'Machines à vagues', dit: 'Des serpents d’acier, des bouées et des volets que la houle fait bouger. Par mer calme, tout s’arrête.', choix: [['1', 'Niveau 1'], ['2', 'Niveau 2'], ['3', 'Niveau 3'], ['calme', 'Mer calme']], faire: (n) => { const c = large(0); e.houlomoteur.set([[c.i, +n || 3, 'actif', n === 'calme' ? 0.05 : 1.2]]); return [c, 2.4, 0.3]; } },

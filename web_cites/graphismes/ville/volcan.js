@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  Vivre avec le volcan : à VOLCAN.pied cases du cratère, une zone énergétique peut devenir une centrale géothermique (spécialité), propre et peu chère, mais sur le chemin de la
+//  Vivre avec le volcan : à VOLCAN.pied cases du cratère, une centrale géothermique (centrales.js) donne deux fois plus de courant qu'ailleurs, mais elle est sur le chemin de la
 //  prochaine coulée (catastrophes.js). Après une éruption, les cendres rendent la terre plus riche pendant cinq ans (option « vie » ; ile.cendres : le mois où cela s'arrête).
 // ─────────────────────────────────────────────────────────────
 import { volcanDe } from './catastrophes.js';
