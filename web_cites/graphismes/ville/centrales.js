@@ -56,5 +56,5 @@ export function lignesElec(m, ile) { const L = ile.quartiers.filter(poste); retu
 /** Ce qu'il faut bâtir quand le courant manque : un quartier électrique si les places manquent, sinon la centrale qui donne le plus pour son prix. ouvert(type) : l'île peut-elle la bâtir ? propre : sans fumée. */
 export function choixElec(ile, ouvert, propre = false) {
   const { places = 0, brut = 0 } = ile._courant || {}; if (!places || brut > places * 0.75) return 'energie';
-  const note = (t) => C[t].elec / C[t].cout * (t === 'thermique' ? (propre ? 0.2 : 0.75) : t === 'nucleaire' && propre ? 0.8 : 1); return Object.keys(C).filter(t => !C[t].mer && t !== 'geothermie' && ouvert(t) && (C[t].elec < 100 || ile._t.conso.elec > 250)).sort((a, b) => note(b) - note(a))[0] || 'energie'; // (l'IA laisse au joueur les vagues et le volcan)
+  const note = (t) => C[t].elec / C[t].cout * (ile._meteo?.[C[t].meteo] ?? 1) * (t === 'thermique' ? (propre ? 0.2 : 0.75) : t === 'nucleaire' && propre ? 0.8 : 1); return Object.keys(C).filter(t => !C[t].mer && t !== 'geothermie' && ouvert(t) && (C[t].elec < 100 || ile._t.conso.elec > 250)).sort((a, b) => note(b) - note(a))[0] || 'energie'; // (le temps du mois compte : l'hiver, le vent passe devant le soleil ; l'IA laisse au joueur les vagues et le volcan)
 }
