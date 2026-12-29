@@ -26,10 +26,12 @@ export function montrerSousSol(e) {
 const couleurs = Object.fromEntries(Object.entries(M).map(([id, X]) => [id, new THREE.Color(X.couleur)]));
 /** Le calque « Sous-sol » : la couleur de chaque matière, blanc ailleurs. */
 export const peindreSousSol = (c, col) => { const id = S.gisementEn(m, c); return id ? col.copy(couleurs[id]) : col.setRGB(1, 1, 1); };
+/** Ce que dit une case vide gardée par une ligne électrique ('' sinon). */
+export const sousLigne = (c) => { const k = S.couloirElec(j).get(c); return k === 'poste' ? '⚡ Un poste électrique : seule une route peut passer' : k ? '🗼 Sous une ligne électrique : des champs ou une route' : ''; };
 /** Survol d'un outil : ce que donnerait la mine, ce que coûterait la ligne. */
 export function bulleSousSol(type, c) {
   if (type === 'mine') { const id = S.gisementEn(m, c); return id ? `<br>${M[id].icone} <b>${M[id].nom}</b> : ${dit(M[id].rend)} par mois, vendu ${dit(S.prixMetal(m, id))} € l’unité` : ''; }
-  if (!TYPES[type].centrale) return ''; const l = S.coutLigne(m, j, c); return `<br>${l ? `🗼 Pylônes jusqu’au quartier électrique : <b>+${fmt(l)} €</b>` : '🔌 Collée au quartier électrique : pas de pylônes'}`;
+  if (!TYPES[type].centrale) return ''; const l = S.coutLigne(m, j, c); return `<br>${l ? `🗼 ${l / S.COURANT.pylone} case${s(l / S.COURANT.pylone)} de pylônes jusqu’au quartier électrique : <b>+${fmt(l)} €</b><br><small>Dessous : seulement des champs et des rues</small>` : '🔌 Collée au quartier électrique : pas de pylônes'}`;
 }
 
 // ── La fiche ──
@@ -46,8 +48,8 @@ function ficheMine(q) {
 }
 /** Une centrale : comment elle est reliée, ce qu'elle brûle ou ce qui la fait tourner. */
 function ficheCentrale(q) {
-  const P = S.posteProche(m, j, q.c), d = P ? P.d - 1 : 0, C = S.CENTRALES[q.type], K = j._courant, L = [];
-  L.push(!P ? '<span class="mal">🔌 Plus de quartier électrique : son courant est perdu</span>' : d ? `🗼 Reliée par des pylônes à ${d} case${s(d)} du quartier électrique : <span class="mal">−${pct(Math.min(0.5, d * S.COURANT.perte))}</span> en route` : '🔌 Collée au quartier électrique : rien ne se perd');
+  const P = S.posteProche(m, j, q.c), d = q.ligne?.length || 0, C = S.CENTRALES[q.type], K = j._courant, L = [];
+  L.push(!P ? '<span class="mal">🔌 Plus de quartier électrique : son courant est perdu</span>' : d ? `🗼 Reliée au quartier électrique par ${d} case${s(d)} de pylônes : <span class="mal">−${pct(Math.min(0.5, d * S.COURANT.perte))}</span> en route. Dessous, seulement des champs et des rues : pour libérer ces cases, démolissez cette centrale` : '🔌 Collée au quartier électrique : rien ne se perd');
   if (K?.perdu > 0) L.push(`<span class="mal">⚠️ Les quartiers électriques sont pleins : ${fmt(K.perdu)} ⚡ perdus.</span> Améliorez-en un.`);
   if (q.type === 'thermique' || q.type === 'nucleaire') { const ids = q.type === 'nucleaire' ? ['uranium'] : ['charbon', 'petrole'], st = ids.reduce((t, id) => t + S.stockMine(j, id), 0); L.push(st ? `${ids.map(id => M[id].icone).join('')} <span class="bon">Elle brûle ce que vos mines gardent (${dit(st)} en stock)</span>` : `${M[ids[0]].icone} <span class="mal">Son combustible est acheté au continent, un quart plus cher</span> : gardez du ${q.type === 'nucleaire' ? 'minerai d’uranium' : 'charbon ou du pétrole'} de vos mines`); }
   if (q.type === 'geothermie') L.push(q._pied ? '🌋 <span class="bon">Au pied du volcan : deux fois plus de courant</span>, mais la prochaine éruption peut la détruire' : `♨️ Un puits très profond : ${pct(S.COURANT.forage)} de ce qu’elle donnerait au pied d’un volcan, été comme hiver`);
@@ -59,7 +61,7 @@ const aBatir = () => Object.entries(S.CENTRALES).filter(([t]) => !S.verrou(j, t)
 function fichePoste() {
   const K = j._courant || { places: 0, brut: 0, perdu: 0, centrales: 0 }, plein = K.brut > K.places;
   return `<h3>🔌 Transformer le courant</h3><div class="carte${plein ? ' alerte' : ''}" id="poste"><div class="ligne"><span><b>${fmt(Math.min(K.brut, K.places))} ⚡</b> sur ${fmt(K.places)}</span><small>${K.centrales} centrale${s(K.centrales)} branchée${s(K.centrales)}</small></div><progress max="${K.places || 1}" value="${Math.min(K.brut, K.places)}" aria-label="Places de transformation"></progress>
-  <small>${plein ? `<b class="mal">${fmt(K.perdu)} ⚡ perdus : </b>améliorez ce quartier, ou bâtissez-en un autre.` : 'Il transforme pour la ville le courant des centrales de l’île, et le stocke avec des batteries.'} Collées ici, elles se branchent seules ; plus loin, des pylônes (${S.COURANT.pylone} € la case).</small>
+  <small>${plein ? `<b class="mal">${fmt(K.perdu)} ⚡ perdus : </b>améliorez ce quartier, ou bâtissez-en un autre.` : 'Il transforme pour la ville le courant des centrales de l’île, et le stocke avec des batteries.'} Collées ici, elles se branchent seules ; plus loin, des pylônes (${S.COURANT.pylone} € la case), qui contournent les quartiers.</small>
   <div class="puces">${aBatir().map(([t, C]) => { const v = C.tech && !j.techs.includes(C.tech); return `<button data-sol="batir" data-id="${t}" ${v ? 'disabled title="À découvrir dans l’onglet Recherche"' : ''}>${v ? '🔒' : C.icone} ${esc(C.nom.replace(/^(Champ de|Parc d’|Centrale à|Centrale|Machines à) ?/, '').replace(/^./, x => x.toUpperCase()))}</button>`; }).join('')}</div></div>`;
 }
 /** Le campus : quels métiers il enseigne. */

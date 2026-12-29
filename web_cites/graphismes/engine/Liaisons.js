@@ -267,7 +267,7 @@ export class Liaisons {
     const oter = (c, K) => { for (const it of plantes.get(c) || []) if (!garde(K, c.x + it.dx, c.z + it.dz)) parties.add(it); };
     const copie = (G) => [new Float32Array(G.pos), new Float32Array(G.nor), new Float32Array(G.col)]; // (float32 : la géométrie bâtie l'est aussi)
     for (const c of grid.cells) {
-      if (c.building || c.rail || c.tram || c.river || c.reserve || c.lava || c.h < 0 || c.biome === 'marsh' || c.mont) continue; // (reserve : un ouvrage, ou ce qu'un jeu dessine lui-même)
+      if (c.building || c.rail || c.tram || c.river || c.reserve || c.ligne || c.lava || c.h < 0 || c.biome === 'marsh' || c.mont) continue; // (ligne : les fils d'une ligne électrique ; reserve : un ouvrage, ou ce qu'un jeu dessine lui-même)
       const q = [], force = []; // les quartiers voisins de niveau 2 ou 3 (le 3 étend sa banlieue plus loin)
       c.n.forEach((v, i) => { if (epQ(v) && !champs(v) && plat(c, v) && (v.building.variant === 1 || v.building.variant === 2)) { q.push(i); force.push(v.building.variant === 2 ? 1 : 0.55); } });
       if (!q.length) continue;

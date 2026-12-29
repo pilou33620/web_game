@@ -3,7 +3,7 @@
 import { TYPES, VOISINAGE, SENSIBILITE } from '../donnees.js';
 import * as Env from '../environnement.js';
 import { alea, occupation, dist, EDUC, voisinageEn, railEn, clamp, peutConstruire } from '../simulation.js';
-import { COURANT, coutLigne } from '../centrales.js';
+import { COURANT, couloir, longueurLigne } from '../centrales.js';
 import { VOLCAN } from '../volcan.js';
 import { dirigeantDe, genes } from './dirigeants.js';
 import * as Crise from './crise.js';
@@ -94,7 +94,7 @@ const cadre = (m, ile, c, type) => Object.entries(SENSIBILITE[TYPES[type].genre]
 export function notesCases(m, ile, type) {
   if (TYPES[type].mer) return notesMer(m, ile, type);
   const C = m.carte.cases, occ = occupation(m), T = TYPES[type], centre = C[ile.quartiers[0].c], cle = cleDe(m, ile), G = genes(m, ile), gout = GOUT[cle] || GOUT.batisseuse;
-  const libre = (i) => C[i].ile === ile.id && C[i].sol && !occ.has(i);
+  const sous = couloir(ile), libre = (i) => C[i].ile === ile.id && C[i].sol && !occ.has(i) && (!sous.has(i) || (type === 'agricole' && sous.get(i) === 'fils')); // (rien d'autre que des champs sous une ligne électrique)
   const ville = (i) => { const o = occ.get(i); return o?.ile === ile && !o.defense; };
   const avenue = new Set(ile.plan?.avenue?.flat()), cases = m.carte.iles[ile.id].cases, tout = cases.filter(i => libre(i) && C[i].v.some(ville)), voie = new Set([...(ile.plan?.voie || []), Mer.reservee(m, ile)]), hors = tout.filter(i => !avenue.has(i) && !voie.has(i)), front = hors.length ? hors : tout; // (l'avenue du plan reste libre pour la route, la voie prévue entre deux gares en chantier pour le train)
   const plan = ile.plan || dessinerPlan(m, ile), zone = ZONE(type), gene = polluant(type), sensible = ['habitat', 'soin', 'savoir'].includes(T.genre);
@@ -109,8 +109,9 @@ export function notesCases(m, ile, type) {
     const c = C[i];
     if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || (type === 'mine' && !gisementEn(m, i)) || railEn(m, i) || Env.raisonSol(m, type, i) || (!T.fleuve && eviter?.(m, ile, i))) continue; // (crue, tempête, volcan annoncés ; zones à risque d'un prudent)
     if (front.length === 1 && !c.v.some(libre) && cases.some(j => j !== i && libre(j))) continue; // (jamais la case qui enferme la ville)
+    const ligne = T.centrale ? longueurLigne(m, ile, i) : 0; if (ligne === Infinity) continue; // (aucun passage pour ses pylônes)
     const d = dist(c, centre);
-    let s = clamp(cadre(m, ile, i, type) / 8, -1, 1) // voisinage
+    let s = -0.3 * ligne + clamp(cadre(m, ile, i, type) / 8, -1, 1) // voisinage
       + (1 - d / 8) * gout.compacite // compacité
       + (c.v.some(n => ile.routes.includes(n) || arrets.has(n)) ? 0.3 : 0) + (avenue.size && c.v.some(n => avenue.has(n)) ? 0.25 : 0) + ((T.genre === 'industrie' || type === 'tourisme') && pres(gares, c, 2) ? 0.5 : 0) // accès
       + (gout.terrain(c) ? 0.3 : 0) + (cle === 'pionnier' ? 0.3 * Math.min(1, d / 6) : 0) // goût (le Pionnier : vers les bords)
@@ -137,7 +138,7 @@ export function notesCases(m, ile, type) {
 /** En mer, au large de l'île : la mer ouverte plutôt qu'une anse, près du quartier électrique (moins de pylônes), loin des pêcheurs. */
 function notesMer(m, ile, type) {
   const C = m.carte.cases, L = new Set(m.carte.iles[ile.id].cases.filter(i => C[i].cote).flatMap(i => C[i].v).flatMap(i => [i, ...C[i].v]).filter(i => C[i].mer)), ports = ile.quartiers.filter(q => q.type === 'port');
-  return [...L].filter(i => i !== Mer.reservee(m, ile) && !peutConstruire(m, { ...ile, tresor: Infinity }, type, i)).map(i => ({ c: i, note: 1 + 0.2 * C[i].v.filter(v => C[v].mer).length - coutLigne(m, ile, i) / COURANT.pylone / 4 - (ports.some(q => dist(C[q.c], C[i]) <= COURANT.poissons) ? 1 : 0) })).sort((a, b) => b.note - a.note || a.c - b.c);
+  return [...L].filter(i => i !== Mer.reservee(m, ile) && !peutConstruire(m, { ...ile, tresor: Infinity }, type, i)).map(i => ({ c: i, note: 1 + 0.2 * C[i].v.filter(v => C[v].mer).length - longueurLigne(m, ile, i) / 4 - (ports.some(q => dist(C[q.c], C[i]) <= COURANT.poissons) ? 1 : 0) })).sort((a, b) => b.note - a.note || a.c - b.c);
 }
 /** La meilleure case pour un quartier de l'IA (ou null). */
 export const caseIA = (m, ile, type) => notesCases(m, ile, type)[0]?.c ?? null;

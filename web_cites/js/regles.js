@@ -48,7 +48,7 @@ for (const type of [...Object.keys(SIMPLES), ...Object.keys(AUTRES)]) {
 }
 const texte = { medecine: 'Soins de pointe : les hôpitaux passent au niveau 3.', luxe: 'Le haut de gamme : résidences et boutiques de luxe.', automatisation: 'Des usines et une recherche robotisées.' };
 for (const T of TECHS) if (texte[T.id]) T.desc = texte[T.id];
-Object.assign(TYPES.energie, { nom: 'Quartier électrique', desc: 'Il transforme pour la ville le courant des centrales, et le stocke. Les centrales (solaire, éoliennes, thermique…) ont leurs propres cases : collées, elles se branchent seules ; plus loin, des pylônes.' }); // (les centrales ont quitté la zone énergétique : centrales.js)
+Object.assign(TYPES.energie, { nom: 'Quartier électrique', desc: 'Il transforme pour la ville le courant des centrales, et le stocke. Les centrales (solaire, éoliennes, thermique…) ont leurs propres cases : collées, elles se branchent seules ; plus loin, des pylônes, sous lesquels on ne bâtit que des champs et des rues.' }); // (les centrales ont quitté la zone énergétique : centrales.js)
 DIRIGEANTS.gardien.style = 'Réserves, prudence, services partout';
 
 /** Les annonces du moteur parlent de protections que ce jeu n'a plus : le journal ne garde que les vraies. */

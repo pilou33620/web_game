@@ -37,7 +37,7 @@ import { pastilleVote } from './conseil.js';
 import { majPastilles, suivrePastilles, urgence } from './besoins.js';
 import { camionsVus, elargir, pietonne, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { typeVu } from './littoral.js';
-import { bulleSousSol, montrerSousSol, peindreSousSol } from './soussol.js'; // (mines, électricité, rues en travaux)
+import { bulleSousSol, sousLigne, montrerSousSol, peindreSousSol } from './soussol.js'; // (mines, électricité, rues en travaux)
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
 import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
@@ -381,7 +381,7 @@ function survol(p, mode = outil.mode) {
     const u = ile === j && urgence(o.q); if (u) html += `<br><b class="${u.grave ? 'mal' : 'moyen'}">${u.i} ${esc(u.nom)}</b>`;
   } else if (chez) {
     const env = S.environnementEn(m, cell.i);
-    html = `${C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit'}${S.gisementEn(m, cell.i) ? `<br><b>${S.MATIERES[S.gisementEn(m, cell.i)].icone} ${S.MATIERES[S.gisementEn(m, cell.i)].nom} sous terre</b>` : ''}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}${env.air + env.eau + env.sol > 0.1 ? '<br>' + envTxt(env) : ''}`;
+    html = `${sousLigne(cell.i) || (C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit')}${S.gisementEn(m, cell.i) ? `<br><b>${S.MATIERES[S.gisementEn(m, cell.i)].icone} ${S.MATIERES[S.gisementEn(m, cell.i)].nom} sous terre</b>` : ''}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}${env.air + env.eau + env.sol > 0.1 ? '<br>' + envTxt(env) : ''}`;
   }
   couleurCurseur(mode === 'inspecter' ? 0xffffff : raison ? 0xff6655 : mode === 'demolir' ? 0xffa040 : 0x66ff99);
   b.innerHTML = html; b.style.display = html ? 'block' : 'none';

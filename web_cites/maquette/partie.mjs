@@ -60,7 +60,7 @@ avoir('tourisme', 3); avoir('industrie', 2);
   { const pris = new Set([...j.quartiers.map(q => q.c), ...j.routes]), de = new Map([[mine.c, null]]), file = [mine.c]; let but = null; // (la rue la plus courte jusqu'à la ville)
     while (file.length && but == null) { const c = file.shift(); for (const n of C[c].v) { if (de.has(n) || C[n].ile !== j.id) continue; if (j._t.serv.has(n) || j.routes.includes(n)) { but = c; break; } if (!pris.has(n) && (C[n].sol || C[n].fleuve)) { de.set(n, c); file.push(n); } } }
     assert.ok(but != null, 'la mine : pas de rue possible'); for (let c = but; c !== mine.c; c = de.get(c)) assert.equal(S.poserRoute(m, j, c), ''); assert.ok(j._t.serv.has(mine.c), 'la mine est reliée'); }
-  pose('thermique', ici.filter(c => !S.gisementEn(m, c) && S.dist(C[c], poste) >= 3 && !S.peutConstruire(m, j, 'thermique', c)).sort((a, b) => S.dist(C[a], poste) - S.dist(C[b], poste) || pres(a, b))[0]);
+  pose('thermique', ici.filter(c => !S.gisementEn(m, c) && !S.peutConstruire(m, j, 'thermique', c) && S.cheminLigne(m, j, c).length >= 3).sort((a, b) => S.cheminLigne(m, j, a).length - S.cheminLigne(m, j, b).length || pres(a, b))[0]);
   pose('vagues', caseIA(m, j, 'vagues'));
   if (!j.quartiers.some(q => q.type === 'industrie' && !S.refusBoucle(m, j, q))) pose('industrie', ici.filter(c => !S.peutConstruire(m, j, 'industrie', c) && j.quartiers.some(q => q.type === 'residentiel' && S.dist(C[q.c], C[c]) <= 2)).sort(pres)[0]);
   const ferme = j.quartiers.find(q => q.type === 'agricole'); if (!j.quartiers.some(q => q.type === 'epuration' && !S.refusBoucle(m, j, q))) pose('epuration', ici.filter(c => !S.peutConstruire(m, j, 'epuration', c) && S.dist(C[ferme.c], C[c]) <= 3).sort(pres)[0]); }

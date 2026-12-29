@@ -245,7 +245,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const unique = (src, c, x, y, z, ry = 0, s = 1) => poser(preparer(src), matrice(x, y, z, ry, s), { cell: c });
   const plusieurs = (c, liste, n = 2, niv = VEG) => { for (let k = 0; k < n; k++) arbre(rng.pick(liste), c, c.x + (rng() - 0.5) * 1.1, HAUT(c), c.z + (rng() - 0.5) * 1.1, 0.8 + rng() * 0.3, niv); };
   const versMer = (c) => { const n = c.n.find(n => n && n.h < 0); return n ? Math.atan2(n.x - c.x, n.z - c.z) : ry6(); };
-  const occupee = (c) => !!(c.road || c.building || c.rail || c.gisement);
+  const occupee = (c) => !!(c.road || c.building || c.rail || c.gisement || (c.ligne && c.h >= 0));
 
   // ── Les quartiers : synchronisés avec ceux du moteur
   /** Ce qu'une merveille posée sur sa rivière doit savoir de sa case, dans son repère : le cours de l'eau, la hauteur du sol à ses deux bouts (un viaduc : tourné vers ses routes). */

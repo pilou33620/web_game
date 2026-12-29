@@ -261,7 +261,8 @@ export class Vegetation {
 
   rebuild() {
     const by = {};
-    for (const it of this.items) (by[it.kind] ||= []).push(it);
+    const pres = new Map(), voisin = (c) => { if (!pres.has(c)) pres.set(c, c.n.flatMap(v => v?.ligne || [])); return pres.get(c); }; // (Lignes.js : sous une ligne électrique l'herbe est tondue, et les grands arbres d'à côté ne la touchent pas)
+    for (const it of this.items) if ((!it.cell.ligne && !(this.K[it.kind]?.shadow && voisin(it.cell).some(([x, z, r]) => Math.hypot(it.cell.x + it.dx - x, it.cell.z + it.dz - z) < r + 0.42))) || it.cell.h < 0) (by[it.kind] ||= []).push(it);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     // Chaque espèce est découpée en secteurs de SECTEUR unités de côté : un maillage instancié par secteur, avec sa sphère englobante,
     // pour que ce qui est hors champ (et hors du cadre des ombres) ne soit plus dessiné. Les petites plantes sans ombre restent aussi

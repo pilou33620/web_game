@@ -583,7 +583,7 @@ export const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35
   [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]];
 /** Une ferme moderne : la campagne, pas de lotissement contre ses champs. */
 export const champs = (c) => { const d = CATALOG[c.building?.type]; return d?.quartier === 'agricole' && d.epoque === 'moderne'; };
-export const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
+export const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && !c.ligne && c.biome !== 'marsh' && !c.mont
   && c.n.some(v => rueDeBanlieue(c, v));
 /** Une rue de banlieue sort-elle du quartier v vers la case c ? */
 export const rueDeBanlieue = (c, v) => quartierVoisin(c, v) && !champs(v) && !!CATALOG[v.building.type].epoque && !CATALOG[v.building.type].nu && (v.building.variant === 1 || v.building.variant === 2);
@@ -646,7 +646,7 @@ export class Roads {
     // d'un mois à l'autre, peu de cases changent : leur décor est gardé sous la signature de ce qu'il lit (comme la banlieue, Liaisons) ; si rien n'a changé, on ne refait rien
     const cases = []; for (const [c, T] of this.traces) {
       if (c.building || c.river || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
-      cases.push([c, T, `${V}${dirt}${c.h}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}|${[...(this.e.reseaux?.bords.get(c.i) || [])]}`]);
+      cases.push([c, T, `${V}${dirt}${c.h}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}|${[...(this.e.reseaux?.bords.get(c.i) || [])]}|${c.ligne || ''}`]);
     }
     const cle = cases.map(([c, , s]) => c.i + s).join('\n'); if (cle === this.decorCle && this.decor.children.length) return; this.decorCle = cle; vider();
     for (const [c, T, sig] of cases) {
@@ -659,6 +659,7 @@ export class Roads {
       for (const P of voies) for (let k = 1; k < P.length; k++) if (Math.hypot(P[k].x - c.x, P[k].z - c.z) < 1.3) segs.push([P[k - 1].x, P[k - 1].z, P[k].x, P[k].z, 0.08 + Math.max(0, P[k].y - 0.03 - c.h) * 0.35]); // (ballast : 0,055 de part et d'autre du rail, plus le talus d'une rampe)
       c.n.forEach((v, j) => { if (v?.building && !quartierVoisin(c, v)) { const [nx, nz] = nrm(j); segs.push([c.x + nx * 0.87, c.z + nz * 0.87, c.x + nx * 0.3, c.z + nz * 0.3, W + 0.02]); } }); // (la ruelle de Liaisons qui rejoint la route)
       for (const l of this.lamps) if (Math.hypot(l.x - c.x, l.z - c.z) < 0.9) pris.push([l.x, l.z, 0.03]); // (le lampadaire de la route)
+      if (c.ligne) pris.push(...c.ligne.filter(p => !p[3])); // (les postes et les pylônes ; sous les fils, des champs, pas de maison)
       const libre = (x, z, r, P = pris) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * nrm(k)[0] + (z - c.z) * nrm(k)[1] < HEX_IN - 0.03 - r - rive(this.e, c, k))
         && segs.every(s => dSeg(x, z, s) > s[4] + r) && P.every(([px, pz, pr]) => Math.hypot(x - px, z - pz) > r + pr);
       const poser = (x, z, r) => libre(x, z, r) && !!pris.push([x, z, r]);
@@ -684,7 +685,7 @@ export class Roads {
         g.box(0.18, 0.03, 0.017, 0x4f7a32, L(0, -0.05)); const t = L(-0.045, 0.02); arbre(t.x, t.z, 1.1, rng.pick([0x6aa548, 0x8fbf4a]));
       };
       if (T.demis) this.planter(c, T, { g, V, y, libre, poser, arbre, m });
-      const ville = c.n.some(v => v?.building);
+      const ville = !c.ligne && c.n.some(v => v?.building);
       let b = auBord(0.03, [0.3, 0.2, 0.4]); if (b) bench(m, b.x, b.z, y, b.ry);
       if ((c.q + c.r) % 2 && !dirt && (b = auBord(0.03, [0.6, 0.7, 0.5]))) { g.add(this.poleGeo.clone(), 0x4a4654, { ...b, y, s: LAMPE }); win.add(this.headGeo.clone(), 0xffe0a8, { ...b, y, s: LAMPE }); }
       if (ville) {
@@ -713,9 +714,9 @@ export class Roads {
         }
         for (let n = rng.int(1, 3); n--;) { const p = place(0.04); if (p) arbre(p[0], p[1], 1 + rng() * 0.4, rng.pick([0x6aa548, 0x8fbf4a, 0x7aa63e])); }
       } else if (BOCAGE.has(c.biome)) { // campagne : une ferme, quelques grands champs en coins de case séparés par des haies
-        const p = auBord(0.12, [0.5, 0.2, 0.8], RANGS); if (p) pavillon(p);
+        const p = !c.ligne && auBord(0.12, [0.5, 0.2, 0.8], RANGS); if (p) pavillon(p);
         let ri = 0.04;
-        if (rng() < 0.5 && poser(c.x, c.z, 0.13)) { // la grange et son silo au milieu
+        if (!c.ligne && rng() < 0.5 && poser(c.x, c.z, 0.13)) { // la grange et son silo au milieu
           const ry = versRoute(c.x, c.z), L = (lx, lz) => loc(c.x, c.z, ry, lx, lz);
           g.box(0.11, 0.06, 0.07, 0xa8453a, L(-0.02, 0)); g.roof(0.122, 0.082, 0.04, 0x5a4a46, { ...L(-0.02, 0), y: y + 0.06 });
           g.box(0.03, 0.035, 0.004, 0xf2efe8, L(-0.02, 0.036)); g.cyl(0.022, 0.022, 0.11, 8, 0xd8d4cc, L(0.07, -0.02)); g.cone(0.025, 0.025, 8, 0x8a8e96, { ...L(0.07, -0.02), y: y + 0.11 });

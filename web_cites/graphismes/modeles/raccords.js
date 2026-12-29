@@ -20,7 +20,7 @@ import { coteVers, libre, interdit, couloirs, ENTREE, PARC, SOL_MER } from './ac
 const COTE = 0.866, CHAUSSEE = 0x807b76, TROTTOIR = 0xe9e4d8, TIRETS = 0xf2c84a, CHEMIN = 0xd9c59a, PLAT = 0.05;
 const quartier = (c) => (CATALOG[c?.building?.type]?.cat === 'quartiers' ? c.building : null);
 /** Le moteur trace-t-il une ruelle de banlieue du quartier it vers la case v ? (Liaisons : mêmes conditions) */
-const ruelle = (it, v) => !champs(it.cell) && (it.variant === 1 || it.variant === 2) && !v.building && !v.rail && !v.tram && !v.river && !v.reserve && !v.lava && v.h >= 0 && v.biome !== 'marsh' && !v.mont;
+const ruelle = (it, v) => !champs(it.cell) && (it.variant === 1 || it.variant === 2) && !v.building && !v.rail && !v.tram && !v.river && !v.reserve && !v.ligne && !v.lava && v.h >= 0 && v.biome !== 'marsh' && !v.mont;
 
 /** Dans la direction [dx, dz] du modèle, la distance au centre du premier obstacle en venant du bord (une fois par type et par direction). */
 function obstacle(t, dx, dz, demi) {

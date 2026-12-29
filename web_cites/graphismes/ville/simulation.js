@@ -84,7 +84,7 @@ export { FROID, DENEIGER, gele, equipes as equipesNeige } from './froid.js';
 export { SMOG, FREINS } from './smog.js';
 export { BOUCLE, BOUCLES, boucleDe, servis as servisBoucle, refus as refusBoucle, tuyaux } from './boucles.js';
 export { COURSE, EFFORTS, DECOUVERTES, course as courseScience, profite as profiteDecouverte, refusLicence, recette as recetteLicences } from './decouvertes.js';
-export { COURANT, CENTRALES, estCentrale, houle, posteProche, coutLigne, auLarge, lignesElec, choixElec, deplacee as centraleAPart } from './centrales.js';
+export { COURANT, CENTRALES, estCentrale, houle, posteProche, cheminLigne, coutLigne, couloir as couloirElec, auLarge, lignesElec, choixElec, deplacee as centraleAPart } from './centrales.js';
 export { GISEMENT, MATIERES, gisementEn, prixMetal, tendanceMetal, enMarche as mineTourne, extraction, moisRestants, vente as venteMine, besoinsMines, stock as stockMine, compteMines, refusFonderie, refusFin, surcout as surcoutSpec } from './gisements.js';
 export { VOIRIE, EQUIPES, voirie, usee as rueUsee, enTravaux, chantiersMax, coutRue, ruesUsees, refusRue } from './chantiers.js';
 export { METIERS, FORMATION, effectifs, promotion } from './metiers.js';
@@ -381,6 +381,7 @@ export function peutConstruire(m, ile, type, c) {
   if (T.enjambe) { if (!C.enjambe) return C.fleuve ? 'Le fleuve tourne trop, ou une rive manque' : 'Doit enjamber un fleuve : posez-la sur la rivière'; } else // merveilles
   if (!C.sol && !T.mer) return C.fleuve ? 'Sur le fleuve' : 'Terrain trop accidenté';
   if (!libre(m, c)) return 'Case occupée';
+  if (m.vie) { const r = Cen.refusLigne(m, ile, type, c); if (r) return r; if (T.centrale && Cen.longueurLigne(m, ile, c) === Infinity) return 'Aucun passage pour la ligne électrique : des quartiers lui barrent la route'; }
   if (railEn(m, c)) return 'Sur une voie ferrée';
   const sol = Env.raisonSol(m, type, c); if (sol) return sol;
   if (T.cote && !C.cote) return 'Doit être sur la côte';
@@ -894,7 +895,7 @@ export const classement = (m) => [...m.iles].sort((a, b) => b.pop + b.tresor / 4
 
 // ── Le mode militaire : les actions du joueur (militaire.js), puis le bilan des îles touchées ─ // militaire
 const ctxMil = (m) => ({ A: () => alea(m), N: (texte, genre, ile) => noter(m, texte, genre, ile), modRel: (a, b, d) => modRel(m, a, b, d), relation: (a, b) => relation(m, a, b),
-  calculer: (ile) => { changer(m); calculer(m, ile); }, libre: (c) => { changer(m); return libre(m, c) && !railEn(m, c); }, caseDefense: (ile, type) => caseDefense(m, ile, type) });
+  calculer: (ile) => { changer(m); calculer(m, ile); }, libre: (c) => { changer(m); return libre(m, c) && !railEn(m, c) && !(m.vie && m.iles.some(i => Cen.refusLigne(m, i, 'defense', c))); }, caseDefense: (ile, type) => caseDefense(m, ile, type) });
 const apres = (m, iles, r) => { if (!r) { changer(m); for (const i of iles) calculer(m, i); } return r; };
 export const recruter = (m, ile, modele) => apres(m, [ile], Mil.recruter(m, ile, modele));
 export const licencier = (m, ile, id) => apres(m, [ile], Mil.licencier(m, ile, id));
@@ -907,7 +908,7 @@ function caseDefense(m, ile, type) {
   const C = m.carte.cases, D = Mil.DEFENSES[type], centre = C[(D.cote && ile.quartiers.find(q => q.type === 'port') || ile.quartiers[0]).c];
   let best = null, score = Infinity;
   for (const c of m.carte.iles[ile.id].cases.map(i => C[i])) {
-    if (!c.sol || (D.cote && !c.cote) || !libre(m, c.i) || railEn(m, c.i) || !c.v.some(n => occupation(m).get(n)?.ile === ile)) continue;
+    if (!c.sol || (D.cote && !c.cote) || !libre(m, c.i) || railEn(m, c.i) || (m.vie && Cen.refusLigne(m, ile, type, c.i)) || !c.v.some(n => occupation(m).get(n)?.ile === ile)) continue;
     const s = Math.abs(dist(c, centre) - 3) + alea(m); if (s < score) { score = s; best = c.i; }
   }
   return best;

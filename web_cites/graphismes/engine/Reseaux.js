@@ -1,14 +1,15 @@
 // ─────────────────────────────────────────────────────────────
 //  Ce qui relie deux quartiers : l'eau d'une station d'épuration (un petit canal de pierre : des roseaux dans la campagne, un quai contre un quartier, une rangée d'arbres le long d'une route, un pont où une rue le traverse), la chaleur d'une usine (un tuyau enterré :
-//  la tranchée refermée, ses plaques, un peu de vapeur l'hiver), le digesteur d'une ferme qui fait du gaz, et les lignes à haute tension.
-//  Tout suit les bords des cases, où il n'y a ni rue ni maison ; un pylône se dresse tous les deux coins.
-//  set({ tuyaux: [{ de, vers: [cases], id: 'chaleur' | 'eau' | 'gaz' }], lignes: [[case, case]] })
+//  la tranchée refermée, ses plaques, un peu de vapeur l'hiver), le digesteur d'une ferme qui fait du gaz, et les lignes à haute tension (Lignes.js).
+//  Tout suit les bords des cases, où il n'y a ni rue ni maison.
+//  set({ tuyaux: [{ de, vers: [cases], id: 'chaleur' | 'eau' | 'gaz' }], lignes: [[centrale, …cases suivies…, quartier électrique]] })
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { geoDe } from './models.js';
 import { CORNERS } from './hex.js';
 import { CATALOG, banlieue, rueDeBanlieue, voie } from './Buildings.js';
 import { roseau, touffe } from './Rivers.js';
+import { tendre } from './Lignes.js';
 import { makeRng } from './noise.js';
 import { SAISON, saisonne } from './shared.js';
 
@@ -49,14 +50,9 @@ const digesteur = () => geoDe(g => { // deux cuves à bâche bombée, la torchè
   for (const [x, r, c] of [[-0.075, 0.066, 0x5fa85a], [0.07, 0.05, 0x78bd6a]]) { g.cyl(r, r, 0.036, 20, 0xe6e0d2, { x }); g.add(new THREE.SphereGeometry(r * 1.02, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.72, 1), c, { x, y: 0.036 }); g.cyl(r * 1.03, r * 1.03, 0.006, 20, 0x3f7a42, { x, y: 0.033 }); }
   g.seg([-0.075, 0.02, 0.066], [0.07, 0.02, 0.066], 0.006, 0xf2c23a); g.box(0.05, 0.034, 0.03, 0xd8d2c4, { x: 0.0, z: 0.09 }); g.box(0.056, 0.006, 0.036, 0x3f7a42, { x: 0.0, y: 0.034, z: 0.09 }); g.cyl(0.005, 0.005, 0.12, 6, GRIS, { x: 0.14 }); g.cone(0.009, 0.026, 6, 0xffb03a, { x: 0.14, y: 0.12 });
 });
-const pylone = () => geoDe(g => { // les bras le long de x, les fils partent le long de z
-  const C = 0x8f99a3, w = 0.05; g.box(0.13, 0.25, 0.13, 0xb8b2a6, { y: -0.23 }); for (const x of [-1, 1]) for (const z of [-1, 1]) g.seg([x * w, 0.02, z * w], [x * 0.01, 0.62, z * 0.01], 0.0055, C);
-  for (const y of [0.16, 0.3, 0.43]) { const k = w * (1 - y / 0.75); for (const s of [-1, 1]) { g.seg([-k, y, s * k], [k, y, s * k], 0.004, C); g.seg([s * k, y, -k], [s * k, y, k], 0.004, C); } } for (const s of [-1, 1]) for (const [y0, y1] of [[0.02, 0.16], [0.16, 0.3], [0.3, 0.43]]) { const a = w * (1 - y0 / 0.75), b = w * (1 - y1 / 0.75); g.seg([-a, y0, s * a], [b, y1, s * b], 0.0032, C); g.seg([s * a, y0, a], [s * b, y1, -b], 0.0032, C); }
-  for (const [y, l] of [[0.5, 0.15], [0.59, 0.11]]) { g.seg([-l, y, 0], [l, y, 0], 0.006, C); for (const s of [-1, 1]) { g.seg([s * l, y, 0], [0, y + 0.045, 0], 0.0035, C); g.cyl(0.006, 0.006, 0.035, 6, 0x4f7f6a, { x: s * l * 0.95, y: y - 0.037 }); } } g.cone(0.012, 0.05, 4, C, { y: 0.62 });
-});
 
 export class Reseaux {
-  constructor(engine) { this.e = engine; this.group = new THREE.Group(); this.group.name = 'reseaux'; engine.scene.add(this.group); this.geos = {}; this.vu = ''; this.plaques = []; this.suivis = new Set(); /* les cases dont le dessin dépend */ this.bords = new Map(); /* case → les côtés où passe un canal : maisons et décor lui laissent la place (Buildings.rive) */ this.matFil = new THREE.LineBasicMaterial({ color: 0x3a424a, transparent: true, opacity: 0.75 }); for (const ev of ['roads', 'buildings']) engine.on?.(ev, () => { this.sale = true; }); }
+  constructor(engine) { this.e = engine; this.group = new THREE.Group(); this.group.name = 'reseaux'; engine.scene.add(this.group); this.geos = {}; this.vu = ''; this.plaques = []; this.suivis = new Set(); /* les cases dont le dessin dépend */ this.bords = new Map(); /* case → les côtés où passe un canal : maisons et décor lui laissent la place (Buildings.rive) */ for (const ev of ['roads', 'buildings']) engine.on?.(ev, () => { this.sale = true; }); }
   lots(nom, faire, L, mat = this.mat) { if (!L.length) return; const m = new THREE.InstancedMesh(this.geos[nom] ||= faire(), mat, L.length); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; L.forEach(([x, y, z, ry, rx = 0, s = 1, c], i) => { O.position.set(x, y, z); O.rotation.set(rx, ry, 0, 'YXZ'); O.scale.setScalar(s); O.updateMatrix(); m.setMatrixAt(i, O.matrix); if (c != null) m.setColorAt(i, C.set(c)); }); this.group.add(m); }
   /** Le coin k de la case c : { x, z, y, cases } (partagé par trois cases, posé sur la plus haute). */
   coin(c, k) { const V = [c, c.n[(k + 5) % 6], c.n[k]].filter(Boolean); return { x: c.x + CORNERS[k][0], z: c.z + CORNERS[k][1], y: Math.max(0.01, ...V.map(v => v.h)), V, cle: Math.round((c.x + CORNERS[k][0]) * 40) + ',' + Math.round((c.z + CORNERS[k][1]) * 40) }; }
@@ -74,7 +70,7 @@ export class Reseaux {
     for (const o of [...this.group.children]) { this.group.remove(o); if (o.isInstancedMesh) o.dispose(); else o.geometry.dispose(); } this.plaques = []; this.suivis = new Set(); if (!G) return; const B = this.e.buildings; this.mat = B.bodyMat.userData.plain || B.bodyMat;
     const avant = JSON.stringify([...this.bords]), bords = this.bords = new Map(), eau = this.cours(tuyaux.filter(t => t.id === 'eau'), bords), chaud = this.cours(tuyaux.filter(t => t.id === 'chaleur')); if (JSON.stringify([...bords]) !== avant) { if (this.e.roads) this.e.roads.decorSale = true; if (this.e.liaisons) { this.e.liaisons.dirty = true; this.e.liaisons.attente = 3; } } if (eau.L.length) this.canal(eau); if (chaud.L.length) this.tranchee(chaud);
     this.lots('gaz', digesteur, tuyaux.filter(t => t.id === 'gaz').map(t => { const c = G.cells[t.de], gene = (v) => (!v ? 0 : v.road ? 2 : v.building ? 1 : 0); let k = 0; for (let j = 1; j < 6; j++) if (gene(c.n[j]) < gene(c.n[k])) k = j; const a = k * PI3; return [c.x + Math.cos(a) * 0.8 - Math.sin(a) * 0.31, c.h + 0.026, c.z + Math.sin(a) * 0.8 + Math.cos(a) * 0.31, -a - Math.PI / 2, 0, 0.75]; }));
-    this.tendre(lignes); this.vu = cle();
+    tendre(this, lignes); this.vu = cle();
   }
   /** Les cours à dessiner, sans repasser deux fois au même bord : { L: [points d'un bout à l'autre], noeuds: les coins où ils se rejoignent, bouts }. */
   cours(T, bords) {
@@ -161,17 +157,6 @@ export class Reseaux {
       }
     }
     this.bande(terre, [['color', 4]], Ri.bankMat, -2); this.bande(bitume, [['color', 4]], Ri.bankMat, -2); this.lots('plaque', plaque, this.plaques); this.lots('local', local, bouts.map(b => [b.x, b.y + SOL + 0.004, b.z, b.a]));
-  }
-  /** Les lignes à haute tension : un pylône tous les deux coins (et aux deux bouts), quatre fils qui pendent entre eux. */
-  tendre(lignes) {
-    const G = this.e.grid, pyl = new Map(), F = [], tendus = new Set();
-    for (const [i, j] of lignes) {
-      const L = this.chemin(G.cells[i], G.cells[j], true); if (!L.length) continue; const P = L.filter((_, k) => k % 2 === 0 || k === L.length - 1); if (P.length === 1) { pyl.set(P[0].cle, pyl.get(P[0].cle) || { ...P[0], a: 0 }); continue; }
-      P.forEach((s, k) => { const u = P[Math.max(0, k - 1)], v = P[Math.min(P.length - 1, k + 1)]; if (!pyl.has(s.cle)) pyl.set(s.cle, { ...s, a: Math.atan2(v.x - u.x, v.z - u.z) }); });
-      for (let k = 1; k < P.length; k++) { const a = pyl.get(P[k - 1].cle), b = pyl.get(P[k].cle), t = [a.cle, b.cle].sort().join(); if (tendus.has(t)) continue; tendus.add(t); const sens = Math.cos(a.a - b.a) < 0 ? -1 : 1;
-        for (const [h, l] of [[0.463, 0.142], [0.553, 0.105]]) for (const s of [-1, 1]) { const A = [a.x + Math.cos(a.a) * l * s, a.y + h, a.z - Math.sin(a.a) * l * s], B = [b.x + Math.cos(b.a) * l * s * sens, b.y + h, b.z - Math.sin(b.a) * l * s * sens]; let p = A; for (let n = 1; n <= 6; n++) { const u = n / 6, q = [0, 1, 2].map(x => A[x] + (B[x] - A[x]) * u); q[1] -= 4 * u * (1 - u) * 0.09; F.push(...p, ...q); p = q; } } }
-    }
-    this.lots('pylone', pylone, [...pyl.values()].map(p => [p.x, p.y + 0.01, p.z, p.a])); if (F.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(F, 3)); this.group.add(new THREE.LineSegments(g, this.matFil)); }
   }
   update(dt = 0) {
     const d = this.e.rig?.dist ?? 0; this.group.visible = d < 130; if (this.vu && (this.sale || this.saison !== SAISON.v)) { this.sale = false; this.saison = SAISON.v; this.set(this.demande); }

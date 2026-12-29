@@ -16,7 +16,7 @@ import { ficheBesoins } from './besoins.js';
 import { ficheCaractere, ficheEspace, fichePeche } from './annee.js';
 import { ficheQuotidien, impossible } from './quotidien.js';
 import { ficheHiver } from './hiver.js';
-import { ficheGisement, ficheRue, ficheSousSol } from './soussol.js';
+import { ficheGisement, ficheRue, ficheSousSol, sousLigne } from './soussol.js';
 import { ficheCourant, ficheMer, ficheUsine, iconeVue, nomVu, typeVu } from './littoral.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
@@ -99,6 +99,7 @@ function ficheCase(c, o) {
   const C = carte.cases[c], ile = m.iles[C.ile], moi = ile === j, env = S.environnementEn(m, c), dp = S.coutDepollution(m, j, c);
   let h = `<h2>${o?.route ? '🛣️ Route' : C.sol ? '🟩 Terrain' : C.fleuve ? '🌊 Fleuve' : '⛰️ Relief'} <small>${esc(ile.nom)}${C.cote ? ' · sur la côte' : ''}${C.bordFleuve ? ' · au bord du fleuve' : ''}</small></h2>
   <div>${envTxt(env)}</div>${moi ? `<div>${voisinsTxt(S.voisinageEn(m, j, c))}</div>` : ''}`;
+  if (moi && !o && sousLigne(c)) h += `<p><b>${sousLigne(c)}.</b></p>`;
   if (env.sol > 0.3) h += `<p class="mal"><small>Sol trop pollué pour des logements, des écoles ou des hôpitaux.</small></p>`;
   if (moi && env.depollution) h += `<p>🚧 Dépollution en cours : encore ${env.depollution} mois.</p>`;
   else if (moi && dp.cout) h += `<div class="ligne"><small>${o ? 'Démolissez d’abord ce qui est bâti.' : 'Le terrain sera inconstructible pendant les travaux.'}</small><button data-f="depolluer" ${o || j.tresor < dp.cout ? 'disabled' : ''}>🧽 Dépolluer (${fmt(dp.cout)} €, ${dp.mois} mois)</button></div>`;
