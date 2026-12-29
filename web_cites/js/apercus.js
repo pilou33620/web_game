@@ -36,7 +36,15 @@ const VUES = new Set([
   'residentiel__social__pavillons', 'residentiel_n1', 'residentiel_n2', 'residentiel_n3', 'securite__commissariat', 'securite__pompiers',
   'securite__pompiers__commissariat', 'securite_n1', 'securite_n2', 'securite_n3', 'spatioport_n1', 'spatioport_n2', 'spatioport_n3', 'theatre_n1',
   'louvre_n3', 'observatoire_n3', 'pontdugard_n3', 'phare_n3', 'millau_n3', 'iter_n3', 'theatre_n2', 'theatre_n3', 'tourisme_n1', 'tourisme_n2', 'tourisme_n3', 'transports_n1', 'transports_n2', 'transports_n3',
-  'marais_n1', 'usine_concert_n1', 'usine_concert_n2', 'usine_concert_n3', 'usine_lofts_n1', 'usine_lofts_n2', 'usine_lofts_n3', 'usine_musee_n1', 'usine_musee_n2', 'usine_musee_n3'
+  'marais_n1', 'usine_concert_n1', 'usine_concert_n2', 'usine_concert_n3', 'usine_lofts_n1', 'usine_lofts_n2', 'usine_lofts_n3', 'usine_musee_n1', 'usine_musee_n2', 'usine_musee_n3',
+  'mine_charbon_n1', 'mine_charbon_n2', 'mine_charbon_n3', 'mine_fer_n1', 'mine_fer_n2', 'mine_fer_n3', 'mine_aluminium_n1', 'mine_aluminium_n2',
+  'mine_aluminium_n3', 'mine_petrole_n1', 'mine_petrole_n2', 'mine_petrole_n3', 'mine_cuivre_n1', 'mine_cuivre_n2', 'mine_cuivre_n3',
+  'mine_lithium_n1', 'mine_lithium_n2', 'mine_lithium_n3', 'mine_uranium_n1', 'mine_uranium_n2', 'mine_uranium_n3', 'mine_charbon_fonte_n2',
+  'mine_charbon_fonte_n3', 'mine_fer_fonte_n2', 'mine_fer_fonte_n3', 'mine_aluminium_fonte_n2', 'mine_aluminium_fonte_n3', 'mine_petrole_fonte_n2',
+  'mine_petrole_fonte_n3', 'mine_cuivre_fonte_n2', 'mine_cuivre_fonte_n3', 'mine_lithium_fonte_n2', 'mine_lithium_fonte_n3', 'mine_uranium_fonte_n2',
+  'mine_uranium_fonte_n3', 'mine_vide_n1', 'lac_n1', 'solaire_n1', 'solaire_n2', 'solaire_n3', 'eolien_n1', 'eolien_n2', 'eolien_n3', 'thermique_n1',
+  'thermique_n2', 'thermique_n3', 'geothermie_n1', 'geothermie_n2', 'geothermie_n3', 'vagues_n1', 'vagues_n2', 'vagues_n3', 'nucleaire_n1',
+  'nucleaire_n2', 'nucleaire_n3', 'fusion_n1', 'fusion_n2', 'fusion_n3', 'energie__intelligent', 'energie__hydrogene', 'energie__supra'
 ]);
 
 /** Le nom d'une ville dans celui de sa vignette : « Clermont-Ferrand » → clermontferrand. */
@@ -46,7 +54,7 @@ export const slugVille = (nom) => nom.toLowerCase().normalize('NFD').replace(/[^
 export function apercu(type, niveau = 1, specs = [], ile = '') {
   const ordre = specialitesDe(type).map(s => s.id), sp = specs.filter(x => ordre.includes(x)).sort((a, b) => ordre.indexOf(a) - ordre.indexOf(b));
   const lieu = type === 'centre' && 'ville_' + slugVille(ile || 'Paris');
-  const essais = [lieu && `centre__${lieu}`, sp.length > 1 && `${type}__${sp.join('__')}`, ...sp.map(x => `${type}__${x}`), `${type}_n${Math.min(3, Math.max(1, niveau))}`, `${type}_n3`, type === 'centre' && 'centre__ville_paris'];
+  const essais = [lieu && `centre__${lieu}`, sp.length > 1 && `${type}__${sp.join('__')}`, ...sp.map(x => `${type}__${x}`), `${type}_n${Math.min(3, Math.max(1, niveau))}`, `${type}_n3`, type === 'mine' && 'mine_charbon_n1', type === 'centre' && 'centre__ville_paris'];
   const v = essais.find(x => x && VUES.has(x));
   return v ? `img/apercus/${v}.webp` : '';
 }

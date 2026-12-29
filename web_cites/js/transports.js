@@ -1,6 +1,7 @@
 // La gestion des transports : l'onglet « Transports » (lignes, fréquences, billet, camions, avenues, parkings relais), la caméra qui suit une ligne,
 // et ce que le moteur en montre (graphismes/ville/transports.js décide). L'état de la partie (m, j…) reste dans jeu.js.
 import { TYPES } from '../graphismes/ville/donnees.js';
+import { voirie } from './soussol.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, signe } from './commun.js';
 import { agir, basculer, carte, choisirOutil, depense, e, grid, j, m, outil } from './jeu.js';
@@ -61,7 +62,7 @@ function transports() {
   <h3>🚋 Vos lignes${L.length ? ` (${L.length})` : ''}</h3>${L.length ? '<small>Touchez une ligne : la caméra la suit, et vous réglez sa fréquence.</small>' : '<small>Aucune ligne. Ouvrez la fiche de deux quartiers et posez-y un arrêt de bus ou une station de tram : la ligne se trace toute seule. Une gare ouvre des trains, un port des ferries.</small>'}
   ${L.map(ligne).join('')}
   <h3>🚚 L’heure des camions</h3>${choix('tr-camions', Object.entries(S.CAMIONS).map(([k, x]) => [k, x.nom]), T.camions, 'L’heure des camions')}<small>${S.CAMIONS[T.camions].desc}</small>
-  <h3>↔️ Avenues${S.avenues(j).length ? ` (${S.avenues(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue bouchée devient une avenue : ${fmt(S.AVENUE.cout)} € la case, +${fmt(S.AVENUE.transport)} de capacité, ${S.AVENUE.entretien} €/mois de plus et du bruit pour ses voisins.</small><button data-tr-avenue class="${outil.mode === 'avenue' ? 'on' : ''}">${outil.mode === 'avenue' ? 'Touchez une rue' : '↔️ Élargir'}</button></div>
+  ${voirie()}<h3>↔️ Avenues${S.avenues(j).length ? ` (${S.avenues(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue bouchée devient une avenue : ${fmt(S.AVENUE.cout)} € la case, +${fmt(S.AVENUE.transport)} de capacité, ${S.AVENUE.entretien} €/mois de plus et du bruit pour ses voisins.</small><button data-tr-avenue class="${outil.mode === 'avenue' ? 'on' : ''}">${outil.mode === 'avenue' ? 'Touchez une rue' : '↔️ Élargir'}</button></div>
   <h3>🚶 Rues piétonnes${S.pietonnes(j).length ? ` (${S.pietonnes(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue à côté du centre, de commerces ou de loisirs, rendue aux passants : ${fmt(S.PIETONNE.cout)} €, +${Math.round(S.PIETONNE.ventes * 100)} % de recettes pour les commerces voisins, du calme et des visiteurs ; plus de voitures un peu plus loin.</small><button data-tr-pietonne class="${outil.mode === 'pietonne' ? 'on' : ''}">${outil.mode === 'pietonne' ? 'Touchez une rue…' : '🚶 Choisir une rue'}</button></div>
   <h3>${S.RELAIS.icone} Parkings relais</h3><small>On laisse sa voiture à la gare ou au pôle de transports : +${fmt(S.RELAIS.transport)} de capacité par niveau (la moitié si aucune ligne n’y passe) et moins de trafic à 2 cases.</small>
   ${places.map(q => { const r = S.peutRelais(j, q.c); return `<div class="carte ligne"><span>${esc(nomQuartier(q.c))}${q.relais ? `<br><small class="bon">parking ouvert · ${S.RELAIS.entretien} €/mois</small>` : ''}</span>${q.relais ? '' : `<button data-tr-relais="${q.c}" ${r ? `disabled title="${esc(r)}"` : ''}>🅿️ ${fmt(S.RELAIS.cout)} €</button>`}</div>`; }).join('') || '<p><small>Il vous faut une gare ou un pôle de transports en service.</small></p>'}`;

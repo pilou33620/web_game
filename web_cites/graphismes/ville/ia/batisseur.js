@@ -6,8 +6,10 @@ import { TYPES, PROFILS, ROUTE, ARRETS } from '../donnees.js';
 import * as G from '../gestion.js';
 import * as Mil from '../militaire.js';
 import * as T from './tresorier.js';
+import { choixElec } from '../centrales.js';
+import { degres } from '../climat.js';
 import { dist, clamp, demandeRCI, coutAmelioration, construire, ameliorer, poserRoute, poserArret, voieTrain, coutTrain, ouvrirTrain, desservis, occupation, raisonTech, raisonNiveau3, quartierEn, verrou } from '../simulation.js';
-import { dirigeantDe, priorites, actions, bruit, peutDepenser, penser, revenuNet } from './dirigeants.js';
+import { dirigeantDe, genes, priorites, actions, bruit, peutDepenser, penser, revenuNet } from './dirigeants.js';
 
 // les tags de chaque quartier (priorités du Stratège qu'il sert)
 export const TAGS = {
@@ -15,10 +17,11 @@ export const TAGS = {
   residentiel: ['expansion', 'economie'], commerce: ['economie', 'commerce'], industrie: ['economie'], agricole: ['economie'], gouvernement: ['economie'],
   port: ['commerce'], aerodrome: ['commerce'], tourisme: ['commerce'], diplomatique: ['commerce'], divertissement: ['commerce', 'bonheur'],
   campus: ['science'], spatioport: ['science'], parc: ['bonheur'], reserve: ['bonheur'], culte: ['bonheur'], theatre: ['bonheur'],
+  solaire: ['infrastructure'], eolien: ['infrastructure'], thermique: ['infrastructure'], geothermie: ['infrastructure'], vagues: ['infrastructure'], nucleaire: ['infrastructure'], fusion: ['infrastructure'], mine: ['economie', 'commerce'],
   securite: ['defense'], hopital: ['defense'], militaire: ['militaire'], camp: ['militaire'],
 };
 // gain estimé par mois pour la prévision (à affiner), moins l'entretien
-const GAIN = { residentiel: 300, commerce: 250, industrie: 250, agricole: 120, tourisme: 350, gouvernement: 400 };
+const GAIN = { residentiel: 300, commerce: 250, industrie: 250, agricole: 120, tourisme: 350, gouvernement: 400, mine: 330 };
 const SERVICES = ['hopital', 'securite', 'campus'];
 // les goûts du dirigeant : multiplicateur du score (préfère > 1, évite < 1)
 const GOUTS = {
@@ -46,7 +49,7 @@ export function besoins(m, ile) {
   const hab = t.actifs.filter(q => TYPES[q.type].genre === 'habitat'), sans = (f) => (hab.length ? 1 - hab.filter(f).length / hab.length : 0);
   const seuil = cle === 'gardien' ? 1500 : 3000, eau = cle === 'gardien' ? 1.3 : 1.15; // (le Gardien : services tôt, double réseau d'eau)
   const B = {
-    elec: b((1.15 - r.elec) / 0.5), eau: b((eau - r.eau) / 0.5), dechets: b((1.1 - r.dechets) / 0.5), alimentation: ile._meteo?.saison === 'hiver' ? 0 : b((1 - r.alimentation) / 0.5),
+    elec: b(((m.vie ? 1.3 : 1.15) - r.elec) / 0.5), eau: b((eau - r.eau) / 0.5), dechets: b((1.1 - r.dechets) / 0.5), alimentation: ile._meteo?.saison === 'hiver' ? 0 : b((1 - r.alimentation) / 0.5),
     logement: b(rci.r), emplois: b(Math.max(rci.c, rci.i)), bonheur: b((68 - ile.bonheur) / 25), transport: b((t.congestion - 0.8) / 0.4), egouts: b((ile.egouts || 0) / 5),
     sante: ile.pop > seuil ? sans(q => (q.recu?.sante || 0) > 0) : 0, securite: ile.pop > seuil ? sans(q => (q.recu?.securite || 0) > 0) : 0,
     education: ile.pop > (cle === 'savante' ? 2000 : seuil) ? sans(q => q._eq?.campus) : 0,
@@ -62,7 +65,7 @@ export function besoins(m, ile) {
 }
 // le besoin auquel répond chaque type, et sa part
 const REPOND = {
-  energie: ['elec', 1], aqueduc: ['eau', 0.8], dessalement: ['eau', 0.5], dechets: ['dechets', 1], agricole: ['alimentation', 0.6], epuration: ['egouts', 1],
+  energie: ['elec', 1], solaire: ['elec', 1], eolien: ['elec', 1], thermique: ['elec', 1], nucleaire: ['elec', 1], fusion: ['elec', 1], mine: ['emplois', 0.9], aqueduc: ['eau', 0.8], dessalement: ['eau', 0.5], dechets: ['dechets', 1], agricole: ['alimentation', 0.6], epuration: ['egouts', 1],
   residentiel: ['logement', 1], commerce: ['emplois', 1], industrie: ['emplois', 0.8], hopital: ['sante', 1], securite: ['securite', 1], campus: ['education', 1],
   barrage: ['elec', 0.9], canal: ['transport', 0.6], aerodrome: ['transport', 0.7], transports: ['transport', 0.8], parc: ['bonheur', 0.5], reserve: ['bonheur', 0.5], culte: ['bonheur', 0.4], theatre: ['bonheur', 0.4], divertissement: ['bonheur', 0.3],
 };
@@ -78,6 +81,7 @@ function propositions(m, ile) {
   const crise = ile.bonheur < 38 || ile.ratio.elec < 0.85 || ile.ratio.eau < 0.85; // (on soigne avant de grandir)
   const urgence = (type) => {
     const [k, f] = REPOND[type] || [];
+    if (type === 'mine') return Math.max(B.emplois * 0.9, ile.quartiers.filter(q => q.type === 'mine').length * 25 < ile.quartiers.length ? 0.6 : 0); // (une mine pour 25 quartiers, même sans chômeurs : elle se vend)
     if (k) return B[k] * f;
     if (type === 'port') return a('port') ? B.transport * 0.6 : Math.max(B.transport, ile.pop > 3000 ? 0.8 : 0.3); // (le premier port : commerce et transports ; pressant passé 3 000 habitants)
     if (type === 'tourisme') return ile.profil === 'tourisme' && (!a('tourisme') || ile.touristes > t.hotel * 0.8) ? 0.6 : 0.1;
@@ -94,10 +98,12 @@ function propositions(m, ile) {
   };
   const raison = (p, quoi) => { const [k] = REPOND[p.type] || []; return `${k && B[k] > 0.2 ? texte[k] : p.type === 'port' && !a('port') ? 'Pas encore de port' : PRIO[p.tags.reduce((x, y) => ((P[y] ?? 0) > (P[x] ?? 0) ? y : x))]} : ${quoi}`; };
   const luxe = (Ty, cout) => Ty.fleuve && (ile.pop < 8000 || ile.tresor < 2 * cout); // (barrage, canal : jamais en épargnant pour eux, une petite ville y laissait sa croissance)
+  const elec = m.vie && choixElec(ile, (t) => !verrou(ile, t) && (!TYPES[t].tech || ile.techs.includes(TYPES[t].tech)), ile.malVue || degres(m) >= 2 || genes(m, ile).prudence > 0.5), autreElec = (type) => m.vie && (type === 'energie' || TYPES[type].centrale) && (type === 'energie') !== (elec === 'energie'); // (des places pour transformer, ou du courant : pas les deux à la fois)
   const out = [];
   // bâtir : chaque type à sa meilleure case
   for (const [type, Ty] of Object.entries(TYPES)) {
     if (type === 'centre' || type === 'gare' || Ty.sauvage || Ty.merveille || Ty.militaire || (Ty.unique && a(type)) || verrou(ile, type) || (Ty.tech && !ile.techs.includes(Ty.tech)) || chantier(type) || luxe(Ty, Ty.cout)) continue; // (gare : amenagerTrain s'en occupe)
+    if (Ty.centrale ? type !== elec : autreElec(type)) continue; if (type === 'mine' && (!m.vie || !a('industrie'))) continue;
     if (Ty.genre === 'loisir' && type !== 'tourisme' && !loisirsOk) continue;
     const p = { action: 'construire', type, cout: Ty.cout, gain: (GAIN[type] || 0) - Ty.entretien, tags: TAGS[type] || ['economie'], ...urg(type, 1) };
     if (ile.stade < 3 && !p.besoin && VITAL.includes(REPOND[type]?.[0])) continue; // (un hameau a peu de choix : pas de réseaux d'avance, il s'y ruinait)
@@ -111,7 +117,7 @@ function propositions(m, ile) {
   // améliorer un équipement
   for (const q of ile.quartiers) {
     const Ty = TYPES[q.type];
-    if (q.etat !== 'actif' || Ty.croit || q.type === 'centre' || Ty.militaire || q.niveau >= (Ty.niveaux?.length || 3) || raisonNiveau3(q) || raisonTech(q, ile) || luxe(Ty, coutAmelioration(q))) continue;
+    if (q.etat !== 'actif' || q.vide || autreElec(q.type) || Ty.croit || q.type === 'centre' || Ty.militaire || q.niveau >= (Ty.niveaux?.length || 3) || raisonNiveau3(q) || raisonTech(q, ile) || luxe(Ty, coutAmelioration(q))) continue;
     const p = { action: 'ameliorer', type: q.type, c: q.c, cout: coutAmelioration(q), gain: -Ty.entretien * 0.5, tags: TAGS[q.type] || ['economie'], ...urg(q.type, 0.9) };
     p.score = score(p, p.tags, (prefere.includes(q.type) ? 1 : 0.55) * 0.95);
     p.raison = raison(p, `${Ty.nom.toLowerCase()} au niveau ${q.niveau + 1}`);

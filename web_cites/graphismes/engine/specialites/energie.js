@@ -198,6 +198,73 @@ specialite('energie', 'batteries', {
   },
 });
 
+// ── Réseau intelligent : la salle de contrôle au toit bombé, son mur d'écrans, les mâts de mesure et les armoires qui clignotent (centrales.js : plus de places pour le courant des centrales).
+specialite('energie', 'intelligent', {
+  nom: 'Réseau intelligent', icone: '🧠', vie: true,
+  cout: 3500, entretien: 40, tech: 'informatique',
+  plus: 'Des ordinateurs dirigent le courant : ce quartier transforme 40 % d’électricité de plus.', moins: 'Ne sert à rien sans centrales à brancher.',
+  effets: { emplois: 60 }, profils: ['energie'], r: ['-', '-', '-'],
+  dessin(m, rng, k, niveau, O) {
+    parSecteur(m, k, O, (t, j) => {
+      const CYAN = 0x5ad8ff, BLANC = 0xf2f4f6; dalle(t, 0.32, 0.38, 0xc9ccd0, 0, 0.03);
+      if (j === 0) { // la salle de contrôle
+        t.body.cyl(0.115, 0.12, 0.075, 24, BLANC, { y: 0.004, z: 0.04 }); t.win.cyl(0.1165, 0.1185, 0.036, 24, 0x9fd4ec, { y: 0.026, z: 0.04 }); t.body.cyl(0.122, 0.122, 0.006, 24, 0x3f6f9a, { y: 0.066, z: 0.04 });
+        t.body.add(new THREE.SphereGeometry(0.115, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.36, 1), 0xdfe5ea, { y: 0.074, z: 0.04 }); t.neon.cyl(0.024, 0.024, 0.006, 16, CYAN, { y: 0.114, z: 0.04 }); t.body.cyl(0.003, 0.004, 0.12, 6, METAL, { y: 0.118, z: 0.04 }); t.body.cone(0.02, 0.016, 12, BLANC, { x: 0.012, y: 0.2, z: 0.04, rz: -0.8 }); t.neon.box(0.007, 0.007, 0.007, ROUGE, { y: 0.24, z: 0.04 });
+        t.body.box(0.05, 0.05, 0.03, 0x3f6f9a, { y: 0.004, z: 0.17 }); t.win.box(0.034, 0.036, 0.0312, 0x9fd4ec, { y: 0.006, z: 0.1702 }); t.height = 0.25; return;
+      }
+      for (let r = 0; r < 3; r++) { const z = -0.09 + r * 0.11; t.body.box(0.24, 0.062, 0.042, r % 2 ? 0xe4e8ec : BLANC, { y: 0.004, z }); t.body.box(0.244, 0.006, 0.046, 0x3f6f9a, { y: 0.064, z }); for (let i = 0; i < 8; i++) { t.body.box(0.026, 0.05, 0.002, 0x4a5662, { x: -0.105 + i * 0.03, y: 0.009, z: z + 0.0215 }); t.neon.box(0.005, 0.004, 0.0024, (i * 3 + r) % 4 ? 0x5aff9a : CYAN, { x: -0.105 + i * 0.03, y: 0.048, z: z + 0.022 }); } for (const x of [-0.07, 0.07]) t.body.cyl(0.016, 0.016, 0.008, 12, 0x8a96a2, { x, y: 0.07, z }); }
+      for (const x of [-0.14, 0.14]) { t.body.cyl(0.004, 0.006, 0.17, 6, METAL, { x, z: 0.2 }); t.body.box(0.03, 0.022, 0.005, 0x23417a, { x, y: 0.15, z: 0.2, rx: -0.5 }); t.neon.box(0.006, 0.006, 0.006, CYAN, { x, y: 0.172, z: 0.2 }); }
+      t.height = 0.2;
+    });
+  },
+});
+
+// ── Réserve d'hydrogène : les électrolyseurs en conteneurs, les sphères et les longues cuves blanches (stockage.js : garde le courant d'une saison à l'autre).
+specialite('energie', 'hydrogene', {
+  nom: 'Réserve d’hydrogène', icone: '💧',
+  cout: 8000, entretien: 70, tech: 'energie_av',
+  plus: 'Change le surplus d’électricité en gaz et le garde longtemps : trois fois plus que des batteries géantes (450 ⚡).', moins: 'Ne produit rien, et ce gaz inquiète les voisins.',
+  effets: { emplois: 50 }, voisinage: { risque: [1, 1] }, profils: ['energie'], r: ['-', '-', '-'],
+  dessin(m, rng, k, niveau, O) {
+    parSecteur(m, k, O, (t, j) => {
+      const BLEU = 0x3a8fd0, BLANC = 0xf4f6f8; dalle(t, 0.33, 0.39, GRAVIER, 0, 0.04);
+      if (j === 1) { // deux sphères sur leurs pieds, leur échelle et leur passerelle
+        for (const [x, z, r] of [[-0.07, -0.02, 0.066], [0.066, 0.12, 0.082]]) { const y = r + 0.036; t.body.add(new THREE.SphereGeometry(r, 24, 16), BLANC, { x, y, z }); t.body.cyl(r * 1.012, r * 1.012, 0.01, 28, BLEU, { x, y: y - 0.005, z }); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; t.body.seg([x + Math.cos(a) * r * 0.86, 0.004, z + Math.sin(a) * r * 0.86], [x + Math.cos(a) * r * 0.86, y - r * 0.2, z + Math.sin(a) * r * 0.86], 0.004, 0xb8c2cc); } t.body.cyl(0.016, 0.016, 0.008, 12, 0x9aa6b2, { x, y: y + r - 0.002, z }); t.body.seg([x + r * 1.05, 0.004, z], [x + r * 0.4, y + r * 0.95, z], 0.003, METAL); }
+        t.body.pipe([[-0.07, 0.03, -0.02], [-0.07, 0.03, 0.12], [0.066, 0.03, 0.12]], 0.007, 0xf2c23a); t.height = 0.22; return;
+      }
+      if (j === 0) { // les longues cuves couchées
+        for (let i = 0; i < 4; i++) { const x = -0.105 + i * 0.07; t.body.add(new THREE.CapsuleGeometry(0.027, 0.2, 6, 16).rotateX(Math.PI / 2), BLANC, { x, y: 0.05, z: 0.03 }); for (const z of [-0.05, 0.11]) t.body.box(0.05, 0.03, 0.016, 0xb8b2a6, { x, y: 0.004, z }); t.body.cyl(0.0275, 0.0275, 0.012, 16, BLEU, { x, y: 0.05, z: 0.024, rx: Math.PI / 2 }); t.body.cyl(0.004, 0.004, 0.03, 6, 0xf2c23a, { x, y: 0.07, z: -0.06 }); }
+        t.body.box(0.27, 0.006, 0.01, 0xf2c23a, { y: 0.098, z: -0.06 }); t.height = 0.12; return;
+      }
+      for (let r = 0; r < 3; r++) { const z = -0.08 + r * 0.1; t.body.box(0.2, 0.06, 0.056, BLEU, { x: -0.02, y: 0.004, z }); for (let i = 0; i < 9; i++) t.body.box(0.003, 0.05, 0.058, 0x2f78b2, { x: -0.108 + i * 0.022, y: 0.009, z }); t.body.box(0.05, 0.018, 0.04, 0xd8dde2, { x: 0.03, y: 0.064, z }); t.body.cyl(0.014, 0.014, 0.004, 12, 0x5a6672, { x: 0.03, y: 0.082, z }); t.neon.box(0.006, 0.006, 0.002, 0x5aff9a, { x: 0.07, y: 0.05, z: z + 0.029 }); t.body.pipe([[0.08, 0.034, z], [0.12, 0.034, z], [0.12, 0.034, 0.18]], 0.006, 0xf2c23a); }
+      t.body.cyl(0.02, 0.024, 0.16, 12, 0xd8dde2, { x: 0.13, z: 0.2 }); t.emitters.push({ x: 0.13, y: 0.17, z: 0.2, type: 'steam', rate: 3 }); t.height = 0.2;
+    });
+  },
+});
+
+// ── Câbles supraconducteurs : les bobines refroidies à l'azote dans leur anneau, la tour de froid, les gaines argentées (centrales.js : double les places, plus de courant perdu en route).
+specialite('energie', 'supra', {
+  nom: 'Câbles supraconducteurs', icone: '❄️', vie: true,
+  cout: 9000, entretien: 90, tech: 'fusion',
+  plus: 'Ce quartier transforme deux fois plus d’électricité, et les pylônes n’en perdent plus.', moins: 'Il faut du froid extrême jour et nuit : 12 ⚡ par mois.',
+  effets: { emplois: 80, conso: { elec: 12 } }, profils: ['energie'], r: ['-', '-', '-'],
+  dessin(m, rng, k, niveau, O) {
+    parSecteur(m, k, O, (t, j) => {
+      const CUIVRE = 0xc87a3a, ARGENT = 0xd4dbe2, GLACE = 0x8fe0ff; dalle(t, 0.33, 0.39, 0xc4c8cc, 0, 0.04);
+      if (j === 1) { // l'anneau de bobines, et son cœur glacé
+        t.body.cyl(0.13, 0.135, 0.016, 28, 0xa8b0b8, { y: 0.004, z: 0.05 }); t.body.add(new THREE.TorusGeometry(0.088, 0.024, 12, 32).rotateX(Math.PI / 2), ARGENT, { y: 0.052, z: 0.05 }); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; t.body.add(new THREE.TorusGeometry(0.029, 0.007, 6, 14), CUIVRE, { x: Math.cos(a) * 0.088, y: 0.052, z: 0.05 + Math.sin(a) * 0.088, ry: -a }); }
+        t.neon.cyl(0.022, 0.022, 0.07, 16, GLACE, { y: 0.02, z: 0.05 }); t.body.cyl(0.03, 0.03, 0.01, 16, ARGENT, { y: 0.09, z: 0.05 }); t.height = 0.14; return;
+      }
+      if (j === 0) { // la tour de froid : deux cuves givrées et leur panache
+        for (const [x, h] of [[-0.06, 0.2], [0.05, 0.26]]) { t.body.cyl(0.04, 0.04, h, 20, 0xf2f6f8, { x, y: 0.004, z: 0.02 }); t.body.add(new THREE.SphereGeometry(0.04, 20, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.5, 1), 0xe2eaf0, { x, y: h + 0.004, z: 0.02 }); for (const y of [0.05, h - 0.03]) t.body.cyl(0.0412, 0.0412, 0.006, 20, GLACE, { x, y, z: 0.02 }); t.emitters.push({ x, y: h + 0.03, z: 0.02, type: 'steam', rate: 2 }); }
+        t.body.box(0.2, 0.05, 0.07, 0x5f7f9a, { y: 0.004, z: 0.15 }); t.win.box(0.16, 0.02, 0.0712, 0x9fd4ec, { y: 0.022, z: 0.15 }); t.body.pipe([[0.05, 0.05, 0.02], [0.13, 0.05, 0.02], [0.13, 0.05, 0.15]], 0.008, ARGENT); t.height = 0.3; return;
+      }
+      for (let r = 0; r < 4; r++) { const z = -0.11 + r * 0.075; t.body.seg([-0.14, 0.036, z], [0.14, 0.036, z], 0.017, ARGENT, 12); for (let i = 0; i < 6; i++) t.body.cyl(0.0185, 0.0185, 0.006, 12, i % 2 ? CUIVRE : GLACE, { x: -0.122 + i * 0.05, y: 0.036, z, rz: Math.PI / 2 }); for (const x of [-0.1, 0, 0.1]) t.body.box(0.012, 0.02, 0.03, 0x8a949e, { x, y: 0.002, z }); }
+      for (const x of [-0.08, 0.08]) { t.body.cyl(0.014, 0.018, 0.1, 10, 0x8a5a44, { x, y: 0.004, z: 0.2 }); for (let i = 0; i < 4; i++) t.body.cyl(0.021, 0.021, 0.004, 12, 0x9c6a52, { x, y: 0.02 + i * 0.02, z: 0.2 }); } t.height = 0.16;
+    });
+  },
+});
+
 // ── Centrale à fusion : le tokamak d'InstallationsEnergie (hall circulaire, tore, plasma), les batteries et le poste de livraison.
 specialite('energie', 'fusion', {
   nom: 'Centrale à fusion', icone: '⚛️',

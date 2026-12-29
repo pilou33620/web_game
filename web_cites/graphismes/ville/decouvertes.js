@@ -22,7 +22,9 @@ export const profite = (m, ile, x) => x.ile === ile.id || x.offert || x.fin <= m
 export const course = (m) => m.science?.course || null;
 /** La part de la recherche de l'île qui va à la course. */
 export const part = (m, ile) => (course(m) ? ile.effort || 0 : 0);
-export function ajouterBonus(m, ile, bonus) { ile._ble = 1; for (const x of m.science?.trouves || []) if (profite(m, ile, x)) { const D = DECOUVERTES[x.id]; for (const b in D.bonus) bonus[b] = (bonus[b] || 0) + D.bonus[b]; if (D.champs) ile._ble = D.champs; } }
+export function ajouterBonus(m, ile, bonus) { for (const x of m.science?.trouves || []) if (profite(m, ile, x)) { const D = DECOUVERTES[x.id]; for (const b in D.bonus) bonus[b] = (bonus[b] || 0) + D.bonus[b]; } }
+/** Le blé amélioré : posé avant les valeurs du mois (sinon les récoltes le perdaient juste après un chargement). */
+export const champs = (m, ile) => { ile._ble = 1; for (const x of m.science?.trouves || []) if (DECOUVERTES[x.id].champs && profite(m, ile, x)) ile._ble = DECOUVERTES[x.id].champs; };
 export function regler(m, ile, e) { if (!course(m)) return 'Aucune course en ce moment'; if (!EFFORTS.some(([x]) => x === e)) return 'Inconnu'; ile.effort = e; return ''; }
 const enVente = (m, id) => m.science?.trouves.find(x => x.id === id && !x.offert && x.fin > m.mois);
 /** '' si l'île peut acheter le droit d'utiliser la découverte, sinon la raison. */

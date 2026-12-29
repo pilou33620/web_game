@@ -17,9 +17,9 @@ export const survie = () => FAILLITE * 2 / 3; // (avant la faillite : −20 000 
 export const enSurvie = (ile) => ile.tresor < 0 && ile.tresor - G.detteDe(ile) < survie();
 
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR');
-const VITAUX = ['energie', 'aqueduc', 'dessalement', 'hopital'];
+const VITAUX = ['energie', 'solaire', 'eolien', 'thermique', 'geothermie', 'vagues', 'nucleaire', 'fusion', 'aqueduc', 'dessalement', 'hopital'];
 /** Ordre de réparation : énergie, eau, hôpital, police-pompiers, logements, puis le reste. */
-const rang = (type) => (type === 'energie' ? 0 : type === 'aqueduc' || type === 'dessalement' ? 1 : type === 'hopital' ? 2 : type === 'securite' ? 3 : TYPES[type].genre === 'habitat' ? 4 : 5);
+const rang = (type) => (type === 'energie' || TYPES[type].centrale ? 0 : type === 'aqueduc' || type === 'dessalement' ? 1 : type === 'hopital' ? 2 : type === 'securite' ? 3 : TYPES[type].genre === 'habitat' ? 4 : 5);
 const PROTEGES = ['sante', 'securite']; // (épargnés par les coupes d'un dirigeant prudent)
 /** L'ordre des coupes : l'agressif d'abord l'éducation (le jeu n'a pas de budget « loisirs »), le prudent d'abord les transports. */
 const ordreCoupes = (g) => (g.agressivite > 0.5 ? ['education', 'transports', 'sante', 'securite', 'dechets', 'reseaux']
@@ -78,7 +78,7 @@ export function choixTresorier(m, ile) {
   for (const q of abimes) {
     const ruine = q.etat === 'ruine', cout = ruine ? Math.round(TYPES[q.type].cout * 0.4) : G.coutReparation(q), vit = VITAUX.includes(q.type);
     if (survie && !vit) continue;
-    const manque = (ile.ratio?.[q.type === 'energie' ? 'elec' : 'eau'] ?? 2) < 1 && q.type !== 'hopital'; // (urgence vitale : sans attendre la réserve)
+    const manque = (ile.ratio?.[q.type === 'energie' || TYPES[q.type].centrale ? 'elec' : 'eau'] ?? 2) < 1 && q.type !== 'hopital'; // (urgence vitale : sans attendre la réserve)
     if (t <= (vit ? cout : cout * k) + (manque ? 0 : R)) continue;
     t -= cout;
     const plusBeau = g.economie > 0.8 && !ruine && !TYPES[q.type].croit && q.type !== 'centre' && q.niveau < 3 && t > coutAmelioration(q) + RI / 2; // (la Bâtisseuse rebâtit plus beau)

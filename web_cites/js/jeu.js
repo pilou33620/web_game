@@ -36,6 +36,8 @@ import { ouvertureSeule, ouvrirAnnee, pastilleSecheresse } from './annee.js';
 import { pastilleVote } from './conseil.js';
 import { majPastilles, suivrePastilles, urgence } from './besoins.js';
 import { camionsVus, elargir, pietonne, installerSuivi, vueFerry, vueLigne } from './transports.js'; // transports
+import { typeVu } from './littoral.js';
+import { bulleSousSol, montrerSousSol, peindreSousSol } from './soussol.js'; // (mines, électricité, rues en travaux)
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
 import { introEnCours, introFinie } from './intro.js'; // (le film joué pendant le chargement)
@@ -123,7 +125,7 @@ function synchroniser() {
   for (const ile of m.iles) {
     for (const q of ile.quartiers) {
       const cell = grid.cells[q.c]; vus.add(q.c); if (q.type === 'centre') e.modeles.etape(cell, q.rang || 0); e.modeles.ternir(cell, S.usure(q));
-      Vi.poser(cell, q.usine ? 'usine_' + q.usine : q.type, { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: TYPES[q.type].merveille ? etatVu(q) : q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
+      if (q.type !== 'vagues') Vi.poser(cell, typeVu(q), { specialites: q.type === 'centre' ? centreDe(ile.nom) : q.specs.slice(0, S.slots(q)), etat: TYPES[q.type].merveille ? etatVu(q) : q.etat === 'actif' ? 'niveau' + Math.min(3, q.niveau) : q.etat, animer: charge }); // (la base militaire a 5 niveaux, son modèle 3)
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
@@ -137,7 +139,7 @@ function synchroniser() {
   { const Q = m.iles.flatMap(i => i.quartiers), cases = (f) => Q.filter(f).map(q => q.c); Vi.eteindre(cases(q => q.eteint)); Vi.blanchir(cases(q => q.blanc)); Vi.assecher(m.iles.flatMap(i => (i.restrictions || []).flatMap(id => (id === 'jardins' ? [] : i.quartiers.filter(S.RESTRICTIONS[id].qui).map(q => q.c))))); // (coupures de courant, mer qui monte, été à la plage)
     e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c), peche: m.iles.flatMap(i => i.quartiers.filter(q => q.bateaux && q.etat === 'actif' && !q.inonde).map(q => [q.c, Math.min(q.bateaux, S.placesPeche(q)), Math.round(S.poisson(i) * 10) / 10])), mines: m.iles.flatMap(i => S.plateforme(i)?.c ?? []) }); }
   if (m.vie) { const N = m.iles.flatMap(i => i.quartiers.filter(q => q.enneige).map(q => q.c)), gel = S.gele(m), chasse = gel ? m.iles.flatMap(i => { const R = i.routes.filter(r => grid.cells[r].n.some(v => v?.road)), n = Math.min(S.equipesNeige(i), R.length); return Array.from({ length: n }, (_, k) => R[Math.floor((k + 0.5) * R.length / n)]); }) : []; // (les chasse-neige, répartis dans les rues)
-    e.hiver.set({ enneiges: N, chasse }); e.reseaux.set({ tuyaux: m.iles.flatMap(i => S.tuyaux(m, i)) }); }
+    e.hiver.set({ enneiges: N, chasse }); e.reseaux.set({ tuyaux: m.iles.flatMap(i => S.tuyaux(m, i)), lignes: montrerSousSol(e) }); } // (et les mines, les machines à vagues, les rues en travaux, les pylônes : soussol.js)
   const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
   if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
   else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) Ve.group.remove(c.g); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
@@ -353,7 +355,7 @@ function survol(p, mode = outil.mode) {
     raison = S.peutConstruire(m, j, outil.type, cell.i);
     const v = chez ? S.voisinageEn(m, j, cell.i) : {}, cadre = chez ? S.cadreEn(m, j, cell.i, outil.type) : 0;
     html = `<b>${icone(outil.type)} ${esc(TYPES[outil.type].nom)}</b> · ${fmt(TYPES[outil.type].cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : '<span class="bon">Toucher pour bâtir</span>'}`
-      + (chez && !raison ? `<br>${voisinsTxt(v)}<br>Cadre de vie ici : <b class="${cadre >= 0 ? 'bon' : 'mal'}">${signe(cadre)}</b>` : '');
+      + (raison ? '' : bulleSousSol(outil.type, cell.i)) + (chez && !raison ? `<br>${voisinsTxt(v)}<br>Cadre de vie ici : <b class="${cadre >= 0 ? 'bon' : 'mal'}">${signe(cadre)}</b>` : '');
   } else if (mode === 'defense') { // militaire : une défense, sa portée à l'aperçu
     const D = S.DEFENSES[outil.type], p = S.porteeDefense(j), n = j.quartiers.filter(q => S.dist(carte.cases[q.c], C) <= p).length;
     raison = S.peutPoserDefense(m, j, outil.type, cell.i); e.militaire?.portees?.(true, cell.i);
@@ -379,7 +381,7 @@ function survol(p, mode = outil.mode) {
     const u = ile === j && urgence(o.q); if (u) html += `<br><b class="${u.grave ? 'mal' : 'moyen'}">${u.i} ${esc(u.nom)}</b>`;
   } else if (chez) {
     const env = S.environnementEn(m, cell.i);
-    html = `${C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit'}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}${env.air + env.eau + env.sol > 0.1 ? '<br>' + envTxt(env) : ''}`;
+    html = `${C.sol ? 'Terrain constructible' : C.fleuve ? 'Fleuve (route = pont)' : 'Relief : rien ne s’y bâtit'}${S.gisementEn(m, cell.i) ? `<br><b>${S.MATIERES[S.gisementEn(m, cell.i)].icone} ${S.MATIERES[S.gisementEn(m, cell.i)].nom} sous terre</b>` : ''}<br>${voisinsTxt(S.voisinageEn(m, j, cell.i))}${env.air + env.eau + env.sol > 0.1 ? '<br>' + envTxt(env) : ''}`;
   }
   couleurCurseur(mode === 'inspecter' ? 0xffffff : raison ? 0xff6655 : mode === 'demolir' ? 0xffa040 : 0x66ff99);
   b.innerHTML = html; b.style.display = html ? 'block' : 'none';
@@ -389,7 +391,7 @@ function survol(p, mode = outil.mode) {
 function bulleBreve(p, mode) { survol(p, mode); clearTimeout(tBulle); tBulle = setTimeout(() => { $('#bulle').style.display = 'none'; }, 3500); }
 function inspecter(p) {
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on') || !j) return; // (le spectateur n'ouvre pas de fiche : elle permet d'agir)
-  sel = carte.cases[cell.i].ile >= 0 ? cell.i : null; majFiche();
+  sel = carte.cases[cell.i].ile >= 0 || S.quartierEn(m, cell.i) ? cell.i : null; majFiche(); // (en mer : les machines à vagues)
 }
 e.on('hover', (p) => survol(p)); e.on('frame', suivrePastilles);
 e.on('tap', (p) => {
@@ -450,14 +452,15 @@ const etatTxt = (q) => q.etat === 'actif' ? (TYPES[q.type].merveille ? 'achevée
 const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0.3).sort((a, b) => b[1] - a[1]); return l.length ? l.map(([g, x]) => `<span class="voisin ${VOISINAGE[g].mal ? 'mal' : 'bon'}" title="${VOISINAGE[g].desc}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${x.toFixed(1)}</span>`).join('') : '<small>Voisinage neutre</small>'; };
 
 // ── La palette ───────────────────────────────────────────────
-function choisirOutil(mode, type = null) { outil = { mode, type }; majPalette(); if (m?.militaire) e.militaire?.portees?.(mode === 'defense' || modeCalque === 'defenses'); }
+function choisirOutil(mode, type = null) { const mine = outil.type === 'mine'; outil = { mode, type }; majPalette(); if (type === 'mine') basculerCalque('soussol'); else if (mine && modeCalque === 'soussol') basculerCalque(''); // (une mine se pose sur un gisement : on les montre)
+  if (m?.militaire) e.militaire?.portees?.(mode === 'defense' || modeCalque === 'defenses'); }
 function majPalette() {
   if (!m) return;
   let desc = '', vue = ''; // (la description sans survol de l'outil choisi, et sa vignette : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
   let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['avenue', '↔️', 'Avenue', S.AVENUE.cout + ' €'], ['pietonne', '🚶', 'Piétonne', S.PIETONNE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
     h += `<h3>${titre}</h3>`; if (cat === 'merveilles') { h += paletteMerveilles(outil.type); if (TYPES[outil.type]?.merveille) desc = descMerveille(outil.type); continue; }
-    for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat) {
+    for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat && visible(k)) {
       const attend = S.verrou(j, k), verrou = attend || (T.tech && !j.techs.includes(T.tech)), fait = T.unique && j.quartiers.some(q => q.type === k), trop = j.tresor < T.cout;
       const titreB = `${T.desc || ''}${T.cote ? ' Sur la côte.' : ''}${T.fleuve ? ' Au bord d’un fleuve.' : ''}${T.fertile ? ' Sur terre fertile (calque « Fertilité »).' : ''}${attend ? ` ${attend}.` : verrou ? ` Recherche : ${TECHS.find(x => x.id === T.tech).nom}.` : ''}${fait ? ' Déjà bâti.' : ''}${specialitesDe(k).length ? ` Spécialités : ${specialitesDe(k).map(s => s.nom).join(', ')}.` : ''}`;
       h += `<button class="outil ${outil.type === k ? 'on' : ''}" data-type="${k}" ${verrou || fait ? 'disabled' : ''} title="${esc(titreB)}"><i>${verrou ? '🔒' : icone(k)}</i><span>${esc(T.nom)}</span><b class="${trop && !attend ? 'mal' : ''}">${attend ? `👥 ${fmt(S.STADES[S.stadeDe(k) - 1].pop)}` : fmt(T.cout)}</b></button>`;
@@ -540,7 +543,7 @@ $('#pAlertes').onclick = (ev) => { if (ev.target.closest('#pEpidemie')) { montre
 
 // ── La carte du voisinage (et de l'environnement) ────────────
 const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', defenses: '🛡️ Défenses (portée)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
-CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; CALQUES.usure = '🏚️ État des bâtiments'; CALQUES.chaleur = '🌡️ Chaleur'; const VIE = ['delits', 'loyers', 'usure', 'chaleur'];
+CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; CALQUES.usure = '🏚️ État des bâtiments'; CALQUES.chaleur = '🌡️ Chaleur'; CALQUES.soussol = '⛏️ Sous-sol'; const VIE = ['delits', 'loyers', 'usure', 'chaleur', 'soussol'];
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -554,6 +557,7 @@ function dessinerCalque() {
     else if (modeCalque === 'fertile') { const x = carte.cases[c].fertile ? (S.quartierEn(m, c) ? 0.4 : 1) : 0; col.setRGB(1 - x * 0.7, 1, 1 - x); } // (terre fertile : vert vif si libre)
     else if (modeCalque === 'opinion') { const q = S.quartierEn(m, c)?.q, o = j._t.actifs.includes(q) ? q._opinion : null, x = o == null ? 0 : Math.max(-1, Math.min(1, (o - 50) / 30)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); } // (rouge : mécontent, vert : content ; politique)
     else if (modeCalque === 'defenses') { const p = S.porteeDefense(j), x = Math.min(1, (j.armee?.defenses || []).filter(d => S.dist(carte.cases[d.c], carte.cases[c]) <= p).length / 3); col.setRGB(1 - x, 1 - x * 0.4, 1); } // (militaire : couvert par 1, 2, 3 défenses)
+    else if (modeCalque === 'soussol') peindreSousSol(c, col);
     else if (VIE.includes(modeCalque)) peindreVie(modeCalque, S.quartierEn(m, c)?.q, col);
     else if (modeCalque === 'risques') peindreRisque(c, col); // (danger et portée des secours : secours.js)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }

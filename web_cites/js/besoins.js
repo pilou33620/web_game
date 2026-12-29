@@ -1,6 +1,7 @@
 // Les besoins de chaque quartier, en clair : la liste « Ce qu'il lui faut » de sa fiche, et les pastilles au-dessus de la carte. La règle est
 // S.conditions (graphismes/ville/simulation.js), celle qui fait grandir les quartiers ou les laisse à l'abandon : ici, les mots et les boutons.
 import * as THREE from '../graphismes/three/three.module.js';
+import { outilElec } from './soussol.js';
 import { SENSIBILITE, TECHS, TYPES, VOISINAGE } from '../graphismes/ville/donnees.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, icone, signe } from './commun.js';
@@ -13,7 +14,7 @@ const genes = (q) => Object.entries(q.recu || {}).map(([g, x]) => [g, x * (SENSI
 /** Chaque condition : son icône, son nom, où l'on en est (x) et ce qu'il faut (but), quoi faire, puis l'outil, l'onglet ou le calque du bouton. */
 const BESOINS = {
   route: { i: '🛣️', nom: 'Route', dit: () => 'aucune route ne le relie au centre-ville', aide: () => 'Tracez une route jusqu’à lui.', outil: 'route' },
-  elec: { i: '⚡', nom: 'Électricité', dit: (x, but, q) => (q?.eteint ? 'coupé : la ville en manque' : `la ville n’a que ${pct(x)} de ce qu’il lui faut`), aide: (q) => `Une zone énergétique de plus${q.eteint ? ', ou coupez un autre quartier avant lui (plus bas)' : ''}.`, outil: 'energie' },
+  elec: { i: '⚡', nom: 'Électricité', dit: (x, but, q) => (q?.eteint ? 'coupé : la ville en manque' : `la ville n’a que ${pct(x)} de ce qu’il lui faut`), aide: (q) => `${outilElec() === 'energie' ? 'Un quartier électrique de plus' : 'Une centrale de plus'}${q.eteint ? ', ou coupez un autre quartier avant lui (plus bas)' : ''}.`, get outil() { return outilElec(); } },
   mer: { i: '🌊', nom: 'Au sec', dit: () => 'la mer est entrée dans le quartier', aide: () => 'Une digue, le surélever ou le laisser à la mer : choisissez juste en dessous.' },
   eau: { i: '💧', nom: 'Eau', dit: (x) => `la ville n’a que ${pct(x)} de ce qu’il lui faut`, aide: () => (j.secheresse ? 'C’est la sécheresse : choisissez qui se prive dans l’onglet Besoins, ou bâtissez un château d’eau de plus.' : 'Un château d’eau de plus.'), outil: 'aqueduc' },
   cadre: { i: '🌳', nom: 'Cadre de vie', dit: (x, but) => `${signe(x)}, il faut mieux que ${signe(but)}`, aide: (q) => `${genes(q) ? `Il souffre de : ${genes(q)}. ` : ''}Une réserve naturelle à côté, ou éloignez ce qui gêne.`, outil: 'reserve', calque: 'cadre' },

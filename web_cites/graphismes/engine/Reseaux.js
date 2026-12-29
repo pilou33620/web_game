@@ -23,7 +23,7 @@ const digesteur = () => geoDe(g => { // deux cuves à bâche bombée, la torchè
   g.seg([-0.075, 0.02, 0.066], [0.07, 0.02, 0.066], 0.006, 0xf2c23a); g.box(0.05, 0.034, 0.03, 0xd8d2c4, { x: 0.0, z: 0.09 }); g.box(0.056, 0.006, 0.036, 0x3f7a42, { x: 0.0, y: 0.034, z: 0.09 }); g.cyl(0.005, 0.005, 0.12, 6, GRIS, { x: 0.14 }); g.cone(0.009, 0.026, 6, 0xffb03a, { x: 0.14, y: 0.12 });
 });
 const pylone = () => geoDe(g => { // les bras le long de x, les fils partent le long de z
-  const C = 0x8f99a3, w = 0.05; g.box(0.13, 0.05, 0.13, 0xb8b2a6, { y: -0.03 }); for (const x of [-1, 1]) for (const z of [-1, 1]) g.seg([x * w, 0.02, z * w], [x * 0.01, 0.62, z * 0.01], 0.0055, C);
+  const C = 0x8f99a3, w = 0.05; g.box(0.13, 0.25, 0.13, 0xb8b2a6, { y: -0.23 }); for (const x of [-1, 1]) for (const z of [-1, 1]) g.seg([x * w, 0.02, z * w], [x * 0.01, 0.62, z * 0.01], 0.0055, C);
   for (const y of [0.16, 0.3, 0.43]) { const k = w * (1 - y / 0.75); for (const s of [-1, 1]) { g.seg([-k, y, s * k], [k, y, s * k], 0.004, C); g.seg([s * k, y, -k], [s * k, y, k], 0.004, C); } } for (const s of [-1, 1]) for (const [y0, y1] of [[0.02, 0.16], [0.16, 0.3], [0.3, 0.43]]) { const a = w * (1 - y0 / 0.75), b = w * (1 - y1 / 0.75); g.seg([-a, y0, s * a], [b, y1, s * b], 0.0032, C); g.seg([s * a, y0, a], [s * b, y1, -b], 0.0032, C); }
   for (const [y, l] of [[0.5, 0.15], [0.59, 0.11]]) { g.seg([-l, y, 0], [l, y, 0], 0.006, C); for (const s of [-1, 1]) { g.seg([s * l, y, 0], [0, y + 0.045, 0], 0.0035, C); g.cyl(0.006, 0.006, 0.035, 6, 0x4f7f6a, { x: s * l * 0.95, y: y - 0.037 }); } } g.cone(0.012, 0.05, 4, C, { y: 0.62 });
 });

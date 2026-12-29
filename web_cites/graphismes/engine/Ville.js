@@ -30,6 +30,9 @@ import { Ambiances } from './Ambiances.js';
 import { Littoral } from './Littoral.js';
 import { Hiver } from './Hiver.js';
 import { Reseaux } from './Reseaux.js';
+import { Houlomoteur } from './Houlomoteur.js';
+import { Gisements } from './Gisements.js';
+import { Travaux } from './Travaux.js';
 import { Especes } from './Especes.js';
 import { Militaire } from './Militaire.js';
 import { STYLE } from './models.js';
@@ -72,6 +75,9 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.littoral = e.add(new Littoral(e)); // (quartiers inondés ou surélevés, plages et régate de l'été)
   e.hiver = e.add(new Hiver(e)); // (quartiers sous la neige, chasse-neige)
   e.reseaux = e.add(new Reseaux(e)); // (tuyaux et lignes à haute tension entre quartiers)
+  e.houlomoteur = e.add(new Houlomoteur(e)); // (machines à vagues)
+  e.gisements = e.add(new Gisements(e)); // (le sous-sol visible sur la carte)
+  e.travaux = e.add(new Travaux(e)); // (rues usées, rues en travaux)
   e.militaire = e.add(new Militaire(e)); // (mode militaire : rien tant que le jeu n'appelle pas e.militaire.set)
   e.ville = e.add(new Ville(e));
   e.buildings.setPlotStyle('herbe'); e.buildings.setHouseStyle?.('moderne');

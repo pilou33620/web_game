@@ -9,13 +9,13 @@ export const BOUCLE = { chauffage: 0.65, arrosage: 0.3, recolte: 1.15, gaz: 6, d
 const CHAUD = { energie: ['thermique', 'nucleaire', 'geothermie', 'fusion'], dechets: ['incinerateur'] }, vit = (q) => ['habitat', 'commerce', 'soin', 'savoir'].includes(TYPES[q.type].genre);
 /** donne(q) : ce quartier a de quoi ; vers(q) : à qui cela sert, à `portee` cases au plus (sans vers : à toute la ville). */
 export const BOUCLES = {
-  chaleur: { icone: '🔥', nom: 'Chauffer les voisins', dit: 'Votre chaleur perdue chauffe les quartiers voisins : un tiers d’électricité en moins chez eux.', cout: 3000, portee: 2, donne: (q) => q.type === 'industrie' || !!CHAUD[q.type]?.some(s => q.specs.includes(s)), vers: vit },
+  chaleur: { icone: '🔥', nom: 'Chauffer les voisins', dit: 'Votre chaleur perdue chauffe les quartiers voisins : un tiers d’électricité en moins chez eux.', cout: 3000, portee: 2, donne: (q) => ['industrie', 'thermique', 'nucleaire', 'geothermie', 'fusion'].includes(q.type) || !!CHAUD[q.type]?.some(s => q.specs.includes(s)), vers: vit },
   gaz: { icone: '🐄', nom: 'Du gaz avec les restes de la ferme', dit: 'Le fumier et la paille deviennent du gaz, donc de l’électricité, et il y a moins de déchets.', cout: 2500, donne: (q) => q.type === 'agricole' && q.niveau >= 2 },
   eau: { icone: '💧', nom: 'Arroser les champs avec l’eau nettoyée', dit: 'L’eau de la station arrose les fermes voisines : elles en demandent trois fois moins, et récoltent mieux.', cout: 2500, portee: 3, donne: (q) => q.type === 'epuration', vers: (q) => q.type === 'agricole' },
 };
 /** La boucle que ce quartier peut ouvrir (son id), ou null. */
 export const boucleDe = (q) => Object.keys(BOUCLES).find(id => BOUCLES[id].donne(q)) || null;
-const marche = (q, ile) => q.etat === 'actif' && !q.eteint && !(ile.smog && ile.freins?.includes('usines') && q.type === 'industrie') && !(ile.smog && ile.freins?.includes('charbon') && q.specs.includes('thermique'));
+const marche = (q, ile) => q.etat === 'actif' && !q.eteint && !(ile.smog && ile.freins?.includes('usines') && q.type === 'industrie') && !(ile.smog && ile.freins?.includes('charbon') && (q.type === 'thermique' || q.specs.includes('thermique')));
 /** Les quartiers qui profitent (ou profiteraient) de la boucle de q. */
 export function servis(m, ile, q) { const B = BOUCLES[boucleDe(q)], C = m.carte.cases; return B?.vers ? ile.quartiers.filter(x => x !== q && x.etat !== 'ruine' && B.vers(x) && dist(C[x.c], C[q.c]) <= B.portee) : []; }
 /** Dit qui est chauffé et arrosé (lu par calculer, avant les valeurs). */

@@ -49,7 +49,7 @@ const CHAI_REMBOURSE = 3000; // (ce que coûtait la spécialité « Agroalimenta
 export const SERVICES = { sante: 'Santé', securite: 'Sécurité', education: 'Éducation', transports: 'Transports', dechets: 'Déchets', reseaux: 'Énergie et eau' };
 const BUDGET_DEFAUT = { sante: 1, securite: 1, education: 1, transports: 1, dechets: 1, reseaux: 1 };
 const SERVICE_DE = { hopital: 'sante', securite: 'securite', campus: 'education', port: 'transports', aerodrome: 'transports', transports: 'transports',
-  dechets: 'dechets', epuration: 'dechets', energie: 'reseaux', aqueduc: 'reseaux', dessalement: 'reseaux', barrage: 'reseaux', canal: 'transports' };
+  dechets: 'dechets', epuration: 'dechets', energie: 'reseaux', solaire: 'reseaux', eolien: 'reseaux', thermique: 'reseaux', geothermie: 'reseaux', vagues: 'reseaux', nucleaire: 'reseaux', fusion: 'reseaux', aqueduc: 'reseaux', dessalement: 'reseaux', barrage: 'reseaux', canal: 'transports' };
 /** Le service d'un type de quartier (undefined : hors budget). Les routes relèvent des transports. */
 export const serviceDe = (type) => SERVICE_DE[type];
 export const budgetDe = (ile, service) => ile.budget?.[service] ?? 1;

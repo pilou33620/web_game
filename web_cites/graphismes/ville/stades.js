@@ -8,10 +8,10 @@ import { TYPES } from './donnees.js';
 const rang = (logement, emplois, transport, hotel, attrait, c) => ({ logement, emplois, transport, hotel, attrait, conso: { elec: c, eau: c, dechets: c - 1 } });
 /** pop : les habitants qu'il faut · prime (€) · ouvre : les quartiers débloqués · niveau : le plus haut des quartiers · centre : ce qu'apporte le centre-ville. */
 export const STADES = [
-  { nom: 'Hameau', un: 'un', pop: 0, prime: 0, ouvre: ['residentiel', 'commerce', 'industrie', 'agricole', 'energie', 'aqueduc', 'dechets'], niveau: 1, centre: rang(1200, 900, 4000, 200, 4, 6) },
-  { nom: 'Village', un: 'un', pop: 1500, prime: 5000, ouvre: ['securite', 'parc', 'reserve', 'culte', 'port', 'bus'], niveau: 1, centre: rang(1700, 1250, 5000, 300, 6, 8) },
-  { nom: 'Bourg', un: 'un', pop: 3000, prime: 10000, ouvre: ['campus', 'epuration', 'transports', 'tourisme', 'dessalement'], niveau: 2, centre: rang(2300, 1700, 6500, 450, 9, 10) },
-  { nom: 'Petite ville', un: 'une', pop: 6000, prime: 15000, ouvre: ['hopital', 'gare', 'theatre', 'canal', 'barrage', 'tram'], niveau: 2, centre: rang(3000, 2250, 8000, 600, 12, 13) },
+  { nom: 'Hameau', un: 'un', pop: 0, prime: 0, ouvre: ['residentiel', 'commerce', 'industrie', 'agricole', 'energie', 'solaire', 'thermique', 'aqueduc', 'dechets'], niveau: 1, centre: rang(1200, 900, 4000, 200, 4, 6) },
+  { nom: 'Village', un: 'un', pop: 1500, prime: 5000, ouvre: ['securite', 'parc', 'reserve', 'culte', 'port', 'eolien', 'geothermie', 'mine', 'bus'], niveau: 1, centre: rang(1700, 1250, 5000, 300, 6, 8) },
+  { nom: 'Bourg', un: 'un', pop: 3000, prime: 10000, ouvre: ['campus', 'epuration', 'transports', 'tourisme', 'dessalement', 'vagues'], niveau: 2, centre: rang(2300, 1700, 6500, 450, 9, 10) },
+  { nom: 'Petite ville', un: 'une', pop: 6000, prime: 15000, ouvre: ['hopital', 'gare', 'theatre', 'canal', 'barrage', 'nucleaire', 'fusion', 'tram'], niveau: 2, centre: rang(3000, 2250, 8000, 600, 12, 13) },
   { nom: 'Ville', un: 'une', pop: 10000, prime: 25000, ouvre: ['divertissement', 'aerodrome', 'gouvernement', 'militaire', 'camp'], niveau: 3, centre: rang(3800, 2850, 10000, 900, 16, 16) },
   { nom: 'Grande ville', un: 'une', pop: 16000, prime: 40000, ouvre: ['diplomatique', 'merveilles'], niveau: 3, centre: rang(4800, 3600, 12500, 1300, 20, 20) },
   { nom: 'Métropole', un: 'une', pop: 25000, prime: 60000, ouvre: ['spatioport'], niveau: 3, centre: rang(6000, 4500, 15000, 2000, 26, 25) },

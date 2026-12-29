@@ -5,6 +5,7 @@ import * as Env from '../environnement.js';
 import { alea, occupation, dist, EDUC, voisinageEn, railEn, clamp } from '../simulation.js';
 import { dirigeantDe, genes } from './dirigeants.js';
 import * as Crise from './crise.js';
+import { gisementEn } from '../gisements.js';
 import * as Mer from '../merveilles.js'; // merveilles
 
 // compacité, terrain aimé (case → vrai) par dirigeant
@@ -103,7 +104,7 @@ export function notesCases(m, ile, type) {
   const out = [];
   for (const i of front) {
     const c = C[i];
-    if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || railEn(m, i) || Env.raisonSol(m, type, i) || (!T.fleuve && eviter?.(m, ile, i))) continue; // (crue, tempête, volcan annoncés ; zones à risque d'un prudent)
+    if ((T.cote && !c.cote) || (T.fleuve && !c.bordFleuve) || (T.fertile && !c.fertile) || (type === 'mine' && !gisementEn(m, i)) || railEn(m, i) || Env.raisonSol(m, type, i) || (!T.fleuve && eviter?.(m, ile, i))) continue; // (crue, tempête, volcan annoncés ; zones à risque d'un prudent)
     if (front.length === 1 && !c.v.some(libre) && cases.some(j => j !== i && libre(j))) continue; // (jamais la case qui enferme la ville)
     const d = dist(c, centre);
     let s = clamp(cadre(m, ile, i, type) / 8, -1, 1) // voisinage
@@ -112,6 +113,7 @@ export function notesCases(m, ile, type) {
       + (gout.terrain(c) ? 0.3 : 0) + (cle === 'pionnier' ? 0.3 * Math.min(1, d / 6) : 0) // goût (le Pionnier : vers les bords)
       - (gene ? 0.4 * pres(habitat, c, 2) * (cle === 'batisseuse' && T.genre === 'industrie' ? 2 : 1) : 0) - (sensible ? 0.4 * pres(pollueurs, c, 2) : 0) // gêne
       - G.prudence * ((c.bordFleuve ? 0.5 : 0) + (volcan.some(v => dist(v, c) <= 3) ? 1 : 0) + (c.cote && !T.cote ? 0.3 : 0)) // risque (crue, coulée, raz-de-marée)
+      - (m.vie && type !== 'mine' && gisementEn(m, i) ? 0.6 : 0) // (le sous-sol servira à une mine)
       + (alea(m) * 2 - 1) * 0.1; // hasard
     // le plan de ville
     const z = zonePlan(m, ile, i, plan);

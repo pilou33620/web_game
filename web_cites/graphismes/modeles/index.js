@@ -33,6 +33,8 @@ import { suivreTrajet, ruesAnneau, Y } from './quartiers/villes_plan.js';
 import { retoucher, DROITS } from './retouches.js';
 import { creerMerveilles } from './merveilles_jeu.js';
 import { creerUsines } from './usines.js';
+import { creerCentrales } from './centrales.js';
+import { creerMines } from './mines.js';
 export { lignesDeTram } from './voies.js';
 
 const BATI = 0, VEG = 1, PETIT = 2; // toujours là ; de près et à mi-distance ; de près seulement
@@ -58,7 +60,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const g = e.grid, B = e.buildings;
   const cat = createCatalogue(THREE), lib = createTreeLibrary(THREE), IDS = new Set(cat.CATALOG.map(it => it.id));
   Object.assign(cat.builders, creerMerveilles(cat)); // (les merveilles : à toutes les étapes de leur chantier)
-  const usines = creerUsines(cat); Object.assign(cat.builders, usines); for (const id in usines) IDS.add(id); // (les vieilles usines transformées, et le marais)
+  const usines = { ...creerUsines(cat), ...creerCentrales(cat), ...creerMines(cat) }; Object.assign(cat.builders, usines); for (const id in usines) IDS.add(id); // (les vieilles usines transformées, le marais, les centrales et les mines)
   for (const id of DUOS) cat.builders[id] = {}; for (const id in cat.builders) if (id.includes('+')) IDS.add(id); // (deux spécialités ensemble : par fusion.js, ou un modèle à part)
   const rng = makeRng('modeles:' + graine);
   const monde = new THREE.Group(); monde.name = 'modeles'; e.scene.add(monde);
@@ -243,23 +245,24 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const unique = (src, c, x, y, z, ry = 0, s = 1) => poser(preparer(src), matrice(x, y, z, ry, s), { cell: c });
   const plusieurs = (c, liste, n = 2, niv = VEG) => { for (let k = 0; k < n; k++) arbre(rng.pick(liste), c, c.x + (rng() - 0.5) * 1.1, HAUT(c), c.z + (rng() - 0.5) * 1.1, 0.8 + rng() * 0.3, niv); };
   const versMer = (c) => { const n = c.n.find(n => n && n.h < 0); return n ? Math.atan2(n.x - c.x, n.z - c.z) : ry6(); };
-  const occupee = (c) => !!(c.road || c.building || c.rail);
+  const occupee = (c) => !!(c.road || c.building || c.rail || c.gisement);
 
   // ── Les quartiers : synchronisés avec ceux du moteur
   /** Ce qu'une merveille posée sur sa rivière doit savoir de sa case, dans son repère : le cours de l'eau, la hauteur du sol à ses deux bouts (un viaduc : tourné vers ses routes). */
   const surPlace = ({ cell: c, rot }) => { const co = Math.cos(rot), si = Math.sin(rot), k = CATALOG[c.building.type].pont ? axeDuPont(c) : -1; return { cours: e.rivers.lits.get(c.i)?.map(([x, z, y, w]) => [(x - c.x) * co - (z - c.z) * si, (x - c.x) * si + (z - c.z) * co, y - HAUT(c), w]), bouts: k < 0 ? null : [c.n[k].h - c.h, c.n[k + 3].h - c.h] }; };
+  const fumeesDe = (t, m) => (t.src.userData.fumees || []).map(f => ({ type: f.type, rate: f.rate, acc: rng(), masque: t.masque?.(f.x, f.z), pos: new THREE.Vector3(f.x, f.y, f.z).applyMatrix4(m) }));
   const poserQuartier = (id, it) => {
     utilises.add(id);
     if (CHOIX[id] === 'fusion') {
       const v = it.cell.i % VARIANTES_F, deux = (CATALOG[it.type].specialites || []).length > 1;
       const t = type(`fusion_${id}_${it.type}_${it.variant}_${v}`, () => fusionnerQuartier({ id, type: it.type, variant: it.variant, deux, details: B.details, existe: (x) => IDS.has(x),
         creer: (x) => cat.createById(x, 7 + v * 131, { includeBase: false }), mats: { body: B.bodyMat, win: B.winMat, neon: B.neonMat } }), CATALOG[it.type].rule === 'coast'), m = matrice(it.cell.x, it.cell.h, it.cell.z, it.rot), p = poser(t, m); t.fusion = true; p.t = t;
-      p.fumees = (t.src.userData.fumees || []).map(f => ({ type: f.type, rate: f.rate, acc: rng(), masque: t.masque?.(f.x, f.z), pos: new THREE.Vector3(f.x, f.y, f.z).applyMatrix4(m) }));
+      p.fumees = fumeesDe(t, m);
       return p;
     }
     const etape = etapeDe(it);
     const v = it.cell.i % VARIANTES_Q, niveau = cat.builders[id].parNiveau ? it.variant + 1 : 0, nu = cat.builders[id].nu, t = type(`quartier_${id}_${niveau || etape || ''}_${nu ? `${it.cell.i}_${it.rot}` : v}`, () => cat.createById(id, 7 + v * 131, { includeBase: false, mer: false, ...(niveau && { niveau }), ...(etape && { etape }), ...(nu && surPlace(it)) }), CATALOG[it.type].rule === 'coast'), m = matrice(it.cell.x, HAUT(it.cell), it.cell.z, it.rot), p = poser(t, m);
-    p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
+    p.fumees = fumeesDe(t, m); p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
   };
   THREE.ShaderChunk.emissivemap_fragment += '\n#ifdef USE_COLOR_ALPHA\n\ttotalEmissiveRadiance *= vColor.a;\n#endif'; // (l'alpha de la teinte : 0, plus de courant)

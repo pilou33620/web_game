@@ -1958,5 +1958,5 @@ export function createEnergieEau(kit) {
     dechets_decharge: buildDechetsDecharge,
   };
 
-  return { CATALOG, builders };
+  return { CATALOG, builders, pieces: { substationYard, coolingTower, tankCluster, pylon, excavator, storageTank, containerRow } };
 }

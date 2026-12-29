@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'soussol', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -198,6 +198,35 @@ if (joue('hiver')) {
   });
   await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/hiver.png` });
   for (const [k, v] of Object.entries(o)) ok(v, `quatre nouveautés : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
+// ── Les mines, l'électricité, les rues en travaux, les métiers : les fiches et leurs boutons, les onglets Commerce, Transports et Habitants, le calque, et ce qu'on en voit sur la carte
+if (joue('soussol')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), doigt = (s) => { const L = [...document.querySelectorAll(s)]; return L.length > 0 && L.every(b => b.getBoundingClientRect().height >= 42); };
+    $('#aGraine').value = '42'; $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c, clic = (s) => $(s).click(), sync = () => { S.changer(m); S.calculer(m, j); clic('#onglets .on'); }, bat = (c) => hexa.grid.cells[c].building?.type;
+    j.tresor = 1e6; const G = Object.keys(m.sousSol).map(Number).filter(c => C[c].ile === j.id), vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c) && !m.sousSol[c]).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), Q = (type, c, x) => { const q = { type, c, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0, ...x }; j.quartiers.push(q); return q; };
+    // le sous-sol : les fanions sur la carte, le calque quand on prend l'outil, la mine creusée depuis le terrain
+    o.fanions = G.length > 2 && hexa.gisements.group.children.length > 0 && G.every(c => hexa.grid.cells[c].gisement); m.sousSol[G[0]] = 'fer'; clic('#palette [data-type="mine"]'); o.calque = window.cites.calque === 'soussol' && !$('#legendeVie').hidden && /Uranium/.test($('#legendeVie').textContent); clic('#palette [data-outil="inspecter"]'); o.referme = window.cites.calque === '';
+    taper(G[0]); o.sansUsine = /Fer sous terre/.test(F()) && /zone industrielle/.test(F()) && $('#gisement button').disabled; const usine = Q('industrie', vides[0]); Q('energie', vides[1]); sync(); taper(G[0]); let av = j.tresor; clic('#gisement button'); const mine = j.quartiers.find(q => q.type === 'mine'); o.creusee = !!mine && j.tresor === av - 3500 && !hexa.grid.cells[G[0]].gisement && bat(G[0]) != null;
+    // la mine : vendre ou garder, la fonderie, le gisement vide et ce qu'on en fait
+    Object.assign(mine, { etat: 'actif', niveau: 3, mois: 0 }); j.routes.push(...vides.slice(20, 40)); sync(); taper(mine.c); o.mine = /Mine de fer/.test(F()) && propre(F()) && doigt('#fiche [data-sol]') && $('#fiche img').src.includes('mine_fer_n3'); clic('#mine [data-id="0.5"]'); o.garde = mine.garde === 0.5 && $('#mine [data-id="0.5"]').getAttribute('aria-pressed') === 'true' && /Entrepôt/.test(F()); av = j.tresor; clic('#fiche [data-sol="fondre"]'); o.fonderie = mine.fonderie && j.tresor === av - S.GISEMENT.fonderie && !!$('#fonderie') && $('#fiche img').src.includes('fer_fonte');
+    ong('commerce'); o.commerce = /Fer/.test($('#sousSol').textContent) && propre(T()); mine.vide = true; mine.reste = 0; sync(); ong('besoins'); o.dite = /est vide/.test(T()); taper(mine.c); o.vide = $('#mine').querySelectorAll('[data-sol="finir"]').length === 2; clic('#mine [data-id="lac"]'); o.lac = mine.type === 'lac' && /🏞️/.test(F()) && propre(F());
+    // le courant : la centrale loin de tout, sa ligne de pylônes ; les places du quartier électrique ; les vagues, en mer
+    const poste = j.quartiers.find(q => q.type === 'energie'), loin = vides.slice(40).find(c => S.dist(C[c], C[poste.c]) >= 3), th = Q('thermique', loin); sync(); taper(th.c); o.centrale = /pylônes/.test($('#centrale').textContent) && /continent/.test($('#centrale').textContent) && propre(F());
+    j.stocks = { charbon: 80 }; sync(); taper(th.c); o.stock = /vos mines gardent/.test($('#centrale').textContent); for (const c of vides.slice(41, 50)) if (!S.quartierEn(m, c)) Q('thermique', c); poste.niveau = 1; sync(); taper(poste.c); o.plein = $('#poste').classList.contains('alerte') && /perdus/.test($('#poste').textContent) && propre(F()) && doigt('#poste [data-sol="batir"]'); clic('#poste [data-id="solaire"]'); o.outil = $('#palette [data-type="solaire"]').classList.contains('on'); ong('besoins'); o.perdus = /quartiers électriques ne transforment/.test(T());
+    const mer = C.findIndex((x, c) => S.auLarge(m, j, c) && !S.quartierEn(m, c)); j.techs.push('ecologie'); av = j.quartiers.length; m.vent = { angle: 0, force: 0.9 }; clic('#palette [data-type="vagues"]'); taper(mer); o.pylones = hexa.reseaux.group.children.length > 0; o.vagues = j.quartiers.length === av + 1 && hexa.houlomoteur.group.children.length > 0 && !hexa.grid.cells[mer].building; j.quartiers.at(-1).etat = 'actif'; clic('#palette [data-outil="inspecter"]'); sync(); taper(mer); o.mer = /Mer (forte|agitée|peu agitée)/.test($('#centrale').textContent) && propre(F());
+    // les rues : pleine de trous, refaite jour et nuit ; la voirie de la ville
+    const rue = j.routes.find(c => C[c].v.some(n => j.routes.includes(n))); j.usures = { [rue]: 1 }; m.mois = 3; ong('transports'); o.voirie = /1 rue pleine de trous/.test($('#voirie').textContent) && doigt('#voirie [data-sol]') && propre(T()); clic('#voirie [data-id="main"]'); o.main = j.voirie === 'main'; taper(rue); o.trous = /Pleine de trous/.test(F()); clic('#fiche [data-sol="nuit"]'); o.travaux = j.chantiers[rue] === 1 && /réveillent/.test(F()) && hexa.travaux.group.children.length > 0;
+    // les métiers : l'hôpital à moitié vide, le campus qui forme des soignants
+    const labo = Q('campus', vides[2]), hop = Q('hopital', vides[3]); j.metiers = { soignants: 30, ingenieurs: 90, professeurs: 90 }; sync(); taper(hop.c); o.manque = /33 % des postes tenus/.test($('#metier').textContent); taper(labo.c); o.filiere = doigt('#filiere [data-sol]') && propre(F()); clic('#filiere [data-id="soignants"]'); o.soignants = labo.filiere === 'soignants'; ong('habitants'); o.metiers = /tourne au ralenti/.test($('#metiers').textContent) && propre(T());
+    window.cites.moisSuivant(); ong('budget'); o.budget = /Combustible|Rues refaites/.test(T()) && propre(T()); ong('commerce'); taper(th.c); return o;
+  });
+  await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/soussol.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `mines, courant, rues, métiers : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

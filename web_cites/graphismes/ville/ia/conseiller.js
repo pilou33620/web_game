@@ -8,6 +8,7 @@ import { TYPES, ROUTE, ARRETS } from '../donnees.js';
 import { clamp, demandeRCI, coutAmelioration } from '../simulation.js';
 import { DIRIGEANTS, priorites, reserve, revenuNet, peutDepenser, reglages } from './dirigeants.js';
 import { verrou } from '../stades.js';
+import { choixElec } from '../centrales.js';
 import * as B from './batisseur.js';
 import * as T from './tresorier.js';
 import * as N from './negociant.js';
@@ -53,8 +54,9 @@ function besoins(m, ile) {
   const r = ile.ratio || {}, b = (x) => clamp(x, 0, 1), d = ile._t ? demandeRCI(ile) : { r: 0, c: 0, i: 0 }, t = ile._t || {};
   const a = (type) => ile.quartiers.some(q => q.type === type), net = revenuNet(ile), res = reserve(m, ile), P = priorites(m, ile), max = Math.max(...Object.values(P));
   const bati = (type, tag, u, raison) => ({ tag, u, texte: `Bâtir : ${nomType(type)}`, raison, action: { action: 'construire', type } });
+  const elec = m.vie ? choixElec(ile, (t) => !verrou(ile, t) && (!TYPES[t].tech || ile.techs.includes(TYPES[t].tech)), ile.malVue) : 'energie';
   const l = [
-    bati('energie', 'infrastructure', b((1.15 - r.elec) / 0.5), `L’électricité est à ${pct(r.elec)} : une zone énergétique près du centre`),
+    bati(elec, 'infrastructure', b((1.15 - r.elec) / 0.5), `L’électricité est à ${pct(r.elec)} : ${elec === 'energie' ? 'un quartier électrique près du centre' : `${nomType(elec)}, à brancher sur votre quartier électrique`}`),
     bati(a('aqueduc') && !a('dessalement') ? 'dessalement' : 'aqueduc', 'infrastructure', b((1.15 - r.eau) / 0.5), `L’eau est à ${pct(r.eau)} : ${a('aqueduc') ? 'du dessalement sur la côte' : 'un château d’eau près du centre'}`),
     bati('dechets', 'infrastructure', b((1.1 - r.dechets) / 0.5), `Les déchets sont traités à ${pct(r.dechets)} : un pôle déchets à l’écart des logements`),
     bati('residentiel', 'expansion', b(d.r), 'Des logements sont demandés : un quartier résidentiel loin des nuisances'),

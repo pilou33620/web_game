@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { geoDe } from './models.js';
+import { axeVers } from './Avenues.js';
 import { makeRng } from './noise.js';
 
 const PI3 = Math.PI / 3, O = new THREE.Object3D(), NEIGE = 0xf6fafd, OMBRE = 0xdfe9f2, ORANGE = 0xf08a24;
@@ -36,10 +37,10 @@ export class Hiver {
     this.update(0, this.e.time || 0);
   }
   update(dt, t) {
-    if (!(this.group.visible = this.group.children.length > 0 && (!this.e.rig || this.e.rig.dist < 90)) || !this.engins) return; const { P, m, f } = this.engins;
-    P.forEach(({ c, v, p }, n) => { // (d'une rue à la voisine, sur la voie de droite ; au bout, demi-tour)
-      const s = (t * 0.09 + p) % 2, va = s < 1, u = va ? s : 2 - s, dx = v.x - c.x, dz = v.z - c.z, L = Math.hypot(dx, dz), k = va ? 1 : -1, ox = -dz / L * 0.06 * k, oz = dx / L * 0.06 * k;
-      O.position.set(c.x + dx * u + ox, c.h + (v.h - c.h) * u + 0.034, c.z + dz * u + oz); O.rotation.set(0, Math.atan2(dx * k, dz * k), 0); O.scale.setScalar(1); O.updateMatrix(); m.setMatrixAt(n, O.matrix); O.scale.setScalar((t * 2 + n * 0.37) % 1 < 0.55 ? 1 : 0.001); O.updateMatrix(); f.setMatrixAt(n, O.matrix);
+    if (!(this.group.visible = this.group.children.length > 0 && (!this.e.rig || this.e.rig.dist < 90)) || !this.engins) return; const { P, m, f } = this.engins, R = this.e.roads; if (this.traces !== R.traces) { this.traces = R.traces; for (const b of P) b.axe = null; }
+    P.forEach((b, n) => { // (d'une rue à la voisine, sur la voie de droite ; au bout, demi-tour)
+      const s = (t * 0.09 + b.p) % 2, va = s < 1, A = b.axe ||= axeVers(R, b.c, b.v), { x, y, z, tx, tz } = A.at((va ? s : 2 - s) * (A.L - 1)), k = va ? 1 : -1, file = A.demi < 0.06 ? A.demi / 2 : 0.06; // (− 1 : le bout droit ajouté par axeVers)
+      O.position.set(x - tz * file * k, y + 0.034, z + tx * file * k); O.rotation.set(0, Math.atan2(tx * k, tz * k), 0); O.scale.setScalar(1); O.updateMatrix(); m.setMatrixAt(n, O.matrix); O.scale.setScalar((t * 2 + n * 0.37) % 1 < 0.55 ? 1 : 0.001); O.updateMatrix(); f.setMatrixAt(n, O.matrix);
     });
     m.instanceMatrix.needsUpdate = f.instanceMatrix.needsUpdate = true;
   }

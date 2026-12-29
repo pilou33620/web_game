@@ -3,6 +3,7 @@
 import { TYPES } from '../graphismes/ville/donnees.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, signe } from './commun.js';
+import { metiers } from './soussol.js';
 import { agir, basculerCalque, j, m, voirCase } from './jeu.js';
 import { nomQuartier } from './transports.js';
 import { choixEtSuites } from './choix.js';
@@ -72,7 +73,7 @@ function habitants() {
   ${chauds.length ? `<div class="lieux">${chauds.map(q => bouton(q, `${Math.round(q.delits)} / 100`)).join('')}</div>` : ''}<button data-vie-calque="delits">🗺️ Voir la délinquance sur la carte</button>
   <h3>🔗 Filières</h3><small>Les quartiers se fournissent entre eux : les commerces vendent ce qui leur arrive.</small>${filieres(B.filieres)}
   <small>Recettes des commerces : <b class="${v < 0 ? 'mal' : 'bon'}">${signe(Math.round(v * 100))} %</b> selon leurs rayons.</small>
-  ${etudiants()}${animaux()}`;
+  ${metiers()}${etudiants()}${animaux()}`;
 }
 /** Dans la fiche d'un quartier : ses habitants, son loyer, sa délinquance et ses causes, sa place dans les filières. */
 function ficheVie(q, ile) {
@@ -94,7 +95,7 @@ function peindreVie(mode, q, col) {
   if (mode === 'usure') { const u = q ? S.usure(q) : 0; return !q || q.type === 'centre' || TYPES[q.type].merveille ? col.setRGB(...VIDE) : col.setRGB(u ? 1 : 0.3, u ? 0.85 - 0.7 * u : 1, 0.25); } // (vert : en bon état, orange puis rouge : à rénover)
   if (!q?.loyer) return col.setRGB(...VIDE); const x = Math.max(-1, Math.min(1, (q.loyer - 110) / 60)); return col.setRGB(x < 0 ? 1 + x : 1, 1 - Math.abs(x) * 0.75, x < 0 ? 1 : 1 - x * 0.2); // (bleu : bon marché, rose : cher)
 }
-const LEGENDES = { chaleur: [['#59bfff', 'Frais'], ['#ffe633', 'Chaud'], ['#ff1a33', 'On étouffe'], ['#40d973', 'Arbres']], delits: [['#4dff40', 'Calme'], ['#ffff40', 'Quelques vols'], ['#ff2a26', 'Délinquance forte']], loyers: [['#2a70ff', 'Bon marché'], ['#ffffff', 'Ordinaire'], ['#ff4ccc', 'Très cher']], usure: [['#4dff40', 'Bon état'], ['#ffc040', 'Plus de 25 ans'], ['#ff2640', 'Plus de 40 ans']] };
+const LEGENDES = { soussol: Object.values(S.MATIERES).map(X => ['#' + X.couleur.toString(16).padStart(6, '0'), X.nom]), chaleur: [['#59bfff', 'Frais'], ['#ffe633', 'Chaud'], ['#ff1a33', 'On étouffe'], ['#40d973', 'Arbres']], delits: [['#4dff40', 'Calme'], ['#ffff40', 'Quelques vols'], ['#ff2a26', 'Délinquance forte']], loyers: [['#2a70ff', 'Bon marché'], ['#ffffff', 'Ordinaire'], ['#ff4ccc', 'Très cher']], usure: [['#4dff40', 'Bon état'], ['#ffc040', 'Plus de 25 ans'], ['#ff2640', 'Plus de 40 ans']] };
 function legendeVie(mode) {
   let l = $('#legendeVie'); if (!l) { l = document.createElement('div'); l.id = 'legendeVie'; l.className = 'panneau legende'; document.body.append(l); }
   l.hidden = !LEGENDES[mode]; l.innerHTML = (LEGENDES[mode] || []).map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');

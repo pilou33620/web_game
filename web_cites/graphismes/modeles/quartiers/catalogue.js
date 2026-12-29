@@ -16,10 +16,10 @@ import { createFermes } from './fermes.js';
 export function createCatalogue(THREE) {
   const kit = createKit(THREE);
   const villes = createCentresVilles(kit);
-  const packs = [
+  const energie = createEnergieEau(kit), packs = [
     createNatureProps(kit),
     createZones(kit),
-    createEnergieEau(kit),
+    energie,
     createTransports(kit),
     createServicesLoisirs(kit),
     villes,
@@ -58,7 +58,7 @@ export function createCatalogue(THREE) {
   }
 
   return {
-    kit, makeLocal: villes.makeLocal,
+    kit, makeLocal: villes.makeLocal, pieces: energie.pieces,
     CATALOG,
     QUARTIERS,
     builders,

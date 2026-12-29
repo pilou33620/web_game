@@ -15,6 +15,7 @@ import { courant } from './littoral.js';
 import { journalAnnees, secheresse } from './annee.js';
 import { quotidien } from './quotidien.js';
 import { courseEcran, hiver } from './hiver.js';
+import { alertesSousSol, outilElec, sousSol } from './soussol.js';
 import { nomQuartier, transports } from './transports.js'; // transports
 import { arbreMilitaire, armee, guerresArchipel } from './militaire.js';
 import { courbes, grandCarte } from './idees.js';
@@ -56,7 +57,7 @@ function besoins() {
     return B(e, `${RES[k].icone} ${nom}`, e === 2 ? `il manque <b>${fmt(-x.solde)} ${RES[k].icone}</b> par mois <small>(produit ${fmt(x.prod + x.imp)}, consommé ${fmt(x.conso + x.exp)})</small>` : e ? `tout juste assez (marge ${fmt(x.solde)} par mois)` : '', aide, ...cles); };
   const e = t.educ, bloques = e.sansEcole + e.sansGrand, isoles = j.quartiers.filter(q => !t.serv.has(q.c)).length, genes = quartiersEn('cadre').length, noyes = j.quartiers.filter(q => q.inonde).length;
   const l = [
-    avec(res('elec', 'Électricité', 'Zone énergétique, amélioration ou achat de courant.', 'energie', 'elec'), 'energie', r.elec),
+    avec(res('elec', 'Électricité', 'Un quartier électrique, des centrales, ou un achat de courant.', 'energie', 'elec', 'places'), outilElec(), r.elec),
     avec(res('eau', 'Eau', 'Château d’eau, dessalement ou contrat.', 'eau', 'eauP'), 'aqueduc', r.eau),
     avec(res('dechets', 'Déchets', 'Un pôle déchets de plus, loin des logements.', 'dechets', 'dechetsP'), 'dechets', r.dechets),
     avec(B(t.chomage <= 0.08 ? 0 : t.chomage <= 0.15 ? 1 : 2, '💼 Emplois', `chômage à ${Math.round(t.chomage * 100)} %`, 'Zones commerciales ou industrielles.', 'emplois', 'chomage'), 'commerce', 1 - t.chomage),
@@ -119,7 +120,7 @@ function budget() {
   const F = j.finances, o = S.offreEmprunt(m, j, form.montant, form.duree);
   const ligne = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'mal' : v > 0 ? 'bon' : ''}">${signe(v || 0)} €</td></tr>`;
   return `<h3>Impôts : ${j.taux} %</h3><input id="taux" type="range" min="0" max="25" value="${j.taux}" aria-label="Taux d'impôt"><small>Plus d'impôts : plus d'argent, mais moins de bonheur (au-delà de 8 %).</small>
-  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Billets des transports', F.billets)}${ligne('Fonctionnement des lignes', F.lignes)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.conseil ? ligne('Conseil de l’archipel', F.conseil) : ''}${F.choix ? ligne('Vos choix (onglet 👪 Habitants)', F.choix) : ''}${F.prime ? ligne('Prime d’étape', F.prime) : ''}${F.espace ? ligne('Satellite de télécoms', F.espace) : ''}${F.sejour ? ligne('Taxe de séjour', F.sejour) : ''}${F.robots ? ligne('Taxe sur les robots', F.robots) : ''}${F.mine ? ligne('Mine sous la mer', F.mine) : ''}${F.licences ? ligne('Découvertes (onglet 🔬 Recherche)', F.licences) : ''}${F.neige ? ligne('Chasse-neige', F.neige) : ''}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
+  <h3>Finances du dernier mois</h3><table>${ligne('Impôts', F.impots)}${ligne('Tourisme', F.tourisme)}${ligne('Ventes au marché libre', F.ventes)}${ligne('Contrats', F.contrats)}${ligne('Entretien', F.entretien)}${ligne('Billets des transports', F.billets)}${ligne('Fonctionnement des lignes', F.lignes)}${ligne('Intérêts de la dette', F.interets)}${ligne('Emprunts (mensualités)', F.emprunts)}${ligne('Lois (onglet 🏛️ Politique)', F.lois)}${F.conseil ? ligne('Conseil de l’archipel', F.conseil) : ''}${F.choix ? ligne('Vos choix (onglet 👪 Habitants)', F.choix) : ''}${F.prime ? ligne('Prime d’étape', F.prime) : ''}${F.espace ? ligne('Satellite de télécoms', F.espace) : ''}${F.sejour ? ligne('Taxe de séjour', F.sejour) : ''}${F.robots ? ligne('Taxe sur les robots', F.robots) : ''}${F.mine ? ligne('Mine sous la mer', F.mine) : ''}${F.licences ? ligne('Découvertes (onglet 🔬 Recherche)', F.licences) : ''}${F.mines ? ligne('Ventes de vos mines', F.mines) : ''}${F.combustible ? ligne('Combustible acheté pour les centrales', F.combustible) : ''}${F.rues ? ligne('Rues refaites', F.rues) : ''}${F.neige ? ligne('Chasse-neige', F.neige) : ''}${F.vaccin ? ligne('Vaccination', F.vaccin) : ''}${m.militaire ? ligne('Armée (unités et défenses)', F.armee) + ligne('Tributs', F.tribut) : ''}</table>
   ${F.grand ? `<small>Billets du grand événement : <b class="bon">+${fmt(F.grand)} €</b></small>` : ''}
   <h3>Budget des services</h3><small>100 % : normal. En dessous, on économise sur l’entretien mais le service rend moins ; au-dessus, il rend plus (rendement décroissant) et coûte plus.</small>
   ${Object.entries(S.SERVICES).map(([k, n]) => `<div class="curseur"><label for="b_${k}">${n} <b>${Math.round(j.budget[k] * 100)} %</b></label><input id="b_${k}" data-budget="${k}" type="range" min="0.5" max="1.5" step="0.05" value="${j.budget[k]}"></div>`).join('')}
@@ -147,7 +148,7 @@ function commerce() {
   const ferries = S.lignes(m, j.id).map(([a, b]) => { const x = m.iles[a === j.id ? b : a];
     return `<div class="carte ligne"><span>⛴️ <b>${esc(x.nom)}</b><br><small>${S.ferry(m, a, b) ? 'en service' : `<span class="mal">à l’arrêt : ${S.portsFermes(j) || S.portsFermes(x) ? 'port fermé par l’épidémie' : 'un port est hors service'}</span>`} · entretien ${fmt(S.entretienFerry(m, a, b))} €/mois</small></span><button data-fermer-ferry="${x.id}">Fermer</button></div>`; }).join('');
   const dejaF = S.lignes(m, j.id).some(l => l.includes(cible.id));
-  return `${cours()}<h3>Propositions des autres îles</h3>${prop || '<small>Aucune pour l’instant.</small>'}
+  return `${cours()}${sousSol()}<h3>Propositions des autres îles</h3>${prop || '<small>Aucune pour l’instant.</small>'}
   <h3>Vos contrats</h3>${mes || '<small>Aucun contrat.</small>'}
   <h3>Proposer un contrat</h3><div class="carte">
   <div class="ligne"><select id="fIle" aria-label="Île">${ia.map(i => `<option value="${i.id}" ${i.id === form.ile ? 'selected' : ''}>${esc(i.nom)}</option>`).join('')}</select>
@@ -261,14 +262,14 @@ function aFaire() {
   const t = j._t, r = j.ratio, a = (...types) => j.quartiers.some(q => types.includes(q.type)), solde = Object.values(j.finances).reduce((s, x) => s + (x || 0), 0);
   const alerte = m.alertes.find(x => x.iles.includes(j.id)), E = S.environnement(m);
   return [
-    ['energie', !a('energie'), 'Commencez par l’électricité : choisissez « Zone énergétique » dans la palette, puis une case tout près du centre-ville.'],
+    ['energie', !a('energie'), 'Commencez par l’électricité : choisissez « Quartier électrique » dans la palette, puis une case tout près du centre-ville.'],
     ['eau', !a('aqueduc', 'dessalement'), 'Il faut de l’eau : un « Château d’eau et réseau », ou une usine de dessalement sur la côte.'],
     ['dechets', !a('dechets'), 'Les déchets s’entassent : un « Pôle déchets », un peu à l’écart des futurs logements (odeurs, camions).'],
     ['logements', !a('residentiel'), 'Des habitants : posez des quartiers résidentiels, loin des usines et des déchets.'],
     ['emplois', !a('commerce', 'industrie'), 'Des emplois : une zone commerciale (propre) ou industrielle (plus d’emplois, mais polluante).'],
     ['route', j.quartiers.some(q => !t.serv.has(q.c)), 'Un quartier n’est pas relié au centre-ville : prenez l’outil Route (R) et touchez les cases qui les séparent.'],
     ['alerte', !!alerte, alerte && `${ALERTE(alerte)[0]} dans ${alerte.mois - m.mois} mois : ${ALERTE(alerte)[1].replace(/^./, x => x.toLowerCase())}. Les dégâts se réparent depuis la fiche du quartier.`],
-    ['elec', r.elec < 1, 'Pénurie d’électricité : améliorez et spécialisez la zone énergétique, ou achetez du courant (onglet Commerce).'],
+    ['elec', r.elec < 1, outilElec() === 'energie' ? 'Pénurie d’électricité : améliorez ou ajoutez un quartier électrique, il transforme le courant des centrales ; ou achetez du courant (onglet Commerce).' : 'Pénurie d’électricité : bâtissez une centrale (solaire, éoliennes, thermique…), ou achetez du courant (onglet Commerce).'],
     ['eauP', r.eau < 1, 'Pénurie d’eau : un second château d’eau, du dessalement, ou un contrat avec une île voisine.'],
     ['dechetsP', r.dechets < 1, 'Les déchets débordent : un pôle déchets de plus, ou achetez du traitement à une autre île.'],
     ['deficit', solde < 0 && j.tresor < 15000, 'Vous perdez de l’argent chaque mois : relevez un peu les impôts, baissez des budgets (onglet Budget), ou empruntez pour passer le cap.'],
@@ -282,6 +283,7 @@ function aFaire() {
     ['malVue', !!j.malVue, 'Vos émissions de CO₂ indignent l’archipel : énergies propres, pôle de transports, moins d’industrie lourde.'],
     ['bonheur', j.bonheur < 45, 'Les habitants sont mécontents : parcs et loisirs, impôts plus doux, moins de nuisances près des logements.'],
     ['trafic', t.congestion > 1, 'Les routes saturent : un pôle de transports, un port, des routes, ou des arrêts de bus et de tram (fiche d’un quartier).'],
+    ...alertesSousSol(),
     ...S.alertesVie(j).map(([k, txt]) => [k, true, txt]),
   ];
 }

@@ -20,7 +20,7 @@ export const ETAPES = [
   { titre: 'Les compteurs', cible: '#pElec', suivant: 'Suivant',
     texte: 'En haut, les compteurs de la ville. ⚡ « 0/6 » : nous produisons 0 et il en faut 6. Même chose pour l’eau 💧 et les déchets ♻️. Tant qu’ils sont rouges, les habitants râlent et le bonheur baisse. On s’y met ?' },
   { titre: 'Le courant', image: V('energie_n1'), cible: '#palette [data-type="energie"]', entree: (J) => J.montrerPalette(),
-    texte: 'Commençons par l’électricité. Dans la palette à gauche, choisissez « Zone énergétique ».',
+    texte: 'Commençons par l’électricité. Dans la palette à gauche, choisissez « Quartier électrique ».',
     fait: (J) => J.outil.type === 'energie' },
   { titre: 'Poser la centrale',
     texte: 'Touchez une case de l’île, à deux ou trois cases du centre-ville. Un quartier ne fonctionne que s’il est relié au centre-ville (par d’autres quartiers ou par une route 🛣️). Et la centrale est bruyante : gardez de la place pour les logements ! (Au doigt, un appui long sur une case ouvre aussi la roue des constructions.)',

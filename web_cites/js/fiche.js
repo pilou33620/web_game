@@ -16,6 +16,7 @@ import { ficheBesoins } from './besoins.js';
 import { ficheCaractere, ficheEspace, fichePeche } from './annee.js';
 import { ficheQuotidien, impossible } from './quotidien.js';
 import { ficheHiver } from './hiver.js';
+import { ficheGisement, ficheRue, ficheSousSol } from './soussol.js';
 import { ficheCourant, ficheMer, ficheUsine, iconeVue, nomVu, typeVu } from './littoral.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
@@ -27,7 +28,7 @@ function ficheQuartier({ q, ile }) {
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   ${ficheUsure(q, moi)}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
-  ${moi ? ficheBesoins(q) + ficheQuotidien(q) + ficheHiver(q) + ficheMer(q) + ficheUsine(q) + fichePeche(q) + ficheEspace(q) : ''}
+  ${moi ? ficheBesoins(q) + ficheSousSol(q) + ficheQuotidien(q) + ficheHiver(q) + ficheMer(q) + ficheUsine(q) + fichePeche(q) + ficheEspace(q) : ''}
   ${T.merveille ? ficheMerveille(q, ile) : ''}
   <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small></div>` : ''}
@@ -44,11 +45,11 @@ function ficheQuartier({ q, ile }) {
     for (let k = 0; k < Math.min(2, specs.length); k++) {
       const id = q.specs[k], s = id && specs.find(x => x.id === id);
       if (s) h += `<div class="slot"><div class="ligne"><b>${s.icone} ${esc(s.nom)}</b>${moi ? `<button data-f="retirer" data-id="${s.id}" title="Retirer (sans remboursement)">Retirer</button>` : ''}</div><small><span class="bon">+ ${esc(s.plus)}</span><br><span class="mal">− ${esc(s.moins)}</span></small></div>`;
-      else if (S.slots(q) > k) h += `<div class="slot"><b>Emplacement libre</b>${moi ? choix.filter(c => !q.specs.includes(c.s.id) && !impossible(c.s)).map(({ s, raison }) => `<div class="choix"><span>${imgApercu(apercu(q.type, 3, [s.id]), 'mini')}<b>${s.icone} ${esc(s.nom)}</b> · ${fmt(s.cout)} €${s.entretien ? ` · ${fmt(s.entretien)} €/mois` : ''}<br><small><span class="bon">+ ${esc(s.plus)}</span> <span class="mal">− ${esc(s.moins)}</span>${raison ? `<br><i>${esc(raison)}</i>` : ''}</small></span><button data-f="specialiser" data-id="${s.id}" ${raison ? 'disabled' : ''}>Choisir</button></div>`).join('') : ''}</div>`;
+      else if (S.slots(q) > k) h += `<div class="slot"><b>Emplacement libre</b>${moi ? choix.filter(c => !q.specs.includes(c.s.id) && !impossible(c.s)).map(({ s, raison, cout }) => `<div class="choix"><span>${imgApercu(apercu(q.type, 3, [s.id]), 'mini')}<b>${s.icone} ${esc(s.nom)}</b> · ${fmt(cout)} €${cout > s.cout ? ' <small>(moitié prix avec du lithium en stock)</small>' : ''}${s.entretien ? ` · ${fmt(s.entretien)} €/mois` : ''}<br><small><span class="bon">+ ${esc(s.plus)}</span> <span class="mal">− ${esc(s.moins)}</span>${raison ? `<br><i>${esc(raison)}</i>` : ''}</small></span><button data-f="specialiser" data-id="${s.id}" ${raison ? 'disabled' : ''}>Choisir</button></div>`).join('') : ''}</div>`;
       else h += `<div class="slot doux">Emplacement ${k + 1} : ouvert au niveau ${k + 2}${T.croit ? ' (le quartier grandit quand la ville va bien)' : ''}</div>`;
     }
   }
-  if (moi && q.etat !== 'ruine' && !T.merveille && !T.sauvage) h += ficheArret(q);
+  if (moi && q.etat !== 'ruine' && !T.merveille && !T.sauvage && !T.mer) h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
   if (moi && q.etat !== 'ruine' && !T.sauvage) h += ficheRelais(q); // transports
   if (q.type === 'militaire') h += ficheBase(q, ile);
@@ -101,7 +102,8 @@ function ficheCase(c, o) {
   if (env.sol > 0.3) h += `<p class="mal"><small>Sol trop pollué pour des logements, des écoles ou des hôpitaux.</small></p>`;
   if (moi && env.depollution) h += `<p>🚧 Dépollution en cours : encore ${env.depollution} mois.</p>`;
   else if (moi && dp.cout) h += `<div class="ligne"><small>${o ? 'Démolissez d’abord ce qui est bâti.' : 'Le terrain sera inconstructible pendant les travaux.'}</small><button data-f="depolluer" ${o || j.tresor < dp.cout ? 'disabled' : ''}>🧽 Dépolluer (${fmt(dp.cout)} €, ${dp.mois} mois)</button></div>`;
-  if (moi && o?.route) h += ficheAvenue(c) + fichePietonne(c); // transports
+  h += ficheGisement(c, o);
+  if (moi && o?.route) h += ficheRue(c) + ficheAvenue(c) + fichePietonne(c); // transports
   if (moi && o?.route) h += `<div class="ligne" style="margin-top:8px"><span></span><button data-f="demolir">🧨 Démolir la route</button></div>`;
   return h;
 }

@@ -45,7 +45,7 @@ export function choixSpecialite(m, ile, q) {
     .sort((a, b) => b.note - a.note);
   // règles gardées : une école d'abord pour un logement bloqué ; la zone énergétique qui produit le plus quand l'électricité manque (du propre si l'île est mal vue)
   const ecole = sansEcole(q) && l.find(x => x.s.id === 'ecole');
-  const elec = q.type === 'energie' && (ile.ratio?.elec ?? 2) < 1 && [...l].sort((a, b) => (ile.malVue || degres(m) >= 2 ? Env.propre(b.s) - Env.propre(a.s) : 0) || (b.s.effets?.prod?.elec || 0) - (a.s.effets?.prod?.elec || 0))[0];
+  const elec = q.type === 'energie' && m.vie ? ile._courant?.perdu > 0 && l.find(x => ['supra', 'intelligent'].includes(x.s.id)) : q.type === 'energie' && (ile.ratio?.elec ?? 2) < 1 && [...l].sort((a, b) => (ile.malVue || degres(m) >= 2 ? Env.propre(b.s) - Env.propre(a.s) : 0) || (b.s.effets?.prod?.elec || 0) - (a.s.effets?.prod?.elec || 0))[0];
   const d = ecole || elec; if (d) { l.splice(l.indexOf(d), 1); l.unshift({ ...d, note: Math.max(d.note, 1) }); }
   return l;
 }

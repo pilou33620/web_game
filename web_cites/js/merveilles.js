@@ -10,7 +10,7 @@ import { j, m } from './jeu.js';
 
 for (const [k, M] of Object.entries(S.MERVEILLES)) ICONES[k] = M.icone;
 /** Un type que l'île peut viser (les merveilles des autres villes ne sont pas montrées). */
-export const visible = (k) => !TYPES[k].merveille || S.possibles(j).includes(k);
+export const visible = (k) => (TYPES[k].merveille ? S.possibles(j).includes(k) : k !== 'geothermie' || S.duCratere(m, j, j.quartiers[0].c) < Infinity); // (la géothermie : sur les îles à volcan)
 /** L'état du modèle : l'étape du chantier se voit. */
 export const etatVu = (q) => (q.etape ? ETAPE_ETAT[q.etape - 1] : 'niveau3');
 export const etapeTxt = (q) => `🏗️ étape ${q.etape} sur 4 · ${S.ETAPES[q.etape - 1].nom.toLowerCase()}`;

@@ -14,7 +14,8 @@ import { relations } from './diplomate.js';
 import { transportsIA } from '../transports.js'; // transports
 import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, demolir, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, poserRoute, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine,
   MINES, blanchir, coutBlanc, coutRats, coutRobots, deratiser, etouffants, foule, ouvrirMine, refusRobots, robotiser,
-  BOUCLES, FROID, acheterEngin, boucleDe, freiner, ouvrirBoucle, refusBoucle, servisBoucle } from '../simulation.js';
+  BOUCLES, FROID, acheterEngin, boucleDe, freiner, ouvrirBoucle, refusBoucle, servisBoucle,
+  GISEMENT, METIERS, effectifs, finirMine, fondre, refusFonderie, reglerFiliere, reglerMine, reglerVoirie } from '../simulation.js';
 import { LOIS, voter } from '../politique.js';
 import { TYPES, ROUTE } from '../donnees.js';
 import { genes, penser, reserve } from './dirigeants.js';
@@ -29,7 +30,7 @@ export function mois(m) {
     if (!specialisations(m, ile)) continue;
     batisseur(m, ile);
     transportsIA(m, ile); // transports (un réglage par trimestre au plus)
-    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); quotidienIA(m, ile); recupererIA(m, ile); }
+    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); quotidienIA(m, ile); recupererIA(m, ile); minesIA(m, ile); }
   }
   commerceIA(m);
   relations(m);
@@ -80,6 +81,17 @@ function recupererIA(m, ile) {
   if (ile.givre && libre > 4 * FROID.cout && ile.quartiers.filter(q => q.enneige).length > ile.quartiers.length / 4 && !acheterEngin(m, ile)) dire('Trop de rues sous la neige : un chasse-neige de plus');
   if (ile.smog === 1 && !ile.freins && G.prudence > 0.45 && ile._fumee > 2) { if (!freiner(m, ile, ile.ratio.elec > 1.3 ? 'charbon' : 'usines', true)) dire('L’air est irrespirable : on arrête tout un mois'); }
   if (m.mois % 12 === (ile.id + 4) % 12 && G.economie + G.prudence > 0.9) { const q = ile.quartiers.filter(q => boucleDe(q) && !refusBoucle(m, ile, q)).sort((a, b) => servisBoucle(m, ile, b).length - servisBoucle(m, ile, a).length || a.c - b.c)[0]; if (q && libre > 2 * BOUCLES[boucleDe(q)].cout && !ouvrirBoucle(m, ile, q.c)) dire(`Rien ne se perd : ${BOUCLES[boucleDe(q)].nom.toLowerCase()}`); }
+}
+/** Les mines (vendre, sauf ce que l'île sait employer ; une fonderie quand l'argent est là ; la mine vide), les métiers qui manquent, et les rues refaites jour et nuit quand la ville bouchonne. */
+function minesIA(m, ile) {
+  const dire = (t) => penser(m, ile, 'Urbaniste', t), libre = ile.tresor - reserve(m, ile), a = (t) => ile.quartiers.some(q => q.type === t && q.etat === 'actif');
+  for (const q of ile.quartiers) if (q.type === 'mine' && q.etat === 'actif') {
+    if (q.vide) { const id = ile.ratio.elec < 1.25 ? 'soleil' : 'lac'; if (libre > GISEMENT[id] && !finirMine(m, ile, q.c, id)) dire(id === 'lac' ? 'La vieille mine devient un lac' : 'Des panneaux solaires sur la vieille mine'); continue; }
+    if (m.mois % 6 !== ile.id % 6) continue; const sert = q.res === 'uranium' ? a('nucleaire') : ['charbon', 'petrole'].includes(q.res) ? a('thermique') : ['fer', 'aluminium'].includes(q.res) ? a('industrie') : false, part = sert ? 0.5 : 0; if ((q.garde || 0) !== part) reglerMine(m, ile, q.c, part);
+    if (libre > 3 * GISEMENT.fonderie && ile.ratio.elec > 1.1 && q.reste > GISEMENT.reserve / 3 && !refusFonderie(ile, q) && !fondre(m, ile, q.c)) dire('Une fonderie à côté de la mine : le métal se vend bien mieux');
+  }
+  if (m.mois % 6 === ile.id % 6) { const E = effectifs(ile), pire = Object.keys(METIERS).filter(id => E[id].part < 0.95).sort((x, y) => E[x].part - E[y].part), L = ile.quartiers.filter(q => q.type === 'campus' && q.etat === 'actif'); L.forEach((q, k) => { const id = pire[k % Math.max(1, pire.length)]; if (q.filiere !== id) { reglerFiliere(m, ile, q.c, id); if (id) dire(`Le campus forme des ${METIERS[id].nom.toLowerCase()}`); } });
+    const v = ile._t.congestion > 1.1 && genes(m, ile).prudence < 0.6 ? 'nuit' : 'jour'; if ((ile.voirie || 'jour') !== v) reglerVoirie(m, ile, v); }
 }
 /** Le quotidien : nettoyer les rats, blanchir le quartier le plus chaud avant l'été, calmer la foule des touristes, robotiser une usine (jamais quand on manque de travail), creuser la mer. */
 function quotidienIA(m, ile) {

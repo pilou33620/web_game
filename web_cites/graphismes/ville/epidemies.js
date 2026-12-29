@@ -6,6 +6,7 @@
 //  La vague part d'une île peuplée et mal soignée, et voyage par les ferries, les cargos des contrats et les touristes. Au-delà des lits des
 //  hôpitaux (LITS par niveau), on meurt quatre fois plus. Fréquence : le réglage des catastrophes (aucune : jamais d'épidémie).
 // ─────────────────────────────────────────────────────────────
+import { soins } from './metiers.js';
 import { RES } from './donnees.js';
 import { CATASTROPHES, budgetDe, efficacite, saison } from './gestion.js';
 
@@ -17,7 +18,7 @@ export const MESURES = {
   vaccin: { icone: '💉', nom: 'Vacciner', plus: '10 % des habitants protégés chaque mois (20 % avec la recherche en médecine)', moins: 'Coûte chaque mois ; il faut un hôpital en service' },
 };
 const actif = (ile, type) => ile.quartiers.filter(q => q.type === type && q.etat === 'actif');
-export const lits = (ile) => Math.round(actif(ile, 'hopital').reduce((s, q) => s + q.niveau, 0) * LITS * efficacite(budgetDe(ile, 'sante')));
+export const lits = (ile) => Math.round(actif(ile, 'hopital').reduce((s, q) => s + q.niveau, 0) * LITS * efficacite(budgetDe(ile, 'sante')) * soins(ile));
 export const contamines = (ile) => Math.round((ile.epidemie?.taux || 0) * ile.pop);
 export const coutVaccin = (ile) => Math.round(500 + ile.pop * 0.3);
 export const portsFermes = (ile) => !!ile.mesures?.ports;

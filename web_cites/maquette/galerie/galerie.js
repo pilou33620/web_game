@@ -1,0 +1,102 @@
+// ─────────────────────────────────────────────────────────────
+//  La galerie des nouveaux rendus : une petite île par dessin (mines, centrales, vagues, pylônes, rues en travaux, neige, air pollué, tuyaux, laboratoires), le moteur du jeu, ses vrais modèles.
+//  Une scène : { id, nom, dit, choix: [[valeur, nom]], faire(valeur) → [case ou point visé, distance, inclinaison, tour] }. Construite par ../construire_galerie.mjs.
+// ─────────────────────────────────────────────────────────────
+import { creerVille } from '../../graphismes/engine/Ville.js';
+import { setSaison } from '../../graphismes/engine/Epoques.js';
+import { SAISON, U } from '../../graphismes/engine/shared.js';
+import { WEATHERS } from '../../graphismes/engine/Weather.js';
+import { generateMap } from '../../graphismes/engine/MapGen.js';
+import { installerModeles } from '../../graphismes/modeles/index.js';
+
+const $ = (s) => document.querySelector(s), petit = Math.min(screen.width, screen.height) < 600, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const g = generateMap({ seed: 'galerie', radius: 15, shape: 'plaine' });
+for (const c of g.cells) { const mer = c.x < -9 + Math.sin(c.z * 0.5) * 1.2; c.h = mer ? (c.x < -12 ? -0.9 : -0.45) : 0.14; c.road = c.mont = c.river = c.lava = false; c.biome = mer ? (c.h < -0.5 ? 'deep' : 'shallow') : c.biome === 'beach' || c.h < 0 ? 'meadow' : 'grass'; }
+const nue = (oui) => { for (const c of g.cells) if (c.h > 0 && c.x > -12 && Math.hypot(c.x, c.z) < 11) c.reserve = oui; }; nue(true); // (autour du dessin, rien ne pousse : les hautes herbes le cacheraient)
+for (const c of g.cells) c.coast = c.h > 0 && c.n.some(v => v?.h < 0);
+const e = creerVille($('#app'), g, { quality: petit || matchMedia('(pointer: coarse)').matches ? 'moyenne' : 'haute', reglages: { dof: false } }); e.roads.setStyle('avenues'); installerModeles(e, [], { graine: 'galerie' }); e.ambiance.speed = 0;
+const V = e.ville, pres = (x, z) => g.cells.filter(c => c.h > 0).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], O = pres(3, 0);
+const va = (c, k, n = 1) => { for (let i = 0; i < n; i++) c = c.n[k]; return c; }, ligne = (c, k, n) => Array.from({ length: n }, (_, i) => va(c, k, i + 1));
+const ouvrir = (c) => { c.reserve = false; }, poser = (c, id, niveau = 2, specialites = []) => ouvrir(c) || V.poser(c, id, { etat: 'niveau' + niveau, specialites, animer: false }), rues = (L) => { for (const c of L) if (!c.building) { ouvrir(c); c.n.forEach(v => v && ouvrir(v)); V.route(c); } };
+/** Autour du dessin montré : une rue qui y mène, et quelques voisins. */
+function voisins(c = O, L = ['residentiel', 'commerce', 'residentiel', 'industrie']) { const R = [...ligne(c, 0, 5), ...ligne(va(c, 0, 2), 1, 3)]; rues(R); [va(c, 0, 3).n[1], va(c, 0, 3).n[5], va(c, 0, 5).n[5], va(c, 0, 1).n[5].n[5]].forEach((x, i) => L[i] && !x.road && !x.building && poser(x, L[i], 1 + (i % 2))); }
+/** Le temps qu'il fait, tout de suite (le moteur, lui, le change en douceur). */
+const temps = (id) => { e.weather.set(id); for (const k in e.weather.s) if (k in WEATHERS[id]) e.weather.s[k] = WEATHERS[id][k]; };
+function vider() {
+  e.hiver.set(); e.reseaux.set(); e.travaux.set(); e.houlomoteur.set(); e.gisements.set(); e.pollution.vider(); temps('clair');
+  for (const it of [...e.buildings.items.values()]) V.retirer(it.cell); for (const c of g.cells) if (c.road) V.route(c, false); nue(true);
+}
+const seul = (id, sp) => (n) => { poser(O, id, +n, sp); voisins(); return [O, 2.9]; };
+const N3 = [['1', 'Niveau 1'], ['2', 'Niveau 2'], ['3', 'Niveau 3']];
+const mine = (id, nom, dit, atelier) => ({ id: 'mine-' + id, nom, dit, choix: [...N3, ['f', atelier]], faire: (n) => { poser(O, `mine_${id}${n === 'f' ? '_fonte' : ''}`, n === 'f' ? 3 : +n); voisins(); return [O, 2.9]; } });
+const matieres = [['charbon', 'Charbon'], ['fer', 'Fer'], ['aluminium', 'Aluminium'], ['petrole', 'Pétrole'], ['cuivre', 'Cuivre'], ['lithium', 'Lithium'], ['uranium', 'Uranium']];
+
+export const GALERIE = [
+  ['Les mines', [
+    { id: 'gisements', nom: 'Les gisements', dit: 'Ce que cache le sous-sol se voit tout de suite : la roche affleure, un fanion marque la place.', choix: [['', 'Les sept'], ...matieres], faire: (id) => { const P = matieres.map(([m], k) => [va(va(O, 0, k % 4), k > 3 ? 1 : 0, k > 3 ? 2 : 0), m]); e.gisements.set(P.map(([c, m]) => [c.i, m])); const p = P.find(([, m]) => m === id); return p ? [p[0], 1.5, 0.35] : [{ x: P.reduce((s, p) => s + p[0].x, 0) / 7, z: P.reduce((s, p) => s + p[0].z, 0) / 7, h: 0.14 }, 8, 0.45]; } },
+    mine('charbon', 'Mine de charbon', 'Un chevalement, une fosse noire en gradins, des terrils. La cokerie s’ajoute au niveau 2.', 'Cokerie'),
+    mine('fer', 'Mine de fer', 'La terre rouge descend en marches, un petit train emporte le minerai vers la fonderie.', 'Fonderie'),
+    mine('aluminium', 'Mine d’aluminium', 'La bauxite orange, son convoyeur, puis une fonderie qui la change en tôles.', 'Fonderie'),
+    mine('petrole', 'Champ de pétrole', 'Des pompes qui hochent la tête, un derrick, des cuves. La raffinerie fait les carburants.', 'Raffinerie'),
+    mine('cuivre', 'Mine de cuivre', 'Une fosse veinée de vert et d’orange. La fonderie tire des câbles.', 'Fonderie'),
+    mine('lithium', 'Bassins de lithium', 'La saumure sèche au soleil dans des bassins de toutes les couleurs.', 'Usine de cellules'),
+    mine('uranium', 'Mine d’uranium', 'Une entrée sous la montagne, des fûts jaunes, une clôture tout autour.', 'Enrichissement'),
+    { id: 'mine-vide', nom: 'La mine vide', dit: 'Un jour il n’y a plus rien. La fosse devient un lac, ou un champ de panneaux solaires.', choix: [['vide', 'Vide'], ['lac', 'Un lac'], ['soleil', 'Panneaux solaires']], faire: (x) => { poser(O, { vide: 'mine_vide', lac: 'lac', soleil: 'solaire' }[x], x === 'soleil' ? 2 : 1); voisins(); return [O, 2.9]; } }]],
+  ['Le courant', [
+    { id: 'quartier-electrique', nom: 'Le quartier électrique', dit: 'Il transforme le courant des centrales et le garde dans des batteries.', choix: [...N3, ['intelligent', 'Réseau intelligent'], ['batteries', 'Batteries'], ['hydrogene', 'Hydrogène'], ['supra', 'Supraconducteurs']], faire: (n) => { +n ? poser(O, 'energie', +n) : poser(O, 'energie', 3, [n]); voisins(); return [O, 2.9]; } },
+    { id: 'solaire', nom: 'Champ solaire', dit: 'Des rangées de panneaux, et au niveau 3 une tour où convergent les miroirs.', choix: N3, faire: seul('solaire') },
+    { id: 'eolien', nom: 'Parc d’éoliennes', dit: 'De plus en plus hautes, elles tournent avec le vent du mois.', choix: N3, faire: (n) => [seul('eolien')(n)[0], 3.6, 0.3] },
+    { id: 'thermique', nom: 'Centrale thermique', dit: 'Un tas de charbon, un convoyeur, de hautes cheminées : beaucoup de courant, beaucoup de fumée.', choix: N3, faire: (n) => [seul('thermique')(n)[0], 3.3, 0.35] },
+    { id: 'geothermie', nom: 'Centrale géothermique', dit: 'La chaleur du volcan monte par des puits et ressort en vapeur blanche.', choix: N3, faire: seul('geothermie') },
+    { id: 'nucleaire', nom: 'Centrale nucléaire', dit: 'Les dômes des réacteurs et les tours de refroidissement.', choix: N3, faire: (n) => [seul('nucleaire')(n)[0], 3.5, 0.35] },
+    { id: 'fusion', nom: 'Centrale à fusion', dit: 'Sous la verrière, un anneau où brille l’énergie des étoiles.', choix: N3, faire: seul('fusion') },
+    { id: 'vagues', nom: 'Machines à vagues', dit: 'Des serpents d’acier, des bouées et des volets que la houle fait bouger. Par mer calme, tout s’arrête.', choix: [['1', 'Niveau 1'], ['2', 'Niveau 2'], ['3', 'Niveau 3'], ['calme', 'Mer calme']], faire: (n) => { const c = large(0); e.houlomoteur.set([[c.i, +n || 3, 'actif', n === 'calme' ? 0.05 : 1.2]]); return [c, 2.4, 0.3]; } },
+    { id: 'pylones', nom: 'Les pylônes', dit: 'Une centrale collée au quartier électrique se branche seule. Plus loin, des pylônes la relient, même depuis la mer.', choix: [['loin', 'Plus loin'], ['colle', 'Collée'], ['mer', 'Depuis la mer']], faire: (x) => {
+      if (x === 'mer') { const p = pres(-4.5, 0), c = large(0), b = va(p, 0, 3); poser(p, 'energie', 2); poser(b, 'eolien', 2); e.houlomoteur.set([[c.i, 2, 'actif', 1]]); e.reseaux.set({ lignes: [[c.i, p.i], [b.i, p.i]] }); return [{ x: p.x - 2.2, z: p.z, h: 0.14 }, 8.5, 0.3, 0.2]; }
+      poser(O, 'energie', 2); voisins(O, ['residentiel', 'commerce', 'residentiel']); if (x === 'colle') { poser(va(O, 3), 'solaire', 2); poser(va(O, 2), 'eolien', 1); return [{ x: O.x - 1, z: O.z, h: 0.14 }, 4.6, 0.4]; }
+      const c = va(O, 3, 3); poser(c, 'thermique', 2); const d = va(O, 1, 3); poser(d, 'eolien', 2); e.reseaux.set({ lignes: [[c.i, O.i], [d.i, O.i]] }); return [{ x: (c.x + O.x) / 2, z: (c.z + O.z) / 2, h: 0.14 }, 8.5, 0.3, 0.2]; } }]],
+  ['Les rues', [
+    { id: 'travaux', nom: 'Rues en travaux', dit: 'La nuit, deux fois plus vite sous les projecteurs, mais les voisins se réveillent.', choix: [['jour', 'Le jour'], ['nuit', 'La nuit'], ['trous', 'Avant : pleine de trous']], faire: (x) => { const R = ligne(O, 0, 6); poser(O, 'commerce', 2); rues(R); for (const k of [1, 2, 3, 4]) { poser(R[k].n[1], k % 2 ? 'residentiel' : 'commerce', 1 + k % 2); if (k < 4) poser(R[k].n[5], 'residentiel', 2); } const c = R[2]; e.travaux.set(x === 'trous' ? { usees: [c.i, R[1].i] } : { chantiers: [[c.i, x === 'nuit']] }); if (x === 'nuit') heure(23); return [c, 1.5, 0.35]; } }]],
+  ['L’hiver et l’air', [
+    { id: 'neige', nom: 'Grand froid', dit: 'La neige bloque les rues : congères devant les portes, bonshommes de neige, chasse-neige au travail.', choix: [['neige', 'Rues bloquées'], ['engin', 'Le chasse-neige']], faire: (x) => { ville(); temps('neige'); const R = ligne(O, 0, 5); e.hiver.set({ enneiges: [O.i, R[1].n[1].i, R[1].n[5].i], chasse: [R[0].i, R[1].i, R[1].i, R[2].i] }); return x === 'neige' ? [O, 2.7] : [R[1], 2, 0.4]; } },
+    { id: 'air', nom: 'Air pollué', dit: 'Sans vent, la fumée des usines et des voitures reste au-dessus de la ville.', choix: [['smog', 'Sans vent'], ['vent', 'Le vent revient']], faire: (x) => { ville(); poser(va(O, 3), 'industrie', 3); poser(va(O, 2), 'thermique', 2); const L = [...e.buildings.items.values()].map(i => i.cell.i); if (x === 'smog') { temps('brume'); e.pollution.set([...L, ...g.cells.filter(c => c.road).map(c => c.i)].map(i => ({ i, air: 1, eau: 0, sol: 0 }))); } else e.pollution.vent(0.6, 0.9); return [O, 6, 0.3]; } }]],
+  ['Rien ne se perd', [
+    { id: 'chaleur', nom: 'La chaleur de l’usine', dit: 'Des tuyaux isolés portent la chaleur perdue de l’usine jusqu’aux logements voisins.', faire: () => { poser(O, 'industrie', 3); voisins(O, []); const L = [1, 2, 4].map(k => va(O, k)); for (const c of L) poser(c, 'residentiel', 2); e.reseaux.set({ tuyaux: [{ de: O.i, vers: L.map(c => c.i), id: 'chaleur' }] }); return [O, 3.8, 0.4]; } },
+    { id: 'eau', nom: 'L’eau rendue aux champs', dit: 'La station d’épuration arrose les fermes d’à côté.', faire: () => { poser(O, 'epuration', 2); voisins(O, []); const L = [2, 3, 4].map(k => va(O, k)); for (const c of L) poser(c, 'agricole', 2); e.reseaux.set({ tuyaux: [{ de: O.i, vers: L.map(c => c.i), id: 'eau' }] }); return [va(O, 3), 4.2, 0.4]; } },
+    { id: 'gaz', nom: 'Le gaz de la ferme', dit: 'Un digesteur au dôme vert change le fumier et les restes des champs en gaz.', faire: () => { poser(O, 'agricole', 2); voisins(O, ['residentiel']); e.reseaux.set({ tuyaux: [{ de: O.i, vers: [], id: 'gaz' }] }); return [O, 2.4, 0.4]; } }]],
+];
+const large = (k) => { const L = g.cells.filter(c => c.h < 0 && c.n.every(v => v?.h < 0) && c.n.some(v => v.n.some(w => w?.h > 0))).sort((a, b) => Math.abs(a.z - O.z) - Math.abs(b.z - O.z)); return L[k ? 0 : 1]; };
+const ville = () => { const R = ligne(O, 0, 5); poser(O, 'residentiel', 2); rues(R); [['commerce', 1], ['residentiel', 3], ['residentiel', 2], ['commerce', 2]].forEach(([t, n], i) => { poser(R[i % 2 ? 3 : 1].n[i < 2 ? 1 : 5], t, n); }); poser(va(O, 4), 'residentiel', 1); };
+
+// ── L'heure, la caméra
+let hVoulue = 11; const heure = (h) => { hVoulue = h; e.ambiance.setHour(h); };
+const R = e.rig; let tourne = !calme; R.minDist = 0.9; R.maxDist = 40;
+function viser([c, d, tilt = 0.45, tour = 0.6]) {
+  const large = innerWidth / innerHeight, k = large < 0.8 ? 1.5 : large < 1.25 ? 1.2 : 1; R.yaw = R.goalYaw = tour; R.tilt = R.goalTilt = tilt; R.focus(c.x, c.z, d * k, c.h > 0 ? c.h + 0.18 : 0.1); R.dist = d * k * 1.35; R.apply(true); tourne = !calme;
+  if (innerWidth < 760) { const p = e.camera.position, L = Math.hypot(c.x - p.x, c.z - p.z) || 1, r = d * k * 0.18 / L; R.focus(c.x + (p.x - c.x) * r, c.z + (p.z - c.z) * r, d * k); R.apply(true); } // (téléphone : le dessin au-dessus de la fiche)
+}
+e.on('frame', (dt) => { if (tourne) R.goalYaw += (typeof dt === 'number' && dt < 0.2 ? dt : 0.016) * 0.07; });
+for (const t of ['pointerdown', 'wheel']) e.renderer.domElement.addEventListener(t, () => { tourne = false; }, { passive: true });
+
+// ── La page : la liste, la fiche, les choix
+const PLAT = GALERIE.flatMap(([, L]) => L), vues = {}; let ici = null;
+$('#liste').innerHTML = GALERIE.map(([t, L]) => `<section><h2>${t}</h2><div>${L.map(s => `<button data-s="${s.id}"><img src="vignettes/${s.id}.webp" alt="" width="144" height="96" loading="lazy">${s.nom}</button>`).join('')}</div></section>`).join('');
+export function montrer(id, valeur) {
+  const s = PLAT.find(x => x.id === id) || PLAT[1], v = vues[s.id] = valeur ?? vues[s.id] ?? (s.choix === N3 || s.choix?.length > 3 && s.id !== 'gisements' && s.id !== 'vagues' ? '3' : s.choix?.[0][0]) ?? '', neuf = ici !== s; ici = s;
+  vider(); const jour = hVoulue; const vue = s.faire(v); if (hVoulue !== jour) voulu = jour; else if (voulu != null) { heure(voulu); voulu = null; } V.refaire(); e.vegetation.items = []; e.vegetation.rebuild(); // (sans les grandes herbes du moteur, hors d'échelle à côté des quartiers)
+  const froid = s.id === 'neige'; U.uSnow.value = +froid; if (SAISON.v !== (froid ? 0 : 2)) setSaison(e, froid ? 0 : 2); // (la neige est déjà tombée)
+ 
+  if (neuf || ['gisements', 'pylones', 'neige'].includes(s.id)) viser(vue);
+  $('#nom').textContent = s.nom; $('#dit').textContent = s.dit; $('#rang').textContent = `${PLAT.indexOf(s) + 1} sur ${PLAT.length}`; $('#choix').innerHTML = (s.choix || []).map(([x, n]) => `<button data-v="${x}" aria-pressed="${x === v}">${n}</button>`).join('');
+  for (const b of document.querySelectorAll('#liste button')) { const oui = b.dataset.s === s.id; b.setAttribute('aria-current', oui); if (oui && neuf) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calme ? 'auto' : 'smooth' }); }
+  heures(); if (neuf && location.hash.slice(1) !== s.id) history.replaceState(null, '', '#' + s.id);
+}
+let voulu = null; // (l'heure à retrouver après une scène de nuit)
+const heures = () => { for (const b of document.querySelectorAll('#heure button')) b.setAttribute('aria-pressed', +b.dataset.h === hVoulue); };
+$('#liste').onclick = (ev) => { const b = ev.target.closest('[data-s]'); if (b) montrer(b.dataset.s); };
+$('#choix').onclick = (ev) => { const b = ev.target.closest('[data-v]'); if (b) montrer(ici.id, b.dataset.v); };
+$('#heure').onclick = (ev) => { const b = ev.target.closest('[data-h]'); if (b) { voulu = null; heure(+b.dataset.h); heures(); } };
+const pas = (n) => montrer(PLAT[(PLAT.indexOf(ici) + n + PLAT.length) % PLAT.length].id); $('#avant').onclick = () => pas(-1); $('#apres').onclick = () => pas(1);
+addEventListener('keydown', (ev) => { if (ev.key === 'ArrowRight') pas(1); else if (ev.key === 'ArrowLeft') pas(-1); }); addEventListener('hashchange', () => { if (location.hash.slice(1) !== ici?.id) montrer(location.hash.slice(1)); });
+heure(11); montrer(location.hash.slice(1)); Object.assign(window, { hexa: e, galerie: { montrer, PLAT, arreter: () => { tourne = false; } } });
+requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('pret')));

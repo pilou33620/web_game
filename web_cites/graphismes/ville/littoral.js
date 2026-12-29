@@ -9,7 +9,7 @@ import { protegeDigue } from './gestion.js';
 
 export const LITTORAL = { debut: 2, pas: 0.5, alerte: 0.5, moitie: 0.5, impots: 0.6, cadre: 6, cout: 0.5, coutCentre: 6000, travaux: 2, digue: 3000, garde: 30, tristesse: -3, deuil: 12, regate: 0.2 };
 /** Le réchauffement (°C) à partir duquel la mer atteint la case c ; Infinity loin de la côte. */
-export function seuilMer(m, c) { const C = m.carte.cases, n = C[c].v.filter(i => C[i].mer).length; return n ? LITTORAL.debut + LITTORAL.pas * Math.max(0, 4 - n) : Infinity; }
+export function seuilMer(m, c) { const C = m.carte.cases, n = C[c].mer ? 0 : C[c].v.filter(i => C[i].mer).length; return n ? LITTORAL.debut + LITTORAL.pas * Math.max(0, 4 - n) : Infinity; }
 const expose = (m, ile, q) => !q.sureleve && !TYPES[q.type].sauvage && !TYPES[q.type].merveille && !protegeDigue(m, ile, q.c);
 /** Les quartiers que la mer atteint, ou atteindra avec un demi-degré de plus : [{ q, seuil }], les plus pressés d'abord. */
 export const menacesMer = (m, ile) => (m.vie && degres(m) >= LITTORAL.debut - LITTORAL.alerte ? ile.quartiers.map(q => ({ q, seuil: seuilMer(m, q.c) })).filter(x => x.seuil <= degres(m) + LITTORAL.alerte && expose(m, ile, x.q)).sort((a, b) => a.seuil - b.seuil || a.q.c - b.q.c) : []);

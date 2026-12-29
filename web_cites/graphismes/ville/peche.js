@@ -8,7 +8,7 @@ export const PECHE = { places: [4, 7, 10], parBateau: 4, emplois: 25, entretien:
 const r3 = (x) => Math.round(x * 1000) / 1000;
 export const poisson = (ile) => ile.poisson ?? 1;
 /** Combien de bateaux ce port peut armer. */
-export const placesPeche = (q) => (q?.type === 'port' ? PECHE.places[Math.min(3, q.niveau) - 1] : 0);
+export const placesPeche = (q) => (q?.type === 'port' ? Math.max(0, PECHE.places[Math.min(3, q.niveau) - 1] - (q._vagues || 0)) : 0); // (q._vagues : les machines à vagues prennent de la place, centrales.js)
 const enMer = (q) => (q.etat === 'actif' && !q.eteint && !q.inonde ? Math.min(q.bateaux || 0, placesPeche(q)) : 0);
 export const bateaux = (ile) => ile.quartiers.reduce((s, q) => s + enMer(q), 0);
 /** Une mine sous la mer (mines.js) fait fuir autant de poissons que quelques bateaux en prennent. */

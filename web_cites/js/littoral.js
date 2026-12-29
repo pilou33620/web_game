@@ -9,8 +9,9 @@ import { nomQuartier } from './transports.js';
 
 const enC = (c) => j.quartiers.find(q => q.c === c), deg = (x) => `+${x.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} °C`;
 /** Le nom et l'icône d'un quartier, ou ceux de l'usine transformée. */
-export const nomVu = (q) => S.USINES[q.usine]?.nom || TYPES[q.type].nom, iconeVue = (q) => S.USINES[q.usine]?.icone || (TYPES[q.type].sauvage ? '🦆' : icone(q.type));
-export const typeVu = (q) => (q.usine ? 'usine_' + q.usine : q.type);
+export const nomVu = (q) => S.USINES[q.usine]?.nom || TYPES[q.type].nom, iconeVue = (q) => S.USINES[q.usine]?.icone || (q.type === 'mine' && q.res ? S.MATIERES[q.res].icone : q.type === 'lac' ? '🏞️' : TYPES[q.type].sauvage ? '🦆' : icone(q.type));
+/** Le modèle (et la vignette) d'un quartier : une usine transformée, une mine selon sa matière et sa fonderie. */
+export const typeVu = (q) => (q.usine ? 'usine_' + q.usine : q.type === 'mine' ? (q.vide || !q.res ? 'mine_vide' : `mine_${q.res}${q.fonderie ? '_fonte' : ''}`) : q.type);
 const choix = (titre, plus, moins, bouton, img = '') => `<div class="choix"><span>${img}<b>${titre}</b><br><small><span class="bon">+ ${plus}</span> <span class="mal">− ${moins}</span></small></span>${bouton}</div>`;
 
 /** Au bord de l'eau : inondé ou menacé, les trois réponses. */

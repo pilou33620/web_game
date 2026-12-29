@@ -21,15 +21,15 @@ import { BOUCLE } from './boucles.js';
 
 export const ENV = { monte: 0.2, descend: 0.05, vent: 0.5, epuration: 12000, egouts: 0.5, solDecroit: 0.99, solMax: 0.3, solCadre: 10 };
 /** Rejets dans l'eau par mois : base × niveau, spécialité en plus (clé `base~spécialité`). */
-export const REJETS = { industrie: 1, port: 0.4, dechets: 0.5, 'industrie~chimie': 2.5, 'industrie~electronique': 1.5, 'port~conteneurs': 0.8, 'port~chantier': 1.5, 'port~peche': 0.3, 'dechets~decharge': 1.5 };
+export const REJETS = { industrie: 1, mine: 0.8, port: 0.4, dechets: 0.5, 'industrie~chimie': 2.5, 'industrie~electronique': 1.5, 'port~conteneurs': 0.8, 'port~chantier': 1.5, 'port~peche': 0.3, 'dechets~decharge': 1.5 };
 /** Les engrais des quartiers agricoles au niveau 2 (sans l'agriculture biologique) : rejets dans l'eau, et sol pollué chaque mois (vers
  *  sol / (1 − solDecroit) = 0,35 à la longue, au-delà du seuil où l'on ne bâtit plus de logements : solMax). */
 export const ENGRAIS = { eau: 1.5, sol: 0.0035 };
 export const engrais = (q, ids) => q.type === 'agricole' && q.niveau === 2 && !ids.includes('bio');
 /** CO₂ (kt par mois) : base × niveau, spécialité en plus ; et le trafic (camions reçus, voitures des habitants). */
-export const CO2 = { agricole: 0.1, 'agricole~elevage': 1, energie: 0.5, industrie: 1, port: 1, aerodrome: 3, 'energie~thermique': 8, 'dechets~incinerateur': 2, 'dechets~decharge': 2, 'dechets~methanisation': -1, 'industrie~chimie': 2, 'aerodrome~hub': 3, 'aerodrome~lowcost': 2, 'aerodrome~fret': 2, 'port~conteneurs': 1, 'port~croisieres': 2 };
+export const CO2 = { agricole: 0.1, 'agricole~elevage': 1, energie: 0.5, industrie: 1, thermique: 8, mine: 1, port: 1, aerodrome: 3, 'energie~thermique': 8, 'dechets~incinerateur': 2, 'dechets~decharge': 2, 'dechets~methanisation': -1, 'industrie~chimie': 2, 'aerodrome~hub': 3, 'aerodrome~lowcost': 2, 'aerodrome~fret': 2, 'port~conteneurs': 1, 'port~croisieres': 2 };
 /** Le sol pollué laissé par une démolition (0 à 1) : base × niveau, spécialité en plus. */
-export const SOL = { industrie: 0.15, dechets: 0.3, 'industrie~chimie': 0.6, 'industrie~electronique': 0.2, 'dechets~decharge': 0.6, 'dechets~incinerateur': 0.2, 'energie~thermique': 0.5, 'energie~nucleaire': 0.9, 'port~chantier': 0.3 };
+export const SOL = { industrie: 0.15, dechets: 0.3, 'industrie~chimie': 0.6, 'industrie~electronique': 0.2, 'dechets~decharge': 0.6, 'dechets~incinerateur': 0.2, 'energie~thermique': 0.5, 'energie~nucleaire': 0.9, thermique: 0.25, nucleaire: 0.4, mine: 0.12, 'port~chantier': 0.3 };
 const SENSIBLES_SOL = ['habitat', 'soin', 'savoir'];
 
 const r3 = (x) => Math.round(x * 1000) / 1000, r1 = (x) => Math.round(x * 10) / 10, bas = (x, k) => Math.floor(x * k + 1e-6) / k; // (arrondi vers le bas en descente : sinon un stock reste bloqué)
