@@ -5,9 +5,10 @@
 import { creerVille } from '../../graphismes/engine/Ville.js';
 import { setSaison } from '../../graphismes/engine/Epoques.js';
 import { SAISON, U } from '../../graphismes/engine/shared.js';
+import { makeRng } from '../../graphismes/engine/noise.js';
 import { WEATHERS } from '../../graphismes/engine/Weather.js';
 import { generateMap } from '../../graphismes/engine/MapGen.js';
-import { installerModeles } from '../../graphismes/modeles/index.js';
+import { installerModeles, lignesDeBus } from '../../graphismes/modeles/index.js';
 
 const $ = (s) => document.querySelector(s), petit = Math.min(screen.width, screen.height) < 600, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const g = generateMap({ seed: 'galerie', radius: 15, shape: 'plaine' });
@@ -23,7 +24,7 @@ function voisins(c = O, L = ['residentiel', 'commerce', 'residentiel', 'industri
 /** Le temps qu'il fait, tout de suite (le moteur, lui, le change en douceur). */
 const temps = (id) => { e.weather.set(id); for (const k in e.weather.s) if (k in WEATHERS[id]) e.weather.s[k] = WEATHERS[id][k]; };
 function vider() {
-  e.hiver.set(); e.reseaux.set(); e.travaux.set(); e.houlomoteur.set(); e.gisements.set(); e.pollution.vider(); temps('clair');
+  e.hiver.set(); e.reseaux.set(); e.travaux.set(); e.houlomoteur.set(); e.gisements.set(); e.pollution.vider(); e.especes.set([]); e.vehicles.clear(); temps('clair');
   for (const it of [...e.buildings.items.values()]) V.retirer(it.cell); for (const c of g.cells) if (c.road) V.route(c, false); nue(true);
 }
 const seul = (id, sp) => (n) => { poser(O, id, +n, sp); voisins(); return [O, 2.9]; };
@@ -64,6 +65,10 @@ export const GALERIE = [
       fil([c, ...M, O]); if (x === 'poste') return [{ x: O.x - 1.25, z: O.z, h: 0.2 }, 1.7, 0.4, 0.7]; return x === 'rue' ? [M[1], 3.4, 0.35, 0.5] : vers(c, O, 7.5, 0.4, 0.3); } }]],
   ['Les rues', [
     { id: 'travaux', nom: 'Rues en travaux', dit: 'La nuit, deux fois plus vite sous les projecteurs, mais les voisins se réveillent.', choix: [['jour', 'Le jour'], ['nuit', 'La nuit'], ['trous', 'Avant : pleine de trous']], faire: (x) => { const R = ligne(O, 0, 6); poser(O, 'commerce', 2); rues(R); for (const k of [1, 2, 3, 4]) { poser(R[k].n[1], k % 2 ? 'residentiel' : 'commerce', 1 + k % 2); if (k < 4) poser(R[k].n[5], 'residentiel', 2); } const c = R[2]; e.travaux.set(x === 'trous' ? { usees: [c.i, R[1].i] } : { chantiers: [[c.i, x === 'nuit']] }); if (x === 'nuit') heure(23); return [c, 1.5, 0.35]; } }]],
+  ['La ville vivante', [
+    { id: 'bus', nom: 'Le pôle de transports', dit: 'Les bus arrivent par les rues, s’arrêtent au quai et repartent par une autre rue vers les quartiers voisins.', choix: N3, faire: (n) => { poser(O, 'transports', +n); const L = [[0, 'commerce'], [3, 'residentiel'], [1, 'residentiel'], [4, 'residentiel']].map(([k, t], i) => { rues(ligne(O, k, 2)); const c = va(O, k, 3); poser(c, t, 2); poser(va(O, k).n[(k + 1) % 6], 'residentiel', 1 + i % 2); return { c: c.i, type: t, etat: 'actif', niveau: 2 }; });
+      apres = () => { const B = lignesDeBus(e, { quartiers: [{ c: O.i, type: 'transports', etat: 'actif', niveau: +n }, ...L], routes: g.cells.filter(c => c.road).map(c => c.i) }); e.vehicles.setBus(B.map(l => l.map(i => g.cells[i])), B.map(() => ({ n: 2 }))); e.vehicles.addCars(6, makeRng('bus')); }; return [O, 3.1, 0.6, 3.7]; } },
+    { id: 'animaux', nom: 'Les animaux', dit: 'À la taille des habitants, bien plus petits que les maisons. Le lynx longe l’étang, la cigogne niche sur son mât ; aucun ne sort de la réserve.', choix: [['lynx', 'Le lynx'], ['cigogne', 'La cigogne']], faire: (x) => { poser(O, 'reserve', 2); poser(va(O, 1), 'residentiel', 2); poser(va(O, 0), 'residentiel', 1); e.especes.set([{ espece: x, c: O.i }]); return [O, 2.7, 0.45]; } }]],
   ['L’hiver et l’air', [
     { id: 'neige', nom: 'Grand froid', dit: 'La neige bloque les rues : congères devant les portes, bonshommes de neige, chasse-neige au travail.', choix: [['neige', 'Rues bloquées'], ['engin', 'Le chasse-neige']], faire: (x) => { ville(); temps('neige'); const R = ligne(O, 0, 5); e.hiver.set({ enneiges: [O.i, R[1].n[1].i, R[1].n[5].i], chasse: [R[0].i, R[1].i, R[1].i, R[2].i] }); return x === 'neige' ? [O, 2.7] : [R[1], 2, 0.4]; } },
     { id: 'air', nom: 'Air pollué', dit: 'Sans vent, la fumée des usines et des voitures reste au-dessus de la ville.', choix: [['smog', 'Sans vent'], ['vent', 'Le vent revient']], faire: (x) => { ville(); poser(va(O, 3), 'industrie', 3); poser(va(O, 2), 'thermique', 2); const L = [...e.buildings.items.values()].map(i => i.cell.i); if (x === 'smog') { temps('brume'); e.pollution.set([...L, ...g.cells.filter(c => c.road).map(c => c.i)].map(i => ({ i, air: 1, eau: 0, sol: 0 }))); } else e.pollution.vent(0.6, 0.9); return [O, 6, 0.3]; } }]],
@@ -80,7 +85,8 @@ const large = (k) => { const L = g.cells.filter(c => c.h < 0 && c.n.every(v => v
 const ville = () => { const R = ligne(O, 0, 5); poser(O, 'residentiel', 2); rues(R); [['commerce', 1], ['residentiel', 3], ['residentiel', 2], ['commerce', 2]].forEach(([t, n], i) => { poser(R[i % 2 ? 3 : 1].n[i < 2 ? 1 : 5], t, n); }); poser(va(O, 4), 'residentiel', 1); };
 
 // ── L'heure, la caméra
-let hVoulue = 11; const heure = (h) => { hVoulue = h; e.ambiance.setHour(h); };
+let apres = null; let hVoulue = 11; // (apres : ce qu'une scène pose une fois les rues tracées)
+ const heure = (h) => { hVoulue = h; e.ambiance.setHour(h); };
 const R = e.rig; let tourne = !calme; R.minDist = 0.9; R.maxDist = 40;
 function viser([c, d, tilt = 0.45, tour = 0.6]) {
   const large = innerWidth / innerHeight, k = large < 0.8 ? 1.5 : large < 1.25 ? 1.2 : 1; R.yaw = R.goalYaw = tour; R.tilt = R.goalTilt = tilt; R.focus(c.x, c.z, d * k, c.h > 0 ? c.h + 0.18 : 0.1); R.dist = d * k * 1.35; R.apply(true); tourne = !calme;
@@ -94,10 +100,10 @@ const PLAT = GALERIE.flatMap(([, L]) => L), vues = {}; let ici = null;
 $('#liste').innerHTML = GALERIE.map(([t, L]) => `<section><h2>${t}</h2><div>${L.map(s => `<button data-s="${s.id}"><img src="vignettes/${s.id}.webp" alt="" width="144" height="96" loading="lazy">${s.nom}</button>`).join('')}</div></section>`).join('');
 export function montrer(id, valeur) {
   const s = PLAT.find(x => x.id === id) || PLAT[1], v = vues[s.id] = valeur ?? vues[s.id] ?? (s.choix === N3 || s.choix?.length > 3 && !['gisements', 'vagues', 'pylones'].includes(s.id) ? '3' : s.choix?.[0][0]) ?? '', neuf = ici !== s; ici = s;
-  vider(); const jour = hVoulue; const vue = s.faire(v); if (hVoulue !== jour) voulu = jour; else if (voulu != null) { heure(voulu); voulu = null; } V.refaire(); e.vegetation.items = []; e.vegetation.rebuild(); // (sans les grandes herbes du moteur, hors d'échelle à côté des quartiers)
+  vider(); const jour = hVoulue; const vue = s.faire(v); if (hVoulue !== jour) voulu = jour; else if (voulu != null) { heure(voulu); voulu = null; } V.refaire(); apres?.(); apres = null; e.vegetation.items = []; e.vegetation.rebuild(); // (sans les grandes herbes du moteur, hors d'échelle à côté des quartiers)
   const froid = s.id === 'neige'; U.uSnow.value = +froid; if (SAISON.v !== (froid ? 0 : 2)) setSaison(e, froid ? 0 : 2); // (la neige est déjà tombée)
  
-  if (neuf || ['gisements', 'pylones', 'neige', 'chaleur', 'eau', 'canal', 'gaz'].includes(s.id)) viser(vue);
+  if (neuf || ['gisements', 'pylones', 'animaux', 'neige', 'chaleur', 'eau', 'canal', 'gaz'].includes(s.id)) viser(vue);
   $('#nom').textContent = s.nom; $('#dit').textContent = s.dit; $('#rang').textContent = `${PLAT.indexOf(s) + 1} sur ${PLAT.length}`; $('#choix').innerHTML = (s.choix || []).map(([x, n]) => `<button data-v="${x}" aria-pressed="${x === v}">${n}</button>`).join('');
   for (const b of document.querySelectorAll('#liste button')) { const oui = b.dataset.s === s.id; b.setAttribute('aria-current', oui); if (oui && neuf) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calme ? 'auto' : 'smooth' }); }
   heures(); if (neuf && location.hash.slice(1) !== s.id) history.replaceState(null, '', '#' + s.id);

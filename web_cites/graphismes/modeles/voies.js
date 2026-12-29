@@ -2,8 +2,8 @@
 //  Les voies dans les quartiers des modèles (quartiers/quartiers_refaits.js) :
 //  - creerVoies(tour) : trams et voitures contournent les bâtiments par la rue en anneau, ou par le trottoir qui fait le tour du quartier, au
 //    plus court ; les trams entrent en station dans un quartier de transports ; les trains entrent dans la gare par l'axe de ses quais ;
-//  - lignesDeTram : les trams qu'on voit partir d'un quartier de transports (niveau 2 et 3) vers les quartiers voisins. Un décor : la
-//    desserte et ses effets restent ceux des stations posées par le joueur.
+//  - lignesDeTram, lignesDeBus : les trams (niveau 2 et 3) et les bus qu'on voit partir d'un quartier de transports vers les quartiers voisins.
+//    Un décor : la desserte et ses effets restent ceux des stations posées par le joueur.
 // ─────────────────────────────────────────────────────────────
 import { CATALOG } from '../engine/Buildings.js';
 import { ruesTraversee } from './quartiers/villes_plan.js';
@@ -29,6 +29,11 @@ export const creerVoies = (tour) => ({
   },
   /** Une voiture, d'un côté à l'autre du quartier : la rue en anneau, celle autour de la place centrale, ou celle du bus (raccords.js). */
   traversee: (c, a, b) => { const f = c.building && tour(c.building); if (!f) return null; const A = cote(c, a), B = cote(c, b); return monde(c, ruesTraversee(A, B, f.ronde && libre(f.fin, A) && libre(f.fin, B) ? f.ronde : f.r)); },
+  /** Un bus dans un quartier de transports, de sa voisine a à sa voisine b (la même, au terminus) : la rue en anneau, puis le long du quai, toujours dans le même sens. { pts, arret : où il s'arrête } ; null ailleurs. */
+  gareRoutiere(c, a, b) {
+    const z = c.building && tour(c.building)?.bus; if (!z) return null; const A = cote(c, a), B = cote(c, b), x = 0.706;
+    return { pts: monde(c, [...ruesTraversee(A, 3).slice(0, A === 3 ? 2 : -2), [-x, z], [0.1, z], [x, z], ...ruesTraversee(0, B).slice(B ? 2 : 1)]), arret: monde(c, [[0.1, z]])[0] };
+  },
   parGare(c, a, b) {
     if (!c.building || !(a || b) || !tour(c.building)?.gare) return null;
     return monde(c, [...(a ? entree(cote(c, a)) : []), ...(b ? entree(cote(c, b)).reverse() : [])].filter((p, i, l) => !i || p[0] !== l[i - 1][0] || p[1] !== l[i - 1][1]));
@@ -42,22 +47,30 @@ export function angleGare(e, c) {
 }
 
 const ATTRAIT = { transports: 9, centre: 8, gare: 7, commerce: 5, residentiel: 5, tourisme: 4, parc: 4, theatre: 4, hopital: 4, campus: 4 };
-/** Les lignes [cases…] des trams qu'on voit partir de chaque quartier de transports d'une île : deux au plus, dans deux directions. */
-export function lignesDeTram(e, ile) {
-  const cells = e.grid.cells, Q = new Map(ile.quartiers.filter(q => q.etat === 'actif').map(q => [q.c, q])), R = new Set(ile.routes), dessertes = new Set((ile._t?.tram || []).flatMap(l => l.cases)), out = [], reliees = new Set();
+/** Les lignes [cases…] de décor qui partent de chaque quartier de transports d'une île, chacune par une autre rue : max(q) au plus par quartier, vers ses voisins les plus courus.
+ *  posees : les lignes du même genre ouvertes par le joueur ; sauf(q, posees) : les rues du quartier q déjà prises par elles, null s'il n'en faut pas d'autres. */
+function departs(e, ile, posees, max, sauf) {
+  const cells = e.grid.cells, Q = new Map(ile.quartiers.filter(q => q.etat === 'actif').map(q => [q.c, q])), R = new Set(ile.routes), out = [], reliees = new Set();
   const passe = (c) => R.has(c) || (Q.has(c) && !!CATALOG[cells[c].building?.type]?.traverse);
   for (const q of ile.quartiers) {
-    if (q.type !== 'transports' || q.etat !== 'actif' || q.niveau < 2 || dessertes.has(q.c) || !cells[q.c].building) continue;
-    const de = new Map([[q.c, null]]), long = new Map([[q.c, 0]]), depart = new Map(), file = [q.c];
+    if (q.type !== 'transports' || q.etat !== 'actif' || !cells[q.c].building) continue;
+    const pris = sauf(q, posees), n = max(q); if (!pris || !n) continue;
+    const de = new Map([[q.c, null]]), long = new Map([[q.c, 0]]), depart = new Map(), file = [q.c], L = [];
     for (const c of file) if (Q.get(c)?.type !== 'centre') for (const n of cells[c].n) { // (de proche en proche : une route monte une marche, deux quartiers sont de plain-pied)
       if (!n || de.has(n.i) || !passe(n.i) || long.get(c) >= 7 || Math.abs(n.h - cells[c].h) > (R.has(c) || R.has(n.i) ? 0.3 : 0.05)) continue;
       de.set(n.i, c); long.set(n.i, long.get(c) + 1); depart.set(n.i, c === q.c ? n.i : depart.get(c)); file.push(n.i);
     }
-    const buts = file.slice(1).filter(c => Q.has(c)).map(c => ({ c, note: (ATTRAIT[Q.get(c).type] || 1) + Math.min(5, long.get(c)) * 1.6 })).sort((a, b) => b.note - a.note || a.c - b.c), pris = new Set();
+    const buts = file.slice(1).filter(c => Q.has(c)).map(c => ({ c, note: (ATTRAIT[Q.get(c).type] || 1) + Math.min(5, long.get(c)) * 1.6 })).sort((a, b) => b.note - a.note || a.c - b.c);
     for (const { c } of buts) {
-      if (pris.size === 2) break; const lien = [q.c, c].sort().join(); if (pris.has(depart.get(c)) || reliees.has(lien)) continue;
-      pris.add(depart.get(c)); reliees.add(lien); const l = [c]; while (l[0] !== q.c) l.unshift(de.get(l[0])); out.push(l);
+      if (L.length === n) break; const lien = [q.c, c].sort().join(); if (pris.has(depart.get(c)) || reliees.has(lien)) continue;
+      pris.add(depart.get(c)); reliees.add(lien); const l = [c]; while (l[0] !== q.c) l.unshift(de.get(l[0])); L.push(l);
     }
+    out.push(L);
   }
   return out;
 }
+/** Les trams qu'on voit partir de chaque quartier de transports (niveau 2 et 3) : deux lignes au plus, dans deux directions. */
+export const lignesDeTram = (e, ile) => departs(e, ile, ile._t?.tram || [], q => (q.niveau < 2 ? 0 : 2), (q, L) => (L.some(l => l.cases.includes(q.c)) ? null : new Set())).flat();
+/** Les bus qu'on y voit passer : de deux à quatre rues selon le niveau, reliées deux à deux (d'un quartier à l'autre, avec un arrêt au quai du pôle), sans doubler les lignes du joueur. */
+export const lignesDeBus = (e, ile) => departs(e, ile, ile._t?.bus || [], q => 1 + q.niveau, (q, L) => new Set(L.flatMap(l => l.cases.flatMap((c, i) => (c === q.c ? [l.cases[i - 1], l.cases[i + 1]] : [])))))
+  .flatMap(L => L.flatMap((l, i) => (i % 2 ? [] : [[...(L[i + 1] || []).slice(1).reverse(), ...l]])));

@@ -24,7 +24,7 @@ import { Roue } from './roue.js';
 import { ajouterBrest } from './brest.js'; // (la quatorzième île)
 import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js'; // (les fleuves et la mer dans les centres-villes)
 import { corrigerJournal, retirerSpecialites } from './regles.js'; // (les règles propres à ce jeu, en place dès l'import)
-import { installerModeles, lignesDeTram } from '../graphismes/modeles/index.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles ; les trams des quartiers de transports)
+import { installerModeles, lignesDeBus, lignesDeTram } from '../graphismes/modeles/index.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles ; les trams et les bus des quartiers de transports)
 import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_LUMIERE, CLE_STYLE, CLE_TUTO, COULEURS, CYCLE_JOUR, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, signe } from './commun.js';
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
@@ -149,8 +149,8 @@ function synchroniser() {
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b]), vueFerry(m.iles[a], m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
-  const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => [...i._t.tram.map(l => l.cases), ...lignesDeTram(e, i)]), bus = m.iles.flatMap(i => i._t.bus.map(l => l.cases));
-  const vues = (g, L) => m.iles.map(i => L(i).map(l => vueLigne(i, g, l))), vT = vues('train', i => i.trains || []).flat(), vB = vues('bus', i => i._t.bus).flat(), vR = m.iles.flatMap(i => [...i._t.tram.map(l => vueLigne(i, 'tram', l)), ...lignesDeTram(e, i).map(() => null)]); // transports (dans l'ordre de tr, bus et trams)
+  const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => [...i._t.tram.map(l => l.cases), ...lignesDeTram(e, i)]), busVus = m.iles.map(i => lignesDeBus(e, i)), bus = m.iles.flatMap((i, k) => [...i._t.bus.map(l => l.cases), ...busVus[k]]);
+  const vues = (g, L) => m.iles.map(i => L(i).map(l => vueLigne(i, g, l))), vT = vues('train', i => i.trains || []).flat(), vB = vues('bus', i => i._t.bus).flatMap((L, k) => [...L, ...busVus[k].map(() => ({ n: 2 }))]), vR = m.iles.flatMap(i => [...i._t.tram.map(l => vueLigne(i, 'tram', l)), ...lignesDeTram(e, i).map(() => null)]); // transports (dans l'ordre de tr, bus et trams)
   const kt = JSON.stringify([vT, vB, vR, tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
   if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus, vT, vR, vB); }
   Vi.refaire(); // (après les lignes : elles changent le dessin des routes, qu'on ne refait ainsi qu'une fois)

@@ -33,7 +33,8 @@ export class Ambient {
   constructor(engine) {
     this.e = engine;
     this.enabled = true;
-    this.echelleFaune = 1; // la taille des bêtes des forêts (un jeu aux villes miniatures la réduit)
+    this.echelleFaune = 0.25; // la taille des bêtes des forêts : celle des habitants et des maisons des villes miniatures
+    for (const ev of ['buildings', 'roads', 'liaisons', 'rails']) engine.on(ev, () => { this.fauneBase = null; }); // (la ville avance : elles s'en vont)
     // Oiseaux : quatre espèces (un vol chacune), chacune en trois pièces instanciées (corps, aile gauche, aile droite) ;
     // les ailes battent en tournant à l'épaule et se figent par moments (vol plané), l'oiseau s'incline dans le virage
     this.perFlock = 7;
@@ -104,15 +105,21 @@ export class Ambient {
     this.fauneBase = null;
   }
 
+  /** Une bête peut-elle vivre sur la case c ? Une forêt sans rien de bâti dessus (maisons de banlieue comprises) ni à côté. */
+  sauvage(c, maisons) {
+    const bati = (v) => v && (v.building || v.road || v.rail || v.tram || maisons.has(v));
+    return c.biome === 'forest' && c.h >= 0 && !c.river && !c.ligne && !c.lava && !bati(c) && !c.n.some(bati);
+  }
+
   /** Répartit des groupes d'animaux sur les cases de forêt autour du point visé (une famille de cerfs, une harde de sangliers, un renard ou des lapins par case). */
   seedFaune() {
     const grid = this.e.grid, rig = this.e.rig; if (!grid) return;
     const B = clampB(rig.dist), rng = makeRng('faune'), par = Object.fromEntries(this.betes.map(b => [b.nom, b]));
     for (const b of this.betes) b.liste.length = 0;
-    const vues = new Set();
+    const vues = new Set(), maisons = new Set(this.e.liaisons?.pavillons?.map(p => p.c));
     for (let k = 0; k < 400; k++) {
       const c = grid.at(rig.target.x + (rng() * 2 - 1) * B, rig.target.z + (rng() * 2 - 1) * B);
-      if (!c || vues.has(c) || c.biome !== 'forest' || c.building || c.road || c.river || c.h < 0) continue;
+      if (!c || vues.has(c) || !this.sauvage(c, maisons)) continue;
       vues.add(c);
       const r = rng(), groupe = r < 0.3 ? ['cerf', 'biche', 'biche'] : r < 0.55 ? ['sanglier', 'sanglier', 'sanglier'] : r < 0.75 ? ['renard'] : ['lapin', 'lapin'];
       const p = c, a = rng() * 6.28;

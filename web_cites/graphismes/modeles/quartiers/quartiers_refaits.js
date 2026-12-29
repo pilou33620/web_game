@@ -106,7 +106,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
   const { THREE, colorize } = kit, { centre } = createPlan(kit, makeLocal), builders = {};
   /** Inscrit un modèle : dessin(v, niveau, T) ; o : { sol, bord, rue, cote, terre } de centre ; niveau : celui de l'id, ou opts.niveau (une spécialité). */
   const poser = (id, dessin, o, niveau) => { const f = (seed = 1, opts = {}) => { const n = niveau ?? opts.niveau ?? 3; const s = centre(id, (v) => dessin(v, n), seed, opts, Array.isArray(o.sol) ? { ...o, sol: o.sol[n - 1] } : o); s.userData.rails = o.rails?.[n - 1]; return s; }; // (rails : la bande de ses voies, de z à z, où personne ne marche : gens.js)
-    Object.assign(f, { refait: true, anneau: !!o.rue, station: o.station?.[niveau - 1], gare: !!o.gare, parNiveau: niveau == null, cote: !!o.cote }); builders[id] = f; };
+    Object.assign(f, { refait: true, anneau: !!o.rue, station: o.station?.[niveau - 1], bus: o.bus?.[niveau - 1], gare: !!o.gare, parNiveau: niveau == null, cote: !!o.cote }); builders[id] = f; };
   const niveaux = (base, dessin, o) => { for (const n of [1, 2, 3]) poser(`${base}_n${n}`, dessin, o, n); };
   const verdure = (v, arbres, plante) => v.remplir(() => null, {}, { arbres, plante });
 
@@ -160,6 +160,8 @@ export function createQuartiersRefaits(kit, makeLocal) {
   const bus = (T, col = 0xf0842c) => { caisse(T, 0.135, col, { w: 0.042, h: 0.052, toitCol: col }); T.box(0.026, 0.009, 0.002, 0xffe9a8, { y: 0.046, z: 0.068 }, 'neonGold'); };
   const quaiBus = (T, w, col) => { quai(T, -w / 2, w / 2, 0, 0.044); auvent(T, w * 0.94, 0.056, 0.062, col, { n: 5 }); T.box(w * 0.86, 0.034, 0.002, 0xb8dcf0, { y: 0.02 }, 'glass'); for (let i = -1; i <= 1; i++) T.box(0.05, 0.004, 0.012, 0x8a6a48, { x: i * w * 0.28, y: 0.026, z: 0.01 }); };
   const totem = (T, x, z, lettre, h = 0.13) => { T.box(0.03, h, 0.012, BLEU, { x, z }); T.box(0.026, 0.026, 0.014, BLANC, { x, y: h - 0.036, z }, 'winWarm'); if (lettre === 'M') { for (const s of [-1, 1]) T.box(0.003, 0.018, 0.016, BLEU, { x: x + s * 0.007, y: h - 0.032, z }); T.box(0.01, 0.003, 0.016, BLEU, { x, y: h - 0.022, z }); } else { T.box(0.014, 0.004, 0.016, BLEU, { x, y: h - 0.018, z }); T.box(0.004, 0.018, 0.016, BLEU, { x, y: h - 0.034, z }); } };
+  const VOIE_BUS = [0.083, 0.183, 0.216], voieBus = (v, i) => v.rue([[-0.7, VOIE_BUS[i]], [0.7, VOIE_BUS[i]]], 0.05, { facades: false, axe: false }); // (le long du quai, d'un bout à l'autre de la rue en anneau : les bus des lignes y font halte, voir voies.js)
+  const gares = (v, L) => { for (const [x, z, col] of L) bus(v.T(x, z, Q, 0.55, Y + 0.001), col); }; // (à l'arrêt, à la taille de ceux qui roulent)
   function transports(v, n) {
     const t = v.T(0, 0), tram = (z, x0, x1, o) => { for (let i = 0; i < 3; i++) v.mobile((T) => caisse(T, 0.12, 0x1f9aa8, { w: 0.038, h: 0.046, nez: i !== 1 ? 0.0001 : 0 }), [[x0, z], [x1, z]], { retour: true, retard: i * 0.124, y: Y + 0.006, ...o }); };
     if (n === 1) {
@@ -169,9 +171,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
       v.sol([[-0.5, -0.17], [0.5, -0.17], [0.5, 0.33], [0.42, 0.47], [-0.42, 0.47], [-0.5, 0.33]], 0x5b5d66, { h: 0.001 });
       for (const [z, c] of [[-0.04, 0xf0842c], [0.13, 0x2f6fc4], [0.3, 0xf0842c]]) quaiBus(v.T(0, z), 0.56, c);
       totem(t, 0.33, -0.36, 'T'); v.reserver(disque(0.33, -0.36, 0.03));
-      for (const [z, c, x] of [[0.185, 0x2f6fc4, -0.1], [0.355, 0xf0842c, 0.12]]) { const b = v.T(x, z, Q, 1, Y + 0.001); bus(b, c); }
-      const boucle = (z0, z1) => [[-0.4, z0], [0.4, z0], [0.43, (z0 + z1) / 2], [0.4, z1], [-0.4, z1], [-0.43, (z0 + z1) / 2]];
-      v.mobile((T) => bus(T), boucle(-0.11, 0.045), { v: 0.075, pauses: [[0.45, 5], [1.35, 4]], y: Y + 0.001 }); v.mobile((T) => bus(T, 0xf0842c), boucle(-0.11, 0.425).reverse(), { v: 0.065, pauses: [[0.5, 6]], y: Y + 0.001, retard: 0.6 });
+      voieBus(v, 0); gares(v, [[-0.1, 0.176, 0x2f6fc4], [0.08, 0.176], [0.12, 0.346, 0x3fa86b], [-0.14, 0.006, 0x2f6fc4]]);
       verdure(v, 40);
     } else {
       const g = n === 3, herbe = { ballast: 0xb8c4a0, w: 0.06, y: 0 }; voie(t, -0.655, 0.655, -0.02, herbe); voie(t, -0.42, 0.42, -0.12, herbe);
@@ -185,10 +185,10 @@ export function createQuartiersRefaits(kit, makeLocal) {
       tram(-0.12, -0.36, 0.36, { v: 0.06, pauses: [[0.42, 6]] });
       if (g) { // le grand toit commun
         const W = 0.86, D = 0.5; for (let i = 0; i < 8; i++) for (let k = 0; k < 6; k++) { const x = (i - 3.5) * (W / 8), z = -0.02 + (k - 2.5) * (D / 6), y = (a) => 0.19 + 0.03 * Math.sin(a * 7.5); t.box(W / 8 + 0.002, 0.006, D / 6 + 0.002, i % 3 === 1 ? 0xbfe2f2 : 0xfaf9f5, { x, y: y(x), z, rz: Math.atan(0.225 * Math.cos(x * 7.5)) }, i % 3 === 1 ? 'glass' : 'solid'); }
-        for (const x of [-0.36, -0.12, 0.12, 0.36]) for (const z of [-0.235, 0.195]) { t.rod(x, 0, z, x, 0.11, z, 0.007, 0.006, BLANC); for (const s of [-1, 1]) t.rod(x, 0.11, z, x + s * 0.07, 0.185, z + 0.02, 0.005, 0.004, BLANC); }
+        for (const x of [-0.36, -0.12, 0.12, 0.36]) for (const z of [-0.235, 0.18]) { t.rod(x, 0, z, x, 0.11, z, 0.007, 0.006, BLANC); for (const s of [-1, 1]) t.rod(x, 0.11, z, x + s * 0.07, 0.185, z + 0.02, 0.005, 0.004, BLANC); }
         v.sol(rect(0, 0.17, 0.84, 0.14), 0x5b5d66, { h: 0.001 }); quaiBus(v.T(0, 0.265), 0.66, 0x2f6fc4); v.reserver(rect(0, 0.265, 0.7, 0.06));
       } else { v.sol(rect(0, 0.23, 0.96, 0.22), 0x5b5d66, { h: 0.001 }); quaiBus(v.T(0, 0.23), 0.6, 0xf0842c); }
-      const zb = g ? [0.14, 0.2] : [0.165, 0.3]; v.mobile((T) => bus(T), [[-0.38, zb[1]], [0.38, zb[1]], [0.42, (zb[0] + zb[1]) / 2], [0.38, zb[0]], [-0.38, zb[0]], [-0.42, (zb[0] + zb[1]) / 2]], { v: 0.07, pauses: [[0.4, 6]], y: Y + 0.001 });
+      voieBus(v, n - 1); gares(v, g ? [[-0.2, 0.135], [0.02, 0.135, 0x2f6fc4]] : [[-0.12, 0.276], [0.1, 0.276, 0x2f6fc4]]);
       v.lieu('Bâtiment voyageurs', (T) => {
         const h = g ? 0.2 : 0.12, w = g ? 0.4 : 0.46; T.box(w, h, 0.13, BLANC); for (let y = 0.02; y < h - 0.02; y += 0.036) T.box(w * 0.96, 0.02, 0.134, VITRE, { y }, 'winWarm'); T.box(w + 0.03, 0.014, 0.16, 0x1f9aa8, { y: h }); technique(T, w, 0.13, h + 0.014); horloge(T, 0, h - 0.018, 0.069, 0.017);
         if (g) { T.box(0.07, 0.34, 0.07, 0x8fc0dc, { x: -0.13 }, 'winWarm'); for (let y = 0.05; y < 0.34; y += 0.05) T.box(0.076, 0.006, 0.076, BLANC, { x: -0.13, y }); T.box(0.08, 0.012, 0.08, 0x1f9aa8, { x: -0.13, y: 0.34 }); antenne(T, -0.13, 0.352, 0, 0.06); }
@@ -198,7 +198,7 @@ export function createQuartiersRefaits(kit, makeLocal) {
       verdure(v, 40);
     }
   }
-  niveaux('transports', transports, { rue: true, sol: [0xa6c47c, 0xd6d6d2, 0xd6d6d2], station: [null, [0.6, -0.02], [0.6, -0.02]], rails: [null, [-0.155, 0.015], [-0.155, 0.015]] });
+  niveaux('transports', transports, { rue: true, sol: [0xa6c47c, 0xd6d6d2, 0xd6d6d2], station: [null, [0.6, -0.02], [0.6, -0.02]], bus: VOIE_BUS, rails: [null, [-0.155, 0.015], [-0.155, 0.015]] });
   // ═══════════════════════════════════════════════════════════════════════════
   //  TOURISME : l'île tropicale ; la plage descend dans la vraie mer, au sud de la case (+z) ; pilotis, ponton et toits de couleur en bois clair
   // ═══════════════════════════════════════════════════════════════════════════

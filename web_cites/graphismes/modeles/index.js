@@ -35,7 +35,7 @@ import { creerMerveilles } from './merveilles_jeu.js';
 import { creerUsines } from './usines.js';
 import { creerCentrales } from './centrales.js';
 import { creerMines } from './mines.js';
-export { lignesDeTram } from './voies.js';
+export { lignesDeBus, lignesDeTram } from './voies.js';
 
 const BATI = 0, VEG = 1, PETIT = 2; // toujours là ; de près et à mi-distance ; de près seulement
 const SECT = 32; // le secteur de végétation du moteur (Vegetation.js : SECTEUR) : de près, ses arbres cèdent la place aux modèles
@@ -85,7 +85,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   // rue en anneau, sinon par son bord ; un centre-ville n'est pas tourné (le nord en haut : ses fleuves et sa mer sont en face de ceux de la carte)
   const etapeDe = (it) => CATALOG[it.type].quartier === 'centre' && villes.find(v => v.cell === it.cell)?.etape || 0; // (la ville grandit, 1 à 7 ; 0 : entière)
   const TOURS = { 0.706: ruesAnneau(0.706), 0.765: ruesAnneau(0.765) }, centre = (type) => villes.length > 0 && CATALOG[type].quartier === 'centre';
-  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id], t = it.cell && quartiers.get(it.cell.i)?.p.t; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, gare: f.gare, ronde: !t?.arc && t?.ronde, fin: t?.fin } : null; };
+  const tour = (it) => { const id = modeleDe(it), f = id && cat.builders[id], t = it.cell && quartiers.get(it.cell.i)?.p.t; return id ? { r: f.anneau ? 0.706 : 0.765, station: f.station, bus: f.bus, gare: f.gare, ronde: !t?.arc && t?.ronde, fin: t?.fin } : null; };
   e.modeles = {
     modeleDe, ...creerVoies(tour), monde,
     /** Tout est-il dessiné ? (en cours de partie, le travail s'étale sur plusieurs images) */

@@ -125,7 +125,7 @@ export class Vehicles {
    *  regles[i], si donné : { cle (pour le retrouver), n bus, v (vitesse, 1 : normale) } de la ligne i. */
   setBus(lignes, regles = []) {
     this.cars = this.cars.filter(c => !c.ligne || void c.g.userData.lots.forEach(L => L.k--));
-    lignes.forEach((l, i) => { const { cle, n = 1, v = 1 } = regles[i] || {}; for (let j = 0; j < n && l.length > 1; j++) { const cells = j % 2 ? [...l].reverse() : l; this.cars.push({ a: cells[0], b: cells[1], k: 1, dir: 1, ligne: cells, cle, t: Math.random(), speed: 0.55 * v, g: this.voiture(this.variante('bus', this.cars.length)) }); } }); // (deux bus : un de chaque bout)
+    lignes.forEach((l, i) => { const { cle, n = 1, v = 1 } = regles[i] || {}; for (let j = 0; j < n && l.length > 1; j++) { const cells = j % 2 ? [...l].reverse() : l; this.cars.push({ a: cells[0], b: cells[1], k: 1, dir: 1, ligne: cells, bus: true, cle, t: Math.random(), speed: 0.55 * v, g: this.voiture(this.variante('bus', this.cars.length)) }); } }); // (deux bus : un de chaque bout)
     this.e.emit?.('bus'); // (les quartiers où ils passent : une rue de plus, src/modeles/raccords.js)
   }
 
@@ -282,7 +282,7 @@ export class Vehicles {
     const R = this.e.roads;
     if (c.sa !== R.traces || !c.c) { // (routes redessinées : elle reprend au milieu de sa case)
       const f = c.ch ? c.d / c.ch.L : c.t; c.sa = R.traces; if ((c.c || c.a).pieton && !c.ligne) this.ailleurs(c); if (!c.c) { c.c = c.a; c.p = null; c.n = c.b; } if (c.p && !c.ligne && !this.passe(c.p, c.c)) c.p = null; /* (avant suivante : sans autre issue, elle y retournerait) */ if (!(c.c.road || c.c.building) || (c.n && !c.ligne && !this.passe(c.c, c.n))) c.n = this.suivante(c, charge); // (un bus suit sa ligne, même là où les voitures ne passent pas)
-      c.ch = this.chemin(c.c, c.p, c.n); c.d = f * c.ch.L; c.file = null;
+      c.ch = this.chemin(c.c, c.p, c.n, c.bus); c.d = f * c.ch.L; c.file = null; c.halte = 0;
     }
     let v = c.urgence ? this.intervenir(c, dt) : c.speed / (1 + charge(c.c));
     if (c.fuite && c.c === c.ligne.at(-1)) c.parti = true;
@@ -292,11 +292,18 @@ export class Vehicles {
       if (!clos || c.d > voie) continue; if (c.d > ligne + 0.01 && !c.file) { v = Math.max(v, 0.7); continue; } // (déjà engagée : elle dégage, même dans un bouchon)
       const reste = ligne - (c.file ? F.indexOf(c) : F.length) * 0.075 - c.d; if (reste < 0.02) { if (!c.file) { c.file = N; F.push(c); } v = 0; } else if (reste < 0.15) v *= 0.45;
     }
+    if (c.ch.halte) v = this.aQuai(c, v, dt);
     c.d += v * dt;
-    while (c.d >= c.ch.L) { c.d -= c.ch.L; const p = c.c; c.c = c.n; c.p = p; c.n = this.suivante(c, charge); c.ch = this.chemin(c.c, c.p, c.n); }
+    while (c.d >= c.ch.L) { c.d -= c.ch.L; const p = c.c; c.c = c.n; c.p = p; c.n = this.suivante(c, charge); c.ch = this.chemin(c.c, c.p, c.n, c.bus); }
     const { P, s } = c.ch; let i = 1; while (i < s.length - 1 && s[i] < c.d) i++; const a = P[i - 1], b = P[i], l = s[i] - s[i - 1] || 1, u = (c.d - s[i - 1]) / l, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
     c.g.position.set(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u + YAUTO, a[1] + (b[1] - a[1]) * u); c.g.rotation.set(-Math.atan2(b[2] - a[2], l), Math.atan2(dx, dz), 0, 'YXZ');
     this.inscrire(c, demiLargeurRoute() / 0.105, c.c, dt);
+  }
+  /** Le bus c dans un quartier de transports : il s'arrête quelques secondes au quai, derrière celui qui y est déjà ; rend sa vitesse. */
+  aQuai(c, v, dt) {
+    const reste = c.ch.halte - c.d; if (c.halte > 0) { c.halte -= dt; return 0; } if (reste <= 0) return v;
+    for (const o of this.cars) if (o.bus && o !== c && o.c === c.c && o.ch?.halte) { const r = o.ch.halte - o.d; if (r > -0.03 && r < reste && reste - r < 0.09) return 0; }
+    if (v * dt >= reste) { c.halte = 5; return reste / dt * 1.0001; } return Math.min(v, 0.08 + reste * 2); // (il freine en arrivant)
   }
   /** Écrit la voiture c dans ses lots, à l'échelle k ; un camion là où la règle l'interdit s'efface (et revient) en une seconde. */
   inscrire(c, k, cell, dt) {
@@ -317,17 +324,17 @@ export class Vehicles {
   /** Une voiture va-t-elle de a à b en style 'avenues' ? (pas de rue vers un quartier par le lit de son fleuve, ni de voiture sur les sentiers d'une réserve naturelle ou dans une rue piétonne, sauf les secours) */
   passe(a, b, secours = false) { if (!secours && (a.pieton || b.pieton)) return false; const T = this.e.roads.traces, M = this.e.modeles; if (M?.impasse && a.building && b.building && M.impasse(a.building) && M.impasse(b.building)) return false; if (b.building && CATALOG[b.building.type]?.quartier === 'reserve') return false; const ok = (r, v) => !r.road || !!T.get(r)?.att.has(r.n.indexOf(v)); return voie(a, b) && ok(a, b) && ok(b, a); }
   /** Le chemin dans la case c, de a (null : du milieu) à b : { P : [x, z, y]…, s, L }. */
-  chemin(c, a, b) {
+  chemin(c, a, b, bus = false) {
     const T = c.road && b !== c && trajet(this.e.roads, c, a, b); if (T) return T;
     const V = c.building && (a || b) !== c && this.e.modeles?.viaduc?.(c, a || b); if (V) return this.surViaduc(V, a, b);
     const M = c.building && this.e.modeles, q = M?.place && a === b && a ? M.place(c, a) : null; if (q) return this.demiTour(c, a, q);
-    const W = demiLargeurRoute(), y = c.h + 0.026 - YAUTO, tour = M?.traversee && a && b && a !== b && M.traversee(c, a, b), va = (P, v) => P && Math.hypot(P.at(-1)[0] - (c.x + v.x) / 2, P.at(-1)[1] - (c.z + v.z) / 2) < 0.3 && P, /* (un quartier sans rue de ce côté : tout droit, pas jusqu'à la rue d'un autre) */ vers = (v) => (v && v !== c && va(this.rueVers(c, v), v)) || [[c.x, c.z], [(c.x + (v || c).x) / 2, (c.z + (v || c).z) / 2]], A = a ? vers(a) : [], B = vers(b), n = A.findIndex((p, i) => !B[i] || Math.hypot(p[0] - B[i][0], p[1] - B[i][1]) > 1e-3), tronc = a !== b && n > 1 ? n - 1 : 0, /* (deux rues qui partent ensemble le long d'un anneau : jusqu'à leur séparation) */ pts = (tour || [...A.slice(tronc).reverse(), ...B.slice(tronc)]).filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-3);
+    const W = demiLargeurRoute(), y = c.h + 0.026 - YAUTO, quai = bus && b && M?.gareRoutiere?.(c, a || b, b), tour = quai?.pts || (M?.traversee && a && b && a !== b && M.traversee(c, a, b)), va = (P, v) => P && Math.hypot(P.at(-1)[0] - (c.x + v.x) / 2, P.at(-1)[1] - (c.z + v.z) / 2) < 0.3 && P, /* (un quartier sans rue de ce côté : tout droit, pas jusqu'à la rue d'un autre) */ vers = (v) => (v && v !== c && va(this.rueVers(c, v), v)) || [[c.x, c.z], [(c.x + (v || c).x) / 2, (c.z + (v || c).z) / 2]], A = a ? vers(a) : [], B = vers(b), n = A.findIndex((p, i) => !B[i] || Math.hypot(p[0] - B[i][0], p[1] - B[i][1]) > 1e-3), tronc = a !== b && n > 1 ? n - 1 : 0, /* (deux rues qui partent ensemble le long d'un anneau : jusqu'à leur séparation) */ pts = (tour || [...A.slice(tronc).reverse(), ...B.slice(tronc)]).filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-3);
     if (pts.length < 2) pts.push([pts[0][0] + 0.01, pts[0][1]]);
     const P = pts.map((p, i) => { const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * W / 2, p[1] + (r[0] - q[0]) / l * W / 2, y]; });
     if (M) for (const [v, i, j] of [[b, P.length - 1, P.length - 2], [a, 0, 1]]) if (v && v !== c && v.h > c.h + 0.01) { // (le sol monte vers un voisin plus haut : voir raccords.js)
       const d = (p) => ((p[0] - c.x) * (v.x - c.x) + (p[1] - c.z) * (v.z - c.z)) / Math.hypot(v.x - c.x, v.z - c.z), A = P[j], B = P[i], u = (debutPente(c) - 0.005 - d(A)) / (d(B) - d(A)); B[2] += v.h - c.h; if (u > 0.05 && u < 0.95) P.splice(Math.max(i, j), 0, [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, y]);
     }
-    return this.mesure(P);
+    const R = this.mesure(P); if (quai) R.halte = R.s[P.findIndex(p => Math.hypot(p[0] - quai.arret[0], p[1] - quai.arret[1]) < 0.03)]; return R;
   }
   /** D'un bout à l'autre du viaduc par sa route V (vue de a, ou de b sans a), sur la voie de droite ; sans a, depuis le milieu ; de a à a (le terminus d'un bus), demi-tour au milieu. */
   surViaduc(V, a, b) {
