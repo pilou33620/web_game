@@ -18,6 +18,8 @@ const EAU = 0.036, BORD = 0.05, ROND = 0.18, SOL = 0.004; // (demi-largeur de l'
 
 /** Le sol au bord de la case c : celui d'un quartier est un peu plus haut que l'herbe. */
 const quartier = (c) => { const d = CATALOG[c?.building?.type]; return d?.cat === 'quartiers' && d.quartier !== 'agricole' && d.quartier !== 'reserve'; };
+/** La demi-largeur de la rue qui va de la case r vers v (trottoirs compris). */
+const large = (r, v, T) => { const S = T?.get(r), k = r.n.indexOf(v), o = S?.tronçons?.find(o => (o === S.main ? S.axe.includes(k) : o.k === k)); return o ? o.demi + o.trot : 0; };
 /** Une rue passe-t-elle de c à d ? (T : le tracé des routes, qui dit vers quels côtés chacune va) */
 const traverse = (c, d, T) => {
   if (!c || !d) return false; const vers = (r, v) => T.get(r).att.has(r.n.indexOf(v));
@@ -59,13 +61,13 @@ export class Reseaux {
   /** Le coin k de la case c : { x, z, y, cases } (partagé par trois cases, posé sur la plus haute). */
   coin(c, k) { const V = [c, c.n[(k + 5) % 6], c.n[k]].filter(Boolean); return { x: c.x + CORNERS[k][0], z: c.z + CORNERS[k][1], y: Math.max(0.01, ...V.map(v => v.h)), V, cle: Math.round((c.x + CORNERS[k][0]) * 40) + ',' + Math.round((c.z + CORNERS[k][1]) * 40) }; }
   /** Le plus court chemin de bord en bord, d'un coin de a à un coin de b : [coins] (vide : trop loin, ou coupé par la mer ou la montagne). */
-  chemin(a, b, mer = false, sec = !mer) { // (sec : sans couper une rivière, si c'est possible)
+  chemin(a, b, mer = false, sec = false) { // (sec : sans couper une rivière)
     const buts = new Set(CORNERS.map((_, k) => this.coin(b, k).cle)), vus = new Map(), file = []; for (let k = 0; k < 6; k++) { const s = this.coin(a, k); s.de = null; if (!vus.has(s.cle)) { vus.set(s.cle, s); file.push(s); } }
     for (let i = 0; i < file.length && i < 6000; i++) {
       const s = file[i]; if (buts.has(s.cle)) { const L = []; for (let x = s; x; x = x.de) L.push(x); return L.reverse(); }
       for (const c of s.V) for (let k = 0; k < 6; k++) { const o = this.coin(c, k), d = Math.hypot(o.x - s.x, o.z - s.z); if (d > 1.02 || d < 0.5 || vus.has(o.cle)) continue; if (!mer && o.V.some(v => v.h < 0) && o.V.filter(v => v.h < 0).length > 1) continue; if (o.V.every(v => v.mont) || (sec && s.V.filter(v => v.river && o.V.includes(v)).length > 1)) continue; o.de = s; vus.set(o.cle, o); file.push(o); }
     }
-    return sec ? this.chemin(a, b, mer, false) : [];
+    return [];
   }
   set({ tuyaux = [], lignes = [] } = {}) {
     this.demande = { tuyaux, lignes }; const G = this.e.grid, cle = () => (tuyaux.length || lignes.length ? JSON.stringify([tuyaux, lignes, SAISON.v]) + [...this.suivis].map(c => (c.road ? 'r' + (this.e.roads?.traces.get(c)?.large ?? '') + [...(this.e.roads?.traces.get(c)?.att?.keys() || [])] : c.building ? c.building.type + c.building.variant : '-')).join() : ''); if (cle() === this.vu) return; // (une rue de plus : un pont de plus ; une saison : d'autres roseaux)
@@ -77,14 +79,14 @@ export class Reseaux {
   /** Les cours à dessiner, sans repasser deux fois au même bord : { L: [points d'un bout à l'autre], noeuds: les coins où ils se rejoignent, bouts }. */
   cours(T, bords) {
     const G = this.e.grid, faits = new Set(), R = [], vus = new Set(), noeuds = new Map(), bouts = [], poses = new Set();
-    const fin = (c, s) => { const l = Math.hypot(c.x - s.x, c.z - s.z), p = { x: s.x + (c.x - s.x) / l * 0.13, z: s.z + (c.z - s.z) / l * 0.13, y: sol(c), cle: c.i + ':' + s.cle, base: sol(c) }; if (poses.has(p.cle)) return null; poses.add(p.cle); bouts.push({ ...p, a: Math.atan2(c.x - s.x, c.z - s.z) }); return p; };
+    const fin = (c, s) => { const l = Math.hypot(c.x - s.x, c.z - s.z), p = { x: s.x + (c.x - s.x) / l * 0.17, z: s.z + (c.z - s.z) / l * 0.17, y: sol(c), cle: c.i + ':' + s.cle, base: sol(c) }; if (poses.has(p.cle)) return null; poses.add(p.cle); bouts.push({ ...p, a: Math.atan2(c.x - s.x, c.z - s.z) }); return p; };
     for (const t of T) for (const i of t.vers) {
-      const a = G.cells[t.de], b = G.cells[i], L = this.chemin(a, b).map(s => ({ ...s, y: Math.max(...s.V.map(sol)) })); if (!L.length) continue; for (const s of L) for (const v of s.V) this.suivis.add(v); const D = fin(a, L[0]), F = fin(b, L.at(-1)); let run = D ? [D, { ...L[0], base: D.base }] : [L[0]]; if (!D) noeuds.set(L[0].cle, L[0]);
+      const a = G.cells[t.de], b = G.cells[i], droit = this.chemin(a, b), sec = bords ? this.chemin(a, b, false, true) : [], L = (sec.length && sec.length <= droit.length + 3 ? sec : droit).map(s => ({ ...s, y: Math.max(...s.V.map(sol)) })); if (!L.length) continue; for (const s of L) for (const v of s.V) this.suivis.add(v); const D = fin(a, L[0]), F = fin(b, L.at(-1)); let run = D ? [D, { ...L[0], base: D.base }] : [L[0]]; if (!D) noeuds.set(L[0].cle, L[0]);
       const clore = () => { if (run.length > 1) { R.push(run); for (const s of run) vus.add(s.cle); } };
       for (let k = 1; k < L.length; k++) {
         const s = L[k - 1], o = L[k], e = [s.cle, o.cle].sort().join(); if (faits.has(e)) { clore(); run = [o]; noeuds.set(o.cle, o); continue; } if (vus.has(o.cle)) noeuds.set(o.cle, o); faits.add(e);
-        const [c, d] = s.V.filter(v => o.V.includes(v)), rue = traverse(c, d, this.e.roads?.traces), demi = rue ? 0.03 + Math.max(0.045, ...[c, d].flatMap(v => this.e.roads?.traces.get(v)?.demis || [])) : 0;
-        run.push({ ...o, base: Math.max(sol(c), sol(d)), rue: demi, pave: !!(c?.building && d?.building), c, d }); if (bords && c && d) for (const [u, w] of [[c, d], [d, c]]) bords.set(u.i, (bords.get(u.i) || new Set()).add(u.n.indexOf(w)));
+        const [c, d] = s.V.filter(v => o.V.includes(v)), rue = traverse(c, d, this.e.roads?.traces), riv = !bords && c?.river && d?.river, demi = riv ? 0.24 : rue ? 0.03 + Math.max(0.045, large(c, d, this.e.roads?.traces), large(d, c, this.e.roads?.traces)) : 0;
+        run.push({ ...o, base: Math.max(sol(c), sol(d)), rue: demi, pave: !!(c?.building && d?.building), riv, c, d }); if (bords && c && d) for (const [u, w] of [[c, d], [d, c]]) bords.set(u.i, (bords.get(u.i) || new Set()).add(u.n.indexOf(w)));
       }
       if (F) run.push({ ...F }); else noeuds.set(L.at(-1).cle, L.at(-1)); clore();
     }
@@ -96,7 +98,7 @@ export class Reseaux {
     for (let e = 1; e < P.length; e++) {
       const a = P[e - 1], b = P[e], l = Math.hypot(b.x - a.x, b.z - a.z), rond = (k) => k > 0 && k < P.length - 1 && !noeuds.has(P[k].cle), r = Math.min(ROND, l * 0.45), t0 = rond(e - 1) ? Math.min(r, Math.hypot(a.x - P[e - 2].x, a.z - P[e - 2].z) * 0.45) : 0, t1 = rond(e) ? Math.min(r, Math.hypot(P[e + 1].x - b.x, P[e + 1].z - b.z) * 0.45) : 0, rue = b.rue || 0, C2 = this.cotes(a, b), C3 = this.cotes(b, P[e + 1]);
       const T = new Set([t0, l - t1, l / 2]), n = Math.max(1, Math.round((l - t0 - t1) / 0.05)); for (let k = 1; k < n; k++) T.add(t0 + (l - t0 - t1) * k / n); if (rue) for (const s of [-rue, rue]) T.add(l / 2 + s);
-      for (const t of [...T].sort((x, y) => x - y)) S.push({ x: a.x + (b.x - a.x) * t / l, z: a.z + (b.z - a.z) * t / l, y: h(e, l, t), rue: rue && Math.abs(t - l / 2) < rue - 1e-6 ? 2 : rue && Math.abs(t - l / 2) < rue + 1e-6 ? 1 : 0, cotes: C2, mi: Math.abs(t - l / 2), pave: b.pave ? rue : 0 });
+      for (const t of [...T].sort((x, y) => x - y)) S.push({ x: a.x + (b.x - a.x) * t / l, z: a.z + (b.z - a.z) * t / l, y: h(e, l, t), rue: rue && Math.abs(t - l / 2) < rue - 1e-6 ? 2 : rue && Math.abs(t - l / 2) < rue + 1e-6 ? 1 : 0, cotes: C2, mi: Math.abs(t - l / 2), pave: b.pave ? rue : 0, riv: b.riv });
       if (t1) { const c = P[e + 1], m = Math.hypot(c.x - b.x, c.z - b.z), A = S.at(-1), B = { x: b.x + (c.x - b.x) * t1 / m, z: b.z + (c.z - b.z) * t1 / m }; for (let k = 1; k < 6; k++) { const u = k / 6, v = 1 - u; S.push({ x: v * v * A.x + 2 * u * v * b.x + u * u * B.x, z: v * v * A.z + 2 * u * v * b.z + u * u * B.z, y: u < 0.5 ? h(e, l, l - t1 * (1 - 2 * u)) : h(e + 1, m, t1 * (2 * u - 1)), rue: 0, cotes: u < 0.5 ? C2 : C3, mi: 1 }); } }
     }
     let d = 0; S.forEach((p, i) => { const u = S[Math.max(0, i - 1)], v = S[Math.min(S.length - 1, i + 1)], l = Math.hypot(v.x - u.x, v.z - u.z) || 1; p.nx = (v.z - u.z) / l; p.nz = -(v.x - u.x) / l; if (i) d += Math.hypot(p.x - u.x, p.z - u.z); p.d = d; }); return S;
@@ -147,14 +149,14 @@ export class Reseaux {
     const Ro = this.e.roads; this.lots('banc', banc, quai.banc); this.lots('tronc', tronc, quai.tronc); this.lots('houppier', houppier, quai.houppier, Ri.decorMat); this.lots('tablier', tablier, quai.tablier); this.lots('passerelle', passerelle, quai.passerelle); if (Ro) { this.lots('mat', () => Ro.poleGeo.clone(), quai.mat); this.lots('lampe', () => Ro.headGeo.clone(), quai.lampe, Ro.winMat); }
     this.lots('roseau', roseau, pl.roseau, Ri.decorMat); this.lots('touffe', touffe, pl.touffe, Ri.decorMat); this.lots('irisJaune', iris(0xf4cf3a), pl.jaune, Ri.decorMat); this.lots('irisViolet', iris(0x8a6fd0), pl.violet, Ri.decorMat);
   }
-  /** La chaleur : un tuyau enterré. La terre remuée où l'herbe repousse (du bitume neuf en travers des rues), une plaque de temps en temps. */
+  /** La chaleur : un tuyau enterré. La terre remuée où l'herbe repousse (du bitume neuf en travers des rues ; rien sur une rivière : il passe dessous), une plaque de temps en temps. */
   tranchee({ L, bouts }) {
     const Ri = this.e.rivers, terre = [], bitume = [], HERBE = lin([0x9c9468, 0x8fbf4a, 0x8ab048, 0xa8984e][SAISON.v]), TERRE = lin(0x8a6a48);
     for (const M of L) {
       terre.push(null); bitume.push(null); let n = 0.25;
       for (const p of M) {
         const at = (e, y) => [p.x + p.nx * e, p.y + SOL + y, p.z + p.nz * e], u = 0.5 + 0.5 * Math.sin(p.d * 8.3) * Math.sin(p.d * 21 + 1), k = TERRE.map((x, i) => x + (HERBE[i] - x) * u * 0.75), l = 0.03 + 0.007 * Math.sin(p.d * 31);
-        if (p.rue < 2) terre.push([[-l - 0.02, 0, 0], [-l, 0.004, 0.85], [0, 0.007, 0.95], [l, 0.004, 0.85], [l + 0.02, 0, 0]].map(([e, y, o]) => [...at(e, y), ...k, o])); else terre.push(null); if (p.rue) bitume.push([-1, 1].map(s => [...at(s * 0.03, 0.004), ...lin(0x34373d), 0.8])); else bitume.push(null);
+        if (p.rue < 2) terre.push([[-l - 0.02, 0, 0], [-l, 0.004, 0.85], [0, 0.007, 0.95], [l, 0.004, 0.85], [l + 0.02, 0, 0]].map(([e, y, o]) => [...at(e, y), ...k, o])); else terre.push(null); if (p.rue && !p.riv) bitume.push([-1, 1].map(s => [...at(s * 0.03, 0.004), ...lin(0x34373d), 0.8])); else bitume.push(null);
         if (!p.rue && p.d > n) { n = p.d + 0.55; this.plaques.push([p.x, p.y + SOL + 0.006, p.z, Math.atan2(-p.nz, p.nx)]); }
       }
     }
