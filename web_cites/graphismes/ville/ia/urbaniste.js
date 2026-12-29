@@ -134,10 +134,10 @@ export function notesCases(m, ile, type) {
   }
   return out.sort((a, b) => b.note - a.note);
 }
-/** En mer, au large de l'île : près du quartier électrique (moins de pylônes), loin des pêcheurs. */
+/** En mer, au large de l'île : la mer ouverte plutôt qu'une anse, près du quartier électrique (moins de pylônes), loin des pêcheurs. */
 function notesMer(m, ile, type) {
   const C = m.carte.cases, L = new Set(m.carte.iles[ile.id].cases.filter(i => C[i].cote).flatMap(i => C[i].v).flatMap(i => [i, ...C[i].v]).filter(i => C[i].mer)), ports = ile.quartiers.filter(q => q.type === 'port');
-  return [...L].filter(i => i !== Mer.reservee(m, ile) && !peutConstruire(m, { ...ile, tresor: Infinity }, type, i)).map(i => ({ c: i, note: 1 - coutLigne(m, ile, i) / COURANT.pylone / 4 - (ports.some(q => dist(C[q.c], C[i]) <= COURANT.poissons) ? 1 : 0) })).sort((a, b) => b.note - a.note || a.c - b.c);
+  return [...L].filter(i => i !== Mer.reservee(m, ile) && !peutConstruire(m, { ...ile, tresor: Infinity }, type, i)).map(i => ({ c: i, note: 1 + 0.2 * C[i].v.filter(v => C[v].mer).length - coutLigne(m, ile, i) / COURANT.pylone / 4 - (ports.some(q => dist(C[q.c], C[i]) <= COURANT.poissons) ? 1 : 0) })).sort((a, b) => b.note - a.note || a.c - b.c);
 }
 /** La meilleure case pour un quartier de l'IA (ou null). */
 export const caseIA = (m, ile, type) => notesCases(m, ile, type)[0]?.c ?? null;

@@ -14,7 +14,7 @@ import { ajouterBrest } from '../js/brest.js';
 import '../js/regles.js';
 
 const grid = carteArchipel({ terrasses: true }); ajouterBrest(grid); tracerEaux(grid);
-const fleuves = new Set(grid.chains.flat()), carte = S.carteDepuisGrille(grid, ILES, c => fleuves.has(c.i)), MOIS = 100, GRAINE = 7;
+const fleuves = new Set(grid.chains.flat()), carte = S.carteDepuisGrille(grid, ILES, c => fleuves.has(c.i)), MOIS = 100, GRAINE = 11;
 const m = S.creerMonde(carte, null, GRAINE, { catastrophes: 'rares', vie: true }), ile = (nom) => m.iles.find(i => i.nom === nom);
 while (m.mois < MOIS) S.avancer(m);
 
@@ -44,7 +44,7 @@ S.changer(m); for (const i of m.iles) S.calculer(m, i);
 // ── Votre île : ce que la visite montre
 const j = ile('Montpellier'); j.tresor = 5e5; S.changer(m); S.calculer(m, j);
 const avant = An.releve(m, j); // (le journal racontera ce qui suit)
-const avoir = (type, n = 1) => { let q = j.quartiers.find(q => q.type === type && q.etat === 'actif');
+const avoir = (type, n = 1) => { let q = j.quartiers.find(q => q.type === type && q.etat === 'actif') ?? j.quartiers.find(q => q.type === type && q.etat === 'chantier'); if (q?.etat === 'chantier') Object.assign(q, { etat: 'actif', mois: 0 }); // (un chantier s'achève)
   if (!q) { const c = caseIA(m, j, type); assert.ok(c != null, `${type} : pas de place`); assert.equal(S.construire(m, j, type, c), '', type); q = j.quartiers.at(-1); q.etat = 'actif'; q.mois = 0; }
   q.niveau = Math.max(q.niveau, n); S.changer(m); S.calculer(m, j); return q; };
 avoir('securite', 2); avoir('hopital', 2); avoir('divertissement', 2); avoir('campus', 2); avoir('port', 3).bateaux = 6; if (!j.techs.includes('astronomie')) j.techs.push('astronomie'); avoir('spatioport', 2).lance = true; avoir('parc', 2); avoir('agricole', 2); j.poisson = 0.8; j.espace = { orbite: { meteo: m.mois + 40 }, reussis: 2, rates: 1, dernier: { id: 'meteo', ok: true, mois: m.mois - 4, cout: 8000 } };
@@ -61,7 +61,7 @@ avoir('tourisme', 3); avoir('industrie', 2);
     while (file.length && but == null) { const c = file.shift(); for (const n of C[c].v) { if (de.has(n) || C[n].ile !== j.id) continue; if (j._t.serv.has(n) || j.routes.includes(n)) { but = c; break; } if (!pris.has(n) && (C[n].sol || C[n].fleuve)) { de.set(n, c); file.push(n); } } }
     assert.ok(but != null, 'la mine : pas de rue possible'); for (let c = but; c !== mine.c; c = de.get(c)) assert.equal(S.poserRoute(m, j, c), ''); assert.ok(j._t.serv.has(mine.c), 'la mine est reliée'); }
   pose('thermique', ici.filter(c => !S.gisementEn(m, c) && S.dist(C[c], poste) >= 3 && !S.peutConstruire(m, j, 'thermique', c)).sort((a, b) => S.dist(C[a], poste) - S.dist(C[b], poste) || pres(a, b))[0]);
-  pose('vagues', C.keys().filter(c => !S.peutConstruire(m, j, 'vagues', c)).toArray().sort((a, b) => S.dist(C[a], poste) - S.dist(C[b], poste))[0]);
+  pose('vagues', caseIA(m, j, 'vagues'));
   if (!j.quartiers.some(q => q.type === 'industrie' && !S.refusBoucle(m, j, q))) pose('industrie', ici.filter(c => !S.peutConstruire(m, j, 'industrie', c) && j.quartiers.some(q => q.type === 'residentiel' && S.dist(C[q.c], C[c]) <= 2)).sort(pres)[0]);
   const ferme = j.quartiers.find(q => q.type === 'agricole'); if (!j.quartiers.some(q => q.type === 'epuration' && !S.refusBoucle(m, j, q))) pose('epuration', ici.filter(c => !S.peutConstruire(m, j, 'epuration', c) && S.dist(C[ferme.c], C[c]) <= 3).sort(pres)[0]); }
 for (const c of j.routes.filter(c => !S.peutElargir(m, j, c)).slice(0, 4)) S.elargir(m, j, c);
