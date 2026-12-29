@@ -72,6 +72,7 @@ function majCiel() {
 const grid = carteArchipel({ terrasses: true });
 ajouterBrest(grid); tracerEaux(grid);
 const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), routes: 'avenues', graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
+e.scene.remove(e.weather.rainbowMesh); // (pas d'arc-en-ciel dans ce jeu)
 window.hexa = e; raccorderEaux(e);
 const carte = S.carteDepuisGrille(grid, ILES);
 installerModeles(e, ILES, { graine: 'archipel' });

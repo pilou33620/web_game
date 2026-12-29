@@ -120,7 +120,7 @@ const TAA = {
   uniforms: { tDiffuse: { value: null }, tAvant: { value: null }, tDepth: { value: null }, uPas: { value: new THREE.Vector2() }, uVers: { value: new THREE.Matrix4() }, uNeuf: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse, tAvant, tDepth; uniform vec2 uPas; uniform mat4 uVers; uniform float uNeuf; varying vec2 vUv;
-    vec3 yc(vec3 c){ c /= 1.0 + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); } // (clartés tassées : un éclat ne domine pas ses voisins)
+    vec3 yc(vec3 c){ c = max(c, 0.0); c /= 1.0 + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); } // (clartés tassées : un éclat ne domine pas ses voisins)
     vec3 rvb(vec3 y){ vec3 c = max(vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z), 0.0); return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3); }
     vec3 lire(vec2 uv){ // Catmull-Rom en 5 lectures : relue 60 fois par seconde, une image ne doit pas devenir floue
       vec2 p = uv / uPas, c = floor(p - 0.5) + 0.5, f = p - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;

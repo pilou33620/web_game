@@ -9,6 +9,9 @@
 import * as THREE from '../three/three.module.js';
 import { TEX, TEX_PARS as TX_PARS, TEX_CHOIX, texGLSL, TEX_RUGO, TEX_NORMALE } from './Textures.js';
 
+// Au bord d'un triangle plus petit qu'un pixel, l'anticrénelage lit la couleur des sommets hors du triangle : négative ou vingt fois trop forte, elle faisait des éclats de lumière sur les îles vues de loin.
+THREE.ShaderChunk.color_fragment = THREE.ShaderChunk.color_fragment.replace('diffuseColor *= vColor;', 'diffuseColor *= clamp( vColor, 0.0, 1.5 );');
+
 /** La géométrie g pour la carte graphique : ses normales sur 4 octets au lieu de 12 et, avec couleurs, ses couleurs aussi (positions partagées avec g, qui garde ses
  *  couleurs en flottants : on les lit pour les sols). 20 octets par sommet au lieu de 36 : sur l'archipel, des centaines de Mo, comptés deux fois (mémoire et GPU). */
 export function compacter(g, couleurs = true) {
@@ -151,7 +154,7 @@ export const NOISE_GLSL = `
     return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
   float cloudShade(vec2 p, vec2 off, float k){
     if (k <= 0.0) return 0.0;
-    float n = vnoise(p * 0.045 + off) * 0.6 + vnoise(p * 0.11 + off * 1.7) * 0.4;
+    float n = vnoise(mat2(0.8, 0.6, -0.6, 0.8) * (p * 0.045 + off)) * 0.6 + vnoise(p * 0.11 + off * 1.7) * 0.4;
     return smoothstep(0.62 - k * 0.28, 0.78 - k * 0.25, n) * min(1.0, k * 1.4);
   }`;
 
@@ -382,7 +385,7 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         ${rim ? `float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * rimF * 0.22 * (1.0 - uNight * 0.6);` : ''}`)
       .replace('#include <aomap_fragment>', `#ifdef USE_COLOR_ALPHA
-        reflectedLight.indirectDiffuse *= mix(1.0, vColor.a, uCreux.x); reflectedLight.indirectSpecular *= mix(1.0, vColor.a, uCreux.x); reflectedLight.directDiffuse *= mix(1.0, vColor.a, uCreux.y); // (ombrage.js)
+        reflectedLight.indirectDiffuse *= mix(1.0, clamp(vColor.a, 0.0, 1.0), uCreux.x); reflectedLight.indirectSpecular *= mix(1.0, clamp(vColor.a, 0.0, 1.0), uCreux.x); reflectedLight.directDiffuse *= mix(1.0, clamp(vColor.a, 0.0, 1.0), uCreux.y); // (ombrage.js)
         #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${tx ? TEX_RUGO : ''}

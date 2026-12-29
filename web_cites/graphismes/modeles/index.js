@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { mergeGeometries } from '../three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CATALOG, axeDuPont, terne } from '../engine/Buildings.js';
+import { CATALOG, axeDuPont, terne, quartierVoisin } from '../engine/Buildings.js';
 import { mursAveugles } from './murs.js';
 import { hexDistance } from '../engine/hex.js';
 import { makeRng } from '../engine/noise.js';
@@ -267,7 +267,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     p.fumees = fumeesDe(t, m); p.t = t; const F = t.src.userData.fleuves; if (F?.length) for (const o of t.fleuve ||= e.rivers.traverser(it.cell, F)) { m.decompose(o.position, o.quaternion, o.scale); monde.add(o); p.anim.push(o); } // (une ville, une case : jamais deux fois le même modèle)
     return p;
   };
-  THREE.ShaderChunk.emissivemap_fragment += '\n#ifdef USE_COLOR_ALPHA\n\ttotalEmissiveRadiance *= vColor.a;\n#endif'; // (l'alpha de la teinte : 0, plus de courant)
+  THREE.ShaderChunk.emissivemap_fragment += '\n#ifdef USE_COLOR_ALPHA\n\ttotalEmissiveRadiance *= clamp( vColor.a, 0.0, 1.0 );\n#endif'; // (l'alpha de la teinte : 0, plus de courant)
   const usures = new Map(), TERNE = new THREE.Vector4(), NOIR = new THREE.Vector4(0.1, 0.11, 0.14, 0), teinter = (p, u, { eteint: noir, sec, blanc }) => { const f = terne(u); TERNE.set(f.r, f.g, f.b, sec ? 2 : blanc ? 1.35 : 1); for (const [b, id] of p.parts) b.setColorAt(id, noir && (b.material === B.winMat || b.material === B.neonMat || b.material.emissiveIntensity > 0 && b.material.emissive?.getHex()) ? NOIR : TERNE); };
   /** Les parkings à l'entrée des zones techniques (raccords.js) : l'enrobé, ses cinq places et quelques voitures. */
   const parkings = new Map(), TEINTES = [0xd8433a, 0xf0f0ec, 0x3a6fd8, 0xf2a03a, 0x2f3446, 0x4a9a5a];
@@ -290,10 +290,11 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   let sale = true, enJeu = false, tourner = false, casesMer = new Set(); // (casesMer : les quartiers de bord de mer dont le modèle laisse entrer la mer, voir Terrain.avecMer)
   e.on('buildings', () => { sale = true; }); e.on('roads', () => { sale = true; }); e.on('rails', () => { sale = true; }); e.on('liaisons', () => { banlieue = true; }); let bords = null, banlieue = false, rivage = false; // (banlieue : elle a changé, la nature lui laisse la place) (bords : les raccords en cours, étalés sur plusieurs images)
   let herbe = e.terrain?.season; e.on('frame', () => { if (e.terrain && e.terrain.season !== herbe) { herbe = e.terrain.season; sale = true; } }); e.on('bus', () => { sale = true; });
-  /** Un quartier présente à ses routes ses côtés ouverts : s'il le faut, il tourne d'un ou plusieurs côtés. */
+  /** Un quartier présente à ses routes, puis aux quartiers voisins, ses côtés ouverts : s'il le faut, il tourne d'un ou plusieurs côtés. */
   const seTourner = (it, t) => {
     if (!t?.fin || t.eau) return false; const R = it.cell.n.flatMap((v, k) => (v?.road ? [k] : [])), s = Math.round(it.rot / PI3) + 12;
-    const vers = (max) => [0, 1, 2, 3, 4, 5].find((j) => R.every((k) => t.fin[(k + s + j) % 6] <= max)), longueur = (j) => R.reduce((n, k) => n + t.fin[(k + s + j) % 6], 0), j = vers(PLACE) ?? vers(ENTREE) ?? [0, 1, 2, 3, 4, 5].reduce((a, b) => (longueur(b) < longueur(a) - 1e-6 ? b : a)); if (!j) return false; // (aucun ne convient : là où les rues entrent le plus loin, l'aérodrome et sa piste)
+    const V = it.cell.n.flatMap((v, k) => (!v?.road && quartierVoisin(it.cell, v) ? [k] : [])), bouche = (j) => V.filter((k) => t.fin[(k + s + j) % 6] > ENTREE).length;
+    const vers = (max) => [0, 1, 2, 3, 4, 5].filter((j) => R.every((k) => t.fin[(k + s + j) % 6] <= max)).reduce((a, b) => (a === undefined || bouche(b) < bouche(a) ? b : a), undefined), longueur = (j) => R.reduce((n, k) => n + t.fin[(k + s + j) % 6], 0), j = vers(PLACE) ?? vers(ENTREE) ?? [0, 1, 2, 3, 4, 5].reduce((a, b) => (longueur(b) < longueur(a) - 1e-6 ? b : a)); if (!j) return false; // (aucun ne convient : là où les rues entrent le plus loin, l'aérodrome et sa piste)
     it.rot += j * PI3; for (const x of e.vehicles.cars) x.sa = null; return true;
   };
   function synchroniser() {

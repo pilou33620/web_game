@@ -180,7 +180,7 @@ export class Terrain {
       const coin = this.coins(c, _coin);
       // terrasses : le sol s'assombrit au pied d'une case plus haute (ombre de contact)
       const pied = roc && h >= 0 ? c.n.map(n => !!n && n.h > h + 0.06) : null;
-      const side = _side.set(b.side);
+      const side = c.h < 0 ? _side.copy(top) : _side.set(b.side); // (sous l'eau, une marche claire dessinait des zigzags blancs)
       const sideDark = _sideDark.copy(side).multiplyScalar(0.86);
       const center = [cx, h, cz];
       const inner = CORNERS.map(([x, z]) => [cx + x * INNER, h, cz + z * INNER]);
@@ -370,7 +370,8 @@ export class Terrain {
           float landW = (1.0 - smoothstep(0.0, 0.03, depth)) * inside;
           float marais = smoothstep(0.82, 1.0, mud); // seul le marais est sans écume ni vagues
           float foam = smoothstep(0.62, 0.8, n1 * 0.6 + n2 * 0.4) * shore * (1.0 - marais) * (1.0 - landW * clamp(uFlood * 3.0, 0.0, 1.0));
-          float flecks = smoothstep(0.9, 0.97, vnoise(vWPos.xz * 1.1 + vec2(uTime * 0.12, uTime * 0.05))) * uFlecks * smoothstep(0.2, 0.6, depth);
+          vec2 mt = mat2(0.8, 0.6, -0.6, 0.8) * vWPos.xz + (n1 - 0.5) * 0.5; // moutons : de l'écume en longs traits rongés, en biais (le quadrillage du bruit y dessinait des T) ; de loin, plus rien
+          float flecks = smoothstep(0.84, 0.97, vnoise(vec2(mt.x * 0.7, mt.y * 2.4) + vec2(uTime * 0.12, uTime * 0.05))) * smoothstep(0.25, 0.65, n2) * uFlecks * smoothstep(0.2, 0.6, depth) * (1.0 - smoothstep(0.03, 0.09, fwidth(vWPos.x) + fwidth(vWPos.z)));
           flecks += smoothstep(0.8, 0.92, vnoise(vWPos.xz * 1.9 + vec2(uTime * 0.1, uTime * 0.06)) * (0.75 + 0.25 * n2)) * mud * (1.0 - marais) * (1.0 - smoothstep(0.05, 0.4, depth)) * smoothstep(0.0, 0.03, depth) * 1.3;
           // Crue : eau boueuse au-dessus des terres basses
           wc = mix(wc, uMud * 1.15, landW * uFlood * 0.75);
