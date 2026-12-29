@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  Rien ne se perd (option « vie ») : les restes d'un quartier servent à un autre. On pose des tuyaux depuis un quartier (q.boucle) : la chaleur d'une usine chauffe les voisins, le fumier d'une ferme
+//  Rien ne se perd (option « vie ») : les restes d'un quartier servent à un autre. On relie un quartier à ses voisins (q.boucle) : la chaleur d'une usine chauffe les voisins, le fumier d'une ferme
 //  donne du gaz, l'eau propre d'une station d'épuration arrose les champs. Tant qu'il tourne : un quartier éteint, arrêté ou en ruine ne donne plus rien.
 // ─────────────────────────────────────────────────────────────
 import { TYPES } from './donnees.js';
@@ -11,7 +11,7 @@ const CHAUD = { energie: ['thermique', 'nucleaire', 'geothermie', 'fusion'], dec
 export const BOUCLES = {
   chaleur: { icone: '🔥', nom: 'Chauffer les voisins', dit: 'Votre chaleur perdue chauffe les quartiers voisins : un tiers d’électricité en moins chez eux.', cout: 3000, portee: 2, donne: (q) => ['industrie', 'thermique', 'nucleaire', 'geothermie', 'fusion'].includes(q.type) || !!CHAUD[q.type]?.some(s => q.specs.includes(s)), vers: vit },
   gaz: { icone: '🐄', nom: 'Du gaz avec les restes de la ferme', dit: 'Le fumier et la paille deviennent du gaz, donc de l’électricité, et il y a moins de déchets.', cout: 2500, donne: (q) => q.type === 'agricole' && q.niveau >= 2 },
-  eau: { icone: '💧', nom: 'Arroser les champs avec l’eau nettoyée', dit: 'L’eau de la station arrose les fermes voisines : elles en demandent trois fois moins, et récoltent mieux.', cout: 2500, portee: 3, donne: (q) => q.type === 'epuration', vers: (q) => q.type === 'agricole' },
+  eau: { icone: '💧', nom: 'Arroser les champs avec l’eau nettoyée', dit: 'Un petit canal porte l’eau de la station aux fermes voisines : elles en demandent trois fois moins, et récoltent mieux.', cout: 2500, portee: 3, donne: (q) => q.type === 'epuration', vers: (q) => q.type === 'agricole' },
 };
 /** La boucle que ce quartier peut ouvrir (son id), ou null. */
 export const boucleDe = (q) => Object.keys(BOUCLES).find(id => BOUCLES[id].donne(q)) || null;
@@ -34,5 +34,5 @@ export function refus(m, ile, q) {
 }
 export function ouvrir(m, ile, q) { const r = refus(m, ile, q); if (r) return r; ile.tresor -= BOUCLES[boucleDe(q)].cout; q.boucle = true; return ''; }
 export function fermer(q) { if (!q?.boucle) return 'Rien à enlever'; delete q.boucle; return ''; }
-/** Les tuyaux à dessiner : [{ de, vers: [cases], id }]. */
+/** Les canaux et tuyaux enterrés à dessiner : [{ de, vers: [cases], id }]. */
 export const tuyaux = (m, ile) => ile.quartiers.filter(q => q.boucle && boucleDe(q) && q.etat !== 'ruine').map(q => ({ de: q.c, vers: servis(m, ile, q).map(x => x.c), id: boucleDe(q) }));

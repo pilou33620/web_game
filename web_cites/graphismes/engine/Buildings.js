@@ -583,8 +583,12 @@ export const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35
   [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]];
 /** Une ferme moderne : la campagne, pas de lotissement contre ses champs. */
 export const champs = (c) => { const d = CATALOG[c.building?.type]; return d?.quartier === 'agricole' && d.epoque === 'moderne'; };
-const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
-  && c.n.some(v => quartierVoisin(c, v) && !champs(v) && CATALOG[v.building.type].epoque && !CATALOG[v.building.type].nu && (v.building.variant === 1 || v.building.variant === 2));
+export const banlieue = c => !c.rail && !c.tram && !c.river && !c.reserve && c.biome !== 'marsh' && !c.mont
+  && c.n.some(v => rueDeBanlieue(c, v));
+/** Une rue de banlieue sort-elle du quartier v vers la case c ? */
+export const rueDeBanlieue = (c, v) => quartierVoisin(c, v) && !champs(v) && !!CATALOG[v.building.type].epoque && !CATALOG[v.building.type].nu && (v.building.variant === 1 || v.building.variant === 2);
+/** La place que prend un canal (Reseaux.js) au bord k de la case c. */
+export const rive = (e, c, k) => (e.reseaux?.bords.get(c.i)?.has(k) ? 0.075 : 0);
 
 const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
 const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 cm) : à la mesure des rues fines, la tête au-dessus de la voie
@@ -642,7 +646,7 @@ export class Roads {
     // d'un mois à l'autre, peu de cases changent : leur décor est gardé sous la signature de ce qu'il lit (comme la banlieue, Liaisons) ; si rien n'a changé, on ne refait rien
     const cases = []; for (const [c, T] of this.traces) {
       if (c.building || c.river || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
-      cases.push([c, T, `${V}${dirt}${c.h}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}`]);
+      cases.push([c, T, `${V}${dirt}${c.h}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}|${[...(this.e.reseaux?.bords.get(c.i) || [])]}`]);
     }
     const cle = cases.map(([c, , s]) => c.i + s).join('\n'); if (cle === this.decorCle && this.decor.children.length) return; this.decorCle = cle; vider();
     for (const [c, T, sig] of cases) {
@@ -655,7 +659,7 @@ export class Roads {
       for (const P of voies) for (let k = 1; k < P.length; k++) if (Math.hypot(P[k].x - c.x, P[k].z - c.z) < 1.3) segs.push([P[k - 1].x, P[k - 1].z, P[k].x, P[k].z, 0.08 + Math.max(0, P[k].y - 0.03 - c.h) * 0.35]); // (ballast : 0,055 de part et d'autre du rail, plus le talus d'une rampe)
       c.n.forEach((v, j) => { if (v?.building && !quartierVoisin(c, v)) { const [nx, nz] = nrm(j); segs.push([c.x + nx * 0.87, c.z + nz * 0.87, c.x + nx * 0.3, c.z + nz * 0.3, W + 0.02]); } }); // (la ruelle de Liaisons qui rejoint la route)
       for (const l of this.lamps) if (Math.hypot(l.x - c.x, l.z - c.z) < 0.9) pris.push([l.x, l.z, 0.03]); // (le lampadaire de la route)
-      const libre = (x, z, r, P = pris) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * nrm(k)[0] + (z - c.z) * nrm(k)[1] < HEX_IN - 0.03 - r)
+      const libre = (x, z, r, P = pris) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * nrm(k)[0] + (z - c.z) * nrm(k)[1] < HEX_IN - 0.03 - r - rive(this.e, c, k))
         && segs.every(s => dSeg(x, z, s) > s[4] + r) && P.every(([px, pz, pr]) => Math.hypot(x - px, z - pz) > r + pr);
       const poser = (x, z, r) => libre(x, z, r) && !!pris.push([x, z, r]);
       const place = (r, n = 16) => { for (let t = 0; t < n; t++) { const a = rng() * 6.283, d = Math.sqrt(rng()) * 0.75, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (poser(x, z, r)) return [x, z]; } return null; };

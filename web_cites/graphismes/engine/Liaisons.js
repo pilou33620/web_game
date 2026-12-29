@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { Geo, STYLE, PAL } from './models.js';
-import { CATALOG, champs, quartierVoisin, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
+import { CATALOG, champs, quartierVoisin, rive, demiLargeurRoute, BORDURE_ROUTE } from './Buildings.js';
 import { CORNERS, HEX_INNER, routeLiee } from './hex.js';
 import { clamp, makeRng } from './noise.js';
 import { palDe, rueDe } from './Quartiers.js';
@@ -253,6 +253,7 @@ export class Liaisons {
             : (a === 'residentiel' || b === 'residentiel') && HABITE.includes(a) && HABITE.includes(b) ? 'parc' : 'sol';
           g.box(0.92, 0.021, 0.2, genre === 'parc' ? 0x6aa548 : genre === 'rail' ? 0x8a8478 : col, { x, y, z, ry });
           const le = (t, o) => ({ x: x - sa * t + ca * o, z: z + ca * t + sa * o }); // le long de l'arête (t), en travers (o)
+          if (rive(this.e, c, i)) { n.joints++; continue; } // (un canal y passe, avec ses quais)
           if (genre === 'parc') for (const t of STYLE.quartiers === 'dense' ? [-0.3, 0.3] : [-0.3, 0, 0.3]) { /* (dense : les chaussées passent au milieu du côté) */ const p = le(t, 0), [cf, sf] = feuillage(0x5e9a3a, p.x, p.z); arbre(g, p.x, y + 0.021, p.z, cf, 0.6 * Math.max(sf, 0.6)); }
           if (genre === 'rail') { for (const o of [-0.025, 0.025]) g.box(0.92, 0.006, 0.006, 0x4a4654, { ...le(0, o), y: y + 0.021, ry }); for (let t = -0.42; t <= 0.42; t += 0.06) g.box(0.012, 0.004, 0.08, 0x6a4a32, { ...le(t, 0), y: y + 0.02, ry }); }
           if (genre === 'mur') g.box(0.9, 0.07, 0.03, 0x9a948a, { ...le(0, 0), y, ry });
@@ -272,7 +273,7 @@ export class Liaisons {
       if (!q.length) continue;
       n.banlieues++; yield;
       // d'un mois à l'autre, la plupart des cases ne changent pas : leur banlieue est gardée sous la signature de ce qu'elle lit (~1,6 s par mois sinon à 270 quartiers)
-      const sig = signature(c, this.e.roads?.traces), K = (this.cache ||= new Map()).get(c);
+      const sig = signature(c, this.e.roads?.traces) + '|' + [...(this.e.reseaux?.bords.get(c.i) || [])], K = (this.cache ||= new Map()).get(c);
       if (K?.sig === sig) { lots.push(K); for (const coins of K.p) pavillons.push({ c, coins }); oter(c, K); continue; }
       const g = new Geo(), win = new Geo(), p0 = pavillons.length;
       const ep = epQ(c.n[q[0]]), P = palDe(ep), rng = makeRng('banlieue:' + c.i), plein = q.length >= 2, y = c.h, moderne = ep === 'moderne';
@@ -291,7 +292,7 @@ export class Liaisons {
         lignes.push(pts);
       } else for (const i of con) lignes.push([[c.x, c.z], [c.x + dir(i)[0] * 0.87, c.z + dir(i)[1] * 0.87]]);
       for (let i = 0; i < 6 && !R; i++) {
-        const v = c.n[i], lr = plein && v?.road && plat(c, v) ? bordRoute(v, c, this.e.roads?.traces?.get(v))[0] : 1, route = lr < 0.35; // (vers une route dont la chaussée passe près du côté commun)
+        const v = c.n[i], lr = plein && v?.road && plat(c, v) ? bordRoute(v, c, this.e.roads?.traces?.get(v))[0] : 1, route = lr < 0.35 && !rive(this.e, c, i); // (vers une route dont la chaussée passe près du côté commun)
         if (!q.includes(i) && !route) continue;
         const [ca, sa] = dir(i), d0 = plein ? 0 : 0.3, d1 = route ? 0.866 + lr : 0.87, P = { x: c.x + ca * (d0 + d1) / 2, y, z: c.z + sa * (d0 + d1) / 2, ry: -i * Math.PI / 3 }; // (vers une route : jusqu'au bord de sa chaussée)
         g.box(d1 - d0, route ? 0.012 : 0.008, 2 * W, rueDe(ep).c, P); if (rueDe(ep).b) g.box(d1 - d0, route ? 0.011 : 0.007, 2 * (W + BORDURE_ROUTE), rueDe(ep).b, P); // (chaussée et bordure, comme les rues des quartiers)
@@ -306,7 +307,7 @@ export class Liaisons {
       const dRue = (x, z) => Math.min(...rues.map(([x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); }));
       const bord = T?.large ?? W + BORDURE_ROUTE, carrefour = R && !T && con.length >= 3 ? 0.175 + 2 * W : 0; // le bord de la voie (trottoir compris) ; style 'centre' : le disque du carrefour, le rond-point
       const pris = [], libre = (x, z, r) => !pris.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < r + pr); // [x, z, rayon] : ce qui est déjà posé
-      const dedans = (x, z, m) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * dir(k)[0] + (z - c.z) * dir(k)[1] < HEX_INNER - m);
+      const dedans = (x, z, m) => [0, 1, 2, 3, 4, 5].every(k => (x - c.x) * dir(k)[0] + (z - c.z) * dir(k)[1] < HEX_INNER - m - rive(this.e, c, k));
       const arbreJardin = (x, z, k = 0.7, yy = y) => { const [cf, sf] = feuillage(rng() < 0.5 ? 0x6aa548 : 0x8fbf4a, x, z); arbre(g, x, yy, z, cf, k * Math.max(sf, 0.6)); }; // (aux couleurs de la saison)
       if (T?.ferme) { // au milieu d'un rond-point (la chaussée fait le tour de la case) : un îlot planté, pelouse bordée, arbres, massif de fleurs
         const yi = y + 0.018;

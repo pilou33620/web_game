@@ -274,10 +274,10 @@ export class Rivers {
 }
 
 /** Un bouquet de roseaux haut de 1 : des feuilles fines qui s'écartent, deux massettes. */
-function roseau() {
+export function roseau() {
   const g = new Geo(); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.05 + (i % 3) * 0.07, h = 0.62 + (i * 37 % 10) * 0.035; g.cone(0.028, h, 3, 0xffffff, { x: Math.cos(a) * r, z: Math.sin(a) * r, rx: Math.sin(a) * 0.22, rz: -Math.cos(a) * 0.22 }); }
   for (const [x, z, h] of [[0.03, 0.02, 0.86], [-0.08, 0.05, 0.74]]) { g.cyl(0.01, 0.012, h, 3, 0xe0d8b0, { x, z }); g.cyl(0.03, 0.03, 0.17, 5, 0x6a4326, { x, y: h - 0.05, z }); }
   return g.build();
 }
 /** Une touffe d'herbe haute de 1. */
-function touffe() { const g = new Geo(); for (let i = 0; i < 7; i++) { const a = i * 2.4; g.cone(0.09, 0.6 + (i * 29 % 10) * 0.04, 3, 0xffffff, { x: Math.cos(a) * 0.14, z: Math.sin(a) * 0.14, rx: Math.sin(a) * 0.45, rz: -Math.cos(a) * 0.45 }); } return g.build(); }
+export function touffe() { const g = new Geo(); for (let i = 0; i < 7; i++) { const a = i * 2.4; g.cone(0.09, 0.6 + (i * 29 % 10) * 0.04, 3, 0xffffff, { x: Math.cos(a) * 0.14, z: Math.sin(a) * 0.14, rx: Math.sin(a) * 0.45, rz: -Math.cos(a) * 0.45 }); } return g.build(); }

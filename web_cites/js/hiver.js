@@ -56,5 +56,5 @@ document.addEventListener('click', (ev) => {
   else if (a === 'frein') agir(() => S.freiner(m, j, id, !j.freins?.includes(id))); else if (a === 'effort') agir(() => S.reglerEffort(m, j, +id));
   else if (a === 'licence') agir(() => S.acheterLicence(m, j, id), 'La découverte est à vous aussi'); else if (a === 'rendre') agir(() => S.rendreLicence(m, j, id));
   else if (a === 'offrir') { if (confirm('Offrir votre découverte à tout l’archipel ? Elle ne rapportera plus d’argent, mais les îles vous aimeront davantage.')) agir(() => S.offrirDecouverte(m, j, id), 'Tout l’archipel vous remercie'); }
-  else if (!q) return; else if (a === 'sel') agir(() => S.deneiger(m, j, sel, !q.sel)); else if (a === 'boucle') agir(depense(() => S.ouvrirBoucle(m, j, sel), 'Tuyaux'), 'Les tuyaux sont posés'); else if (a === 'fermer') agir(() => S.fermerBoucle(m, j, sel), 'Les tuyaux sont enlevés');
+  else if (!q) return; else if (a === 'sel') agir(() => S.deneiger(m, j, sel, !q.sel)); else if (a === 'boucle') agir(depense(() => S.ouvrirBoucle(m, j, sel), 'Travaux'), S.boucleDe(q) === 'eau' ? 'Le canal est creusé' : 'Les tuyaux sont enterrés'); else if (a === 'fermer') agir(() => S.fermerBoucle(m, j, sel), 'Les tuyaux sont enlevés');
 });
