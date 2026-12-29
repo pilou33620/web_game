@@ -22,19 +22,19 @@ import { TYPES, ROUTE } from '../donnees.js';
 import { genes, penser, reserve } from './dirigeants.js';
 
 /** Le mois des IA (après moisIle de chaque île, avant le mode militaire). */
-export function mois(m) {
+export function* mois(m) { // (yield : une pause possible, simulation.js, moisParEtapes)
   for (const ile of m.iles) {
-    if (!ile.ia) continue;
-    crise(m, ile); entretenir(m, ile);
+    if (!ile.ia) continue; yield;
+    crise(m, ile); yield; entretenir(m, ile); yield;
     if (tresorier(m, ile)) continue;
-    stratege(m, ile);
+    stratege(m, ile); yield;
     if (!specialisations(m, ile)) continue;
-    batisseur(m, ile);
+    yield; yield* batisseur(m, ile); yield;
     transportsIA(m, ile); // transports (un réglage par trimestre au plus)
     if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); quotidienIA(m, ile); recupererIA(m, ile); minesIA(m, ile); prevoirIA(m, ile); }
   }
-  commerceIA(m);
-  relations(m);
+  yield; commerceIA(m); yield;
+  relations(m); yield;
 }
 /** Avant tout le reste, chaque mois : un quartier au voisinage devenu invivable est démoli, il ne ferait que se vider et se remplir (la place ira à ce qui le supporte) ;
  *  puis une route raccroche ce qui est coupé du centre. */

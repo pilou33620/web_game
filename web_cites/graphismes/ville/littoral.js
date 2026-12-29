@@ -20,7 +20,7 @@ export function ajuster(v, q) {
 export const coutSurelever = (q) => Math.round((q.type === 'centre' ? LITTORAL.coutCentre : TYPES[q.type].cout * LITTORAL.cout) * q.niveau);
 /** '' si le quartier peut être surélevé, sinon la raison. */
 export function refusSurelever(m, ile, q) {
-  if (!q || q.sureleve || TYPES[q.type].sauvage || TYPES[q.type].merveille) return q?.sureleve ? 'Déjà surélevé' : 'Impossible ici'; if (seuilMer(m, q.c) === Infinity) return 'Seulement au bord de la mer';
+  if (!q || q.sureleve || TYPES[q.type].sauvage || TYPES[q.type].merveille) return q?.sureleve ? 'Déjà surélevé' : 'Impossible ici'; if (seuilMer(m, q.c) === Infinity) return 'Seulement au bord de la mer'; if (q.occupe) return 'Occupé par l’ennemi';
   return q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < coutSurelever(q) ? 'Pas assez d’argent' : '';
 }
 export function surelever(m, ile, q) {

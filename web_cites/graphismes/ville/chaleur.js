@@ -25,7 +25,7 @@ export function souffrir(m, ile, q, v, cadre) {
 /** Les quartiers où l'on étouffe (ou étouffera l'été venu), les plus chauds d'abord. */
 export const etouffants = (ile) => ile.quartiers.filter(q => q.etat === 'actif' && peuple(q) && q._chaud > CHALEUR.seuil).sort((a, b) => b._chaud - a._chaud || a.c - b.c);
 export const coutBlanc = (q) => CHALEUR.cout * Math.min(3, q.niveau);
-export function refusBlanc(ile, q) { return !q || !peuple(q) ? 'Seulement des logements et des commerces' : q.blanc ? 'Déjà fait' : q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < coutBlanc(q) ? 'Pas assez d’argent' : ''; }
+export function refusBlanc(ile, q) { return !q || !peuple(q) ? 'Seulement des logements et des commerces' : q.blanc ? 'Déjà fait' : q.occupe ? 'Occupé par l’ennemi' : q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < coutBlanc(q) ? 'Pas assez d’argent' : ''; }
 export function blanchir(ile, q) { const r = refusBlanc(ile, q); if (r) return r; ile.tresor -= coutBlanc(q); q.blanc = true; return ''; }
 /** La nouvelle de l'été, une fois par canicule. */
 export function mois(ile, noter) {

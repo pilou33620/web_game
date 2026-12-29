@@ -4,7 +4,7 @@ import * as THREE from '../graphismes/three/three.module.js';
 import { outilElec } from './soussol.js';
 import { SENSIBILITE, TECHS, TYPES, VOISINAGE } from '../graphismes/ville/donnees.js';
 import * as S from '../graphismes/ville/simulation.js';
-import { $, esc, fmt, icone, signe } from './commun.js';
+import { $, esc, fmt, icone, retenir, signe } from './commun.js';
 import { basculerCalque, choisirOutil, e, grid, j, m, montrer } from './jeu.js';
 import { montrerOnglet } from './panneau.js';
 
@@ -79,7 +79,7 @@ function suivrePastilles() {
   }
 }
 $('#mPastilles').checked = voir;
-$('#mPastilles').onchange = (ev) => { voir = ev.target.checked; localStorage.setItem(CLE_PASTILLES, voir ? 'oui' : 'non'); majPastilles(); };
+$('#mPastilles').onchange = (ev) => { voir = ev.target.checked; retenir(CLE_PASTILLES, voir ? 'oui' : 'non'); majPastilles(); };
 
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-besoin-outil], [data-besoin-onglet], [data-besoin-calque], [data-besoin-voir]'); if (!b) return; const d = b.dataset;

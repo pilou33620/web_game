@@ -55,7 +55,7 @@ function geo(m) {
   const proche = new Map(), f2 = [];
   for (const c of C) if (c.ile >= 0 && !mer(c)) { proche.set(c.i, [c.ile, 0]); f2.push(c.i); }
   for (let k = 0; k < f2.length; k++) { const [ile, x] = proche.get(f2[k]); if (x < 3) for (const n of C[f2[k]].v) if (mer(C[n]) && !proche.has(n)) { proche.set(n, [ile, x + 1]); f2.push(n); } }
-  Object.defineProperty(carte, '_geo', { value: { aval, proche, exutoire: new Map(), etale: new Map() }, enumerable: false, writable: true });
+  Object.defineProperty(carte, '_geo', { value: { aval, proche, exutoire: new Map(), etale: new Map(), cercles: new Map() }, enumerable: false, writable: true });
   return carte._geo;
 }
 /** Les cases à distance ≤ R de c (anneaux du voisinage hexagonal) : [[case, distance]…]. */
@@ -89,10 +89,10 @@ const tendre = (stock, inst) => {
 /** La pollution de l'air de l'île ce mois-ci, poussée par le vent : Map case → points (cases de l'île). sources : [[case, intensité, rayon]…].
  *  Sous le vent, la distance compte pour d / (1 + 0,5·force·cos θ) et l'intensité ×(1 + 0,25·force·cos θ) : plus fort et plus loin ; au vent, l'inverse. */
 export function champAir(m, ile, sources) {
-  const C = m.carte.cases, { angle, force } = (etat(m), m.vent), wx = Math.sin(angle), wz = -Math.cos(angle), out = new Map();
+  const C = m.carte.cases, { angle, force } = (etat(m), m.vent), wx = Math.sin(angle), wz = -Math.cos(angle), out = new Map(), { cercles } = geo(m);
   for (const [c, I, R] of sources) {
-    const s = C[c];
-    for (const [i, d] of anneaux(C, c, Math.ceil(R * (1 + ENV.vent * force)))) {
+    const s = C[c], L = Math.ceil(R * (1 + ENV.vent * force)), k = `${c}|${L}`; if (!cercles.has(k)) cercles.set(k, anneaux(C, c, L)); // (la carte ne change pas)
+    for (const [i, d] of cercles.get(k)) {
       if (C[i].ile !== ile.id) continue;
       let f = 1;
       if (d > 0) { const n = C[i], cos = ((n.x - s.x) * wx + (n.z - s.z) * wz) / (Math.hypot(n.x - s.x, n.z - s.z) || 1), de = d / (1 + ENV.vent * force * cos); f = (de <= 1 ? 1 : R ? 1 - (de - 1) / R : 0) * (1 + 0.25 * force * cos); }

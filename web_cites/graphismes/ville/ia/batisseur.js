@@ -196,8 +196,8 @@ function amenagerTrain(m, ile) {
 }
 
 /** Le mois du Bâtisseur : les meilleures actions que le trésor et la prévision permettent. */
-export function batisseur(m, ile) {
-  amenager(m, ile); amenagerTrain(m, ile);
+export function* batisseur(m, ile) { // (yield : une pause possible, simulation.js, moisParEtapes)
+  amenager(m, ile); amenagerTrain(m, ile); yield;
   const n = actions(m, ile), liste = propositions(m, ile);
   let faits = 0, epargne = (revenuNet(ile) > 0 && ile.etatMajor?.epargne) || null; // (militaire : l'état-major épargne pour sa première unité de frappe)
   for (const p of liste) {
@@ -214,7 +214,7 @@ export function batisseur(m, ile) {
     }
     const grandir = ile.stade < 3 && p.type === 'residentiel' && p.besoin > 0.3 && ile.tresor > p.cout + 1000; // (sans habitants, un petit bourg ne sortirait jamais du rouge)
     if (!vital && !grandir && !peutDepenser(m, ile, p.cout, p.gain)) { penser(m, ile, 'Bâtisseur', `Trop risqué pour le trésor : ${p.raison}`, true); continue; }
-    const r = executer(m, ile, p);
+    yield; const r = executer(m, ile, p);
     if (r) continue;
     faits++; penser(m, ile, 'Bâtisseur', p.raison);
   }

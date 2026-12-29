@@ -13,7 +13,7 @@ export function ajuster(v, q, ile) {
 export const coutRobots = (q, former) => (ROBOTS.cout + (former ? ROBOTS.formation : 0)) * q.niveau;
 /** '' si l'usine peut passer aux robots, sinon la raison. */
 export function refus(ile, q, former) {
-  if (q?.type !== 'industrie') return 'Seulement une zone industrielle'; if (q.robots || q.specs.includes('robotique')) return 'Déjà robotisée'; if (!ile.techs.includes('automatisation')) return 'Recherche : Robotique et automatisation';
+  if (q?.type !== 'industrie') return 'Seulement une zone industrielle'; if (q.robots || q.specs.includes('robotique')) return 'Déjà robotisée'; if (q.occupe) return 'Occupé par l’ennemi'; if (!ile.techs.includes('automatisation')) return 'Recherche : Robotique et automatisation';
   return q.etat !== 'actif' ? 'Le quartier doit être en service' : ile.tresor < coutRobots(q, former) ? 'Pas assez d’argent' : '';
 }
 export function installer(m, ile, q, former) {

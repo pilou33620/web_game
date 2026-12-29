@@ -33,7 +33,7 @@ export function refusLicence(m, ile, id) {
   return ile.tresor < COURSE.licence * 3 ? 'Pas assez d’argent' : '';
 }
 export function acheter(m, ile, id) { const r = refusLicence(m, ile, id); if (r) return r; enVente(m, id).clients.push(ile.id); modRel(m, ile.id, enVente(m, id).ile, 2); return ''; }
-export function resilier(m, ile, id) { const x = enVente(m, id); if (!x?.clients.includes(ile.id)) return 'Pas de contrat'; x.clients = x.clients.filter(i => i !== ile.id); return ''; }
+export function resilier(m, ile, id) { const x = enVente(m, id); if (!x?.clients.includes(ile.id)) return 'Pas de contrat'; x.clients = x.clients.filter(i => i !== ile.id); modRel(m, ile.id, x.ile, -2); return ''; } // (l'amitié gagnée en achetant est rendue : acheter et rendre sans fin n'en donne pas)
 /** L'île offre sa découverte à tout l'archipel : plus d'argent, mais des amis partout. */
 export function offrir(m, ile, id) { const x = enVente(m, id); if (!x || x.ile !== ile.id) return 'Pas à vous'; x.offert = true; x.clients = []; for (const i of m.iles) if (i !== ile) modRel(m, i.id, ile.id, COURSE.cadeau); noter(m, `${DECOUVERTES[id].icone} ${ile.nom} offre sa découverte à tout l’archipel : « ${DECOUVERTES[id].nom.toLowerCase()} »`, 'bon', m.joueur ?? -1); return ''; }
 /** Ce que les découvertes rapportent (ou coûtent) à l'île ce mois-ci. */

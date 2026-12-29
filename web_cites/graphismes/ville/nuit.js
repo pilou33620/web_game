@@ -16,7 +16,7 @@ export function ajuster(v, q, ile) {
 }
 /** '' si le quartier peut ouvrir la nuit, sinon la raison. */
 export function refus(ile, q) {
-  if (!q || !veille(q)) return 'Seulement un centre-ville, des commerces ou des loisirs'; if (q.nuit) return 'Déjà ouvert la nuit'; if (q.etat !== 'actif') return 'Le quartier doit être en service';
+  if (!q || !veille(q)) return 'Seulement un centre-ville, des commerces ou des loisirs'; if (q.nuit) return 'Déjà ouvert la nuit'; if (q.occupe) return 'Occupé par l’ennemi'; if (q.etat !== 'actif') return 'Le quartier doit être en service';
   if (couvreFeu(ile)) return 'La loi « Couvre-feu » l’interdit'; return ile.tresor < NUIT.cout ? 'Pas assez d’argent' : '';
 }
 /** Les logements qui entendraient la fête : voisins à 2 cases au plus. */

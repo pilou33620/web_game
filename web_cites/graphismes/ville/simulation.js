@@ -178,7 +178,7 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
   return m;
 }
 /** La sauvegarde (sans la carte, refaite depuis le moteur au chargement). */
-export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') ? undefined : v));
+export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') || k === 'recu' ? undefined : v)); // (recu, le voisinage reçu : un quart du poids, et charger le refait)
 /** options.stades, options.vie : une partie d'avant ces règles les adopte, sans rien perdre. */
 export function charger(texte, carte, options = {}) {
   const m = JSON.parse(texte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m);
@@ -254,7 +254,7 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
   if (m.vie) { Fro.deblayer(m, ile); Bou.relier(m, ile); Dec.champs(m, ile); }
   const V = new Map(); for (const q of ile.quartiers) V.set(q, valeurs(q, ile)); if (m.vie) Cen.transformer(m, ile, actifs, V);
   for (const q of actifs) if (gareDesservie(ile, q, serv)) { const v = V.get(q); v.transport += 2500 * q.niveau * Tr.rendementGare(ile, q); v.voisinage.train = [2, 2]; v.voisinage.trafic = [(v.voisinage.trafic?.[0] || 0) - 1, 2]; } // (le train : moins de camions et de voitures autour)
-  const vus = new Map(), bus = reseau(m, ile, serv, ['bus', 'tram'], vus), tram = reseau(m, ile, serv, ['tram'], vus), le = (L) => new Set(L.flatMap(l => l.cases)), sb = le(bus), st = le(tram);
+  const vus = cheminsConnus(ile, serv), bus = reseau(m, ile, serv, ['bus', 'tram'], vus), tram = reseau(m, ile, serv, ['tram'], vus), le = (L) => new Set(L.flatMap(l => l.cases)), sb = le(bus), st = le(tram);
   for (const q of actifs) { // (le long d'une ligne, à 1 case : plus de capacité et moins de trafic, davantage avec le tram)
     const pres = (S) => S.has(q.c) || C[q.c].v.some(n => S.has(n)), A = ARRETS[pres(st) ? 'tram' : pres(sb) ? 'bus' : ''];
     if (A) { const v = V.get(q), o = v.voisinage.trafic || [0, 0], k = Tr.rendementEn(C, ile, A === ARRETS.tram ? 'tram' : 'bus', A === ARRETS.tram ? tram : bus, q.c); v.transport += A.transport * q.niveau * G.efficacite(G.budgetDe(ile, 'transports')) * k; v.voisinage.trafic = [o[0] - A.trafic * k, o[1]]; } // transports (k : fréquence et billet)
@@ -271,9 +271,16 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
   ile._air = Env.champAir(m, ile, actifs.filter(s => V.get(s).voisinage.pollution).map(s => [s.c, V.get(s).voisinage.pollution[0] * Math.max(0, 1 + (bonus.pollution || 0)), V.get(s).voisinage.pollution[1]]));
   if (m.vie) ile._fumee = Smo.fumee(ile, actifs.reduce((s, q) => s + Math.max(0, V.get(q).voisinage.pollution?.[0] || 0), 0) * Math.max(0, 1 + (bonus.pollution || 0)));
   for (const q of ile.quartiers) { const p = Env.pollutionRecue(m, q.c) + Smo.voile(ile); if (p) q.recu.pollution = p; }
-  for (const s of actifs) {
-    const v = V.get(s).voisinage, V1 = []; let loin = -1; for (const g in v) if (g !== 'pollution') { V1.push([g, v[g][0], v[g][1]]); loin = Math.max(loin, v[g][1]); } // (loin : au-delà, rien à lire ; c'est la boucle la plus lourde du jeu)
-    const S0 = C[s.c]; for (const q of ile.quartiers) { const d = dist(S0, C[q.c]); if (d > loin) continue; for (const [g, I, R] of V1) { if (d > R) continue; const f = (d <= 1 ? 1 : 1 - (d - 1) / R) * (g === 'trafic' && I > 0 ? Tr.camionsEn(C, ile, q.c) : 1); q.recu[g] = (q.recu[g] || 0) + I * f; } } // transports (l'heure des camions)
+  { // (la boucle la plus lourde du jeu : un tableau de nombres par genre, NaN = rien reçu)
+    const Q = ile.quartiers, N = Q.length, cases = Q.map(q => C[q.c]), camions = Q.map(q => Tr.camionsEn(C, ile, q.c)), D = new Float64Array(N), sommes = {}; // transports (l'heure des camions)
+    for (const s of actifs) {
+      const v = V.get(s).voisinage, S0 = C[s.c]; for (let k = 0; k < N; k++) D[k] = dist(S0, cases[k]);
+      for (const g in v) {
+        if (g === 'pollution') continue; const [I, R] = v[g], A = sommes[g] ??= Float64Array.from(Q, q => q.recu[g] ?? NaN), camion = g === 'trafic' && I > 0;
+        for (let k = 0; k < N; k++) { const d = D[k]; if (d <= R) A[k] = (A[k] || 0) + I * ((d <= 1 ? 1 : 1 - (d - 1) / R) * (camion ? camions[k] : 1)); }
+      }
+    }
+    for (const g in sommes) { const A = sommes[g]; for (let k = 0; k < N; k++) if (!Number.isNaN(A[k])) Q[k].recu[g] = A[k]; }
   }
   for (const q of ile.quartiers) { const b = Tr.bruitAvenues(C, ile, q.c); if (b) q.recu.bruit = (q.recu.bruit || 0) + b; } // transports
   if (ile.veilles) for (const q of ile.quartiers) { const b = Rue.bruitTravaux(m, ile, q); if (b) q.recu.bruit = (q.recu.bruit || 0) + b; }
@@ -656,6 +663,11 @@ const fmtE = (n) => Math.round(n).toLocaleString('fr-FR');
 // remplace le bus). Le réseau se forme tout seul, refait à chaque calcul : un arbre couvrant relie chaque arrêt au plus proche de ceux
 // déjà reliés, par le plus court chemin sur les routes et les quartiers reliés au centre (les routes d'abord). Les bus passent par tous
 // les arrêts, les trams d'une station de tram à l'autre ; les quartiers à 1 case d'une ligne en profitent (calculer, ARRETS).
+/** Les chemins déjà cherchés dans l'île depuis chaque arrêt, gardés d'un calcul à l'autre tant que ses rues et ses quartiers n'ont pas changé. */
+function cheminsConnus(ile, serv) {
+  const plan = `${ile.routes}|${ile.quartiers.map(q => (TYPES[q.type].viaduc ? -q.c : q.c))}|${[...serv]}`; if (ile._chemins?.plan !== plan) ile._chemins = { plan, vus: new Map() };
+  return ile._chemins.vus;
+}
 /** Le réseau des arrêts dont le genre est dans genres : [{ a, b, cases }…] (cases : le trajet de a à b, les deux bouts compris). */
 function reseau(m, ile, serv, genres, vus) { // (vus : les chemins déjà cherchés depuis un arrêt, communs aux deux réseaux)
   const C = m.carte.cases, occ = occupation(m), arrets = ile.quartiers.filter(q => genres.includes(q.arret) && q.etat !== 'ruine' && q.etat !== 'friche' && serv.has(q.c)).map(q => q.c);
@@ -747,7 +759,9 @@ export function annulerContrat(m, id, par = m.joueur) {
 }
 
 // ── Le mois ──────────────────────────────────────────────────
-export function avancer(m) {
+export function avancer(m) { for (const _ of moisParEtapes(m)); }
+/** Le même mois, en morceaux : un jeu qui l'étale sur plusieurs images ne se fige pas. Rien ne doit toucher au monde avant la fin du parcours. */
+export function* moisParEtapes(m) {
   m.mois++;
   Sec.debut(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (évacuations du mois)
   if (m.vie) Tem.passer(m, (texte, genre, ile) => noter(m, texte, genre, ile));
@@ -755,7 +769,7 @@ export function avancer(m) {
   catastrophes(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (éruption, raz-de-marée, grande crue, séisme, tornade)
   Sec.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (feux de forêt, puis les secours : secours.js)
   for (const ile of m.iles) {
-    ile.tributAvant = ile.finances?.tribut; if (!ile.tributAvant) delete ile.tributAvant; ile.finances = {}; if (ile._fermiers) { ile.finances.fermiers = -ile._fermiers; delete ile._fermiers; }
+    yield; ile.tributAvant = ile.finances?.tribut; if (!ile.tributAvant) delete ile.tributAvant; ile.finances = {}; if (ile._fermiers) { ile.finances.fermiers = -ile._fermiers; delete ile._fermiers; }
     if (m.vie) Viv.mois(m, ile, coupee(m, ile), (texte, genre) => noter(m, texte, genre, ile.id)); calculer(m, ile);
   }
   const env = Env.moisEnvironnement(m, () => alea(m)); // (environnement.js : stocks d'air et d'eau, sols, malades, CO₂, vent)
@@ -774,14 +788,14 @@ export function avancer(m) {
     a.tresor -= s; v.tresor += s; a.finances.contrats = (a.finances.contrats || 0) - s; v.finances.contrats = (v.finances.contrats || 0) + s;
     if (--c.mois <= 0) { m.contrats = m.contrats.filter(x => x !== c); if ([c.de, c.vers].includes(m.joueur)) noter(m, `Fin du contrat ${RES[c.res].icone} avec ${nom(m, c.de === m.joueur ? c.vers : c.de)}`); }
   }
-  for (const ile of m.iles) moisIle(m, ile);
+  for (const ile of m.iles) { yield; moisIle(m, ile); }
   if (m.vie) Dec.mois(m);
   moisMaires(m); // idees (les quartiers confiés à un maire)
-  IA.mois(m); // (ia/index.js : les IA des îles, puis le commerce et la diplomatie)
+  yield* IA.mois(m); // (ia/index.js : les IA des îles, puis le commerce et la diplomatie)
   Mer.mois(m); // merveilles (les chantiers, la course, celles des IA)
   if (m.militaire) { Mil.mois(m, ctxMil(m)); changer(m); } // militaire (missions, combats, menaces, armées des IA, guerres)
   m.propositions = m.propositions.filter(p => p.expire > m.mois);
-  for (const ile of m.iles) calculer(m, ile);
+  for (const ile of m.iles) { yield; calculer(m, ile); }
   relever(m); // idees (les courbes)
   const j = m.iles[m.joueur]; if (j && m.vie) An.mois(m, j);
   if (!j) { for (const i of m.iles) { const f = G.enFaillite(i); if (f && !i.faillite) noter(m, `Faillite : ${i.nom} croule sous les dettes`, 'mal', i.id); i.faillite = f; } return; } // (spectateur : ni objectifs ni fin de partie)

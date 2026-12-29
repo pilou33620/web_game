@@ -25,7 +25,7 @@ import { ajouterBrest } from './brest.js'; // (la quatorzième île)
 import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js'; // (les fleuves et la mer dans les centres-villes)
 import { corrigerJournal, retirerSpecialites } from './regles.js'; // (les règles propres à ce jeu, en place dès l'import)
 import { installerModeles, lignesDeBus, lignesDeTram } from '../graphismes/modeles/index.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles ; les trams et les bus des quartiers de transports)
-import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_LUMIERE, CLE_STYLE, CLE_TUTO, COULEURS, CYCLE_JOUR, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, signe } from './commun.js';
+import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_LUMIERE, CLE_STYLE, CLE_TUTO, COULEURS, CYCLE_JOUR, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, retenir, signe } from './commun.js';
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
@@ -176,7 +176,7 @@ function synchroniserMilitaire() {
 
 // ── La partie ────────────────────────────────────────────────
 function demarrer(monde) {
-  m = monde; moisAVoir = null; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; oublierReglage(); compris = ''; vuePensees.ile = null;
+  m = monde; moisAVoir = moisEnCours = null; j = m.iles[m.joueur]; form.ile = m.iles.find(i => i.ia).id; sel = null; pile.length = refaits.length = 0; oublierReglage(); compris = ''; vuePensees.ile = null;
   for (const ile of retirerSpecialites(m)) S.calculer(m, ile); // (une sauvegarde d'avant : sans les spécialités disparues)
   attribuer(m); // ia (une sauvegarde d'avant les dirigeants : tirés maintenant ; sinon rien)
   charge = false; synchroniser(); charge = true;
@@ -191,15 +191,19 @@ function demarrer(monde) {
   creerNoms(); majTout(); vitesse = 1; majVitesse();
 }
 let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
-function sauvegarder() { if (m && !m.banc && j) try { localStorage.setItem(CLE, S.sauver(m)); pleinDit = false; } catch { if (!pleinDit) message('Sauvegarde automatique impossible : stockage plein', 'mal'); pleinDit = true; } }
+function sauvegarder() { finirMois(); if (m && !m.banc && j) try { localStorage.setItem(CLE, S.sauver(m)); pleinDit = false; } catch { if (!pleinDit) message('Sauvegarde automatique impossible : stockage plein', 'mal'); pleinDit = true; } }
 addEventListener('beforeunload', sauvegarder); addEventListener('pagehide', sauvegarder); // (pagehide : les tablettes ne préviennent pas toujours par beforeunload)
+document.addEventListener('visibilitychange', () => { if (document.hidden) sauvegarder(); }); // (une app passée derrière : l'iPad peut fermer l'onglet ensuite, sans rien dire)
 
-/** Un mois : la simulation, puis ce qu'on en voit. En jeu, la boucle les met sur deux images de suite (moisAVoir), pour moins figer. */
-const moisSuivant = () => { if (moisAVoir) montrerMois(moisAVoir); montrerMois(simulerMois()); };
-let moisAVoir = null;
-function simulerMois() {
+/** Un mois : la simulation, puis ce qu'on en voit. En jeu, la boucle étale le calcul sur plusieurs images (moisEnCours, 6 ms chacune) puis le montre à la suivante (moisAVoir), pour ne pas figer. */
+const moisSuivant = () => { finirMois(); if (moisAVoir) montrerMois(moisAVoir); moisEnCours = simulerMois(); finirMois(); montrerMois(moisAVoir); };
+let moisAVoir = null, moisEnCours = null;
+/** Le calcul du mois, jusqu'au bout ou pendant ms millisecondes. */
+function finirMois(ms = Infinity) { const t = performance.now(); while (moisEnCours && performance.now() - t < ms) if (moisEnCours.next().done) moisEnCours = null; }
+for (const t of ['pointerdown', 'pointerup', 'click', 'keydown', 'input', 'change']) addEventListener(t, () => finirMois(), true); // (avant tout geste du joueur : rien ne touche à un mois à moitié calculé)
+function* simulerMois() {
   const avant = m.journal.length ? m.journal[0] : null, niv = new Map(j?.quartiers.map(q => [q.c, q.niveau]));
-  S.avancer(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); return { avant, niv };
+  yield* S.moisParEtapes(m); corrigerJournal(m); pile.length = refaits.length = 0; oublierReglage(); moisAVoir = { avant, niv };
 }
 function montrerMois({ avant, niv }) {
   moisAVoir = null; synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
@@ -304,16 +308,16 @@ e.on('frame', (dt) => {
     const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) { el.textContent = d; for (const b of document.querySelectorAll('[data-jours]')) b.textContent = joursAvant(+b.dataset.jours); } majCiel();
     heureVue += (((heureLumiere() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); e.ambiance.setHour(heureVue); // (en douceur quand on change de mode)
   }
-  if (m && moisAVoir) return montrerMois(moisAVoir);
+  if (m && moisEnCours) finirMois(6); else if (m && moisAVoir) return montrerMois(moisAVoir);
   if (!m || !vitesse) return;
   const pas = Math.min(dt, 0.25) * vitesse; acc += pas; horloge += pas;
-  if (acc >= DUREE_MOIS) { acc = 0; moisAVoir = simulerMois(); }
+  if (acc >= DUREE_MOIS && !moisEnCours) { acc = 0; moisEnCours = simulerMois(); }
 });
 function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); }
 for (const b of document.querySelectorAll('#barre [data-v]')) b.onclick = () => { vitesse = Number(b.dataset.v); majVitesse(); };
 const LUMIERES = { auto: ['🌗', 'Jour et nuit : ils alternent'], jour: ['☀️', 'Toujours le jour'], nuit: ['🌙', 'Toujours la nuit'] };
 function majLumiere() { const [i, t] = LUMIERES[lumiere] || LUMIERES[lumiere = 'auto'], b = $('#bLumiere'); b.textContent = i; b.title = t + ' (touchez pour changer)'; b.setAttribute('aria-label', t); }
-$('#bLumiere').onclick = () => { const L = Object.keys(LUMIERES); lumiere = L[(L.indexOf(lumiere) + 1) % 3]; majLumiere(); message(LUMIERES[lumiere][1]); try { localStorage.setItem(CLE_LUMIERE, lumiere); } catch { /* stockage plein */ } };
+$('#bLumiere').onclick = () => { const L = Object.keys(LUMIERES); lumiere = L[(L.indexOf(lumiere) + 1) % 3]; majLumiere(); message(LUMIERES[lumiere][1]); retenir(CLE_LUMIERE, lumiere); };
 majLumiere();
 
 // ── Les noms des îles ────────────────────────────────────────
@@ -601,21 +605,21 @@ function majConseil() {
 $('#conseil').onclick = (ev) => {
   const a = ev.target.closest('button')?.dataset.c; if (!a) return;
   if (a === 'compris') compris = $('#conseil').dataset.id;
-  else { conseiller = false; localStorage.setItem(CLE_CONSEIL, 'non'); $('#mConseiller').checked = false; message('Conseiller coupé (il se rallume dans le menu)'); }
+  else { conseiller = false; retenir(CLE_CONSEIL, 'non'); $('#mConseiller').checked = false; message('Conseiller coupé (il se rallume dans le menu)'); }
   majConseil();
 };
 $('#mConseiller').checked = conseiller;
-$('#mConseiller').onchange = (ev) => { conseiller = ev.target.checked; localStorage.setItem(CLE_CONSEIL, conseiller ? 'oui' : 'non'); compris = ''; if (m) majConseil(); };
+$('#mConseiller').onchange = (ev) => { conseiller = ev.target.checked; retenir(CLE_CONSEIL, conseiller ? 'oui' : 'non'); compris = ''; if (m) majConseil(); };
 for (const el of [$('#conseilStyle'), $('#mStyle')]) {
   el.innerHTML = CLES.map(k => `<option value="${k}" title="${esc(DIRIGEANTS[k].style)}">${DIR_ICONE[k]} ${DIRIGEANTS[k].nom.replace(/^(Le|La) /, '')}</option>`).join(''); el.value = style;
-  el.onchange = (ev) => { style = ev.target.value; localStorage.setItem(CLE_STYLE, style); $('#conseilStyle').value = $('#mStyle').value = style; compris = ''; if (m && j) majConseil(); };
+  el.onchange = (ev) => { style = ev.target.value; retenir(CLE_STYLE, style); $('#conseilStyle').value = $('#mStyle').value = style; compris = ''; if (m && j) majConseil(); };
 }
 
 // ── Tout rafraîchir ──────────────────────────────────────────
 // ── Le tutoriel (tuto.js) ────────────────────────────────────
 const tuto = new Tuto({ get m() { return m; }, get j() { return j; }, get outil() { return outil; }, get onglet() { return onglet; }, get vitesse() { return vitesse; }, rig: e.rig,
   pause: () => { vitesse = 0; majVitesse(); }, montrerPalette: () => basculer('sans-palette', false), montrerCote: () => basculer('sans-cote', false),
-  fin: () => { try { localStorage.setItem(CLE_TUTO, 'fait'); } catch { /* stockage indisponible */ } compris = ''; majConseil(); } });
+  fin: () => { retenir(CLE_TUTO, 'fait'); compris = ''; majConseil(); } });
 function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─

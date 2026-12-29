@@ -83,10 +83,10 @@ export function moisPrix(m, noter) {
   for (const id of IDS) { const v = (m.metaux[id] ??= [1]), a = v.at(-1), n = r2(clamp(a + (1 - a) * 0.08 + (A() - 0.5) * 0.24, 0.55, 1.9)); v.push(n); if (v.length > 7) v.shift(); const M = MATIERES[id]; if (a <= 1.45 && n > 1.45) noter(`📈 ${M.icone} ${M.nom} : le prix s’envole (${prixMetal(m, id)} €), c’est le moment de vendre`, 'info'); else if (a >= 0.7 && n < 0.7) noter(`📉 ${M.icone} ${M.nom} : le prix s’effondre (${prixMetal(m, id)} €), mieux vaut le garder`, 'info'); }
 }
 export function regler(q, part) { if (q?.type !== 'mine' || q.vide) return 'Pas de mine en marche ici'; if (!(part >= 0 && part <= 1)) return 'Inconnu'; q.garde = Math.round(part * 4) / 4; return ''; }
-export function refusFonderie(ile, q) { return q?.type !== 'mine' || q.vide ? 'Pas de mine en marche ici' : q.fonderie ? 'Déjà en place' : q.etat !== 'actif' ? 'Le quartier doit être en service' : q.niveau < 2 ? 'Mine de niveau 2 nécessaire' : ile.tresor < GISEMENT.fonderie ? 'Pas assez d’argent' : ''; }
+export function refusFonderie(ile, q) { return q?.type !== 'mine' || q.vide ? 'Pas de mine en marche ici' : q.fonderie ? 'Déjà en place' : q.occupe ? 'Occupé par l’ennemi' : q.etat !== 'actif' ? 'Le quartier doit être en service' : q.niveau < 2 ? 'Mine de niveau 2 nécessaire' : ile.tresor < GISEMENT.fonderie ? 'Pas assez d’argent' : ''; }
 export function fondre(ile, q) { const r = refusFonderie(ile, q); if (r) return r; ile.tresor -= GISEMENT.fonderie; q.fonderie = true; return ''; }
 /** La mine vide devient un lac ('lac') ou un champ de panneaux solaires ('soleil'). */
-export function refusFin(ile, q, id) { return !q?.vide ? 'Seulement quand la mine est vide' : !['lac', 'soleil'].includes(id) ? 'Inconnu' : ile.tresor < GISEMENT[id] ? 'Pas assez d’argent' : ''; }
+export function refusFin(ile, q, id) { return !q?.vide ? 'Seulement quand la mine est vide' : q.occupe ? 'Occupé par l’ennemi' : !['lac', 'soleil'].includes(id) ? 'Inconnu' : ile.tresor < GISEMENT[id] ? 'Pas assez d’argent' : ''; }
 export function convertir(m, ile, q, id) {
   const r = refusFin(ile, q, id); if (r) return r; ile.tresor -= GISEMENT[id]; delete m.sousSol[q.c]; for (const k of ['res', 'reste', 'garde', 'fonderie', 'vide', 'averti']) delete q[k];
   q.type = id === 'lac' ? 'lac' : 'solaire'; q.niveau = id === 'lac' ? 1 : 2; q.specs = []; q.etat = id === 'lac' ? 'actif' : 'chantier'; q.mois = 2; q.apres = null; return '';

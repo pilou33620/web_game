@@ -72,6 +72,24 @@ bilan.fins = fins.vu; bilan.reprise = repris;
 if (!/Victoire/.test(fins.vu[0]) || !/Faillite/.test(fins.vu[1])) errs.push('écrans de fin : ' + fins.vu.join(' / '));
 if (repris.mois !== fins.mois || repris.quartiers !== fins.quartiers) errs.push(`reprise : ${JSON.stringify(repris)} au lieu de ${JSON.stringify(fins)}`);
 if (bilan.arbres) errs.push(`${bilan.arbres} arbres sur des cases bâties`);
+// un mois joué par la boucle du jeu, étalé sur plusieurs images : un geste du joueur au milieu le termine d'abord, et l'île est la même qu'en un seul calcul
+await p.setViewportSize({ width: 320, height: 240 }); // (sans GPU, 80 images à dessiner)
+await p.evaluate(() => {
+  const { S, monde: m } = window.cites, w = S.charger(S.sauver(m), m.carte), iles = (x) => JSON.stringify(JSON.parse(S.sauver(x)).iles), mois = m.mois; S.avancer(w); // (le journal, daté par le jeu, à part)
+  hexa.on('frame', () => { if (window.etale || m.mois === mois) return; const milieu = iles(m) !== iles(w); document.body.click(); window.etale = { milieu, pareil: iles(m) === iles(w) }; });
+  document.querySelector('#barre [data-v="3"]').click();
+});
+await p.waitForFunction(() => window.etale, null, { timeout: 400000 }); bilan.etale = await p.evaluate(() => { document.querySelector('#barre [data-v="0"]').click(); return window.etale; });
+if (!bilan.etale.milieu || !bilan.etale.pareil) errs.push('mois étalé : ' + JSON.stringify(bilan.etale));
+// une autre app passe devant : la partie est sauvegardée tout de suite ; stockage plein : les réglages changent quand même (et sans erreur)
+bilan.cachee = await p.evaluate(() => {
+  const $ = (s) => document.querySelector(s), CLE = 'web_cites:partie', { monde: m } = window.cites, j = m.iles[m.joueur], r = {}; j.tresor = 4321;
+  Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; r.sauvee = JSON.parse(localStorage.getItem(CLE)).iles[m.joueur].tresor === 4321;
+  for (let n = 1 << 20; n; n >>= 1) try { for (let k = 0; ; k++) localStorage.setItem(`plein${n}_${k}`, 'x'.repeat(n)); } catch { /* plein : des morceaux plus petits */ }
+  const s = $('#mStyle'); s.selectedIndex = (s.selectedIndex + 1) % s.options.length; s.dispatchEvent(new Event('change')); r.style = $('#conseilStyle').value === s.value;
+  for (const k of Object.keys(localStorage)) if (k.startsWith('plein')) localStorage.removeItem(k); return r;
+});
+if (!bilan.cachee.sauvee || !bilan.cachee.style) errs.push('page cachée, stockage plein : ' + JSON.stringify(bilan.cachee));
 console.log(errs.length ? 'ÉCHEC jeu' : 'OK  jeu', JSON.stringify(bilan), errs.slice(0, 4).join('\n'));
 await b.close(); srv.close();
 process.exit(errs.length ? 1 : 0);

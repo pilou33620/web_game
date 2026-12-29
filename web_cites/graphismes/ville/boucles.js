@@ -29,7 +29,7 @@ export function ajuster(v, q, ile) {
 }
 /** '' si on peut ouvrir la boucle de ce quartier, sinon la raison. */
 export function refus(m, ile, q) {
-  const id = q && boucleDe(q), B = BOUCLES[id]; if (!B) return 'Ce quartier n’a rien à donner'; if (q.boucle) return 'Déjà en place'; if (q.etat !== 'actif') return 'Le quartier doit être en service';
+  const id = q && boucleDe(q), B = BOUCLES[id]; if (!B) return 'Ce quartier n’a rien à donner'; if (q.boucle) return 'Déjà en place'; if (q.occupe) return 'Occupé par l’ennemi'; if (q.etat !== 'actif') return 'Le quartier doit être en service';
   if (B.vers && !servis(m, ile, q).length) return id === 'eau' ? `Aucune ferme à ${B.portee} cases` : `Personne à chauffer à ${B.portee} cases`; return ile.tresor < B.cout ? 'Pas assez d’argent' : '';
 }
 export function ouvrir(m, ile, q) { const r = refus(m, ile, q); if (r) return r; ile.tresor -= BOUCLES[boucleDe(q)].cout; q.boucle = true; return ''; }

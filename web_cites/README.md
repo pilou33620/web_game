@@ -7,7 +7,7 @@ Vous choisissez une île de départ ; les douze autres sont tenues par des IA qu
 
 Ouvrir `index.html` par un serveur web (le launcher de web_game, ou `python3 -m http.server` dans ce dossier).
 À l'accueil : la difficulté (facile, normal, difficile) et une graine facultative (vide : au hasard ; la même graine, la même difficulté et la même île redonnent la même partie ; elle est rappelée dans le menu).
-La partie est sauvegardée automatiquement tous les trois mois et à la fermeture ; le menu offre en plus trois emplacements (sauver, charger, supprimer), aussi chargeables depuis l'accueil.
+La partie est sauvegardée automatiquement tous les trois mois, à la fermeture et dès qu'on passe à une autre app ou un autre onglet ; le menu offre en plus trois emplacements (sauver, charger, supprimer), aussi chargeables depuis l'accueil.
 
 - **Tutoriel** (🎓 « Apprendre à jouer », à l'accueil) : Margot, l'adjointe, guide une partie facile sur l'île de Bordeaux, sans catastrophes, en 16 étapes (caméra, compteurs, électricité, eau, déchets, logements, emplois, temps, fiche, budget, besoins, objectifs) ; un cadre montre ce qu'il faut toucher, chaque étape passe seule une fois faite, « Passer le tutoriel » l'arrête. Mis en avant à la première visite.
 - **Construire** : choisir un quartier dans la palette, puis une case de votre île. Au doigt, un appui long sur une case de votre île ouvre la **roue des constructions** : glisser sur une famille (zones, énergie, transports…) déplie ses quartiers, lâcher sur l'un d'eux le bâtit ; lâchée sur place, la roue reste et se touche bulle par bulle (Inspecter, Route, Démolir y sont aussi). Une bulle grisée dit pourquoi c'est impossible ici. Une route relie chaque quartier au centre-ville.
