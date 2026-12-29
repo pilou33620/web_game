@@ -69,6 +69,7 @@
   #roue .info img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; margin-bottom: 4px; }
   .choix { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
   /* bulle de survol, messages, noms des îles */
+  #avant { position: fixed; display: none; left: calc((100vw + var(--sl, 8px) - var(--sr, 0px)) / 2); bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(380px, calc(100vw - 24px)); padding: 10px 14px; z-index: 29; border-color: var(--or); } #avant.on { display: block; } #avant .puces { margin-top: 8px; } #avant .puces button { flex: 1; min-height: 44px; } .effet { margin: 4px 0; }
   #bulle { position: fixed; pointer-events: none; z-index: 20; max-width: 280px; padding: 6px 9px; border-radius: 9px; background: rgba(20, 22, 28, 0.94); border: 1px solid var(--bord); display: none; font-size: 12px; }
   #messages { position: fixed; left: 50%; top: var(--haut); transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 30; pointer-events: none; }
   #pPop { background-image: linear-gradient(var(--or), var(--or)); background-repeat: no-repeat; background-position: 0 100%; background-size: var(--p, 0%) 3px; } /* (l'avancement vers la prochaine étape) */
@@ -179,7 +180,7 @@
   .ages { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; margin: 6px 0 4px; } .ages i { display: block; } .ages-l { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; } .ages-l i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
   .chaine { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 6px 0; } .chaine > i { color: var(--doux); font-style: normal; } .maillon { flex: 1; text-align: center; font-size: 20px; line-height: 1.25; } .maillon small, .maillon b { display: block; font-size: 12px; } .maillon small { color: var(--doux); }
   .reponses { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .reponses button { min-height: 42px; flex: 1 1 auto; } #fiche :is([data-f="renover"], [data-mer], [data-usine]) { min-height: 42px; min-width: 84px; }
-  .lieux { display: grid; gap: 4px; margin-bottom: 6px; } .lieu { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; } #contenu :is(.lieu, [data-vie-calque], [data-tr-pietonne]), #fiche :is([data-tr-pieton], [data-tr-rouvrir]) { min-height: 42px; } #contenu [data-tr-pietonne] { min-width: 96px; }
+  .lieux { display: grid; gap: 4px; margin-bottom: 6px; } .lieu { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; } #contenu :is(.lieu, [data-vie-calque], [data-tr-pietonne], [data-tr-cyclable]), #fiche :is([data-tr-pieton], [data-tr-cycler], [data-tr-decycler], [data-tr-rouvrir]) { min-height: 42px; } #contenu [data-tr-pietonne] { min-width: 96px; }
   #onglets [data-onglet="habitants"] { display: none; } body.vie #onglets [data-onglet="habitants"] { display: block; }
   /* le mode militaire : l'onglet Armée, l'arbre militaire */
   #onglets [data-onglet="armee"] { display: none; } body.militaire #onglets [data-onglet="armee"] { display: block; }
@@ -253,10 +254,12 @@
   <p class="doux" id="mInfo"></p>
   <h3>Sauvegardes</h3><div id="mSauvegardes"></div><small>La sauvegarde automatique a lieu tous les trois mois et à la fermeture.</small>
   <h3>Pastilles</h3><label><input type="checkbox" id="mPastilles"> Afficher sur la carte ce qui manque aux quartiers</label>
+  <h3>Aides</h3><label><input type="checkbox" id="mAvant"> Dire ce qu’un quartier va changer avant de le bâtir</label><br><label><input type="checkbox" id="mPause"> Mettre en pause quand c’est important (tempête annoncée, usine qui veut partir, choix à faire…)</label>
   <h3>Conseiller</h3><label><input type="checkbox" id="mConseiller"> Afficher les conseils (les 3 meilleures actions du moment et leurs raisons)</label> <label>Style <select id="mStyle" aria-label="Style du conseiller"></select></label>
   <h3>Aide</h3>
   <p class="doux">Pour apprendre pas à pas : « 🎓 Apprendre à jouer » à l’accueil (Menu → Nouvelle partie).
   Choisissez un quartier dans la palette puis touchez (ou cliquez) une case de votre île ; un quartier ne marche que s'il est relié au centre-ville par d'autres quartiers ou des routes.
+  Avant de bâtir, le jeu dit ce que le quartier va changer (bonheur, argent, voisins gênés) : dans la bulle à la souris, sur une carte « Bâtir » au doigt (un second toucher sur la case bâtit aussi). Et il se met en pause quand une décision vous attend. Ces deux aides se coupent dans le menu.
   Au doigt : un toucher fait l'action de l'outil ; un appui long sur une case de votre île ouvre la roue des constructions (glisser sur une famille, puis lâcher sur un quartier ; ou lâcher et toucher les bulles), ailleurs il inspecte la case ; deux doigts zooment et tournent, la bulle d'orientation incline la vue.
   Les quartiers montent de niveau (tout seuls pour les zones, avec « Améliorer » pour les équipements) ; aux niveaux 2 et 3, un emplacement de spécialité s'ouvre.
   Une pastille au-dessus d'un quartier dit ce qui lui manque (orange : il ne grandit plus ; rouge : il finira à l'abandon). Touchez-la : sa fiche liste ses besoins, avec un bouton pour régler chacun. Les pastilles se cachent dans le menu.
@@ -273,6 +276,7 @@
   Des fanions sur la carte montrent ce que cache le sous-sol ⛏️ (calque « Sous-sol ») : charbon, fer, aluminium, pétrole, cuivre, lithium, uranium. Avec une zone industrielle, ouvrez-y une zone minière. Sa fiche règle ce que vous vendez, à un prix qui change chaque mois, et ce que vous gardez pour vos usines et vos centrales. Au niveau 2, une fonderie ou une raffinerie vend deux à trois fois plus cher. Un jour la mine est vide : faites-en un lac ou un champ de panneaux solaires.
   Les rues s'usent 🚧 : l'onglet Transports dit s'il faut les refaire le jour (deux mois) ou jour et nuit (un mois, mais les voisins dorment mal). Et un campus forme aux métiers que vous choisissez 🎓 : sans soignants l'hôpital tourne au ralenti, sans ingénieurs l'usine de pointe attend.
   Quand une tempête s'annonce 🌪️, l'onglet Secours donne quelques jours pour trois préparatifs : bateaux, ferries, écoles ou centrales. Un entrepôt de secours 🧺 (Réseaux) garde de quoi tenir quand plus aucun bateau ne passe. La fiche d'une ferme au bord du fleuve la rend inondable 🌾 : la crue va dans ses champs et épargne deux quartiers voisins. Et une usine mal traitée (impôts, vieux murs, bouchons) peut vouloir partir sur une autre île 🏭 : baissez ses impôts, modernisez-la, ou reprenez son terrain.
+  Pendant un orage ⛈️, la foudre abîme un quartier ou coupe une ligne électrique pour le mois : un paratonnerre ⚡ protège tout à deux cases (onglet Secours, ou la fiche d'un quartier). L'outil 🚲 trace une piste cyclable dans une rue : moins de bouchons et d'air pollué si elle relie des logements à des emplois, mais un peu moins de place pour les voitures.
   Raccourcis : Espace pause, 1 2 3 vitesses, Échap annule l'outil, V calque suivant (voisinage, eau, sol), R route, I inspecter, Ctrl+Z annuler, Ctrl+Y ou Maj+Ctrl+Z refaire (jusqu'au dernier passage de mois).</p>
   <h3>Graphismes</h3>
   <p><button id="mGraphismes">⚙️ Graphismes</button> <small id="mGraphInfo"></small></p>

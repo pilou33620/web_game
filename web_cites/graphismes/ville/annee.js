@@ -18,10 +18,10 @@ import { MARQUES } from './historique.js';
 import { calculer, changer, charger, attendu, sauver } from './simulation.js';
 
 export const ANNEE = { pages: 20, faits: 6, decisions: 30, seuil: 0.5 };
-const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats', 'boucle', 'rabais', 'moderne', 'filiere', 'inondable', 'res', 'reste', 'garde', 'fonderie', 'vide'];
+const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats', 'boucle', 'rabais', 'moderne', 'filiere', 'inondable', 'res', 'reste', 'garde', 'fonderie', 'vide', 'paratonnerre'];
 /** Ce qu'on retient de la ville au 1er janvier. */
 export const releve = (m, ile) => JSON.parse(JSON.stringify({ mois: m.mois, pop: ile.pop, bonheur: ile.bonheur, tresor: ile.tresor, taux: ile.taux, budget: ile.budget, stade: ile.stade, lois: ile.lois, techs: ile.techs, especes: ile.especes || [], trains: ile.trains.length,
-  suites: (ile.suites || []).map(s => s.id), pietonnes: ile.pietonnes || [], filets: ile.filets, merveilles: (m.merveilles || []).filter(x => x.ile === ile.id).map(x => x.type), quartiers: ile.quartiers.map(q => Object.fromEntries(GARDE.filter(k => q[k] != null).map(k => [k, q[k]]))) }));
+  suites: (ile.suites || []).map(s => s.id), pietonnes: ile.pietonnes || [], cyclables: ile.cyclables || [], filets: ile.filets, merveilles: (m.merveilles || []).filter(x => x.ile === ile.id).map(x => x.type), quartiers: ile.quartiers.map(q => Object.fromEntries(GARDE.filter(k => q[k] != null).map(k => [k, q[k]]))) }));
 
 /** Les décisions du joueur depuis A : [{ icone, texte, c, type, defaire(ile) }]. Un quartier qui a grandi tout seul n'en est pas une. */
 export function decisions(A, ile) {
@@ -43,6 +43,7 @@ export function decisions(A, ile) {
   for (const [g, icone, texte] of [['tram', '🚊', 'Ouvrir des stations de tram'], ['bus', '🚌', 'Ouvrir des arrêts de bus']]) { const L = ile.quartiers.filter(q => q.arret === g && avant.get(q.c)?.arret !== g).map(q => q.c); if (L.length) dire(icone, texte, i => { for (const c of L) { const x = en(i, c), o = avant.get(c)?.arret; if (o) x.arret = o; else delete x.arret; } }, L[0]); }
   if (ile.trains.length > A.trains) dire('🚆', 'Ouvrir une ligne de train', i => { i.trains = i.trains.slice(0, A.trains); }, ile.trains.at(-1).a, 'gare');
   { const N = (ile.pietonnes || []).filter(c => !A.pietonnes.includes(c)); if (N.length) dire('🚶', 'Rendre des rues aux piétons', i => { i.pietonnes = A.pietonnes; }, N[0]); }
+  { const V = A.cyclables || [], N = (ile.cyclables || []).filter(c => !V.includes(c)); if (N.length) dire('🚲', 'Tracer des pistes cyclables', i => { i.cyclables = V; }, N[0]); }
   { const L = ile.quartiers.filter(q => q.blanc && avant.has(q.c) && !avant.get(q.c).blanc).map(q => q.c); if (L.length) dire('🌡️', 'Peindre des toits en blanc', i => { for (const c of L) delete en(i, c).blanc; }, L[0]); }
   for (const id of ile.lois) if (!A.lois.includes(id)) dire(LOIS[id].icone || '📜', `Voter la loi « ${LOIS[id].nom} »`, i => { i.lois = ile.lois.filter(x => x !== id); });
   for (const id of A.lois) if (!ile.lois.includes(id) && LOIS[id]) dire('📜', `Supprimer la loi « ${LOIS[id].nom} »`, i => { i.lois = [...ile.lois, id]; });
@@ -51,9 +52,14 @@ export function decisions(A, ile) {
   for (const s of ile.suites || []) if (!A.suites.includes(s.id)) dire(CHOIX[s.id].icone, `${CHOIX[s.id].titre} : « ${CHOIX[s.id].reponses[s.r].nom} »`, i => { i.suites = i.suites.filter(x => x.id !== s.id); }, s.c);
   return D;
 }
+/** Une copie de l'île à essayer : mesurer(changement) y fait le changement et dit où va la ville (attendu) ; mesurer.ile() : cette copie, juste après. */
+export function mesureur(m, ile) {
+  const w = charger(sauver(m), m.carte), texte = JSON.stringify(w.iles[ile.id], (k, v) => (k.startsWith('_') ? undefined : v)), mesurer = (f) => { const i = (w.iles[ile.id] = JSON.parse(texte)); f?.(i, w); changer(w); calculer(w, i); return attendu(w, i); };
+  mesurer.monde = w; mesurer.ile = () => w.iles[ile.id]; return mesurer;
+}
 /** Ce que vaut chaque décision : ce que la ville a de plus qu'une ville qui ne l'aurait pas prise, en bonheur, en euros par mois et en habitants ; note : le tout en un nombre. */
 export function juger(m, ile, D) {
-  const w = charger(sauver(m), m.carte), i0 = w.iles[ile.id], texte = JSON.stringify(i0, (k, v) => (k.startsWith('_') ? undefined : v)), mesurer = (f) => { const i = (w.iles[ile.id] = JSON.parse(texte)); f?.(i); changer(w); calculer(w, i); return attendu(w, i); };
+  const mesurer = mesureur(m, ile);
   const ici = mesurer(), poids = { argent: 50 / Math.max(1000, ici.recettes), habitants: 50 / Math.max(500, ici.habitants) };
   return D.map(({ defaire, ...d }) => { const s = mesurer(defaire), e = { bonheur: Math.round((ici.bonheur - s.bonheur) * 10) / 10, argent: Math.round(ici.argent - s.argent), habitants: Math.round(ici.habitants - s.habitants) }; return { ...d, ...e, note: e.bonheur + e.argent * poids.argent + e.habitants * poids.habitants }; });
 }

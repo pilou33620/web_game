@@ -18,8 +18,9 @@ export function ajuster(v, q, ile) {
   if (!q.eteint) return; v.prod = {}; v.besoin = {}; v.impots *= COUPURES.impots; v.emplois *= COUPURES.emplois; v.hotel *= 0.5; v.loisir = v.attrait = v.transport = v.recherche = 0; v.bonheur -= COUPURES.cadre;
   const { nature, prestige } = v.voisinage; v.voisinage = { ...(nature && { nature }), ...(prestige && { prestige }) };
 }
-/** Répartit le manque (unités d'électricité) entre les quartiers ; vrai si quelque chose s'est éteint ou rallumé. */
-export function repartir(ile, manque) {
+/** Répartit le manque (unités d'électricité) entre les quartiers ; vrai si quelque chose s'est éteint ou rallumé. garder : seulement compter, les quartiers éteints le restent (une partie qu'on recharge). */
+export function repartir(ile, manque, garder = false) {
+  if (garder) { const V = ile._t.V, e = ile.quartiers.reduce((s, q) => s + (q.eteint ? elec(V, q) : 0), 0); ile._t.noir = { manque: Math.max(0, manque), reste: Math.max(0, manque - e) }; return false; }
   const L = ordre(ile), V = ile._t.V, coupes = []; let reste = manque; if (manque > 0.5) for (const q of L) { if (reste <= 0) break; coupes.push(q); reste -= elec(V, q); }
   for (const q of [...coupes].reverse()) if (q.courant !== 'premier' && reste + elec(V, q) <= 0) { reste += elec(V, q); coupes.splice(coupes.indexOf(q), 1); } // (le plus précieux se rallume si les autres suffisent)
   let change = false; for (const q of ile.quartiers) { const e = coupes.includes(q); if (!!q.eteint === e) continue; change = true; if (e) q.eteint = true; else delete q.eteint; }

@@ -4,7 +4,7 @@
 import { TYPES } from '../graphismes/ville/donnees.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, icone } from './commun.js';
-import { reservesEcran, tempeteEcran } from './prevoir.js';
+import { foudreEcran, reservesEcran, tempeteEcran } from './prevoir.js';
 import { ALERTE, agir, basculerCalque, carte, e, grid, ileVue, j, joursAvant, m, relationTxt } from './jeu.js';
 
 const cell = (c) => grid.cells[c], s = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
@@ -17,7 +17,7 @@ function secours() {
     ${l.length ? `<div class="ligne sec"><small>${oui ? '<b class="bon">✔ Évacuation prête.</b> Les habitants partiront à temps.' : 'Évacués, ils s’arrêtent un mois, mais dix fois moins de victimes et bien moins de bonheur perdu.'}</small><button data-evacuer="${a.type}" aria-pressed="${oui}">${oui ? 'Annuler' : '🚨 Évacuer'}</button></div>` : ''}</div>`; }).join('');
   const pretes = m.iles.filter(i => i !== j && i.sinistre && m.mois - i.sinistre.mois <= 1);
   return `${tempeteEcran()}<h3>🚨 Alertes</h3>${feu ? `<div class="carte alerte">🔥 <b>Feu de forêt</b> : ${s(feu.cases.length, 'case')} en feu. <small>Les pompiers à portée l’arrêtent, la pluie aussi. Il peut abîmer les quartiers voisins, surtout sous le vent.</small></div>` : ''}${al || (feu ? '' : '<small>Rien d’annoncé. Tempête, crue ou éruption : vous pourrez évacuer d’ici.</small>')}
-  ${reservesEcran()}<h3>Vos équipes</h3><div class="carte">🚒 <b>${s(E.pompiers, 'camion')}</b> · 🚑 <b>${s(E.ambulances, 'ambulance')}</b> · 🚁 <b>${E.helico != null ? 'un hélicoptère' : 'pas d’hélicoptère'}</b>
+  ${foudreEcran()}${reservesEcran()}<h3>Vos équipes</h3><div class="carte">🚒 <b>${s(E.pompiers, 'camion')}</b> · 🚑 <b>${s(E.ambulances, 'ambulance')}</b> · 🚁 <b>${E.helico != null ? 'un hélicoptère' : 'pas d’hélicoptère'}</b>
   <br><small>${E.total ? `Elles partent seules vers les quartiers touchés : réparations plus rapides, moins de bonheur perdu.${j.prete != null && m.mois - j.prete <= 1 ? ' <b class="mal">Une équipe est en mission chez un ami : secours réduits de moitié.</b>' : ''}` : '<b class="mal">Personne ne viendra.</b> Bâtissez « Police et pompiers » ou un hôpital : une équipe par niveau.'}
   ${qs.length && E.total ? `<br>${loin ? `<b class="mal">${s(loin, 'quartier')} loin des secours.</b> Exemple : une caserne à 3 cases au plus.` : '<b class="bon">Tous vos quartiers sont bien couverts.</b>'}` : ''}</small>
   <div class="ligne sec"><small>Rouge : danger. Bleu : secours à portée.</small><button data-risques>${$('#sCalque').value === 'risques' ? 'Cacher la carte' : '🗺️ Voir la carte'}</button></div></div>

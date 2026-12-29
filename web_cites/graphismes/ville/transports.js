@@ -2,7 +2,7 @@
 //  La gestion des transports d'une île : ses lignes (bus, tram, train, ferry : celles que la simulation trace déjà) avec leur remplissage et leur solde,
 //  la fréquence de chacune, le prix du billet, les routes élargies en avenues, l'heure des camions et les parkings relais.
 //  Tout « normal » (l'état de départ, ou une vieille sauvegarde), chaque facteur vaut 1 : l'île vit exactement comme sans ce module.
-//  État : ile.transports = { billet, camions, freq: { cle de ligne: 'rare' | 'renforcee' } }, ile.avenues et ile.pietonnes = [cases], q.relais (parking relais).
+//  État : ile.transports = { billet, camions, freq: { cle de ligne: 'rare' | 'renforcee' } }, ile.avenues, ile.pietonnes et ile.cyclables = [cases], q.relais (parking relais).
 // ─────────────────────────────────────────────────────────────
 import { TYPES, ARRETS, ROUTE } from './donnees.js';
 import { budgetDe, efficacite } from './gestion.js';
@@ -77,7 +77,7 @@ export const pietonnes = (ile) => (ile.pietonnes || []).filter(c => ile.routes.i
 export function peutPietonniser(m, ile, c) {
   const C = m.carte.cases;
   if (!ile.routes.includes(c)) return 'Il faut une route de votre île'; if (ile.pietonnes?.includes(c)) return 'Déjà une rue piétonne'; if (ile.avenues.includes(c)) return 'Une avenue porte trop de circulation';
-  if (C[c].fleuve) return 'Un pont doit laisser passer les voitures'; if (railEn(m, c)) return 'Le train passe par cette rue';
+  if (ile.cyclables?.includes(c)) return 'Une piste cyclable passe ici : retirez-la d’abord'; if (C[c].fleuve) return 'Un pont doit laisser passer les voitures'; if (railEn(m, c)) return 'Le train passe par cette rue';
   if (!ile.quartiers.some(q => vivant(q) && C[c].v.includes(q.c))) return 'Il faut un centre-ville, des commerces ou des loisirs à côté';
   return ile.tresor < PIETONNE.cout ? 'Pas assez d’argent' : '';
 }
@@ -90,8 +90,34 @@ export const pietonnesA = (C, ile, c) => (ile.pietonnes?.length ? pietonnes(ile)
 export const passants = (C, ile, q) => (ile.pietonnes?.length && vivant(q) ? 1 + PIETONNE.ventes * Math.min(2, pietonnesA(C, ile, q.c)) : 1);
 /** Le calme à côté d'une rue piétonne (sur recu, le voisinage reçu en c), et les voitures qu'elle renvoie un peu plus loin. */
 export function apaiser(C, ile, c, recu) {
+  if (ile.cyclables?.length) { const n = Math.min(CYCLABLE.rues, cyclables(ile).filter(p => C[c].v.includes(p)).length); if (n) for (const [g, x] of [['trafic', CYCLABLE.calme], ['pollution', CYCLABLE.air]]) if (recu[g] > 0) recu[g] = Math.max(0, recu[g] - x * n); }
   if (!ile.pietonnes?.length) return; const n = pietonnesA(C, ile, c);
   if (n) for (const g of ['bruit', 'trafic']) { if (recu[g] > 0) recu[g] = Math.max(0, recu[g] - PIETONNE.calme * n); } else if (pietonnes(ile).some(p => dist(C[p], C[c]) === 2)) recu.trafic = (recu.trafic || 0) + PIETONNE.report;
+}
+
+// ── Les pistes cyclables ─────────────────────────────────────
+/** Une rue avec sa piste : coût et entretien (en plus de la route), un peu moins de place pour les voitures ; pour les quartiers voisins (deux rues au plus), moins de camions et d'air pollué.
+ *  part : des gens qui habitent et travaillent le long d'un même réseau de pistes, combien laissent leur voiture ; il lui faut `long` cases d'affilée pour bien servir. */
+export const CYCLABLE = { nom: 'Piste cyclable', icone: '🚲', cout: 150, entretien: 2, transport: -50, calme: 0.4, air: 0.2, rues: 2, part: 0.25, long: 5, temps: { pluie: 0.7, orage: 0.5, tempete: 0.2, neige: 0.2, gel: 0.3, canicule: 0.7 } };
+export const cyclables = (ile) => (ile.cyclables || []).filter(c => ile.routes.includes(c));
+export const peutCycler = (m, ile, c) => (!ile.routes.includes(c) ? 'Il faut une route de votre île' : ile.cyclables?.includes(c) ? 'Déjà une piste cyclable' : ile.pietonnes?.includes(c) ? 'Les vélos passent déjà dans cette rue piétonne' : ile.tresor < CYCLABLE.cout ? 'Pas assez d’argent' : '');
+export function cycler(m, ile, c) { const r = peutCycler(m, ile, c); if (r) return r; ile.tresor -= CYCLABLE.cout; ile.cyclables = [...cyclables(ile), c]; calculer(m, ile); return ''; }
+/** La piste est effacée. */
+export function decycler(m, ile, c) { if (!ile.cyclables?.includes(c)) return 'Pas de piste cyclable ici'; ile.cyclables = ile.cyclables.filter(x => x !== c); calculer(m, ile); return ''; }
+/** Les réseaux de pistes, du plus long au plus court : des ensembles de cases qui se suivent (une rue piétonne les relie aussi). */
+export function reseauxCyclables(C, ile) {
+  const libre = new Set([...cyclables(ile), ...(ile.cyclables?.length ? pietonnes(ile) : [])]), L = [];
+  while (libre.size) { const file = [libre.values().next().value]; libre.delete(file[0]); for (const c of file) for (const n of C[c].v) if (libre.delete(n)) file.push(n); L.push(file); }
+  return L.sort((a, b) => b.length - a.length);
+}
+/** Ceux qui prennent leur vélo ce mois-ci : t et V, les totaux et les valeurs que calculer vient de faire. */
+export function velos(m, ile, t, V, actifs) {
+  if (!ile.cyclables?.length) return 0; const C = m.carte.cases, vus = new Set(), plein = t.logement ? Math.min(1, ile.pop / t.logement) : 0; let n = 0;
+  for (const R of reseauxCyclables(C, ile)) {
+    let gens = 0, travail = 0; for (const q of actifs) if (!vus.has(q) && C[q.c].v.some(c => R.includes(c))) { vus.add(q); gens += V.get(q).logement * plein; travail += V.get(q).emplois; }
+    n += Math.min(gens, travail * 2) * Math.min(1, R.length / CYCLABLE.long);
+  }
+  return Math.round(n * CYCLABLE.part * (CYCLABLE.temps[m.meteo] ?? 1));
 }
 
 // ── Les camions ──────────────────────────────────────────────
@@ -173,6 +199,10 @@ export function transportsIA(m, ile) {
   if (c !== T.camions) { reglerCamions(m, ile, c); return dire(`Camions : ${CAMIONS[c].nom.toLowerCase()}`); }
   if (m.vie && aise && ile.pop > 8000 && t.congestion < 0.9 && pietonnes(ile).length < 1 + ile.pop / 20000) { // (les rues respirent : une rue du centre pour les passants)
     const c = ile.routes.filter(c => !peutPietonniser(m, ile, c)).sort((a, b) => dist(C[a], C[ile.quartiers[0].c]) - dist(C[b], C[ile.quartiers[0].c]) || a - b)[0]; if (c != null) { pietonniser(m, ile, c); return dire('Une rue du centre devient piétonne'); }
+  }
+  if (m.vie && ile.tresor > reserve(m, ile) + 20 * CYCLABLE.cout && ile.pop > 3000 && t.congestion > 0.6 && cyclables(ile).length < ile.pop / 1500) { // (une rue à la fois : à la suite de la piste, là où l'on habite et où l'on travaille)
+    const pres = (c) => t.actifs.reduce((s, q) => s + (C[c].v.includes(q.c) && (t.V.get(q).logement || t.V.get(q).emplois) ? 1 : 0), 0), suite = (c) => (C[c].v.some(n => ile.cyclables?.includes(n)) ? 1 : 0); let n = 0;
+    for (; n < 4; n++) { const c = ile.routes.filter(c => !peutCycler(m, ile, c) && pres(c)).sort((a, b) => suite(b) - suite(a) || pres(b) - pres(a) || dist(C[a], C[ile.quartiers[0].c]) - dist(C[b], C[ile.quartiers[0].c]) || a - b)[0]; if (c == null || cycler(m, ile, c)) break; } if (n) return dire('Des pistes cyclables contre les bouchons');
   }
   if (!aise || t.congestion < 1.05) return;
   const q = ile.quartiers.find(q => !peutRelais(ile, q.c)); if (q) { poserRelais(m, ile, q.c); return dire('Un parking relais pour désengorger les rues'); }

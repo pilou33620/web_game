@@ -1,5 +1,5 @@
-// La tempête qu'on prépare, les réserves de secours, les champs inondables et l'usine qui veut partir à l'écran
-// (graphismes/ville/tempete.js, vivres.js, inondables.js, depart.js) : leurs parties de la fiche, des onglets Secours et Besoins, les pastilles, et ce que la carte en montre.
+// La tempête qu'on prépare, la foudre et ses paratonnerres, les réserves de secours, les champs inondables et l'usine qui veut partir à l'écran
+// (graphismes/ville/tempete.js, foudre.js, vivres.js, inondables.js, depart.js) : leurs parties de la fiche, des onglets Secours et Besoins, les pastilles, et ce que la carte en montre.
 import * as S from '../graphismes/ville/simulation.js';
 import { TYPES } from '../graphismes/ville/donnees.js';
 import { esc, fmt } from './commun.js';
@@ -12,12 +12,13 @@ const choix = (titre, plus, moins, bouton, raison = '') => `<div class="choix"><
 const compte = (mois) => `<b data-jours="${mois}">${joursAvant(mois)}</b>`; // (jeu.js le fait défiler jour par jour)
 
 // ── La carte ──
-/** Ce que le moteur dessine de ces quatre nouveautés, pour toutes les îles. */
+/** Ce que le moteur dessine de ces nouveautés, pour toutes les îles. */
 export function montrerPrevoyance(e) {
   const Q = m.iles.flatMap(i => i.quartiers.map(q => [i, q])), cases = (f) => Q.filter(([i, q]) => f(q, i)).map(([, q]) => q.c), cote = (q) => carte.cases[q.c].cote && q.etat !== 'ruine' && !TYPES[q.type].mer, prets = (i) => i.abri || i.tempete?.L || [];
   e.prevoyance.set({ reserves: Q.filter(([, q]) => q.type === 'entrepot' && q.etat === 'actif').map(([i, q]) => [q.c, ...Object.entries(S.RESERVES).map(([id, X]) => Math.min(1, S.reserveDe(i, id) / (X.cap * 3)))]),
     inondables: cases(q => q.inondable), noyes: cases(q => q.noye), sacs: cases((q, i) => cote(q) && prets(i).length), rentres: cases((q, i) => q.type === 'port' && prets(i).includes('bateaux')), tempete: cases((q, i) => i.tempete && cote(q)),
-    departs: m.iles.flatMap(i => i.depart?.c ?? []), parties: cases(q => q.partie) });
+    departs: m.iles.flatMap(i => i.depart?.c ?? []), parties: cases(q => q.partie),
+    paratonnerres: cases(q => q.paratonnerre && q.etat !== 'ruine'), foudroyes: m.evenements.filter(x => x.type === 'foudre' && x.ligne).map(x => x.c) });
 }
 
 // ── La tempête ──
@@ -28,6 +29,18 @@ export function tempeteEcran() {
   const P = S.preparatifs(m, j); return `<h3>🌪️ Tempête en vue</h3><div class="carte${L.length ? '' : ' alerte'}" id="tempete">Elle frappe dans ${compte(a.mois)}. ${P.length ? `Le temps de faire <b>${S.TEMPETE.max} choses</b> au plus : <b class="${L.length ? 'bon' : 'mal'}">${L.length} faite${s(L.length)}</b>` : '<small>Rien à préparer sur votre île.</small>'}
   ${P.map(id => { const X = S.PREPARER[id], oui = L.includes(id), r = oui ? '' : L.length >= S.TEMPETE.max ? 'Plus le temps : annulez autre chose' : X.cout > j.tresor ? 'Pas assez d’argent' : ''; return `<div class="choix"><span><b>${X.icone} ${esc(X.nom)}</b> <small>· ${esc(X.dit)}</small><br><small>${oui ? '<span class="bon">✔ C’est prêt</span>' : `<span class="mal">Sinon : ${esc(X.sans)}</span>`}${r ? `<br><i>${esc(r)}</i>` : ''}</small></span>${bascule(`data-prevoir="abri" data-id="${id}" ${r ? 'disabled' : ''}`, oui, oui ? 'Annuler' : 'Préparer')}</div>`; }).join('')}</div>`;
 }
+
+// ── La foudre ──
+const mat = (c) => { const r = S.refusParatonnerre(j, enC(c)); return `<button data-prevoir="mat" data-case="${c}" ${r ? 'disabled' : ''}>⚡ ${fmt(S.FOUDRE.cout)} €</button>`; }, gagnes = (g) => [g.quartiers && `${g.quartiers} quartier${s(g.quartiers)}`, g.lignes && `${g.lignes} case${s(g.lignes)} de ligne électrique`].filter(Boolean).join(' et ');
+/** Onglet Secours : ce qui est à l'abri des éclairs, et le meilleur endroit pour un paratonnerre de plus. */
+export function foudreEcran() {
+  if (!m.vie || m.catastrophes === 'aucune') return ''; const P = S.protectionFoudre(m, j), M = S.meilleurParatonnerre(m, j), F = j.quartiers.filter(q => q.foudroye), n = j.quartiers.filter(q => q.paratonnerre).length, tout = P.abrites >= P.quartiers && P.lignesAbritees >= P.lignes; if (!P.quartiers) return '';
+  return `<h3>⚡ Foudre</h3><div class="carte${F.length ? ' alerte' : ''}" id="foudre">${F.length ? `<b class="mal">Ligne coupée par un éclair : ${F.map(q => esc(TYPES[q.type].nom)).join(', ')}, sans courant ce mois-ci.</b><br>` : ''}À l’abri : <b class="${tout ? 'bon' : 'moyen'}">${P.abrites} quartier${s(P.abrites)} sur ${P.quartiers}</b>${P.lignes ? `, <b class="${P.lignesAbritees < P.lignes ? 'moyen' : 'bon'}">${P.lignesAbritees} ligne${s(P.lignesAbritees)} électrique${s(P.lignesAbritees)} sur ${P.lignes}</b>` : ''}${n ? ` <small>(${n} paratonnerre${s(n)})</small>` : ''}
+  <br><small>Pendant un orage, un éclair abîme un quartier ou coupe une ligne électrique. Un paratonnerre protège tout à ${S.FOUDRE.rayon} cases (${S.FOUDRE.entretien} €/mois).</small>${M ? `<div class="ligne sec"><small>Meilleure place : <b>${esc(TYPES[enC(M.c).type].nom)}</b>, ${gagnes(M)} de plus à l’abri</small><button data-besoin-voir="${M.c}" aria-label="Voir la place">📍</button>${mat(M.c)}</div>` : ''}</div>`;
+}
+/** Dans la fiche d'un quartier : son paratonnerre, ou ce qu'il protégerait. */
+const ficheFoudre = (q) => { if (m.catastrophes === 'aucune' || (!q.paratonnerre && S.refusParatonnerre({ tresor: Infinity }, q))) return ''; const a = S.abriFoudre(m, j, q.c), g = gagnes(S.gagneFoudre(m, j, q.c)), coupe = q.foudroye ? '<div class="carte alerte">⚡ <b class="mal">La foudre a coupé sa ligne électrique</b> : pas de courant ce mois-ci.</div>' : '';
+  return coupe + (q.paratonnerre ? `<div class="carte" id="mat">⚡ <b>Paratonnerre</b> <small>: tout est à l’abri à ${S.FOUDRE.rayon} cases (${S.FOUDRE.entretien} €/mois)</small></div>` : g ? `<div class="carte ligne sec" id="mat"><small>⚡ <b>Paratonnerre</b> : met à l’abri ${g}</small>${mat(q.c)}</div>` : a && a !== q ? '<small>⚡ À l’abri de la foudre.</small>' : ''); };
 
 // ── Les réserves ──
 const NIV = [[0, 'Rien'], [0.5, 'La moitié'], [1, 'Plein']];
@@ -48,7 +61,9 @@ export const departEcran = () => (m.vie && j.depart ? `<h3>🏭 Une usine veut p
 
 // ── La fiche ──
 export function fichePrevoir(q) {
-  if (!m.vie || q.etat === 'ruine') return '';
+  return !m.vie || q.etat === 'ruine' ? '' : prevu(q) + ficheFoudre(q);
+}
+function prevu(q) {
   if (q.type === 'entrepot') return q.etat === 'actif' ? `<h3>🧺 Réserves de secours</h3><div class="carte" id="reserves">${stocks()}<small>Il se remplit peu à peu, au prix du marché.</small></div>` : '';
   if (q.type === 'industrie') {
     if (j.depart?.c === q.c) return `<h3>🏭 Elle veut partir</h3>${usine()}`; if (q.partie) return `<div class="carte" id="partie">🏭 <b>L’usine est partie.</b> <small>Le terrain est à vous : donnez-lui une nouvelle vie, ou démolissez.</small></div>`;
@@ -72,5 +87,6 @@ document.addEventListener('click', (ev) => {
   else if (a === 'reserve') agir(() => S.reglerReserve(m, j, id, +b.dataset.part)); else if (a === 'batir') choisirOutil('construire', 'entrepot');
   else if (a === 'inonder') { const oui = !enC(sel)?.inondable, f = () => S.inonder(m, j, sel, oui); agir(oui ? depense(f, 'Champ inondable') : f, oui ? 'La prochaine crue ira dans ce champ' : 'Ce champ restera au sec'); }
   else if (a === 'reponse') { if (id !== 'laisser' || confirm('Laisser partir l’usine ? Ses emplois s’en vont, le terrain vous reste.')) { const f = () => S.repondreDepart(m, j, id); agir(id === 'moderniser' ? depense(f, 'Usine modernisée') : f, id === 'laisser' ? 'L’usine s’en va, le terrain est à vous' : 'L’usine reste'); } }
+  else if (a === 'mat') agir(depense(() => S.poserParatonnerre(m, j, +b.dataset.case), 'Paratonnerre posé'), 'Le paratonnerre est debout');
   else if (a === 'secours') { montrerOnglet('secours'); document.querySelector('#contenu').scrollTop = 0; } else if (a === 'usine') voirCase(j.depart.c);
 });

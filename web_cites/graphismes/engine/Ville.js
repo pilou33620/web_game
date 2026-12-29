@@ -149,6 +149,8 @@ export class Ville {
   avenue(cell, oui = true) { if (!!cell.avenue !== oui) { cell.avenue = oui; this.routes = true; } }
   /** Rend (oui) la rue de la case aux passants, ou aux voitures (style de routes 'avenues'). */
   pietonne(cell, oui = true) { if (!!cell.pieton !== oui) { cell.pieton = oui; this.routes = true; } }
+  /** Trace (oui) une piste cyclable de chaque côté de la rue de la case, ou l'efface (style de routes 'avenues'). */
+  cyclable(cell, oui = true) { if (!!cell.cyclable !== oui) { cell.cyclable = oui; this.routes = true; } }
   defricher(cell) { const V = this.e.vegetation; if (V.items.some(it => it.cell === cell)) { V.clearCell(cell); this.arbres = true; } }
 
   /** Refait le feuillage et les routes changés par les poses (sinon fait à l'image suivante). */

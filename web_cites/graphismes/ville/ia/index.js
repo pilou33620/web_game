@@ -14,6 +14,7 @@ import { relations } from './diplomate.js';
 import { transportsIA } from '../transports.js'; // transports
 import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, demolir, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, poserRoute, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine,
   MINES, blanchir, coutBlanc, coutRats, coutRobots, deratiser, etouffants, foule, ouvrirMine, refusRobots, robotiser,
+  FOUDRE, meilleurParatonnerre, poserParatonnerre,
   BOUCLES, FROID, acheterEngin, boucleDe, freiner, ouvrirBoucle, refusBoucle, servisBoucle,
   INONDABLE, PREPARER, alerteTempete, inonder, preparatifs, preparerTempete, refusInondable, repondreDepart, sauvesCrue, REPONSES_DEPART,
   GISEMENT, METIERS, effectifs, finirMine, fondre, refusFonderie, reglerFiliere, reglerMine, reglerVoirie } from '../simulation.js';
@@ -109,6 +110,7 @@ function prevoirIA(m, ile) {
   const G = genes(m, ile), libre = ile.tresor - reserve(m, ile), dire = (t) => penser(m, ile, 'Urbaniste', t);
   if (alerteTempete(m, ile) && !ile.abri) { const L = preparatifs(m, ile).filter(id => libre > (PREPARER[id].cout || 0)).sort((a, b) => (G.commerce > 0.6 ? 1 : -1) * ((a === 'ecoles') - (b === 'ecoles'))).slice(0, G.prudence < 0.35 ? 2 : 3).filter(id => !preparerTempete(m, ile, id, true)); if (L.length) dire(`La tempête arrive : ${L.map(id => PREPARER[id].nom.toLowerCase()).join(', ')}`); }
   if (m.mois % 12 === (ile.id + 6) % 12 && G.prudence > 0.3 && libre > 4 * INONDABLE.cout) { const q = ile.quartiers.filter(q => q.etat === 'actif' && !q.inondable && !refusInondable(m, ile, q) && sauvesCrue(m, ile, q).length).sort((a, b) => sauvesCrue(m, ile, b).length - sauvesCrue(m, ile, a).length || a.c - b.c)[0]; if (q && !inonder(m, ile, q.c, true)) dire('Un champ pour recevoir les crues, à la place de la ville'); }
+  if (m.catastrophes !== 'aucune' && m.mois % 6 === (ile.id + 1) % 6 && G.prudence > 0.3 && libre > 8 * FOUDRE.cout) { const p = meilleurParatonnerre(m, ile); if (p?.n >= 4 && !poserParatonnerre(m, ile, p.c)) dire('Un paratonnerre avant les orages'); }
   if (ile.depart) { const q = ile.quartiers.find(q => q.c === ile.depart.c); if (!q) return; const id = libre > 2 * REPONSES_DEPART.moderniser.cout(q) && G.prudence + G.science > 0.8 ? 'moderniser' : G.economie + G.commerce > 0.9 || ile._t.chomage > 0.08 ? 'rabais' : 'laisser'; if (!repondreDepart(m, ile, id)) dire(`L’usine voulait partir : ${REPONSES_DEPART[id].nom.toLowerCase()}`); }
 }
 /** La prochaine technologie d'une île IA (id, ou null). */

@@ -54,7 +54,7 @@ function urgence(q) {
   if (q.etat === 'chantier' || TYPES[q.type].merveille) return null;
   if (q.degats > 0) return { i: '🔧', nom: 'Endommagé : à réparer', grave: true };
   if (q.type === 'centre') { const k = VILLE.find(([r]) => j.ratio[r] < 1); return k ? { i: k[1], nom: 'Toute la ville en manque', grave: j.ratio[k[0]] < 0.6 } : null; }
-  if (q.inonde) return { i: '🌊', nom: 'Inondé par la mer', grave: true }; if (q.eteint) return { i: '🔌', nom: 'Coupure de courant', grave: ['hopital', 'securite', 'residentiel'].includes(q.type) };
+  if (q.inonde) return { i: '🌊', nom: 'Inondé par la mer', grave: true }; if (q.foudroye) return { i: '⚡', nom: 'Ligne coupée par la foudre : pas de courant ce mois-ci', grave: false }; if (q.eteint) return { i: '🔌', nom: 'Coupure de courant', grave: ['hopital', 'securite', 'residentiel'].includes(q.type) };
   const c = S.conditions(j, q).filter(c => !c.ok && LOCAUX.includes(c.id)).sort((a, b) => b.grave - a.grave)[0];
   if (!c?.grave && q.etat === 'actif') { if (q.enneige) return { i: '❄️', nom: 'Rues bloquées par la neige', grave: false }; if (q.rats) return { i: '🐀', nom: 'Envahi par les rats : à nettoyer', grave: true }; if (q._chaud > S.CHALEUR.seuil && S.forceChaleur(j) === 1) return { i: '🥵', nom: 'On étouffe : toits blancs ou un parc à côté', grave: false }; } // (un manque grave, une route par exemple, passe devant)
   return c ? { i: BESOINS[c.id].i, nom: `${BESOINS[c.id].nom} : ${BESOINS[c.id].dit(c.x, c.but)}`, grave: c.grave } : q.etat === 'friche' ? { i: '🏚️', nom: 'À l’abandon', grave: true } : null;

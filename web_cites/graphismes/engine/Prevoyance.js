@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 //  Prévoir et tenir bon : ce qu'on voit des réserves de l'entrepôt (palettes et fûts dans sa cour), les champs inondables (levée de terre, vannes côté fleuve) et leur eau brune, la tempête (sacs de sable, bateaux
-//  tirés au sec, gerbes d'écume sur la côte), l'usine qui veut partir (caisses, chariot, convoi de camions) et celle qui est partie (panneau, chaîne). set({ … }) : des indices de cases ; reserves : [[case, vivres
+//  tirés au sec, gerbes d'écume sur la côte), les paratonnerres et la ligne électrique que la foudre vient de couper (ses arcs bleus), l'usine qui veut partir (caisses, chariot, convoi de camions) et celle qui est partie (panneau, chaîne). set({ … }) : des indices de cases ; reserves : [[case, vivres
 //  de 0 à 1, carburant de 0 à 1]…], 1 : un entrepôt de niveau 3 plein.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
@@ -51,8 +51,18 @@ const aLouer = () => geoDe(g => { // l'usine partie : un grand panneau, la clé 
   for (const x of [-0.12, 0.12]) { g.cyl(0.006, 0.008, 0.034, 8, 0xd8433a, { x, z: 0.03 }); g.cyl(0.0065, 0.0065, 0.007, 8, BLANC, { x, y: 0.018, z: 0.03 }); } for (let k = 0; k < 8; k++) { const a = k / 8, b = (k + 1) / 8, y = (t) => 0.03 - Math.sin(t * PI) * 0.014; g.seg([-0.12 + a * 0.24, y(a), 0.03], [-0.12 + b * 0.24, y(b), 0.03], 0.0014, 0x7a838c); }
   const r = makeRng('friche'); for (let k = 0; k < 22; k++) g.cone(0.004, 0.018 + r() * 0.022, 4, [0x8fae4a, 0xb0b05a, 0x7a9a42][k % 3], { x: (r() - 0.5) * 0.24, z: (r() - 0.5) * 0.09, rz: (r() - 0.5) * 0.4 });
 });
+const HAUTEUR = 0.74; // (la pointe d'un paratonnerre)
+const paratonnerre = () => geoDe(g => { // un mât d'acier haubané, sa tête de cuivre, le câble qui descend jusqu'à la terre, son regard et son panneau
+  const CUIVRE = 0xc8793a, GRIS = 0xaab4bd; g.cyl(0.04, 0.046, 0.016, 8, 0xc9c4b8); g.box(0.034, 0.006, 0.034, 0x8a929c, { y: 0.016 }); for (const x of [-1, 1]) for (const z of [-1, 1]) g.cyl(0.0024, 0.0024, 0.006, 6, FER, { x: x * 0.012, y: 0.022, z: z * 0.012 });
+  for (const [y, h, r] of [[0.02, 0.24, 0.0085], [0.26, 0.21, 0.0065], [0.47, 0.17, 0.0048]]) { g.cyl(r * 0.92, r, h, 8, GRIS, { y }); g.cyl(r * 1.35, r * 1.35, 0.01, 8, 0x7c868f, { y: y + h - 0.006 }); } for (const [y, h] of [[0.34, 0.03], [0.4, 0.03]]) g.cyl(0.0068, 0.0068, h, 8, y < 0.37 ? 0xd8433a : BLANC, { y });
+  g.cyl(0.0036, 0.0036, 0.05, 6, CUIVRE, { y: 0.63 }); g.cyl(0.016, 0.012, 0.01, 12, CUIVRE, { y: 0.655 }); g.cyl(0.012, 0.016, 0.008, 12, 0xe0a060, { y: 0.665 }); g.cone(0.0044, HAUTEUR - 0.673, 8, 0xe8b070, { y: 0.673 }); for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; g.seg([Math.cos(a) * 0.008, 0.67, Math.sin(a) * 0.008], [Math.cos(a) * 0.026, 0.7, Math.sin(a) * 0.026], 0.0013, CUIVRE); }
+  for (let k = 0; k < 3; k++) { const a = k * 2.0944 + 0.5, c = Math.cos(a), s = Math.sin(a); g.seg([c * 0.006, 0.46, s * 0.006], [c * 0.13, 0.008, s * 0.13], 0.0011, 0x6f7a83); g.box(0.018, 0.014, 0.018, 0xc9c4b8, { x: c * 0.13, z: s * 0.13, ry: -a }); g.cyl(0.0022, 0.0022, 0.014, 6, FER, { x: c * 0.127, y: 0.012, z: s * 0.127 }); }
+  g.seg([0.0085, 0.64, 0.004], [0.0105, 0.03, 0.005], 0.0014, CUIVRE); for (let k = 0; k < 7; k++) g.box(0.006, 0.0035, 0.005, 0x8a5a30, { x: 0.01, y: 0.06 + k * 0.08, z: 0.005 }); g.seg([0.0105, 0.03, 0.005], [0.03, 0.017, 0.012], 0.0014, CUIVRE); g.seg([0.03, 0.017, 0.012], [0.05, 0.004, 0.02], 0.0014, CUIVRE); g.box(0.026, 0.009, 0.022, 0x7f8a5a, { x: 0.058, z: 0.022 }); g.box(0.02, 0.0012, 0.016, 0xb8c070, { x: 0.058, y: 0.009, z: 0.022 });
+  g.box(0.026, 0.026, 0.002, JAUNE, { y: 0.09, z: 0.0105 }); g.box(0.0285, 0.0285, 0.0014, FER, { y: 0.0888, z: 0.0098 }); g.box(0.004, 0.011, 0.0008, FER, { x: 0.002, y: 0.1025, z: 0.0117, rz: -0.35 }); g.box(0.004, 0.011, 0.0008, FER, { x: -0.001, y: 0.0935, z: 0.0117, rz: -0.35 }); g.box(0.008, 0.0026, 0.0008, FER, { y: 0.102, z: 0.0118 });
+});
+const eclat = () => geoDe(g => { const r = makeRng('arc'); let a = [0, 0, 0]; for (let k = 1; k < 7; k++) { const b = [(r() - 0.5) * 0.05, k * 0.026, (r() - 0.5) * 0.05]; g.seg(a, b, 0.0036 - k * 0.0003, 0xffffff, 3); if (k === 3) g.seg(b, [b[0] + 0.03, b[1] + 0.02, b[2] - 0.02], 0.002, 0xffffff, 3); a = b; } });
 const levee = () => talus(true), leveeRue = () => talus(false);
-const FAIRE = { palette, fut, levee, leveeRue, vanne, botte, heron, canot, sacs, auSec, gerbe, poidsLourd, demenager, aLouer }, mer = (v) => !v || v.h < 0, CLES = ['reserves', 'inondables', 'noyes', 'sacs', 'rentres', 'tempete', 'departs', 'parties'];
+const FAIRE = { palette, fut, levee, leveeRue, vanne, botte, heron, canot, sacs, auSec, gerbe, poidsLourd, demenager, aLouer, paratonnerre, eclat }, mer = (v) => !v || v.h < 0, CLES = ['reserves', 'inondables', 'noyes', 'sacs', 'rentres', 'tempete', 'departs', 'parties', 'paratonnerres', 'foudroyes'];
 
 export class Prevoyance {
   constructor(engine) {
@@ -65,7 +75,7 @@ export class Prevoyance {
   set(etat = {}) {
     this.etat = etat; this.rues = this.e.roads?.traces;
     const E = Object.fromEntries(CLES.map(k => [k, etat[k] || []])), vu = JSON.stringify(E); if (vu === this.vu) return; this.vu = vu; const G = this.e.grid; for (const o of [...this.group.children]) { this.group.remove(o); if (o.isInstancedMesh) o.dispose(); else o.geometry.dispose(); }
-    this.eau = this.flots = this.ecume = this.convoi = null; if (!G) return; const B = this.e.buildings, rng = makeRng('prevoyance'), K = (L) => L.map(i => G.cells[i]).filter(Boolean), angle = (c, k) => this.e.littoral.angle(c, k); this.mat = B.bodyMat.userData.plain || B.bodyMat;
+    this.eau = this.flots = this.ecume = this.convoi = this.arcs = null; this.pointes = new Map(); if (!G) return; const B = this.e.buildings, rng = makeRng('prevoyance'), K = (L) => L.map(i => G.cells[i]).filter(Boolean), angle = (c, k) => this.e.littoral.angle(c, k); this.mat = B.bodyMat.userData.plain || B.bodyMat;
     const cote = (c, k, d) => { const a = angle(c, k); return [c.x + Math.cos(a) * d, c.h + 0.02, c.z + Math.sin(a) * d, -a]; }, coin = (c, k, d) => { const a = k * PI3 + PI3 / 2; return [c.x + Math.cos(a) * d, c.h + 0.022, c.z + Math.sin(a) * d, PI / 2 - a]; };
     { // les réserves : la cour se remplit rang par rang
       const P = [], F = [], pose = (L, c, [x0, z0, w, d], [nx, nz], n, dy, y0) => { const r = c.building?.rot || 0, cs = Math.cos(r), sn = Math.sin(r); for (let i = 0; i < n; i++) { const k = i % (nx * nz), x = x0 + ((k % nx + 0.5) / nx - 0.5) * w * 0.94, z = z0 + ((((k / nx) | 0) + 0.5) / nz - 0.5) * d * 0.92; L.push([c.x + x * cs + z * sn, c.h + y0 + ((i / (nx * nz)) | 0) * dy, c.z - x * sn + z * cs, r + (rng() - 0.5) * 0.1]); } };
@@ -85,6 +95,10 @@ export class Prevoyance {
       for (const c of K(E.tempete)) c.n.forEach((v, k) => { if (mer(v)) for (const u of [-0.3, 0.02, 0.33]) { const a = angle(c, k); T.push([c.x + Math.cos(a) * 0.95 - Math.sin(a) * u, 0.01, c.z + Math.sin(a) * 0.95 + Math.cos(a) * u, -a, 1, rng() * 6.283]); } });
       this.lots('sacs', S); this.lots('auSec', R); if (T.length) this.ecume = { T, m: this.lots('gerbe', T) };
     }
+    { // la foudre : un mât au coin opposé à la rue ; à la ligne coupée, des arcs bleus (posés à chaque image : le pylône se dresse après)
+      this.lots('paratonnerre', K(E.paratonnerres).map(c => { const r = c.n.findIndex(v => v?.road), p = coin(c, (Math.max(0, r) + 3) % 6, 0.8); this.pointes.set(c.i, [p[0], p[1] + HAUTEUR, p[2]]); return p; }));
+      const F = K(E.foudroyes); if (F.length) { const m = this.lots('eclat', F.flatMap(() => [0, 1, 2, 3].map(() => [0, -9, 0, 0]))); m.material = this.matArc ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.5, 6), toneMapped: false }); m.castShadow = false; this.arcs = { F, m }; }
+    }
     { // l'usine : ses caisses au coin de la rue, et le convoi qui s'éloigne ; partie, le panneau
       const D = K(E.departs), rues = (c) => c.n.findIndex(v => v?.road), place = (c) => { const k = Math.max(0, rues(c)); return coin(c, k, 0.79); }; this.lots('demenager', D.map(c => { const p = place(c); p[4] = 1.2; return p; })); this.lots('aLouer', K(E.parties).map(c => { const p = place(c); p[4] = 1.25; return p; }));
       const P = D.flatMap(c => { const a = c.n[rues(c)]; if (!a) return []; const chemin = [a], vus = new Set([a]); for (let k = 0; k < 3; k++) { const v = chemin.at(-1).n.filter(v => v?.road && !vus.has(v)).sort((x, y) => Math.hypot(y.x - c.x, y.z - c.z) - Math.hypot(x.x - c.x, x.z - c.z))[0]; if (!v) break; vus.add(v); chemin.push(v); } return chemin.length > 1 ? [0, 1, 2, 3].map(j => ({ chemin, retard: j * 0.75 })) : []; });
@@ -92,11 +106,17 @@ export class Prevoyance {
     }
     this.update(0, this.e.time || 0);
   }
+  /** Le haut du pylône le plus proche de la case c, où la foudre frappe une ligne : [x, y, z]. */
+  pylone(c) { const p = (c.ligne || []).filter(p => p.length === 3 && p[2] < 0.1).sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.z) - Math.hypot(b[0] - c.x, b[1] - c.z))[0]; return p ? [p[0], Math.max(0.01, c.h) + 0.56, p[1]] : [c.x, Math.max(0.01, c.h) + 0.5, c.z]; }
+  /** Où la foudre tombe sur la case c : la pointe de son paratonnerre, le pylône de la ligne, sinon le haut du quartier. */
+  cible(c) { return this.pointes?.get(c.i) || (c.ligne && !c.building ? this.pylone(c) : [c.x, c.h + 0.4, c.z]); }
   update(dt, t) {
     if (this.etat && this.rues !== this.e.roads?.traces) { this.vu = ''; this.set(this.etat); return; } // (rues redessinées : les levées s'ouvrent pour elles, le convoi les suit)
     if (!(this.group.visible = this.group.children.length > 0 && (!this.e.rig || this.e.rig.dist < 90))) return; if (this.eau) this.eau.position.y = 0.004 + Math.sin(t * 0.8) * 0.002;
     for (const [L, m, s] of this.flots || []) { L.forEach(([x, y, z, a], i) => { O.position.set(x + Math.cos(t * 0.11 + i * 2) * 0.05, y + Math.sin(t * 1.2 + i) * 0.003, z + Math.sin(t * 0.13 + i * 3) * 0.05); O.rotation.set(Math.sin(t + i) * 0.06, a + t * 0.05, Math.cos(t * 0.9 + i) * 0.06); O.scale.setScalar(s); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.instanceMatrix.needsUpdate = true; }
     if (this.ecume) { const { T, m } = this.ecume; T.forEach(([x, y, z, a, , p], i) => { const u = (t * 0.55 + p) % 1, h = Math.sin(Math.min(1, u * 1.6) * PI); O.position.set(x, y - 0.03 + h * 0.03, z); O.rotation.set(0, a, 0); O.scale.set(1 + u * 1.4, Math.max(0.001, h * (1.7 + 0.7 * Math.sin(p * 3))), 1.3 + u * 1.2); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.instanceMatrix.needsUpdate = true; }
+    if (this.arcs) { const { F, m } = this.arcs, pas = Math.floor(t * 13); F.forEach((c, i) => { const [x, y, z] = this.pylone(c); for (let k = 0; k < 4; k++) { const h = (n) => { const s = Math.sin((pas + i * 31 + k * 7) * 12.9898 + n * 78.233) * 43758.5453; return s - Math.floor(s); }, vif = h(1) > 0.45 && h(5 + (pas >> 4)) > 0.2; O.position.set(x + (h(2) - 0.5) * 0.1, y - k * 0.03, z + (h(3) - 0.5) * 0.1); O.rotation.set(h(4) * 6.3, h(6) * 6.3, h(7) * 6.3); O.scale.setScalar(vif ? 0.6 + h(8) * 0.9 : 0.0001); O.updateMatrix(); m.setMatrixAt(i * 4 + k, O.matrix); }
+      if (dt && Math.random() < dt * 5) this.e.particles?.emit('ember', x, y - 0.05, z); }); m.instanceMatrix.needsUpdate = true; }
     if (!this.convoi) return; const R = this.e.roads, { P, m } = this.convoi; if (this.traces !== R.traces) { this.traces = R.traces; for (const b of P) b.axes = null; }
     P.forEach((b, i) => { // (à la file, sur la voie de droite ; au bout de la rue, un autre part de l'usine)
       const A = b.axes ||= b.chemin.slice(1).map((v, k) => axeVers(R, b.chemin[k], v)), n = A.length, s = ((t * 0.16 - b.retard) % n + n) % n, k = s | 0, { x, y, z, tx, tz } = A[k].at((s - k) * (A[k].L - 1)), file = A[k].demi < 0.06 ? A[k].demi / 2 : 0.06; // (− 1 : le bout droit ajouté par axeVers)

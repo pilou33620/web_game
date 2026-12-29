@@ -65,6 +65,7 @@ function transports() {
   <h3>🚚 L’heure des camions</h3>${choix('tr-camions', Object.entries(S.CAMIONS).map(([k, x]) => [k, x.nom]), T.camions, 'L’heure des camions')}<small>${S.CAMIONS[T.camions].desc}</small>
   ${voirie()}<h3>↔️ Avenues${S.avenues(j).length ? ` (${S.avenues(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue bouchée devient une avenue : ${fmt(S.AVENUE.cout)} € la case, +${fmt(S.AVENUE.transport)} de capacité, ${S.AVENUE.entretien} €/mois de plus et du bruit pour ses voisins.</small><button data-tr-avenue class="${outil.mode === 'avenue' ? 'on' : ''}">${outil.mode === 'avenue' ? 'Touchez une rue' : '↔️ Élargir'}</button></div>
   <h3>🚶 Rues piétonnes${S.pietonnes(j).length ? ` (${S.pietonnes(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue à côté du centre, de commerces ou de loisirs, rendue aux passants : ${fmt(S.PIETONNE.cout)} €, +${Math.round(S.PIETONNE.ventes * 100)} % de recettes pour les commerces voisins, du calme et des visiteurs ; plus de voitures un peu plus loin.</small><button data-tr-pietonne class="${outil.mode === 'pietonne' ? 'on' : ''}">${outil.mode === 'pietonne' ? 'Touchez une rue…' : '🚶 Choisir une rue'}</button></div>
+  <h3>🚲 Pistes cyclables${S.cyclables(j).length ? ` (${S.cyclables(j).length})` : ''}</h3><div class="carte ligne"><small>${j._t.velos ? `<b class="bon">${fmt(j._t.velos)} habitants roulent à vélo ce mois-ci.</b> ` : ''}Une bande rouge de chaque côté de la rue : ${fmt(S.CYCLABLE.cout)} €, moins de bouchons, de bruit et d’air pollué, un peu moins de place pour les voitures. Elle sert si elle relie des logements à des emplois, le plus loin possible ; sous la pluie ou la neige, on roule moins.</small><button data-tr-cyclable class="${outil.mode === 'cyclable' ? 'on' : ''}">${outil.mode === 'cyclable' ? 'Touchez une rue…' : '🚲 Tracer'}</button></div>
   <h3>${S.RELAIS.icone} Parkings relais</h3><small>On laisse sa voiture à la gare ou au pôle de transports : +${fmt(S.RELAIS.transport)} de capacité par niveau (la moitié si aucune ligne n’y passe) et moins de trafic à 2 cases.</small>
   ${places.map(q => { const r = S.peutRelais(j, q.c); return `<div class="carte ligne"><span>${esc(nomQuartier(q.c))}${q.relais ? `<br><small class="bon">parking ouvert · ${S.RELAIS.entretien} €/mois</small>` : ''}</span>${q.relais ? '' : `<button data-tr-relais="${q.c}" ${r ? `disabled title="${esc(r)}"` : ''}>🅿️ ${fmt(S.RELAIS.cout)} €</button>`}</div>`; }).join('') || '<p><small>Il vous faut une gare ou un pôle de transports en service.</small></p>'}`;
 }
@@ -83,6 +84,10 @@ const pietonne = (c) => agir(depense(() => S.pietonniser(m, j, c), 'Une rue devi
 /** Rue piétonne, dans la fiche d'une route. */
 const fichePietonne = (c) => { if (j.pietonnes?.includes(c)) return `<div class="ligne" style="margin-top:8px"><span>🚶 <b>Rue piétonne</b><br><small>pavés, terrasses, passants ; les commerces voisins vendent plus</small></span><button data-tr-rouvrir="${c}">🚗 Rendre aux voitures</button></div>`; const r = S.peutPietonniser(m, j, c); return `<div class="ligne" style="margin-top:8px"><small>${r ? esc(r) : `+${Math.round(S.PIETONNE.ventes * 100)} % de recettes à côté, plus de voitures ici`}</small><button data-tr-pieton="${c}" ${r ? 'disabled' : ''}>🚶 Rue piétonne (${fmt(S.PIETONNE.cout)} €)</button></div>`; };
 
+const cyclable = (c) => agir(depense(() => S.cycler(m, j, c), 'Une piste cyclable tracée'), 'Les vélos ont leur piste');
+/** Piste cyclable, dans la fiche d'une route. */
+const ficheCyclable = (c) => { if (j.cyclables?.includes(c)) return `<div class="ligne" style="margin-top:8px"><span>🚲 <b>Piste cyclable</b><br><small>moins de bruit et d’air pollué pour les voisins</small></span><button data-tr-decycler="${c}">Retirer la piste</button></div>`; const r = S.peutCycler(m, j, c); return `<div class="ligne" style="margin-top:8px"><small>${r ? esc(r) : `Moins de bouchons et d’air pollué, ${fmt(S.CYCLABLE.transport)} de place pour les voitures`}</small><button data-tr-cycler="${c}" ${r ? 'disabled' : ''}>🚲 Piste cyclable (${fmt(S.CYCLABLE.cout)} €)</button></div>`; };
+
 function toucher(ev) {
   const d = ev.target.closest('button')?.dataset; if (!d) return;
   if (d.trLigne) { if (suivie === d.trLigne && suit) { suivie = null; suit = false; } else { suivre(d.trLigne); if (suit && innerWidth < 760) basculer('sans-cote', true); } majCote(); } // (petit écran : le panneau laisse voir la carte)
@@ -93,9 +98,12 @@ function toucher(ev) {
   else if (d.trPietonne != null) { choisirOutil(outil.mode === 'pietonne' ? 'inspecter' : 'pietonne'); majCote(); }
   else if (d.trPieton) pietonne(Number(d.trPieton));
   else if (d.trRouvrir) agir(() => S.rouvrir(m, j, Number(d.trRouvrir)), 'Les voitures reviennent');
+  else if (d.trCyclable != null) { choisirOutil(outil.mode === 'cyclable' ? 'inspecter' : 'cyclable'); majCote(); }
+  else if (d.trCycler) cyclable(Number(d.trCycler));
+  else if (d.trDecycler) agir(() => S.decycler(m, j, Number(d.trDecycler)), 'La piste cyclable est retirée');
   else if (d.trElargir) elargir(Number(d.trElargir));
   else if (d.trRelais) agir(depense(() => S.poserRelais(m, j, Number(d.trRelais)), 'Parking relais ouvert'), 'Parking relais ouvert');
   else if (d.trSans && confirm('Retirer le parking relais ? Il n’est pas remboursé.')) agir(() => S.retirerRelais(m, j, Number(d.trSans)));
 }
 for (const s of ['#contenu', '#fiche']) $(s).addEventListener('click', toucher);
-export { nomQuartier, pietonne, camionsVus, elargir, ficheAvenue, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };
+export { nomQuartier, pietonne, camionsVus, cyclable, elargir, ficheAvenue, ficheCyclable, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };

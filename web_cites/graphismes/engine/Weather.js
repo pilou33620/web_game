@@ -84,8 +84,8 @@ export class Weather {
     this.hail = new Fall(sc, 1600, 'pts', 0.055);
     this.dust = new Fall(sc, 1800, 'line');
     // Éclair
-    this.boltMat = new THREE.LineBasicMaterial({ color: new THREE.Color(7, 7, 9), transparent: true, opacity: 1 });
-    this.bolt = new THREE.Line(new THREE.BufferGeometry(), this.boltMat);
+    this.boltMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), this.boltMat); this.bolt.renderOrder = 8; this.bolt.userData.noAO = true;
     this.bolt.visible = false; this.bolt.frustumCulled = false;
     sc.add(this.bolt);
     this._makeRainbow();
@@ -157,14 +157,21 @@ export class Weather {
     const a = Math.random() * 6.28, r = Math.random() * rig.dist * 0.5;
     const x = x0 ?? rig.target.x + Math.cos(a) * r, z = z0 ?? rig.target.z + Math.sin(a) * r;
     const groundY = y0 ?? Math.max(grid?.at(x, z)?.h ?? 0, 0);
-    const pts = []; const px = x + (Math.random() - 0.5) * 4, pz = z + (Math.random() - 0.5) * 4;
+    const pts = [], traits = [[pts, 1]], cam = this.e.camera.position, V = (x, y, z) => new THREE.Vector3(x, y, z); const px = x + (Math.random() - 0.5) * 4, pz = z + (Math.random() - 0.5) * 4;
     const top = 26, steps = 22;
     for (let i = 0; i <= steps; i++) {
       const k = i / steps;
       pts.push(new THREE.Vector3(px + (x - px) * k + (Math.random() - 0.5) * 1.2 * (1 - k), top + (groundY - top) * k, pz + (z - pz) * k + (Math.random() - 0.5) * 1.2 * (1 - k)));
     }
+    for (let b = 0; b < 6; b++) { // (des branches, de plus en plus fines, qui n'atteignent pas le sol)
+      const i = 5 + Math.floor(Math.random() * 13), L = [pts[i]], an = Math.random() * 6.28, n = 3 + Math.floor(Math.random() * 5); for (let k = 0; k < n; k++) { const p = L.at(-1), l = 0.75 - k * 0.07; L.push(V(p.x + Math.cos(an) * l * Math.random() * 1.5, Math.max(groundY + 0.3, p.y - l * (0.4 + Math.random() * 0.9)), p.z + Math.sin(an) * l * Math.random() * 1.5)); } traits.push([L, 0.45]);
+    }
+    const P = [], K = [], A = V(), B = V(), T = V(), ruban = (L, w, c) => { // (face à la caméra : vif au milieu, éteint aux bords)
+      for (let i = 1; i < L.length; i++) { const p = L[i - 1], q = L[i], f = (k) => 1 - 0.55 * k / L.length; T.subVectors(q, p); A.crossVectors(T, B.subVectors(cam, p)).normalize(); const u = A.clone().multiplyScalar(p.distanceTo(cam) * w * f(i - 1)), v = A.clone().multiplyScalar(q.distanceTo(cam) * w * f(i));
+        for (const s of [-1, 1]) for (const [o, d, m] of [[p, u, s], [p, u, 0], [q, v, 0], [p, u, s], [q, v, 0], [q, v, s]]) { P.push(o.x + d.x * m, o.y + d.y * m, o.z + d.z * m); for (const x of c) K.push(m ? 0 : x); } } };
+    for (const [L, k] of traits) { ruban(L, 0.016 * k, [0.35 * k, 0.45 * k, 1.1 * k]); ruban(L, 0.0028 * Math.sqrt(k), [7 * k, 7.4 * k, 9 * k]); }
     this.bolt.geometry.dispose();
-    this.bolt.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    this.bolt.geometry = new THREE.BufferGeometry(); this.bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); this.bolt.geometry.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
     this.bolt.visible = true; this.boltLife = 0.28;
     if (this.e.ambiance) this.e.ambiance.flash = 1;
     if (this.e.particles) for (let k = 0; k < 14; k++) this.e.particles.emit('ember', x, groundY + 0.1, z);

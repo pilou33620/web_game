@@ -198,7 +198,7 @@ const protegeCrue = (q) => (q.recu?.nature || 0) >= 1; // (une réserve naturell
 /** Une digue (la spécialité, ou celle du bord de mer : q.digue, littoral.js) en service sur la case c ou sur une case voisine : elle arrête la crue et le raz-de-marée. */
 export const protegeDigue = (m, ile, c) => ile.quartiers.some(q => (q.digue ? q.etat !== 'ruine' : q.etat === 'actif' && q.specs?.includes('digue')) && (q.c === c || m.carte.cases[q.c].v.includes(c)));
 const NOMS = { tempete: 'Tempête', crue: 'Crue', inondation: 'Grande crue', seisme: 'Séisme', tornade: 'Tornade', razdemaree: 'Raz-de-marée', eruption: 'Éruption' };
-NOMS.feu = 'Feu de forêt';
+NOMS.feu = 'Feu de forêt'; NOMS.foudre = 'Foudre';
 /** Un quartier frappé : en ruine (probabilité pRuine), sinon endommagé (production réduite `duree` mois, réparable) ; noté au journal. */
 export function endommager(m, A, N, ile, q, type, pRuine = type === 'tempete' ? 0.08 : 0.03, duree) {
   const D = difficulte(m);

@@ -36,8 +36,9 @@ import { ouvertureSeule, ouvrirAnnee, pastilleSecheresse } from './annee.js';
 import { pastilleVote } from './conseil.js';
 import { majPastilles, suivrePastilles, urgence } from './besoins.js';
 import { oublierForces } from './militaire.js';
-import { camionsVus, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
+import { camionsVus, cyclable, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { typeVu } from './littoral.js';
+import { effetTxt, fermerAvant, majAvant, motifPause, proposer } from './aides.js'; // (l'effet avant de bâtir, la pause automatique)
 import { montrerPrevoyance, pastillePrevoir } from './prevoir.js';
 import { bulleSousSol, sousLigne, montrerSousSol, peindreSousSol } from './soussol.js'; // (mines, électricité, rues en travaux)
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
@@ -135,7 +136,7 @@ function synchroniser() {
       if (q.type === 'spatioport' && q.etat === 'actif' && !q.lance) { q.lance = true; if (charge) setTimeout(() => Vi.evenement('lancement', cell), 1500); }
     }
     for (const r of ile.routes) { vus.add(r); Vi.route(grid.cells[r]); }
-    for (const r of ile.routes) { Vi.avenue(grid.cells[r], ile.avenues.includes(r)); Vi.pietonne(grid.cells[r], !!ile.pietonnes?.includes(r)); } // transports
+    for (const r of ile.routes) { Vi.avenue(grid.cells[r], ile.avenues.includes(r)); Vi.pietonne(grid.cells[r], !!ile.pietonnes?.includes(r)); Vi.cyclable(grid.cells[r], !!ile.cyclables?.includes(r)); } // transports
   }
   for (const it of [...e.buildings.items.values()]) if (!vus.has(it.cell.i)) Vi.retirer(it.cell);
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
@@ -188,7 +189,7 @@ function demarrer(monde) {
   for (const o of $('#sCalque').options) { if (o.value === 'defenses') o.hidden = !m.militaire; if (VIE.includes(o.value)) o.hidden = !m.vie; }
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
   acc = 0; horloge = CYCLE_JOUR * 0.22; heureVue = 10; // (on commence le matin)
-  creerNoms(); majTout(); vitesse = 1; majVitesse();
+  creerNoms(); motifPause(true); majTout(); vitesse = 1; majVitesse();
 }
 let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
 function sauvegarder() { finirMois(); if (m && !m.banc && j) try { localStorage.setItem(CLE, S.sauver(m)); pleinDit = false; } catch { if (!pleinDit) message('Sauvegarde automatique impossible : stockage plein', 'mal'); pleinDit = true; } }
@@ -234,6 +235,7 @@ function montrerMois({ avant, niv }) {
   if (m.evenements.some(x => x.type === 'depart' && x.ile === j.id)) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } // (une usine veut partir : que répondre)
   if (ouvertureSeule() && m.evenements.some(x => x.type === 'annee' && x.ile === j.id)) ouvrirAnnee(); // (le 1er janvier)
   if (j.mandat.mois === m.mois) { montrerOnglet('politique'); $('#contenu').scrollTop = 0; } // (le soir des élections : le résultat)
+  { const p = motifPause(); if (p && vitesse) { vitesse = 0; majVitesse(); message(`⏸️ Pause : ${p}. ▶ pour continuer`, 'mal'); } } // (aides.js)
   if (m.victoire && !m.victoireVue) { m.victoireVue = true; fin(`<h2>🏆 Victoire !</h2><p>${esc(j.nom)} a atteint tous ses objectifs en ${Math.floor(m.mois / 12)} ans et ${m.mois % 12} mois. L'archipel vous regarde avec envie… et la partie continue si vous le voulez.</p>`); }
   if (m.faillite && !m.failliteVue) { m.failliteVue = true; fin(`<h2>💸 Faillite</h2><p>Le découvert de ${esc(j.nom)} a dépassé le seuil de faillite : les créanciers prennent le pouvoir, la partie est perdue. Vous pouvez continuer en bac à sable (sans victoire possible), charger une sauvegarde ou recommencer.</p>`); }
 }
@@ -252,6 +254,8 @@ function jouerCatastrophes() {
     else if (x.type === 'seisme') { const c = cell(x.c); for (let k = 0; k < 14; k++) e.particles.emit('dust', c.x + (Math.random() - 0.5), c.h + 0.1, c.z + (Math.random() - 0.5)); } // (un nuage de gravats)
   }
   if (noyes.length) K.vague(noyes);
+  const T = e.rig.target, F = m.evenements.filter(x => x.type === 'foudre').map(x => cell(x.c)).filter(c => Math.hypot(c.x - T.x, c.z - T.z) < Math.max(12, e.rig.dist)), monde = m; // (les éclairs du mois, là où l'on regarde, l'un après l'autre)
+  F.forEach((c, k) => setTimeout(() => { if (m === monde) { const [x, y, z] = e.prevoyance.cible(c); e.weather.strike(x, z, y); } }, 400 + k * 1100));
 }
 /** La fête du mois au centre-ville (P.FETES) et l'hôpital de campagne d'une épidémie : chez le joueur, et sur l'île que regarde la caméra. */
 function jouerFetes() {
@@ -367,7 +371,7 @@ function survol(p, mode = outil.mode) {
     raison = S.peutConstruire(m, j, outil.type, cell.i);
     const v = chez ? S.voisinageEn(m, j, cell.i) : {}, cadre = chez ? S.cadreEn(m, j, cell.i, outil.type) : 0;
     html = `<b>${icone(outil.type)} ${esc(TYPES[outil.type].nom)}</b> · ${fmt(TYPES[outil.type].cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : '<span class="bon">Toucher pour bâtir</span>'}`
-      + (raison ? '' : bulleSousSol(outil.type, cell.i)) + (chez && !raison ? `<br>${voisinsTxt(v)}<br>Cadre de vie ici : <b class="${cadre >= 0 ? 'bon' : 'mal'}">${signe(cadre)}</b>` : '');
+      + (raison ? '' : effetTxt(outil.type, cell.i) + bulleSousSol(outil.type, cell.i)) + (chez && !raison ? `<br>${voisinsTxt(v)}<br>Cadre de vie ici : <b class="${cadre >= 0 ? 'bon' : 'mal'}">${signe(cadre)}</b>` : '');
   } else if (mode === 'defense') { // militaire : une défense, sa portée à l'aperçu
     const D = S.DEFENSES[outil.type], p = S.porteeDefense(j), n = j.quartiers.filter(q => S.dist(carte.cases[q.c], C) <= p).length;
     raison = S.peutPoserDefense(m, j, outil.type, cell.i); e.militaire?.portees?.(true, cell.i);
@@ -381,6 +385,9 @@ function survol(p, mode = outil.mode) {
   } else if (mode === 'pietonne') {
     raison = S.peutPietonniser(m, j, cell.i);
     html = `🚶 Rue piétonne · ${fmt(S.PIETONNE.cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : `<span class="bon">+${Math.round(S.PIETONNE.ventes * 100)} % de recettes à côté</span>, plus de voitures ici`}`;
+  } else if (mode === 'cyclable') {
+    raison = S.peutCycler(m, j, cell.i);
+    html = `🚲 Piste cyclable · ${fmt(S.CYCLABLE.cout)} €<br>${raison ? `<span class="mal">${esc(raison)}</span>` : `<span class="bon">Moins de bouchons et d’air pollué</span>, ${fmt(S.CYCLABLE.transport)} de place pour les voitures`}`;
   } else if (mode === 'demolir') {
     raison = raisonDemolir(o);
     html = raison ? `<span class="mal">${raison}</span>` : `🧨 Démolir ${o.q ? esc(TYPES[o.q.type].nom) : o.defense ? esc(S.DEFENSES[o.defense.type].nom) : 'la route'}`;
@@ -410,6 +417,7 @@ e.on('tap', (p) => {
   if (appuiLong || !j) return; // (l'appui long a déjà inspecté ; le spectateur ne bâtit pas)
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
   if (outil.mode === 'inspecter') inspecter(p);
+  else if (p.pointerType !== 'mouse' && outil.mode === 'construire' && proposer(cell, outil.type)) { survol(p); $('#bulle').style.display = 'none'; return; } // (au doigt : d'abord ce que ça va changer)
   else if (agirSur(cell, outil.mode, outil.type) && outil.mode === 'construire' && TYPES[outil.type].unique) choisirOutil('inspecter');
   if (p.pointerType !== 'mouse') bulleBreve(p, 'inspecter'); // (au doigt : ce qui est maintenant sur la case)
 });
@@ -424,6 +432,7 @@ function agirSur(cell, mode, t) {
   if (mode === 'demolir') return agir(() => S.demolir(m, j, cell.i));
   if (mode === 'avenue') return elargir(cell.i); // transports
   if (mode === 'pietonne') return pietonne(cell.i);
+  if (mode === 'cyclable') return cyclable(cell.i);
 }
 e.on('rightclick', () => choisirOutil('inspecter'));
 // l'appui long (doigt ou stylet) : inspecter la case, quel que soit l'outil
@@ -456,7 +465,7 @@ function ouvrirRoue(p, doigt) {
     ...Object.entries(CATEGORIES).map(([cat, nom]) => ({ id: cat, icone: FAMILLES[cat]?.[0] || '◆', nom, couleur: FAMILLES[cat]?.[1] || GRIS,
       sous: Object.entries(TYPES).filter(([k, T]) => T.cat === cat && visible(k)).map(([k, T]) => ({ id: k, icone: icone(k), nom: T.nom, info: fmt(T.cout) + ' €', image: apercu(k, 1, [], j.nom), raison: S.peutConstruire(m, j, k, cell.i), couleur: FAMILLES[cat]?.[1] || GRIS })) })),
   ];
-  roue.ouvrir(p.x, p.y, doigt, entrees, (x) => { if (x.id === 'inspecter') inspecter(p); else agirSur(cell, TYPES[x.id] ? 'construire' : x.id, x.id); });
+  roue.ouvrir(p.x, p.y, doigt, entrees, (x) => { if (x.id === 'inspecter') inspecter(p); else if (!TYPES[x.id] || !proposer(cell, x.id)) agirSur(cell, TYPES[x.id] ? 'construire' : x.id, x.id); });
   return true;
 }
 const occupeTxt = (q) => q.occupe ? `<br><span class="mal">🚩 Occupé par ${q.occupe.par < 0 ? 'les envahisseurs' : esc(m.iles[q.occupe.par].nom)}</span>` : ''; // militaire (graphismes/ville/militaire.js : q.occupe = { par })
@@ -464,12 +473,12 @@ const etatTxt = (q) => q.etat === 'actif' ? (TYPES[q.type].merveille ? 'achevée
 const voisinsTxt = (v) => { const l = Object.entries(v).filter(([, x]) => x >= 0.3).sort((a, b) => b[1] - a[1]); return l.length ? l.map(([g, x]) => `<span class="voisin ${VOISINAGE[g].mal ? 'mal' : 'bon'}" title="${VOISINAGE[g].desc}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${x.toFixed(1)}</span>`).join('') : '<small>Voisinage neutre</small>'; };
 
 // ── La palette ───────────────────────────────────────────────
-function choisirOutil(mode, type = null) { const mine = outil.type === 'mine'; outil = { mode, type }; majPalette(); if (type === 'mine') basculerCalque('soussol'); else if (mine && modeCalque === 'soussol') basculerCalque(''); // (une mine se pose sur un gisement : on les montre)
+function choisirOutil(mode, type = null) { const mine = outil.type === 'mine'; outil = { mode, type }; fermerAvant(); majPalette(); if (type === 'mine') basculerCalque('soussol'); else if (mine && modeCalque === 'soussol') basculerCalque(''); // (une mine se pose sur un gisement : on les montre)
   if (m?.militaire) e.militaire?.portees?.(mode === 'defense' || modeCalque === 'defenses'); }
 function majPalette() {
   if (!m || !j) return; // (spectateur : pas de palette)
   let desc = '', vue = ''; // (la description sans survol de l'outil choisi, et sa vignette : en pied de palette, pour que les boutons ne bougent pas sous le doigt)
-  let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['avenue', '↔️', 'Avenue', S.AVENUE.cout + ' €'], ['pietonne', '🚶', 'Piétonne', S.PIETONNE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
+  let h = `<h3>Outils</h3>` + [['inspecter', '🔍', 'Inspecter', ''], ['route', '🛣️', 'Route', ROUTE.cout + ' €'], ['avenue', '↔️', 'Avenue', S.AVENUE.cout + ' €'], ['pietonne', '🚶', 'Piétonne', S.PIETONNE.cout + ' €'], ['cyclable', '🚲', 'Cyclable', S.CYCLABLE.cout + ' €'], ['demolir', '🧨', 'Démolir', '']].map(([k, i, n, c]) => `<button class="outil ${outil.mode === k ? 'on' : ''}" data-outil="${k}"><i>${i}</i><span>${n}</span><b>${c}</b></button>`).join('');
   for (const [cat, titre] of Object.entries(CATEGORIES)) {
     h += `<h3>${titre}</h3>`; if (cat === 'merveilles') { h += paletteMerveilles(outil.type); if (TYPES[outil.type]?.merveille) desc = descMerveille(outil.type); continue; }
     for (const [k, T] of Object.entries(TYPES)) if (T.cat === cat && visible(k)) {
@@ -620,7 +629,7 @@ for (const el of [$('#conseilStyle'), $('#mStyle')]) {
 const tuto = new Tuto({ get m() { return m; }, get j() { return j; }, get outil() { return outil; }, get onglet() { return onglet; }, get vitesse() { return vitesse; }, rig: e.rig,
   pause: () => { vitesse = 0; majVitesse(); }, montrerPalette: () => basculer('sans-palette', false), montrerCote: () => basculer('sans-cote', false),
   fin: () => { retenir(CLE_TUTO, 'fait'); compris = ''; majConseil(); } });
-function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); if (!j) return; majPalette(); majFiche(); majConseil(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
+function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); if (!j) return; majPalette(); majFiche(); majConseil(); majAvant(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
 function disposer() {
@@ -734,4 +743,4 @@ if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
 window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, rafraichir() { synchroniser(); majTout(); }, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
 export { basculerCalque };
-export { ALERTE, agir, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, joursAvant, m, majBarre, majTout, message, montrer, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };
+export { ALERTE, agir, agirSur, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, joursAvant, m, majBarre, majTout, message, montrer, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };
