@@ -19,7 +19,7 @@ const dialogues = []; p.on('dialog', d => { dialogues.push(d.message()); d.dismi
 await p.goto(`http://localhost:${srv.address().port}/index.html?banc=non`); // (sans réglage enregistré, le jeu ferait d'abord le test des performances)
 await p.waitForSelector('#choixIles button', { timeout: 120000 });
 await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/jeu-accueil.png` });
-await p.evaluate(() => { document.querySelector('#aEtapes').checked = false; document.querySelector('#choixIles button:nth-child(9)').click(); }); // (tout ouvert : ces essais bâtissent de tout) Bordeaux (un clic direct : sans GPU, une image prend plus d'une seconde)
+await p.evaluate(() => { document.querySelector('#aEtapes').checked = false; document.querySelector('#aGraine').value = '42'; document.querySelector('#choixIles button:nth-child(9)').click(); }); // (tout ouvert, et toujours la même partie : ces essais bâtissent de tout) Bordeaux (un clic direct : sans GPU, une image prend plus d'une seconde)
 await p.waitForTimeout(1500);
 const bilan = await p.evaluate(() => {
   const { monde: m, S } = window.cites, j = m.iles[m.joueur], C = m.carte.cases, faits = [];
@@ -73,13 +73,13 @@ if (!/Victoire/.test(fins.vu[0]) || !/Faillite/.test(fins.vu[1])) errs.push('éc
 if (repris.mois !== fins.mois || repris.quartiers !== fins.quartiers) errs.push(`reprise : ${JSON.stringify(repris)} au lieu de ${JSON.stringify(fins)}`);
 if (bilan.arbres) errs.push(`${bilan.arbres} arbres sur des cases bâties`);
 // un mois joué par la boucle du jeu, étalé sur plusieurs images : un geste du joueur au milieu le termine d'abord, et l'île est la même qu'en un seul calcul
-await p.setViewportSize({ width: 320, height: 240 }); // (sans GPU, 80 images à dessiner)
+await p.setViewportSize({ width: 320, height: 240 });
 await p.evaluate(() => {
   const { S, monde: m } = window.cites, w = S.charger(S.sauver(m), m.carte), iles = (x) => JSON.stringify(JSON.parse(S.sauver(x)).iles), mois = m.mois; S.avancer(w); // (le journal, daté par le jeu, à part)
   hexa.on('frame', () => { if (window.etale || m.mois === mois) return; const milieu = iles(m) !== iles(w); document.body.click(); window.etale = { milieu, pareil: iles(m) === iles(w) }; });
-  document.querySelector('#barre [data-v="3"]').click();
+  document.querySelector('#barre [data-v="3"]').click(); for (let k = 0; k < 2000 && !window.etale; k++) hexa.emit('frame', 0.1); // (les images de la boucle, sans les dessiner)
 });
-await p.waitForFunction(() => window.etale, null, { timeout: 400000 }); bilan.etale = await p.evaluate(() => { document.querySelector('#barre [data-v="0"]').click(); return window.etale; });
+await p.waitForFunction(() => window.etale, null, { timeout: 120000 }); bilan.etale = await p.evaluate(() => { document.querySelector('#barre [data-v="0"]').click(); return window.etale; });
 if (!bilan.etale.milieu || !bilan.etale.pareil) errs.push('mois étalé : ' + JSON.stringify(bilan.etale));
 // une autre app passe devant : la partie est sauvegardée tout de suite ; stockage plein : les réglages changent quand même (et sans erreur)
 bilan.cachee = await p.evaluate(() => {

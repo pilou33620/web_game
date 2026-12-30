@@ -211,7 +211,7 @@ if (joue('quotidien')) {
     $('#aGraine').value = '42'; $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
     const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; j.techs.push('automatisation', 'energie_av'); const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), terre = vides.filter(c => !C[c].cote), plage = vides.filter(c => C[c].cote);
     const Q = (type, c, x) => { const q = { type, c, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; }, maj = () => { S.changer(m); S.calculer(m, j); }, bat = (q) => hexa.grid.cells[q.c].building;
-    const logis = [0, 1, 2, 3].map(k => Q('residentiel', terre[k])), usine = Q('industrie', terre[4]), pile = Q('energie', terre[5], { specs: ['batteries'] }), port = Q('port', plage[0]); for (let k = 6; k < 10; k++) Q('energie', terre[k]); j.pop = 9000; m.mois = 6; m._occ = null; j.evts.canicule = 2; maj();
+    const logis = [0, 1, 2, 3].map(k => Q('residentiel', terre[k])), usine = Q('industrie', terre[4]), pile = Q('energie', terre[5], { specs: ['batteries'] }), port = Q('port', plage[0]); for (let k = 6; k < 10; k++) Q('energie', terre[k], { specs: ['geothermie'] }); j.pop = 9000; m.mois = 6; m._occ = null; j.evts.canicule = 2; maj();
     // la chaleur : le quartier où l'on étouffe, le calque, les toits blancs
     ong('besoins'); o.canicule = !!$('#etouffe') && propre(T()); const chaud = S.etouffants(j)[0]; taper(chaud.c); o.chaleur = /on y étouffe/.test(F()) && propre(F()); o.doigt = doigt('#fiche [data-quotidien], #chaleur button'); const x = chaud._chaud; let av = j.tresor; $('#fiche [data-quotidien="blanchir"]').click(); o.blanc = chaud.blanc && j.tresor === av - 1500 && chaud._chaud < x && bat(chaud).blanc === true && /toits blancs/.test(F()); $('#chaleur [data-besoin-calque]').click(); o.calque = window.cites.calque === 'chaleur' && !$('#legendeVie').hidden; $('#sCalque').value = ''; $('#sCalque').onchange({ target: $('#sCalque') });
     // les robots : l'offre, la formation, les bras dans la cour, puis le retour en arrière
@@ -254,7 +254,7 @@ if (joue('prevoir')) {
     // la foudre : le paratonnerre se pose de l'onglet Secours, la ligne coupée se voit partout ; la pause automatique : une seule fois par décision, et jamais quand on la coupe
     m.catastrophes = 'normales'; j.tresor = 1e6; maj(); ong('ville'); ong('secours'); o.foudre = /À l’abri/.test($('#foudre').textContent) && propre($('#foudre').textContent) && doigt('#foudre button'); const av3 = j.tresor; clic('#foudre [data-prevoir="mat"]'); o.mat = j.quartiers.filter(q => q.paratonnerre).length === 1 && j.tresor === av3 - S.FOUDRE.cout && vu().paratonnerres.length === 1;
     centrale.foudroye = true; m.evenements.push({ type: 'foudre', ile: j.id, c: centrale.c, ligne: true }); maj(); taper(centrale.c); o.coupee = /La foudre a coupé/.test(F()) && propre(F()) && vu().foudroyes.length === 1 && centrale && S.effets(m, j) && /Ligne coupée/.test((ong('secours'), $('#foudre').textContent)); delete centrale.foudroye; m.catastrophes = 'aucune';
-    const arret = () => !$('#barre [data-v="1"]').classList.contains('on'), annoncee = () => m.alertes.some(a => a.type === 'tempete' && a.mois > m.mois && a.iles.includes(j.id)); window.cites.moisSuivant(); m.alertes.push({ type: 'tempete', mois: m.mois + 6, iles: [j.id] }); clic('#barre [data-v="1"]'); window.cites.moisSuivant(); o.pause = arret() && /Pause/.test(document.body.textContent); clic('#barre [data-v="1"]'); window.cites.moisSuivant(); o.uneFois = annoncee() && !arret(); clic('#barre [data-v="0"]'); return o;
+    const arret = () => !$('#barre [data-v="1"]').classList.contains('on'), annoncee = () => m.alertes.some(a => a.type === 'tempete' && a.mois > m.mois && a.iles.includes(j.id)); window.cites.moisSuivant(); m.alertes.push({ type: 'tempete', mois: m.mois + 6, iles: [j.id] }); clic('#barre [data-v="1"]'); window.cites.moisSuivant(); o.pause = arret() && /Pause/.test(document.body.textContent); clic('#barre [data-v="1"]'); $('#messages').textContent = ''; window.cites.moisSuivant(); o.uneFois = annoncee() && !/Pause[^▶]*tempête/i.test($('#messages').textContent); clic('#barre [data-v="0"]'); return o;
   });
   await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/prevoir.png` });
   // les bugs d'interface de la revue de décembre 2026
@@ -278,7 +278,7 @@ if (joue('hiver')) {
     $('#aGraine').value = '42'; $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
     const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b), terre = vides.filter(c => !C[c].cote);
     const Q = (type, c, x) => { const q = { type, c, niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; }, maj = () => { S.changer(m); S.calculer(m, j); }, clic = (s) => $(s).click();
-    const usine = Q('industrie', terre[0]), logis = [1, 2, 3, 4].map(k => Q('residentiel', terre[k])), boutiques = [5, 6, 7, 8, 9, 10, 11, 12].map(k => Q('commerce', terre[k])), ferme = Q('agricole', terre[13]), labo = Q('campus', terre[14]); for (let k = 15; k < 26; k++) Q('energie', terre[k], k < 17 ? { specs: ['thermique'] } : {}); const rue = terre.slice(26).find(c => C[c].v.some(n => terre.indexOf(n) > 25)); j.routes.push(rue, C[rue].v.find(n => terre.indexOf(n) > 25)); j.pop = 9000; m._occ = null; m.meteo = 'clair'; maj();
+    const usine = Q('industrie', terre[0]), logis = [1, 2, 3, 4].map(k => Q('residentiel', terre[k])), boutiques = [5, 6, 7, 8, 9, 10, 11, 12].map(k => Q('commerce', terre[k])), ferme = Q('agricole', terre[13]), labo = Q('campus', terre[14]); for (let k = 15; k < 26; k++) Q('energie', terre[k], { specs: [k < 17 ? 'thermique' : 'geothermie'] }); const rue = terre.slice(26).find(c => C[c].v.some(n => terre.indexOf(n) > 25)); j.routes.push(rue, C[rue].v.find(n => terre.indexOf(n) > 25)); j.pop = 9000; m._occ = null; m.meteo = 'clair'; maj();
     // rien ne se perd : l'usine chauffe ses voisins (les tuyaux sur la carte), la ferme donne du gaz
     window.cites.synchroniser?.(); taper(usine.c); o.offre = /Chauffer les voisins/.test(F()) && propre(F()) && doigt('#fiche [data-hiver]'); let av = j.tresor; clic('#fiche [data-hiver="boucle"]'); o.tuyaux = usine.boucle && j.tresor === av - S.BOUCLES.chaleur.cout && hexa.reseaux.group.children.length > 0 && /servis/.test(F()); taper(ferme.c); clic('#fiche [data-hiver="boucle"]'); o.gaz = ferme.boucle && /⚡/.test($('#boucle').textContent); taper(usine.c); clic('#fiche [data-hiver="fermer"]'); o.enleve = !usine.boucle; clic('#fiche [data-hiver="boucle"]');
     // le grand froid : les quartiers bloqués, l'ordre des chasse-neige, un quartier en premier, un engin de plus
@@ -433,7 +433,7 @@ if (joue('merveilles')) {
   await p.waitForTimeout(1500);
   const r = await p.evaluate(() => {
     const { S } = window.cites, M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), o = {}, q = () => S.merveilleDe(j()), etat = () => hexa.ville.quartier(hexa.grid.cells[q().c]);
-    j().tresor = 900000; const a = M().iles.find(i => i.nom === 'Lyon'); a.tresor = 900000; const X = M().carte.cases, w = M().carte.iles[a.id].cases.find(c => !S.peutConstruire(M(), a, 'millau', c)); for (const k of [0, 3]) S.poserRoute(M(), a, X[w].v[X[w].axes[0] + k]); S.construire(M(), a, 'millau', w); // (et ses deux routes)
+    M().catastrophes = 'aucune'; j().tresor = 900000; const a = M().iles.find(i => i.nom === 'Lyon'); a.tresor = 900000; const X = M().carte.cases, w = M().carte.iles[a.id].cases.find(c => !S.peutConstruire(M(), a, 'millau', c)); for (const k of [0, 3]) S.poserRoute(M(), a, X[w].v[X[w].axes[0] + k]); S.construire(M(), a, 'millau', w); // (et ses deux routes)
    
     window.cites.moisSuivant();
     const l = [...document.querySelectorAll('#palette .merveille')]; o.palette = l.map(b => b.dataset.type).join() === 'pontdugard,millau,iter' && l.every(b => b.querySelector('img')) && l[2].disabled && !l[0].disabled; o.course = /Lyon/.test(l[1].textContent);
@@ -441,7 +441,7 @@ if (joue('merveilles')) {
     const c = M().carte.iles[j().id].cases.find(c => !S.peutConstruire(M(), j(), 'pontdugard', c)); taper(c); o.pose = q()?.c === c && M().carte.cases[c].fleuve && etat()?.base === 'pontdugard' && etat().etat === 'chantier';
     // de quoi nourrir le chantier : une route jusqu'à la ville, des centrales et des usines
     const C = M().carte.cases, file = [c], de = new Map([[c, null]]); let but; while (file.length && but == null) { const k = file.shift(); for (const n of C[k].v) if (!de.has(n) && C[n].ile === j().id && (C[n].sol || C[n].fleuve)) { if (j()._t.serv.has(n)) { but = k; break; } if (!S.quartierEn(M(), n)) { de.set(n, k); file.push(n); } } } for (let k = but; k !== c && k != null; k = de.get(k)) S.poserRoute(M(), j(), k);
-    for (const t of ['energie', 'energie', 'energie', 'energie', 'energie', 'industrie', 'industrie', 'industrie', 'aqueduc']) { const n = libre(j(), x => j()._t.serv.has(x.i) || x.v.some(v => j()._t.serv.has(v))); if (n != null && !S.construire(M(), j(), t, n)) Object.assign(j().quartiers.at(-1), { etat: 'actif', mois: 0, niveau: 3 }); S.calculer(M(), j()); }
+    for (const t of ['energie', 'thermique', 'thermique', 'industrie', 'industrie', 'industrie', 'aqueduc']) { const n = libre(j(), x => j()._t.serv.has(x.i) || x.v.some(v => j()._t.serv.has(v))); if (n != null && !S.construire(M(), j(), t, n)) Object.assign(j().quartiers.at(-1), { etat: 'actif', mois: 0, niveau: 3 }); S.calculer(M(), j()); }
     j().pop = 6000; S.calculer(M(), j()); $('#palette [data-outil="inspecter"]').click(); taper(c); o.fiche = document.querySelectorAll('#fiche .etapes div').length === 4 && $('#fiche [data-f="poursuivre"]').disabled;
     q().mois = 1; window.cites.moisSuivant(); o.fini = q().mois === 0 && !$('#fiche [data-f="poursuivre"]').disabled; o.manque = q()._manque;
     $('#fiche [data-f="poursuivre"]').click(); o.etape2 = q().etape === 2 && etat().etat === 'niveau1'; o.bouton = $('#fiche [data-f="poursuivre"]').offsetHeight >= 42;
@@ -523,15 +523,15 @@ if (joue('militaire')) {
   ok(accueil, 'militaire : la case de l’accueil');
   for (const [k, v] of Object.entries(r)) ok(v, `militaire : ${k} (${JSON.stringify(r)})`);
   await p.context().close();
-  // le spectateur militaire (une page neuve) : 12 ans d'IA en difficile, puis la visite va voir les batailles ; colonne Puissance
+  // le spectateur militaire (une page neuve) : 6 ans d'IA en difficile, puis la visite va voir les batailles ; colonne Puissance
   const s = await ouvrir({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
   await s.evaluate(() => { document.querySelector('#aMilitaire').checked = true; document.querySelector('#aDifficulte').value = 'difficile'; document.querySelector('#aSpectateur').click(); });
   await s.waitForTimeout(1500);
   const sp = await s.evaluate(async () => {
-    const { S, demarrer } = window.cites, o0 = window.cites.monde.militaire === true && window.cites.monde.joueur === null && window.cites.monde.difficulte === 'difficile'; mo = S.creerMonde(window.cites.monde.carte, null, 42, { difficulte: 'difficile', militaire: true }), o = {};
-    for (let k = 0; k < 150; k++) S.avancer(mo);
+    const { S, demarrer } = window.cites, o0 = window.cites.monde.militaire === true && window.cites.monde.joueur === null && window.cites.monde.difficulte === 'difficile'; mo = S.creerMonde(window.cites.monde.carte, null, 42, { difficulte: 'difficile', militaire: true, stades: true, vie: true }), o = {}; // (les règles d'une vraie partie)
+    for (let k = 0; k < 75; k++) S.avancer(mo);
     mo.graine = 42; mo.fin = mo.mois + 120; demarrer(mo);
-    for (let k = 0; k < 40 && (!k || !mo.combats.length); k++) window.cites.moisSuivant(); // (un mois au moins : c'est lui qui prévient la visite)
+    for (let k = 0; k < 60 && (!k || !mo.combats.length); k++) window.cites.moisSuivant(); // (un mois au moins : c'est lui qui prévient la visite)
     o.lance = o0; o.combat = mo.combats.length; o.puissance = !!document.querySelector('#contenu th[title^="Puissance"]') && /Guerres et menaces/.test(document.querySelector('#contenu').textContent);
     o.ileCombat = mo.combats.length ? mo.carte.cases[mo.combats[0].cell].ile : -1;
     document.querySelector('#contenu').scrollTop = 0; return o;
@@ -564,6 +564,7 @@ if (joue('spectateur')) {
   ok(r.lignes === 13 && r.journal >= 3, 'spectateur : classement et journal de plusieurs îles ' + JSON.stringify(r));
   ok(r.cache && r.vitesses, 'spectateur : outils cachés, vitesses là ' + JSON.stringify(r));
   ok(r.sauvegarde === null, 'spectateur : pas de sauvegarde');
+  await s.evaluate(() => { for (let k = 0; k < 90; k++) hexa.emit('frame', 0.1); }); // (neuf secondes de visite : sans carte graphique, une image en prend quatre)
   await s.waitForFunction((i) => window.cites.ileVue !== i, r.ile, { timeout: 120000 }).catch(() => errs.push('spectateur : la visite ne change pas d’île'));
   await s.waitForTimeout(2500); await s.screenshot({ path: `${out}/ui-spectateur.png` });
   const v = await s.evaluate(async () => {
