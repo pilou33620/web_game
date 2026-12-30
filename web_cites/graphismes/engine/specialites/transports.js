@@ -134,7 +134,7 @@ decor('aeroportModerne', (m, ep, rng) => {
   m.roofs.push({ x: -0.08, y: Y0 + 0.082, z: -0.22, w: 0.14, d: 0.1, ry: 0, small: true });
   B.box(0.016, 0.016, 0.1, 0xd8d8de, { x: -0.04, y: Y0 + 0.03, z: -0.12 }); B.box(0.01, 0.03, 0.01, 0x8a8f99, { x: -0.04, y: Y0, z: -0.08 });
   poser(m, avionG({ q: 0x2f5fa8 }), -0.02, -0.005, 0.5, PI);
-  anime(m, taille(avionG({ q: 0xd8433a }), 0.55), [[-0.78, 0.3], [0.78, 0.3]], 0.12, {}, 0, Y0 + 0.006); // décollages et atterrissages
+  anime(m, taille(avionG({ q: 0xd8433a }), 0.55), [[-0.78, 0.3], [0.78, 0.3]], 0.12, {}, 0, Y0 + 0.006); m.parts.at(-1).piste = true; // décollages et atterrissages (il s’efface quand de vrais vols décollent : Avions.js)
   anime(m, taille(camion(0xf2c94c), MOB), [[0.15, 0.1], [0.15, -0.12], [0.07, -0.12]], 0.03, {}, 3);
   // la tour de contrôle derrière l'aérogare (elle masquerait tout devant la piste), le radar et la manche à air de l'autre côté
   const [tx, tz] = [-0.15, -0.37];

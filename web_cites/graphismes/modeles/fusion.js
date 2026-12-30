@@ -294,7 +294,8 @@ export function aligner(L){
 export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,deux=false}){
   const cfg=reglage(id.split('+')[0]),cote=CATALOG[type].rule==='coast'; FACES=cote?EAU:TERRE; if(deux)cfg.secteursE=[90,30,-30,-90,-150,150];
   const [id1,suite]=id.split('+'),id2=suite&&id1.split('_')[0]+'_'+suite; // (« industrie_electronique+robotique » : les pièces maîtresses des deux modèles, côte à côte)
-  const brut=cfg.mode==='moteur'?[]:duModele(creer(id1)),LE=memo(`${type}:${variant}:${details}:${!!cfg.souder}`,()=>{const D=duMoteur(type,variant,details),L=lire(D,!!cfg.souder,0.5);L.fumees=D.fumees;return cote?aligner(L):L;}); let r=null,A=new THREE.Matrix4(),tour=0;
+  const src=cfg.mode==='moteur'?null:creer(id1),avion=!cfg.vedette&&src?.getObjectByName('avion'); avion?.removeFromParent(); // (l'avion arrêté sur la piste reste à part : il s'efface quand de vrais vols décollent)
+  const brut=src?duModele(src):[],LE=memo(`${type}:${variant}:${details}:${!!cfg.souder}`,()=>{const D=duMoteur(type,variant,details),L=lire(D,!!cfg.souder,0.5);L.fumees=D.fumees;return cote?aligner(L):L;}); let r=null,A=new THREE.Matrix4(),tour=0;
   if(cfg.mode==='moteur')r={gardes:LE.bat,modele:[],moteur:[...LE.sol,...LE.plats,...LE.bat.flatMap(b=>b.ms)].map(m=>({...m,off:null}))};
   else if(cfg.vedette){
     const base=id.split('_')[0],bases=memo('base:'+base,()=>morceauxDe([1,2,3].map(n=>`${base}_n${n}`).filter(existe).flatMap(x=>duModele(creer(x)))).map(({x0,x1,z0,z1})=>({x0,x1,z0,z1})));
@@ -316,6 +317,8 @@ export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,d
   },I=new THREE.Matrix4();
   for(const p of r.moteur)poser(p,mats[p.cle],0,I,p.petit);
   for(const p of r.modele)poser(p,p.cle,r.dy+0.002,A);
+  const M=new THREE.Matrix4().makeTranslation(0,(r.dy||0)+0.002,0).multiply(A); if(avion){avion.applyMatrix4(M);G.add(avion);}
+  if(!cfg.vedette&&src?.userData.piste)G.userData.piste=src.userData.piste.map(p=>new THREE.Vector3(...p).applyMatrix4(M).toArray());
   G.userData.fumees=fumees; G.userData.place=!!CATALOG[type].liens; return G; // (place : une place centrale, dont une rue peut faire le tour)
 }
 

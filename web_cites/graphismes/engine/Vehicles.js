@@ -287,9 +287,9 @@ export class Vehicles {
     let v = c.urgence ? this.intervenir(c, dt) : c.speed / (1 + charge(c.c));
     if (c.fuite && c.c === c.ligne.at(-1)) c.parti = true;
     for (const [ligne, voie, N, cote] of c.ch.arrets || []) { // un passage à niveau fermé : elle s'arrête à la ligne, ou derrière celles qui attendent
-      const clos = N.clos || N.ferme > 0.3, F = N.files[cote];
+      if (N.rue && c.urgence) continue; const clos = N.clos || N.ferme > 0.3, F = N.files[cote]; // (les secours passent au rouge)
       if (c.file === N && !clos) { const i = F.indexOf(c); c.repart = (c.repart ?? i * 0.35) - dt; if (c.repart <= 0) { F.splice(i, 1); c.file = null; c.repart = null; } else v = 0; continue; } // (elles repartent l'une après l'autre)
-      if (!clos || c.d > voie) continue; if (c.d > ligne + 0.01 && !c.file) { v = Math.max(v, 0.7); continue; } // (déjà engagée : elle dégage, même dans un bouchon)
+      if (!clos || c.d > voie) continue; if (c.d > ligne + 0.01 && !c.file) { if (!N.rue) v = Math.max(v, 0.7); continue; } // (déjà engagée : elle dégage, même dans un bouchon)
       const reste = ligne - (c.file ? F.indexOf(c) : F.length) * 0.075 - c.d; if (reste < 0.02) { if (!c.file) { c.file = N; F.push(c); } v = 0; } else if (reste < 0.15) v *= 0.45;
     }
     if (c.ch.halte) v = this.aQuai(c, v, dt);

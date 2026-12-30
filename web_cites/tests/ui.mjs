@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'prevoir', 'soussol', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'prevoir', 'suite', 'soussol', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
@@ -98,6 +98,44 @@ if (joue('habitants')) {
     $('#mPastilles').click(); o.sansPastille = !$('#pastilles button'); $('#mPastilles').click(); j.quartiers.pop(); m._occ = null; S.calculer(m, j); const log = j.quartiers[2]; log.etat = 'friche'; taper(log.c); o.friche = /Pour rouvrir/.test($('#besoins').textContent); log.etat = 'actif'; S.calculer(m, j); taper(log.c); o.logement = /Pour passer au niveau 3/.test($('#besoins').textContent) && /Campus ou hôpital/.test($('#besoins').textContent) && /École/.test($('#besoins').textContent); return o;
   })); await p.screenshot({ path: `${out}/besoins.png` });
   for (const [k, v] of Object.entries(o)) ok(k === 'taille' ? v >= 42 : v, `habitants : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
+// ── Pourquoi un chiffre bouge, les rues bouchées et leurs feux, les logements isolés, les toits vivants, les lignes aériennes : leurs boutons, et ce qu'on en voit sur la carte
+if (joue('suite')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(() => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, W = () => $('#pourquoi').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), doigt = (s) => { const L = [...document.querySelectorAll(s)]; return L.length > 0 && L.every(b => b.getBoundingClientRect().height >= 42); }, clic = (s) => $(s).click();
+    $('#aCatastrophes').value = 'aucune'; $('#aGraine').value = '5'; $('#aEtapes').checked = false; clic('#choixIles button:nth-child(9)'); clic('#barre [data-v="0"]');
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = () => m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b);
+    // (une seule rue mène au centre : tout le monde s'y presse)
+    clic('#pBonheur'); o.tot = /Laissez passer deux mois/.test(W()); clic('#pBonheur'); o.referme = !$('#pourquoi').classList.contains('on');
+    let r = vides().find(c => C[c].v.includes(c0)); S.poserRoute(m, j, r); for (let k = 0; k < 4; k++) { const s = vides().find(c => C[c].v.includes(r) && !C[c].v.includes(c0) && C[c].v.filter(n => j.routes.includes(n)).length === 1); if (s == null || S.poserRoute(m, j, s)) break; r = s; }
+    const bords = vides().filter(c => C[c].v.some(n => j.routes.includes(n)) && !C[c].v.includes(c0)), TY = ['aerodrome', 'residentiel', 'residentiel', 'residentiel', 'residentiel', 'residentiel', 'residentiel', 'residentiel']; TY.forEach((type, k) => bords[k] != null && j.quartiers.push({ type, c: bords[k], niveau: type === 'aerodrome' ? 1 : 3, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }) }));
+    j.quartiers[0].niveau = 3; S.changer(m); S.calculer(m, j); j.pop = j._t.logement; S.calculer(m, j); window.cites.rafraichir(); const Q = (t) => j.quartiers.find(q => q.type === t);
+    // les rues bouchées, le calque, les feux
+    ong('transports'); const L = S.ruesBouchees(j), f = L.find(x => x.carrefour); o.bouchees = L.length > 0 && !!f && /min d’attente/.test(T()) && propre(T()) && doigt('#contenu [data-tr-voir]'); clic('#contenu [data-tr-calque]'); o.calque = window.cites.calque === 'trafic' && /Bouché/.test($('#legendeVie').textContent);
+    if (f) { taper(f.c); const av = j.tresor; o.fiche = /Bouchée/.test(F()) && propre(F()) && doigt('#fiche [data-tr-feux]'); clic('#fiche [data-tr-feux]'); o.feux = S.feux(j).includes(f.c) && j.tresor === av - S.FEUX.cout && S.attenteRue(j._t.rues.flux.get(f.c)) < S.attenteRue(f) * 0.86 && hexa.carrefours.cases.includes(f.c); clic('#fiche [data-tr-sansfeux]'); o.sansFeux = !S.feux(j).length && !hexa.carrefours.cases.includes(f.c); clic('#fiche [data-tr-feux]'); }
+    const s = $('#sCalque'); s.value = ''; s.dispatchEvent(new Event('change'));
+    // les logements isolés, les toits
+    const l = Q('residentiel'); taper(l.c); const a1 = j.tresor, dus = S.coutIsoler(l) + S.coutToit(l, 'potager'); o.offre = doigt('#fiche [data-toit]') && propre(F()); clic('#fiche [data-toit="isoler"]'); clic('#fiche [data-toit="potager"]'); o.toits = l.isole && l.toit === 'potager' && j.tresor === a1 - dus && /Logements isolés/.test(F()) && hexa.toits.L.some(x => x.c.i === l.c && x.genre === 'potager'); clic('#fiche [data-toit="terrasse"]'); o.terrasse = l.toit === 'terrasse'; window.logis = l.c;
+    // les vols : deux au plus au premier niveau, un avion chacun, l'argent au budget
+    taper(Q('aerodrome').c); o.vols = doigt('#fiche [data-vol-ouvrir]') && propre(F()); const a2 = j.tresor; clic('#fiche [data-vol-ouvrir][data-genre="affaires"]'); o.ouvert = j.vols.length === 1 && j.tresor === a2 - S.VOLS.affaires.cout && hexa.avions.liste.length === 1; clic('#fiche [data-vol-ouvrir][data-genre="vacances"]'); o.saison = j.vols.length === 2 && /au sol : hors saison/.test(F()) && hexa.avions.liste.length === 1 && !$('#fiche [data-vol-ouvrir]') && /améliorez l’aéroport/.test(F()); ong('commerce'); o.commerce = /Lignes aériennes \(2 sur 2\)/.test(T()); clic('#contenu [data-vol-fermer]'); o.ferme = j.vols.length === 1;
+    clic('#fiche [data-vol-fermer]'); taper(Q('aerodrome').c); clic('#fiche [data-vol-ouvrir][data-genre="affaires"]');
+    for (let k = 0; k < 3; k++) window.cites.moisSuivant(); ong('budget'); o.budget = /Lignes aériennes/.test(T());
+    // pourquoi : chaque chiffre a sa réponse, sans trou ; Échap ou un toucher ailleurs la ferme
+    o.pourquoi = ['pBonheur', 'pTresor', 'pPop', 'pElec', 'pEau', 'pDechets', 'pTrafic', 'pTour'].every(k => { clic('#' + k); const ok = $('#pourquoi').classList.contains('on') && / en \d mois/.test(W()) && propre(W()); return ok; }); clic('#pBonheur'); o.causes = $('#pourquoi').querySelectorAll('li').length > 1 && doigt('#pourquoi button'); return o;
+  });
+  await p.waitForTimeout(600); await p.screenshot({ path: `${out}/pourquoi.png` });
+  o.echap = await p.evaluate(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return !document.querySelector('#pourquoi').classList.contains('on'); });
+  // à chaque niveau de l'aéroport, l'avion roule sur la piste dessinée, et rien n'y reste garé
+  o.piste = await p.waitForFunction(() => { const m = window.cites.monde, q = m.iles[m.joueur].quartiers.find(q => q.type === 'aerodrome'), c = hexa.grid.cells[q.c], x = hexa.avions.liste[0], L = q.niveau > 1 ? hexa.modeles.piste(c) : hexa.avions.piste(c), n = window.pisteOK ||= {}; if (!L || !x) return false; if (window.pisteDe !== q.niveau) { window.pisteDe = q.niveau; window.pisteT = hexa.time; } if (hexa.time < window.pisteT + 1 || c.building?.variant !== q.niveau - 1) return false;
+    const [A, B] = L, au = (d) => { const v = hexa.avions.ou(x, d, x.g.position.clone()), u = B.clone().sub(A), t = Math.max(0, Math.min(1, v.clone().sub(A).dot(u) / u.lengthSq())); return v.distanceTo(A.clone().addScaledVector(u, t)); }; let gares = 0; hexa.scene.traverse(o => { if (o.name === 'avion' && o.userData.c === c.i && o.visible) gares++; });
+    n[q.niveau] = au(0) < 0.06 && hexa.vols.has(c.i) && x.sols.every(d => [A, B].some(P => hexa.avions.ou(x, d, x.g.position.clone()).distanceTo(P) < 0.4) || au(d) > 1) && !gares; if (q.niveau === 3) return n; q.niveau++; window.cites.rafraichir(); return false; }, null, { timeout: 60000 }).then(h => h.jsonValue(), () => false); o.piste = [1, 2, 3].every(n => o.piste?.[n]) || !console.log('piste', JSON.stringify(o.piste), await p.evaluate(() => JSON.stringify([window.pisteOK, window.pisteDe, hexa.avions.liste.length]))) && false;
+  // sur un vrai immeuble, les bacs et les parasols sont tous sur un toit ; annuler rend les toits au ciel
+  o.poses = await p.waitForFunction(() => { const x = hexa.toits.L.find(x => x.c.i === window.logis); return x?.poses.length && x.poses.every(q => q[2] > x.c.h + 0.08 && Math.hypot(q[1] - x.c.x, q[3] - x.c.z) < 1); }, null, { timeout: 60000 }).then(() => true, () => false);
+  await p.evaluate(() => { const c = hexa.grid.cells[window.logis]; hexa.rig.focus(c.x, c.z, 5); }); await p.waitForTimeout(800); await p.screenshot({ path: `${out}/toits.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `suite : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

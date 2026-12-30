@@ -310,8 +310,12 @@ export function trajet(roads, c, a, b) {
     let a = i, z = i; while (a > 0 && (pres(P[a]) || s[i] - s[a] < N.d)) a--; while (z < P.length - 1 && pres(P[z])) z++; // (un chemin en biais s'arrête plus tôt : jamais contre la voie)
     if (av && s[a] < av[1] + 0.03) av[1] = s[z]; else R.arrets.push([Math.max(0.005, s[a]), s[z], N, N.r[0] * X.r[0] + N.r[1] * X.r[1] > 0 ? 0 : 1]);
   }
+  const X = roads.carrefours?.get(c), N = X && a && X.E.get(ka); // (des feux : la ligne d'arrêt de ce côté ; Carrefours.js)
+  if (N) { const i = devant(X, P); if (i > 1) R.arrets.push([Math.max(0.005, s[i] - 0.03), s[i] + 0.02, N, 0]); }
   S.cache.set(cle, R); return R;
 }
+/** Le rang du premier point du chemin P dans le carrefour X (X.J : là où ses rues se rejoignent ; -1 : aucun). */
+export const devant = (X, P) => P.findIndex(p => X.J.some(j => Math.hypot(p[0] - j[0], p[1] - j[1]) < X.r));
 const haut0 = (S) => (S.c.river && !S.c.rail ? S.c.h + PONT : S.c.h);
 export const YAUTO = Y1 + 0.002;
 

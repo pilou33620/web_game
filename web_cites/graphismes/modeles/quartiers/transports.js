@@ -110,7 +110,8 @@ export function createTransports(kit) {
     }
     const b = makeBuilder();
     buildFn(b);
-    g.add(b.build(id));
+    g.add(b.build(id)); if (b.piste) g.userData.piste = b.piste;
+    if (b.enPiste) { const { x, y, z, f } = b.enPiste, a = makeBuilder(); f(a); const o = new THREE.Group(); o.name = 'avion'; o.position.set(x, y, z); o.add(a.build(id + '_avion')); g.add(o); } // (à part : il laisse la piste quand de vrais vols décollent)
     return g;
   }
 
@@ -723,6 +724,8 @@ export function createTransports(kit) {
     }
   }
 
+  /** L'avion de ligne arrêté sur la piste. */
+  const enPiste = (b, x, y, z, ...reste) => { b.enPiste = { x, y, z, f: (a) => airliner(a, 0, 0, 0, ...reste) }; };
   /** Piste marquée avec feux de bord optionnels. */
   function runwayStrip(b, len, w, z, o = {}) {
     const y = o.y ?? 0.022;
@@ -730,6 +733,7 @@ export function createTransports(kit) {
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const off = (lx, ly, lz) => ({ x: (o.x ?? 0) + lx * cs + lz * sn, y: y + ly, z: z - lx * sn + lz * cs, ry });
 
+    b.piste ??= [-1, 1].map(s => { const p = off(s * len * 0.42, 0.012, 0); return [p.x, p.y, p.z]; }); // (ses deux bouts : les avions s'y posent)
     b.box(len, 0.012, w, PAL.asphalt, off(0, 0, 0), 'soil');
     const nDash = Math.max(4, Math.floor(len / 0.19));
     for (let i = 0; i < nDash; i++) {
@@ -1331,7 +1335,7 @@ export function createTransports(kit) {
       kiosk(b, -0.44, ly, -0.12, PAL.indOrange, 0, 0.8);
 
       // Avions ancrés
-      airliner(b, -0.08, ryTop, 0.30, Math.PI * 0.5, 0.86, PAL.roofBlue);
+      enPiste(b, -0.08, ryTop, 0.30, Math.PI * 0.5, 0.86, PAL.roofBlue);
       smallPlane(b, -0.34, ly + 0.011, -0.02, 0.12, 0.7, PAL.indOrange);
       windsock(b, 0.50, ly, -0.06, 0.92);
       b.palm(-0.56, -0.16, 0.78, { y: ly });
@@ -1366,7 +1370,7 @@ export function createTransports(kit) {
       bus(b, -0.40, ly + 0.011, -0.02, PAL.roofBlue, 0, 0.72);
       parkingLot(b, -0.12, ly + 0.001, -0.56, 0.44, 0.14, rng, { slots: 4, cars: 4, carScale: 0.68 });
 
-      airliner(b, -0.02, ryTop, 0.34, Math.PI * 0.5, 0.98, PAL.indRed);
+      enPiste(b, -0.02, ryTop, 0.34, Math.PI * 0.5, 0.98, PAL.indRed);
       b.palm(-0.60, -0.10, 0.74, { y: ly });
       b.palm(0.58, -0.06, 0.72, { y: ly });
       lamp(b, -0.48, -0.18, ly, 0.2, 'neonCyan', PAL.neonCyan);
@@ -1395,7 +1399,7 @@ export function createTransports(kit) {
       fuelTank(b, -0.56, ly, -0.32, 0.052, 0.115, PAL.wallWhite, PAL.indOrange);
       baggageCart(b, -0.02, ly + 0.011, 0.06, 0, 0.86);
 
-      airliner(b, 0.02, ryTop, 0.32, Math.PI * 0.5, 0.94, PAL.indOrange, true);
+      enPiste(b, 0.02, ryTop, 0.32, Math.PI * 0.5, 0.94, PAL.indOrange, true);
       windsock(b, 0.52, ly, -0.08, 0.88);
       lamp(b, 0.54, 0.02, ly, 0.22, 'neonOrange', PAL.neonOrange);
       lamp(b, -0.54, 0.02, ly, 0.22, 'neonOrange', PAL.neonOrange);
@@ -1464,7 +1468,7 @@ export function createTransports(kit) {
       car(b, 0.22, ly + 0.011, -0.54, rng.pick(CAR_COLS), Math.PI, 0.68);
 
       // Jets ancrés
-      airliner(b, 0.04, ryTop, 0.32, Math.PI * 0.5, 0.90, PAL.roofBlue);
+      enPiste(b, 0.04, ryTop, 0.32, Math.PI * 0.5, 0.90, PAL.roofBlue);
       lamp(b, -0.44, -0.04, ly, 0.18, 'neonGold', PAL.neonGold);
       lamp(b, 0.44, -0.04, ly, 0.18, 'neonGold', PAL.neonGold);
     }, opts);

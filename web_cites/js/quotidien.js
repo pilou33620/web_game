@@ -32,8 +32,15 @@ function volcan(q) {
   if (q.specs.includes('geothermie')) return `<div class="carte" id="volcan">🌋 <b>Au pied du volcan</b><br><small>Électricité propre et presque gratuite, mais la prochaine éruption peut détruire cette centrale. Gardez une autre source de courant.</small></div>`;
   return q.type === 'agricole' && q._cendres ? `<div class="carte bon" id="volcan">🌋 <b>Terre de cendres</b> : récoltes +${pct(S.VOLCAN.recolte)} jusqu’en ${dateTxt(j.cendres)}</div>` : '';
 }
+/** Isoler les logements, et choisir ce qui vit sur les toits. */
+function toits(q) {
+  if (!['habitat', 'commerce', 'savoir'].includes(TYPES[q.type].genre) || q.type === 'centre' || TYPES[q.type].merveille) return ''; const I = S.ISOLER, r = S.refusIsoler(j, q), n = Math.min(3, q.niveau); let h = '';
+  const EFFETS = { potager: [`${dit(S.TOITS.potager.alimentation * n)} 🥖 par mois, un quartier plus frais l’été, des voisins contents`, 'un peu d’entretien'], terrasse: [`attrait ${dit(S.TOITS.terrasse.attrait * n)} de plus pour les visiteurs, des loisirs`, 'du bruit le soir'] };
+  if (TYPES[q.type].genre === 'habitat') h += q.isole ? `<div class="carte" id="isole">🧱 <b>Logements isolés</b><br><small>Un tiers de courant en moins l’hiver, loyers un peu plus hauts.</small></div>` : `<div id="isole">${choix(`${I.icone} Isoler les logements`, 'un tiers de courant en moins l’hiver', `les loyers montent un peu (+${I.loyer})`, `<button data-toit="isoler" ${r ? 'disabled' : ''}>${fmt(S.coutIsoler(q))} €</button>`, r)}</div>`;
+  return `${h}<h3>🏢 À quoi servent les toits ?</h3><div id="toits">${Object.entries(S.TOITS).map(([id, T]) => { if (q.toit === id) return `<div class="carte ligne"><span>${T.icone} <b>${T.nom}</b><br><small><span class="bon">+ ${EFFETS[id][0]}</span> · ${T.entretien * n} €/mois</small></span><button data-toit="vider">Retirer</button></div>`; const x = S.refusToit(j, q, id); return choix(`${T.icone} ${T.nom}`, EFFETS[id][0], `${EFFETS[id][1]} (${T.entretien * n} €/mois)${q.toit ? ', à la place de ce qui y est' : ''}`, `<button data-toit="${id}" ${x ? 'disabled' : ''}>${fmt(S.coutToit(q, id))} €</button>`, x); }).join('')}</div>`;
+}
 /** La fiche d'un de ses quartiers : ce qui l'envahit, ce qu'il subit, ce qu'on peut y faire. */
-export const ficheQuotidien = (q) => (m.vie && q.etat !== 'ruine' ? rats(q) + chaleur(q) + volcan(q) + robots(q) + mine(q) : '');
+export const ficheQuotidien = (q) => (m.vie && q.etat !== 'ruine' ? rats(q) + chaleur(q) + volcan(q) + robots(q) + mine(q) + toits(q) : '');
 /** Une spécialité que l'île ne pourra jamais avoir (la géothermie, sans volcan) : on ne la propose pas. */
 export const impossible = (s) => !!s.volcan && (!m.vie || S.duCratere(m, j, j.quartiers[0].c) === Infinity);
 
@@ -47,6 +54,11 @@ export function quotidien() {
   if (A?.cap) h += `<h3>🔋 Batteries</h3><div class="carte" id="batteries"><div class="ligne"><span><b>${fmt(A.stock)} ⚡</b> sur ${fmt(A.cap)}</span><small>${A.entree > 0.5 ? `<span class="bon">se remplissent (+${fmt(A.entree)})</span>` : A.sortie > 0.5 ? `<span class="moyen">évitent une coupure (−${fmt(A.sortie)})</span>` : A.stock ? 'pleines, prêtes' : 'vides : il faut du courant en trop'}</small></div><progress max="${A.cap}" value="${A.stock}" aria-label="Charge des batteries"></progress></div>`;
   return h;
 }
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('[data-toit]')?.dataset.toit; if (!a || !enC(sel)) return;
+  if (a === 'isoler') agir(depense(() => S.isoler(m, j, sel), 'Logements isolés'), 'Les logements sont isolés : moins de chauffage dès cet hiver');
+  else if (a === 'vider') agir(() => S.amenagerToit(m, j, sel), 'Les toits sont rendus au ciel'); else agir(depense(() => S.amenagerToit(m, j, sel, a), S.TOITS[a].nom), a === 'potager' ? 'Les premiers légumes poussent sur les toits' : 'Les parasols s’ouvrent sur les toits');
+});
 document.addEventListener('click', (ev) => {
   const a = ev.target.closest('[data-quotidien]')?.dataset.quotidien, q = a && enC(sel); if (!q) return;
   if (a === 'blanchir') agir(depense(() => S.blanchir(m, j, sel), 'Toits blancs'), 'Les toits sont blancs : on respire mieux');

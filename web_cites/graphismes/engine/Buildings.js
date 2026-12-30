@@ -454,7 +454,7 @@ export class Buildings {
         if (m.parts.length && (tout || !cam || (!loin && (d2 < R2 || ((n + i) & (d2 < 9 * R2 ? 1 : 3)) === 0) && _fr.intersectsSphere(_sph.set(_v3.set(c.x, c.h, c.z), 2))))) {
           this.baseMatrix(it, _base, 1, m.mod); base = true;
           for (let j = 0; j < m.parts.length; j++) { // (des boucles indicées : un for…of par case et par pièce allouait son itérateur)
-            const p = m.parts[j], d = p.def, ferme = (d.parapluie != null && (d.parapluie + it.phase * 0.16) % 1 >= pluie) || (d.foule != null && (d.foule + it.phase * 0.13) % 1 >= this.affluence); // parapluie fermé, passant rentré (le seuil varie d'une case à l'autre)
+            const p = m.parts[j], d = p.def, ferme = (d.parapluie != null && (d.parapluie + it.phase * 0.16) % 1 >= pluie) || (d.foule != null && (d.foule + it.phase * 0.13) % 1 >= this.affluence) || (d.piste && !!this.e.vols?.has(c.i)); // parapluie fermé, passant rentré (le seuil varie d'une case à l'autre)
             if (tout || ferme !== !!p.ferme[i]) { p.inst.setVisibleAt(i, !ferme); p.ferme[i] = ferme; } // (caché plutôt qu'écrasé à chaque image : ni écriture, ni tri)
             if (ferme) continue;
             _m4.copy(_base);

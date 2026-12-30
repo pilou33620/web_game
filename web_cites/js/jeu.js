@@ -36,7 +36,9 @@ import { ouvertureSeule, ouvrirAnnee, pastilleSecheresse } from './annee.js';
 import { pastilleVote } from './conseil.js';
 import { majPastilles, suivrePastilles, urgence } from './besoins.js';
 import { oublierForces } from './militaire.js';
-import { camionsVus, cyclable, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
+import { avionsVus } from './vols.js';
+import { majPourquoi, fermerPourquoi } from './pourquoi.js';
+import { camionsVus, peindreTrafic, vuesRues, cyclable, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { typeVu } from './littoral.js';
 import { effetTxt, fermerAvant, majAvant, motifPause, proposer } from './aides.js'; // (l'effet avant de bâtir, la pause automatique)
 import { montrerPrevoyance, pastillePrevoir } from './prevoir.js';
@@ -142,6 +144,7 @@ function synchroniser() {
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
   const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
   Ve.camions = camionsVus(); { const P = m.iles.flatMap(i => i.quartiers.filter(q => q.relais && q.etat === 'actif').map(q => q.c)), k = P.join(); if (k !== relaisPoses) { relaisPoses = k; e.relais.set(P); } } // transports
+  vuesRues(); e.avions.set(m.vie ? avionsVus() : []); e.toits.set(m.iles.flatMap(i => i.quartiers.filter(q => q.toit && q.etat === 'actif').map(q => [q.c, q.toit]))); // (les feux, les vols, les toits vivants)
   { const N = m.iles.flatMap(i => { const ouvert = S.nuitEn(i); return i.quartiers.filter(ouvert).map(q => q.c); }), A = m.vie ? S.animauxVus(m) : [], k = JSON.stringify([N, A, N.map(c => e.nocturne.tour(grid.cells[c]))]); if (k !== vivantPose) { vivantPose = k; e.nocturne.set(N); e.especes.set(A); } e.ambiances.set(m.iles.flatMap(i => i.quartiers.filter(q => q.etat === 'actif' && (q.rats || q.robots || q.caractere)).map(q => ({ c: q.c, id: q.rats ? 'rats' : q.robots ? 'robots' : q.caractere })))); } // (enseignes de nuit, animaux revenus, robots et rats)
   { const Q = m.iles.flatMap(i => i.quartiers), cases = (f) => Q.filter(f).map(q => q.c); Vi.eteindre(cases(q => q.eteint)); Vi.blanchir(cases(q => q.blanc)); Vi.assecher(m.iles.flatMap(i => (i.restrictions || []).flatMap(id => (id === 'jardins' ? [] : i.quartiers.filter(S.RESTRICTIONS[id].qui).map(q => q.c))))); // (coupures de courant, mer qui monte, été à la plage)
     e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c), peche: m.iles.filter(i => !i.tempete && !i.abri?.includes('bateaux')).flatMap(i => i.quartiers.filter(q => q.bateaux && q.etat === 'actif' && !q.inonde).map(q => [q.c, Math.min(q.bateaux, S.placesPeche(q)), Math.round(S.poisson(i) * 10) / 10])), mines: m.iles.flatMap(i => S.plateforme(i)?.c ?? []) }); }
@@ -564,7 +567,7 @@ $('#pAlertes').onclick = (ev) => { if (ev.target.closest('#pEpidemie')) { montre
 
 // ── La carte du voisinage (et de l'environnement) ────────────
 const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', defenses: '🛡️ Défenses (portée)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
-CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; CALQUES.usure = '🏚️ État des bâtiments'; CALQUES.chaleur = '🌡️ Chaleur'; CALQUES.soussol = '⛏️ Sous-sol'; const VIE = ['delits', 'loyers', 'usure', 'chaleur', 'soussol'];
+CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; CALQUES.usure = '🏚️ État des bâtiments'; CALQUES.chaleur = '🌡️ Chaleur'; CALQUES.soussol = '⛏️ Sous-sol'; CALQUES.trafic = '🚦 Circulation'; const VIE = ['delits', 'loyers', 'usure', 'chaleur', 'soussol', 'trafic'];
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -579,6 +582,7 @@ function dessinerCalque() {
     else if (modeCalque === 'opinion') { const q = S.quartierEn(m, c)?.q, o = j._t.actifs.includes(q) ? q._opinion : null, x = o == null ? 0 : Math.max(-1, Math.min(1, (o - 50) / 30)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); } // (rouge : mécontent, vert : content ; politique)
     else if (modeCalque === 'defenses') { const p = S.porteeDefense(j), x = Math.min(1, (j.armee?.defenses || []).filter(d => S.dist(carte.cases[d.c], carte.cases[c]) <= p).length / 3); col.setRGB(1 - x, 1 - x * 0.4, 1); } // (militaire : couvert par 1, 2, 3 défenses)
     else if (modeCalque === 'soussol') peindreSousSol(c, col);
+    else if (modeCalque === 'trafic') peindreTrafic(c, col); // transports
     else if (VIE.includes(modeCalque)) peindreVie(modeCalque, S.quartierEn(m, c)?.q, col);
     else if (modeCalque === 'risques') peindreRisque(c, col); // (danger et portée des secours : secours.js)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
@@ -587,7 +591,7 @@ function dessinerCalque() {
       const x = env ? Math.min(1, modeCalque === 'eau' ? env.eau / 6 : env.sol) : Math.min(1, (S.voisinageEn(m, j, c)[modeCalque] || 0) / 4);
       col.setRGB(...(mal ? [1, 1 - x * 0.8, 1 - x] : [1 - x, 1, 1 - x * 0.6]));
     }
-    calque.setColorAt(k, carte.cases[c].sol || modeCalque === 'eau' ? col : col.setRGB(0.4, 0.4, 0.45));
+    calque.setColorAt(k, carte.cases[c].sol || modeCalque === 'eau' || modeCalque === 'trafic' ? col : col.setRGB(0.4, 0.4, 0.45));
   });
   calque.renderOrder = 15; e.scene.add(calque);
 }
@@ -629,7 +633,7 @@ for (const el of [$('#conseilStyle'), $('#mStyle')]) {
 const tuto = new Tuto({ get m() { return m; }, get j() { return j; }, get outil() { return outil; }, get onglet() { return onglet; }, get vitesse() { return vitesse; }, rig: e.rig,
   pause: () => { vitesse = 0; majVitesse(); }, montrerPalette: () => basculer('sans-palette', false), montrerCote: () => basculer('sans-cote', false),
   fin: () => { retenir(CLE_TUTO, 'fait'); compris = ''; majConseil(); } });
-function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); if (!j) return; majPalette(); majFiche(); majConseil(); majAvant(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
+function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); if (!j) return; majPalette(); majFiche(); majConseil(); majAvant(); majPourquoi(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
 function disposer() {
@@ -662,7 +666,7 @@ addEventListener('keydown', (ev) => {
   if (!j) { if (/^(arrow|[zqsdwae+=-]$)/.test(k)) libre(); if (ev.key !== ' ' && !n) return; } // (spectateur : la caméra et les vitesses seulement)
   if (ev.key === ' ') { ev.preventDefault(); vitesse = vitesse ? 0 : 1; majVitesse(); }
   else if (n) { vitesse = Number(n); majVitesse(); }
-  else if (ev.key === 'Escape') { choisirOutil('inspecter'); fermerFiche(); }
+  else if (ev.key === 'Escape') { choisirOutil('inspecter'); fermerFiche(); fermerPourquoi(); }
   else if (k === 'v') basculerCalque();
   else if (k === 'r') choisirOutil('route');
   else if (k === 'i') choisirOutil('inspecter');

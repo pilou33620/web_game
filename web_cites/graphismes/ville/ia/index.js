@@ -12,8 +12,10 @@ import { INVIVABLE, raccordIA } from './urbaniste.js';
 import { commerceIA } from './negociant.js';
 import { relations } from './diplomate.js';
 import { transportsIA } from '../transports.js'; // transports
+import { volsIA } from '../vols.js';
 import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeRCI, demolir, endiguer, fermerNuit, genesNuit, laisserMer, ouvrirNuit, placesPeche, poisson, poserRoute, preparerMission, reglerPeche, restreindre, surelever, transformer, veille, vieilleUsine,
   MINES, blanchir, coutBlanc, coutRats, coutRobots, deratiser, etouffants, foule, ouvrirMine, refusRobots, robotiser,
+  amenagerToit, coutIsoler, isoler, refusIsoler, refusToit,
   FOUDRE, meilleurParatonnerre, poserParatonnerre,
   BOUCLES, FROID, acheterEngin, boucleDe, freiner, ouvrirBoucle, refusBoucle, servisBoucle,
   INONDABLE, PREPARER, alerteTempete, inonder, preparatifs, preparerTempete, refusInondable, repondreDepart, sauvesCrue, REPONSES_DEPART,
@@ -32,7 +34,7 @@ export function* mois(m) { // (yield : une pause possible, simulation.js, moisPa
     if (!specialisations(m, ile)) continue;
     yield; yield* batisseur(m, ile); yield;
     transportsIA(m, ile); // transports (un réglage par trimestre au plus)
-    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); quotidienIA(m, ile); recupererIA(m, ile); minesIA(m, ile); prevoirIA(m, ile); }
+    if (m.vie) { nuitIA(m, ile); merIA(m, ile); usinesIA(m, ile); pecheIA(m, ile); eauIA(m, ile); espaceIA(m, ile); quotidienIA(m, ile); recupererIA(m, ile); minesIA(m, ile); prevoirIA(m, ile); volsIA(m, ile); }
   }
   yield; commerceIA(m); yield;
   relations(m); yield;
@@ -103,6 +105,8 @@ function quotidienIA(m, ile) {
   if ([3, 4].includes(m.mois % 12)) { const q = etouffants(ile).find(q => !q.blanc); if (q && q._chaud > 6 && libre > 3 * coutBlanc(q) && !blanchir(m, ile, q.c)) dire('Avant l’été, des toits blancs contre la chaleur'); }
   if (an(2) && foule(ile) > 0.3 && !ile.mandat.bloque) { const id = ['taxe_sejour', 'locations_limitees'].find(id => !ile.lois.includes(id)); if (id && !voter(ile, id)) dire(`Trop de touristes : loi « ${LOIS[id].nom} »`); }
   if (an(7) && ile._t.chomage < 0.08 && G.science + G.economie > 0.9) { const q = ile.quartiers.find(q => q.niveau >= 2 && !refusRobots(ile, q, true)); if (q && libre > 2 * coutRobots(q, true) && !robotiser(m, ile, q.c, true)) dire('Des robots dans une usine, et des formations pour ses ouvriers'); }
+  if (m.mois % 12 === 8 + ile.id % 3) { const q = ile.quartiers.filter(q => !refusIsoler(ile, q)).sort((a, b) => b.niveau - a.niveau || a.c - b.c)[0]; if (q && libre > 3 * coutIsoler(q) && (G.economie > 0.4 || ile.ratio.elec < 1.1) && !isoler(m, ile, q.c)) dire('Des logements isolés avant l’hiver'); }
+  if (an(5) && libre > 8000) { const id = ile.bilan.alimentation.solde < 0 || G.economie > 0.7 ? 'potager' : 'terrasse', q = ile.quartiers.filter(q => !q.toit && q.niveau >= 2 && !refusToit(ile, q, id)).sort((a, b) => (id === 'potager' ? b._chaud - a._chaud : b.niveau - a.niveau) || a.c - b.c)[0]; if (q && !amenagerToit(m, ile, q.c, id)) dire(id === 'potager' ? 'Des potagers sur les toits' : 'Des terrasses sur les toits'); }
   if (an(9) && G.prudence < 0.5 && libre > 2 * MINES.cout) { const q = ile.quartiers.find(q => q.type === 'port'); if (q && !ouvrirMine(m, ile, q.c)) dire('Une mine sous la mer, au large du port'); }
 }
 /** La tempête annoncée (trois préparatifs, dans l'ordre qui convient à ce dirigeant ; un imprudent n'en fait que deux), un champ inondable par an, et l'usine qui veut partir. */

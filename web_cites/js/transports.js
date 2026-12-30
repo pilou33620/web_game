@@ -4,7 +4,7 @@ import { TYPES } from '../graphismes/ville/donnees.js';
 import { voirie } from './soussol.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, signe } from './commun.js';
-import { agir, basculer, carte, choisirOutil, depense, e, grid, j, m, outil } from './jeu.js';
+import { agir, basculer, basculerCalque, carte, choisirOutil, depense, e, grid, j, m, outil, voirCase } from './jeu.js';
 import { majCote, onglet } from './panneau.js';
 
 // ── Ce que voit le moteur ────────────────────────────────────
@@ -55,10 +55,28 @@ function ligne(l) {
     <span class="tr-jauge ${l.plein ? 'mal' : p < 15 ? 'vide' : ''}" title="${fmt(l.voyageurs)} voyageurs pour ${fmt(l.places)} places"><i style="width:${p}%"></i></span><span class="tr-nb"><b class="${l.solde < 0 ? 'mal' : 'bon'}">${signe(l.solde)} €</b><small>${l.plein ? 'pleine' : p + ' %'}</small></span></button>
     ${ici ? choix('tr-freq', Object.entries(S.FREQUENCES).map(([k, x]) => [k, x.nom]), l.freq, 'Fréquence de la ligne') + `<small>${fmt(l.voyageurs)} voyageurs par mois pour ${fmt(l.places)} places · recettes ${fmt(l.recettes)} €, frais ${fmt(l.frais)} €${F.places !== 1 ? ` · places ×${String(F.places).replace('.', ',')}, frais ×${String(F.frais).replace('.', ',')}` : ''}</small>` : ''}</div>`;
 }
+const minutes = (x) => `${x.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} min`, etatRue = (x) => (x > 1 ? ['mal', 'bouchée'] : x > 0.7 ? ['moyen', 'chargée'] : ['bon', 'ça roule']);
+const boutonFeux = (c) => { const r = S.refusFeux(m, j, c); return `<button data-tr-feux="${c}" ${r ? `disabled title="${esc(r)}"` : ''}>🚦 ${fmt(S.FEUX.cout)} €</button>`; };
+/** La circulation, rue par rue : les pires carrefours, et de quoi les débloquer. */
+function circulation() {
+  const R = j._t.rues; if (!R) return ''; const L = S.ruesBouchees(j), n = S.feux(j).length;
+  return `<h3>🚦 Rues bouchées${L.length ? ` (${L.length})` : ''}</h3><div class="ligne"><small>${L.length ? `<b class="mal">${Math.round(R.bloques * 100)} % des trajets</b> sont pris dans un bouchon.` : '<b class="bon">Aucun carrefour n’est bouché.</b>'} Un carrefour laisse passer un quart de voitures en moins qu’une rue droite ; des feux intelligents lui en rendent presque tout.${n ? ` Vous en avez ${n}.` : ''}</small><button data-tr-calque>🗺️ Voir</button></div>
+  ${L.slice(0, 5).map(f => `<div class="carte ligne"><span>${f.carrefour ? '✚ Carrefour' : '🛣️ Rue'} <small>· ${fmt(f.n)} voitures pour ${fmt(f.cap)}</small><br><small class="mal">${minutes(S.attenteRue(f))} d’attente${f.feux ? ' malgré les feux : élargissez en avenue' : f.carrefour ? '' : ' : un bus, une avenue, ou une autre rue'}</small></span><span><button data-tr-voir="${f.c}" aria-label="Voir cette rue">📍</button> ${f.carrefour && !f.feux ? boutonFeux(f.c) : ''}</span></div>`).join('')}`;
+}
+/** La circulation et les feux, dans la fiche d'une route. */
+function ficheFeux(c) {
+  const f = j._t.rues?.flux.get(c), F = S.FEUX; if (!f) return ''; const [cl, mot] = etatRue(f.part), r = S.refusFeux(m, j, c);
+  return `<div class="carte" id="trafic">🚗 <b class="${cl}">${mot[0].toUpperCase() + mot.slice(1)}</b> · ${minutes(S.attenteRue(f))} d’attente<br><small>${fmt(f.n)} voitures par mois, la place pour ${fmt(f.cap)}</small><progress max="1.5" value="${f.part}" aria-label="Circulation"></progress></div>` + (!f.carrefour ? '' : f.feux ? `<div class="ligne"><span>🚦 <b>${F.nom}</b><br><small>passent au vert là où l’on attend le plus · ${F.entretien} €/mois</small></span><button data-tr-sansfeux="${c}">Retirer</button></div>`
+    : `<div class="ligne"><small>${r ? esc(r) : `Au moins 15 % d’attente en moins à ce carrefour, sans élargir la rue ; ${F.entretien} €/mois`}</small>${boutonFeux(c)}</div>`);
+}
+/** Calque « Circulation » : vert, ça roule ; rouge, c'est bouché ; clair, un carrefour qui a ses feux. */
+function peindreTrafic(c, col) { const f = j._t.rues?.flux.get(c); if (!f) return col.setRGB(0.22, 0.24, 0.3); const x = Math.min(1, f.part / 1.2); col.setRGB(x < 0.5 ? 0.3 + x * 1.4 : 1, x < 0.5 ? 1 : 2 - 1.8 * x, 0.2); return f.feux ? col.setRGB((col.r + 1) / 2, (col.g + 1) / 2, (col.b + 1) / 2) : col; }
+/** Les feux posés, dans toutes les îles. */
+const vuesRues = () => e.carrefours.set(m.iles.flatMap(i => S.feux(i)));
 function transports() {
   const t = j._t, L = [...t.lignes].sort((a, b) => b.taux - a.taux), T = j.transports, B = S.BILLETS[T.billet], net = t.lignes.recettes - t.lignes.frais, c = t.congestion, places = j.quartiers.filter(q => S.RELAIS.types.includes(q.type) && q.etat === 'actif'), bon = (x) => (x > 0 ? '+' : '') + String(x).replace('.', ',');
   return `<div class="carte">🚗 Routes chargées à <b class="${c > 1.1 ? 'mal' : c > 0.9 ? 'moyen' : 'bon'}">${Math.round(c * 100)} %</b>${c > 1 ? ' : ça bouchonne' : ''}<br><small>Lignes : ${fmt(t.lignes.recettes)} € de billets, ${fmt(t.lignes.frais)} € de fonctionnement${net ? ` (<b class="${net < 0 ? 'mal' : 'bon'}">${signe(net)} €</b> par mois)` : ''}, hors entretien.</small></div>
-  <h3>🎫 Prix du billet</h3>${choix('tr-billet', Object.entries(S.BILLETS).map(([k, x]) => [k, x.nom]), T.billet, 'Prix du billet')}
+  ${circulation()}<h3>🎫 Prix du billet</h3>${choix('tr-billet', Object.entries(S.BILLETS).map(([k, x]) => [k, x.nom]), T.billet, 'Prix du billet')}
   <small>${T.billet === 'normal' ? 'Bas : moins de voitures, mais moins de recettes. Haut : plus d’argent, mais des habitants fâchés.' : `Voyageurs ${bon(Math.round((B.voyageurs - 1) * 100))} %, bonheur ${bon(Math.round(B.bonheur * t.lignes.desserte * 10) / 10)}${B.prix ? '' : ', aucune recette'}.`} ${Math.round(t.lignes.desserte * 100)} % des logements sont desservis.</small>
   <h3>🚋 Vos lignes${L.length ? ` (${L.length})` : ''}</h3>${L.length ? '<small>Touchez une ligne : la caméra la suit, et vous réglez sa fréquence.</small>' : '<small>Aucune ligne. Ouvrez la fiche de deux quartiers et posez-y un arrêt de bus ou une station de tram : la ligne se trace toute seule. Une gare ouvre des trains, un port des ferries.</small>'}
   ${L.map(ligne).join('')}
@@ -94,6 +112,9 @@ function toucher(ev) {
   else if (d.trFreq) { const l = j._t.lignes.find(l => l.cle === suivie); if (l) agir(() => S.reglerFrequence(m, j, suivie, d.trFreq), `${nomLigne(l)} : fréquence ${S.FREQUENCES[d.trFreq].nom.toLowerCase()}`); }
   else if (d.trBillet) agir(() => S.reglerBillet(m, j, d.trBillet), `Billet : ${S.BILLETS[d.trBillet].nom.toLowerCase()}`);
   else if (d.trCamions) agir(() => S.reglerCamions(m, j, d.trCamions), `Camions : ${S.CAMIONS[d.trCamions].nom.toLowerCase()}`);
+  else if (d.trFeux) agir(depense(() => S.poserFeux(m, j, Number(d.trFeux)), 'Feux intelligents'), 'Les feux s’allument : le carrefour respire');
+  else if (d.trSansfeux) agir(() => S.retirerFeux(m, j, Number(d.trSansfeux)), 'Les feux sont retirés');
+  else if (d.trVoir) voirCase(Number(d.trVoir)); else if (d.trCalque != null) basculerCalque('trafic');
   else if (d.trAvenue != null) { choisirOutil(outil.mode === 'avenue' ? 'inspecter' : 'avenue'); majCote(); }
   else if (d.trPietonne != null) { choisirOutil(outil.mode === 'pietonne' ? 'inspecter' : 'pietonne'); majCote(); }
   else if (d.trPieton) pietonne(Number(d.trPieton));
@@ -106,4 +127,4 @@ function toucher(ev) {
   else if (d.trSans && confirm('Retirer le parking relais ? Il n’est pas remboursé.')) agir(() => S.retirerRelais(m, j, Number(d.trSans)));
 }
 for (const s of ['#contenu', '#fiche']) $(s).addEventListener('click', toucher);
-export { nomQuartier, pietonne, camionsVus, cyclable, elargir, ficheAvenue, ficheCyclable, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };
+export { ficheFeux, peindreTrafic, vuesRues, nomQuartier, pietonne, camionsVus, cyclable, elargir, ficheAvenue, ficheCyclable, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };

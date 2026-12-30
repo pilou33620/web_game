@@ -12,6 +12,7 @@
 //   · Rejet en c : il gagne le fleuve ou la mer le plus proche (6 cases au plus, −20 % par case de terre), descend le fleuve vers la mer
 //     la plus proche le long du fleuve (−7 % par case), puis s'étale en mer (×0,55 par case, 4 cases).
 // ─────────────────────────────────────────────────────────────
+import { co2 as volsCo2 } from './vols.js';
 import { TYPES, NATURE_EFFACE } from './donnees.js';
 import * as Conseil from './conseil.js';
 import * as Choix from './choix.js';
@@ -175,7 +176,7 @@ export function moisEnvironnement(m, hasard) {
   for (const ile of m.iles) {
     const t = ile._t; let x = t.trafic * 0.5 + ile.pop / 1000 * 0.2;
     for (const q of t.actifs) x += somme(CO2, q.type, q.niveau, t.V.get(q).specs.map(s => s.id)) - (q.boucle ? BOUCLE.co2 : 0);
-    ile.co2 = r1(Math.max(0, x + Choix.co2(ile)) * Conseil.co2(m)); ile.co2Cumul = r1((ile.co2Cumul || 0) + ile.co2);
+    ile.co2 = r1(Math.max(0, x + Choix.co2(ile) + volsCo2(m, ile)) * Conseil.co2(m)); ile.co2Cumul = r1((ile.co2Cumul || 0) + ile.co2);
   }
   const moy = m.iles.reduce((s, i) => s + i.co2, 0) / m.iles.length;
   for (const ile of m.iles) {

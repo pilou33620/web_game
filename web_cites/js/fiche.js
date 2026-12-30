@@ -7,7 +7,7 @@ import { $, esc, fmt, icone, signe } from './commun.js';
 import { apercu, imgApercu } from './apercus.js';
 import { agir, carte, depense, disposer, envTxt, etatTxt, fermerFiche, j, m, occupeTxt, sel, voisinsTxt } from './jeu.js';
 import { montrerOnglet } from './panneau.js';
-import { ficheAvenue, ficheCyclable, fichePietonne, ficheRelais } from './transports.js'; // transports
+import { ficheAvenue, ficheFeux, ficheCyclable, fichePietonne, ficheRelais } from './transports.js'; // transports
 import { ficheBase, ficheDefense } from './militaire.js';
 import { ficheMaire } from './idees.js';
 import { ficheMerveille } from './merveilles.js';
@@ -15,6 +15,7 @@ import { ficheNuit, ficheUsure, ficheVie } from './habitants.js';
 import { ficheBesoins } from './besoins.js';
 import { ficheCaractere, ficheEspace, fichePeche } from './annee.js';
 import { ficheQuotidien, impossible } from './quotidien.js';
+import { lignesAeriennes } from './vols.js';
 import { ficheHiver } from './hiver.js';
 import { fichePrevoir } from './prevoir.js';
 import { ficheGisement, ficheRue, ficheSousSol, sousLigne } from './soussol.js';
@@ -52,6 +53,7 @@ function ficheQuartier({ q, ile }) {
   }
   if (moi && q.etat !== 'ruine' && !T.merveille && !T.sauvage && !T.mer) h += ficheArret(q);
   if (moi && q.type === 'gare') h += ficheGare(q);
+  if (moi && q.type === 'aerodrome') h += lignesAeriennes();
   if (moi && q.etat !== 'ruine' && !T.sauvage) h += ficheRelais(q); // transports
   if (q.type === 'militaire') h += ficheBase(q, ile);
   if (moi) h += ficheMaire(q);
@@ -105,7 +107,7 @@ function ficheCase(c, o) {
   if (moi && env.depollution) h += `<p>🚧 Dépollution en cours : encore ${env.depollution} mois.</p>`;
   else if (moi && dp.cout) h += `<div class="ligne"><small>${o ? 'Démolissez d’abord ce qui est bâti.' : 'Le terrain sera inconstructible pendant les travaux.'}</small><button data-f="depolluer" ${o || j.tresor < dp.cout ? 'disabled' : ''}>🧽 Dépolluer (${fmt(dp.cout)} €, ${dp.mois} mois)</button></div>`;
   h += ficheGisement(c, o);
-  if (moi && o?.route) h += ficheRue(c) + ficheAvenue(c) + fichePietonne(c) + ficheCyclable(c); // transports
+  if (moi && o?.route) h += ficheRue(c) + ficheFeux(c) + ficheAvenue(c) + fichePietonne(c) + ficheCyclable(c); // transports
   if (moi && o?.route) h += `<div class="ligne" style="margin-top:8px"><span></span><button data-f="demolir">🧨 Démolir la route</button></div>`;
   return h;
 }
