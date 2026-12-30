@@ -26,7 +26,7 @@ function gains(q, n) {
   if (q.res) L.push(`${S.MATIERES[q.res].icone} ${signe(S.MATIERES[q.res].rend)} par mois`);
   for (const g in v.voisinage) { const [I, R] = v.voisinage[g], [i, r] = u?.voisinage[g] || [0, 0]; if (I > i || R > r) L.push(`<span class="${VOISINAGE[g].mal ? 'mal' : 'bon'}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom.toLowerCase()} autour</span>`); }
   const e = v.entretien - (u?.entretien || 0); if (Math.round(e)) L.push(`🔧 ${signe(e)} € d’entretien par mois`);
-  if (branches(q).length && (n === 2 || n === 3)) L.push(`🌿 ${n === 2 ? 'une spécialité' : 'une deuxième spécialité'}`);
+  if (branches(q).length && (n === 2 || (n === 3 && q.type !== 'mine'))) L.push(q.type === 'mine' ? '🌿 une fonderie ou une raffinerie' : `🌿 ${n === 2 ? 'une spécialité' : 'une deuxième spécialité'}`);
   return L;
 }
 const tech = (id) => id && { ok: j.techs.includes(id), t: `la recherche « ${TECHS.find(x => x.id === id)?.nom} »` };
