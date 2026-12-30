@@ -19,24 +19,27 @@ import { lignesAeriennes } from './vols.js';
 import { ficheHiver } from './hiver.js';
 import { fichePrevoir } from './prevoir.js';
 import { ficheGisement, ficheRue, ficheSousSol, sousLigne } from './soussol.js';
+import { boutonArbre, majArbre } from './arbre.js';
+import { tableau } from './tableau.js';
 import { ficheCourant, ficheMer, ficheUsine, iconeVue, nomVu, typeVu } from './littoral.js';
 
 // ── La fiche de la case choisie (quartier, route ou terrain) ──
 function ficheQuartier({ q, ile }) {
   const T = TYPES[q.type], v = S.valeurs(q, ile), moi = ile === j, serv = ile._t.serv.has(q.c), specs = specialitesDe(q.type);
   const ress = (obj, s = '') => Object.entries(obj).filter(([, x]) => x).map(([r, x]) => `${RES[r].icone} ${s}${fmt(x)}`).join(' ');
-  const vue = q.etat === 'ruine' ? '' : apercu(typeVu(q), q.niveau, q.specs.slice(0, S.slots(q)), ile.nom);
-  let h = `${imgApercu(vue, q.etape || (moi && S.conditions(j, q).some(c => !c.ok)) ? 'mini' : 'apercu', T.nom)}<h2>${iconeVue(q)} ${esc(nomVu(q))} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
+  const vue = q.etat === 'ruine' ? '' : apercu(typeVu(q), q.niveau, q.specs.slice(0, S.slots(q)), ile.nom, q.rang);
+  let h = `${imgApercu(vue, q.etape || moi ? 'mini' : 'apercu', T.nom)}<h2>${iconeVue(q)} ${esc(nomVu(q))} <small>${esc(ile.nom)} · ${etatTxt(q)}${moi && !serv ? ' · <span class="mal">non desservi : reliez-le par une route</span>' : ''}${occupeTxt(q)}</small></h2>
+  ${moi ? tableau(q) + boutonArbre(q.type, q.c) : ''}
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   ${ficheUsure(q, moi)}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
   ${moi ? fichePrevoir(q) + ficheBesoins(q) + ficheSousSol(q) + ficheQuotidien(q) + ficheHiver(q) + ficheMer(q) + ficheUsine(q) + fichePeche(q) + ficheEspace(q) : ''}
   ${T.merveille ? ficheMerveille(q, ile) : ''}
-  <div>${[v.logement && `🏠 ${fmt(v.logement)} logements`, v.emplois && `💼 ${fmt(v.emplois)} emplois`, v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
+  <div>${[!moi && v.logement && `🏠 ${fmt(v.logement)} logements`, !moi && v.emplois && `💼 ${fmt(v.emplois)} emplois`, !moi && v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small></div>` : ''}
   ${q.type === 'agricole' ? ficheAgricole(q, ile, v) : ''}
   ${S.pointeBridee(q, ile) ? `<div class="mal">⚠️ Industrie de pointe à 50 % : manque de travailleurs qualifiés (${Math.round(100 * ile._qualifies)} % des logements en éducation supérieure, ${100 * S.EDUC.qualifies} % voulus).</div>` : ''}
-  <div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>
+  ${moi ? '' : `<div>${ress(v.prod) ? 'Produit ' + ress(v.prod, '+') : ''} ${ress(v.conso) ? ' · Consomme ' + ress(v.conso) : ''} ${ress(v.besoin) ? ' · A besoin de ' + ress(v.besoin) : ''} · Entretien ${fmt(v.entretien)} €/mois</div>`}
   <h3>Voisinage reçu · cadre <span class="${q.cadre >= 0 ? 'bon' : 'mal'}">${signe(q.cadre || 0)}</span></h3><div>${voisinsTxt(q.recu || {})}</div><div>${envTxt(S.environnementEn(m, q.c))}</div>
   ${Object.keys(v.voisinage).length ? `<div><small>Répand : ${Object.entries(v.voisinage).map(([g, [I, R]]) => `${VOISINAGE[g].icone} ${VOISINAGE[g].nom} ${Math.round(I * 10) / 10} (${R} case${R > 1 ? 's' : ''})`).join(', ')}</small></div>` : ''}`;
   if (moi) h += ficheCaractere(q) + ficheCourant(q) + ficheNuit(q);
@@ -113,7 +116,7 @@ function ficheCase(c, o) {
 }
 function majFiche() {
   const f = $('#fiche'), o = sel != null && m && S.quartierEn(m, sel);
-  if (sel == null || !m) { f.classList.remove('on'); disposer(); return; }
+  majArbre(); if (sel == null || !m) { f.classList.remove('on'); disposer(); return; }
   if (!o && carte.cases[sel].ile < 0) return fermerFiche(); // (en mer, une machine à vagues démolie ne laisse rien à montrer)
   f.innerHTML = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button>` + (o?.q ? ficheQuartier(o) : o?.defense ? ficheDefense(o) : ficheCase(sel, o)); f.classList.add('on'); disposer();
 }

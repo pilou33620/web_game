@@ -9,8 +9,10 @@ Ouvrir `index.html` par un serveur web (le launcher de web_game, ou `python3 -m 
 À l'accueil : la difficulté (facile, normal, difficile) et une graine facultative (vide : au hasard ; la même graine, la même difficulté et la même île redonnent la même partie ; elle est rappelée dans le menu).
 La partie est sauvegardée automatiquement tous les trois mois, à la fermeture et dès qu'on passe à une autre app ou un autre onglet ; le menu offre en plus trois emplacements (sauver, charger, supprimer), aussi chargeables depuis l'accueil.
 
-- **Tutoriel** (🎓 « Apprendre à jouer », à l'accueil) : Margot, l'adjointe, guide une partie facile sur l'île de Bordeaux, sans catastrophes, en 16 étapes (caméra, compteurs, électricité, eau, déchets, logements, emplois, temps, fiche, budget, besoins, objectifs) ; un cadre montre ce qu'il faut toucher, chaque étape passe seule une fois faite, « Passer le tutoriel » l'arrête. Mis en avant à la première visite.
+- **Tutoriel** (🎓 « Apprendre à jouer », à l'accueil) : Margot, l'adjointe, guide une partie facile sur l'île de Bordeaux, sans catastrophes, en 17 étapes (caméra, compteurs, électricité, eau, déchets, logements, emplois, temps, centrale, fiche, budget, besoins, objectifs) ; un cadre montre ce qu'il faut toucher, chaque étape passe seule une fois faite, « Passer le tutoriel » l'arrête. Mis en avant à la première visite.
 - **Construire** : choisir un quartier dans la palette, puis une case de votre île. Au doigt, un appui long sur une case de votre île ouvre la **roue des constructions** : glisser sur une famille (zones, énergie, transports…) déplie ses quartiers, lâcher sur l'un d'eux le bâtit ; lâchée sur place, la roue reste et se touche bulle par bulle (Inspecter, Route, Démolir y sont aussi). Une bulle grisée dit pourquoi c'est impossible ici. Une route relie chaque quartier au centre-ville.
+- **Arbre des améliorations** (`js/arbre.js`) : « 🌳 Améliorations », dans la fiche d'un de vos quartiers ou au pied de la palette avant de bâtir, ouvre une grande fenêtre : l'image de chaque niveau (les sept étapes pour le centre-ville), puis les spécialités, avec le prix, ce que ça apporte et ce qu'il faut. On y achète depuis un quartier bâti.
+- **Tableau d'infos** (`js/tableau.js`, `compteQuartier` du moteur) : en tête de la fiche d'un de vos quartiers, ce qu'il produit et consomme ce mois-ci, sa part dans la ville, ses habitants, emplois et visiteurs, ce qu'il rapporte et coûte, et pourquoi il fait plus ou moins que prévu.
 - **Gérer** : impôts, électricité, eau, déchets, transports, santé, sécurité, éducation. Les déficits pèsent sur le bonheur, et le bonheur sur la population.
 - **Budget** (onglet 💶) : impôts, finances du mois (mensualités comprises), budget de six services (50 à 150 %), emprunts (simulateur : taux, mensualité, total, plafond), liste des prêts et remboursement anticipé.
 - **Météo et événements** : la météo vient de la simulation ; tempêtes et crues sont annoncées dans la barre du haut avec leur délai, comme la grève, la canicule ou la manifestation en cours. Un quartier endommagé se répare depuis sa fiche.
@@ -84,6 +86,8 @@ js/commun.js           les petits outils partagés (sélecteur, nombres, échapp
 js/panneau.js          le panneau de droite et ses onglets (besoins, ville, habitants, budget, commerce, recherche, archipel, objectifs, journal, politique)
 js/habitants.js        l'onglet Habitants (demandes, âges, loyers, usure, délinquance, filières), sa partie de la fiche, ses trois calques
 js/choix.js            les choix difficiles : la carte, sa pastille, les suites en cours
+js/tableau.js          le tableau d'infos en tête de la fiche d'un de ses quartiers
+js/arbre.js            l'arbre des améliorations d'un quartier (niveaux et spécialités, en images)
 js/pourquoi.js         « Pourquoi ça baisse ? » : la carte ouverte par un chiffre de la barre du haut
 js/vols.js             les lignes aériennes : la liste, et les avions à l'image
 js/aides.js            les aides facultatives : l'effet d'un quartier avant de le bâtir, la pause automatique

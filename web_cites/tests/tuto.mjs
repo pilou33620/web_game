@@ -52,8 +52,8 @@ const bati = await p.evaluate(() => {
   hexa.emit('tap', { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, pointerType: 'mouse' });
   return j.quartiers.map(q => q.type).join();
 });
-if (!/energie/.test(bati)) errs.push('le toucher n’a pas bâti la centrale : ' + bati);
-await attendre(5, 'centrale');
+if (!/energie/.test(bati)) errs.push('le toucher n’a pas bâti le quartier électrique : ' + bati);
+await attendre(5, 'quartier électrique');
 for (const [t, n] of [['aqueduc', 6], ['dechets', 7], ['residentiel', 8], ['industrie', 9]]) {
   await p.evaluate((t) => { const { monde: m, S } = window.cites, j = m.iles[m.joueur], C = m.carte.cases;
     for (const q of [...j.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === j.id && C[n].sol && !S.quartierEn(m, n) && !S.construire(m, j, t, n)) return; }, t);
@@ -61,11 +61,13 @@ for (const [t, n] of [['aqueduc', 6], ['dechets', 7], ['residentiel', 8], ['indu
 }
 await clic('#barre [data-v="1"]'); await attendre(10, 'temps lancé');
 await p.evaluate(() => window.cites.moisSuivant()); await attendre(11, 'un mois');
+const centrale = await p.evaluate(() => { const { monde: m, S } = window.cites, j = m.iles[m.joueur], C = m.carte.cases, q = j.quartiers.find(q => q.type === 'energie'), raisons = C[q.c].v.map(n => S.construire(m, j, 'solaire', n)); return j.quartiers.some(q => q.type === 'solaire') ? '' : raisons.join(', '); });
+if (centrale) errs.push('la centrale ne se pose pas à côté du quartier électrique : ' + centrale); await attendre(12, 'centrale solaire');
 await clic('#palette [data-outil="inspecter"]');
 await p.evaluate(() => { const j = window.cites.monde.iles[window.cites.monde.joueur], cell = hexa.grid.cells[j.quartiers[0].c], v = new hexa.camera.position.constructor(cell.x, Math.max(cell.h, 0), cell.z).project(hexa.camera), r = hexa.renderer.domElement.getBoundingClientRect();
   hexa.emit('tap', { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, pointerType: 'mouse' }); });
-await attendre(12, 'fiche ouverte');
-for (const [o, n] of [['budget', 13], ['besoins', 14], ['objectifs', 15]]) { await clic(`#onglets [data-onglet="${o}"]`); await attendre(n, o); }
+await attendre(13, 'fiche ouverte');
+for (const [o, n] of [['budget', 14], ['besoins', 15], ['objectifs', 16]]) { await clic(`#onglets [data-onglet="${o}"]`); await attendre(n, o); }
 await p.screenshot({ path: `${out}/tuto-fin.png` });
 await clic('#tutoSuivant'); await attendre(-1, 'terminé');
 const fin = await p.evaluate(() => ({ fait: localStorage.getItem('web_cites:tuto'), boite: getComputedStyle(document.querySelector('#tuto')).display, cadre: getComputedStyle(document.querySelector('#tutoCadre')).display }));

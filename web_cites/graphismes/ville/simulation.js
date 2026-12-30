@@ -46,6 +46,8 @@ import * as Smo from './smog.js';
 import * as Bou from './boucles.js';
 import * as Dec from './decouvertes.js';
 import * as Cen from './centrales.js';
+import { renumeroter } from './bords.js';
+export { rogner, renumeroter } from './bords.js';
 import * as Gis from './gisements.js';
 import * as Rue from './chantiers.js';
 import * as Met from './metiers.js';
@@ -159,7 +161,7 @@ export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
   for (const c of cases) c.foret = grid.cells[c.i].biome === 'forest' || grid.cells[c.i].biome === 'jungle'; // (les feux de forêt : feux.js)
   for (const c of cases) if (c.fleuve) { const g = grid.cells[c.i], k = g.n.flatMap((n, i) => (n && fleuve(n) ? [i] : [])); c.enjambe = g.h >= 0 && g.h <= 0.5 && !g.mont && k.length === 2 && ![1, 5].includes(k[1] - k[0]) && g.n.every(n => n && n.h >= 0); if (c.enjambe) c.axes = axesPont(g, fleuve); } // merveilles (un pont géant y tient : le fleuve entre d'un côté et sort en face, deux rives de terre)
   for (const c of cases) c.piedMont = c.sol && c.v.some(i => grid.cells[i].h > 0.5 || grid.cells[i].mont); // merveilles (l'observatoire)
-  return { cases, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i), volcans: cases.filter(c => c.ile === k && c.volcan).map(c => c.i) })) };
+  return { cases, anciennes: grid.anciennes, iles: villes.map((v, k) => ({ nom: v.nom, centre: v.cell.i, x: v.x, z: v.z, popReelle: v.pop, cases: cases.filter(c => c.ile === k).map(c => c.i), volcans: cases.filter(c => c.ile === k && c.volcan).map(c => c.i) })) };
 }
 
 // ── Le monde ─────────────────────────────────────────────────
@@ -168,6 +170,7 @@ export function carteDepuisGrille(grid, ILES, fleuve = (c) => !!c.river) {
  *  joueur null : le mode spectateur, toutes les îles à l'IA ; le journal garde alors les nouvelles de toute l'archipel ({ …, ile }). */
 export function creerMonde(carte, joueur, graine = 1, options = {}) {
   const m = { mois: 0, alea: graine >>> 0 || 1, joueur, iles: [], contrats: [], propositions: [], liens: [], ferries: [], rel: {}, embargos: {}, journal: [], objectifs: [], victoire: false, faillite: false, idc: 1, difficulte: options.difficulte, catastrophes: options.catastrophes };
+  if (carte.anciennes) m.grille = carte.cases.length; // (une carte à la mer rognée : bords.js)
   if (options.stades != null) m.stades = !!options.stades; // (les étapes de la ville : stades.js)
   if (options.vie) m.vie = true; // (les âges, la délinquance, les loyers et les filières : vie.js)
   if (options.militaire) m.militaire = true; // militaire (sans l'option : le monde et sa sauvegarde comme avant)
@@ -192,7 +195,7 @@ export function creerMonde(carte, joueur, graine = 1, options = {}) {
 export const sauver = (m) => JSON.stringify(m, (k, v) => (k.startsWith('_') || k === 'recu' ? undefined : v)); // (recu, le voisinage reçu : un quart du poids, et charger le refait)
 /** options.stades, options.vie : une partie d'avant ces règles les adopte, sans rien perdre. */
 export function charger(texte, carte, options = {}) {
-  const m = JSON.parse(texte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m);
+  const m = renumeroter(JSON.parse(texte), carte); m.ferries ??= []; Object.defineProperty(m, 'carte', { value: carte, writable: true, enumerable: false }); G.normaliser(m);
   if (options.stades && m.stades == null) { m.stades = true; for (const ile of m.iles) St.reprendre(ile); }
   const noir = m.vie ? 'garder' : false; // (les quartiers sans courant le restent : recharger ne redistribue pas la coupure)
   if (options.vie && m.vie == null) { m.vie = true; for (const ile of m.iles) Vie.reprendre(ile); }
@@ -319,19 +322,19 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
   const actifsPop = Math.max(0, ile.pop * (m.vie ? Vie.actifs(ile, q => V.get(q).logement) : 0.55) * (1 - 0.8 * (ile.epidemie?.taux || 0)) - (ile.armee ? Mil.soldats(ile) : 0)); // militaire (les équipages des unités)
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
   const occupationEmplois = t.emplois ? Math.min(1, actifsPop / t.emplois) : 1;
-  const brut = new Map(); // production avant les besoins
+  const brut = new Map(), faits = new Map(); // production avant les besoins ; ce que fait vraiment chaque quartier (compteQuartier)
   for (const q of actifs) {
     const v = V.get(q), T = TYPES[q.type], cadre = clamp(1 + q.cadre * 0.03, 0.5, 1.25), eau = Env.effetEau(m, q); // (eau polluée : plages, pêche, dessalement)
     t.logement += v.logement; t.transport += v.transport; t.hotel += v.hotel; t.loisir += v.loisir;
-    t.attrait += v.attrait * (T.genre === 'loisir' ? clamp(1 + q.cadre * 0.04, 0.3, 1.3) : 1) * (eau?.attrait ?? 1) * (T.genre === 'loisir' && C[q.c].cote ? ile._meteo.plage : 1) * Conseil.attraitReserve(m, q); // (la plage l'été)
+    const attrait = v.attrait * (T.genre === 'loisir' ? clamp(1 + q.cadre * 0.04, 0.3, 1.3) : 1) * (eau?.attrait ?? 1) * (T.genre === 'loisir' && C[q.c].cote ? ile._meteo.plage : 1) * Conseil.attraitReserve(m, q), livraisons = Tr.livraisons(C, ile, q); t.attrait += attrait; // (la plage l'été ; transports : livraisons)
     t.recherche += v.recherche * (T.genre === 'savoir' ? clamp(1 + q.cadre * 0.04, 0.4, 1.3) : 1);
     t.trafic += q.recu.trafic || 0;
-    const f = (v.emplois ? occupationEmplois : 1) * cadre * (T.cat === 'zones' && T.genre === 'industrie' ? 1 + (bonus.production || 0) : 1) * Tr.livraisons(C, ile, q); // transports (livraisons)
+    const f = (v.emplois ? occupationEmplois : 1) * cadre * (T.cat === 'zones' && T.genre === 'industrie' ? 1 + (bonus.production || 0) : 1) * livraisons, fait = { prod: {}, conso: {}, cadre, livraisons, attrait, matiere: 1, impots: 0 }; faits.set(q, fait);
     const p = {}; for (const r in v.prod) p[r] = v.prod[r] * (r === 'elec' ? 1 + (bonus.energie || 0) : f) * (eau?.prod[r] ?? 1);
     brut.set(q, p);
-    for (const r in v.conso) t.conso[r] += v.conso[r] * (r === 'elec' || r === 'eau' ? Math.max(0.3, 1 + (bonus.conso || 0)) : 1);
+    for (const r in v.conso) t.conso[r] += fait.conso[r] = v.conso[r] * (r === 'elec' || r === 'eau' ? Math.max(0.3, 1 + (bonus.conso || 0)) : 1);
     for (const r in v.besoin) t.besoin[r] += v.besoin[r];
-    if (v.emplois) t.impotsEnt += v.emplois * occupationEmplois * v.impots * clamp(1 + q.cadre * 0.03, 0.7, 1.3) * Tr.livraisons(C, ile, q) * Tr.passants(C, ile, q) * (m.vie ? Vie.ventes(q, ile) : 1);
+    if (v.emplois) t.impotsEnt += fait.impots = v.emplois * occupationEmplois * v.impots * clamp(1 + q.cadre * 0.03, 0.7, 1.3) * livraisons * Tr.passants(C, ile, q) * (m.vie ? Vie.ventes(q, ile) : 1);
   }
   for (const [r, x] of Object.entries(DEMANDE)) t.conso[r] += ile.pop / 1000 * x;
   t.recherche += EDUC.recherche * hab.filter(q => niveauEducation(q) === 2).length; // (les diplômés du supérieur font un peu de recherche)
@@ -343,7 +346,7 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
   // les besoins (chimie de l'électronique, brevets…) : la part disponible bride la production de ceux qui en ont besoin
   const brutTot = {}; for (const r in RES) brutTot[r] = 0; for (const p of brut.values()) for (const [r, x] of Object.entries(p)) brutTot[r] += x;
   const part = {}; for (const r in RES) part[r] = t.besoin[r] ? clamp((brutTot[r] + imp[r] - exp[r]) / t.besoin[r], 0, 1) : 1;
-  for (const [q, p] of brut) { const b = V.get(q).besoin, f = Math.min(1, ...Object.keys(b).map(r => part[r])); for (const [r, x] of Object.entries(p)) t.prod[r] += x * f; }
+  for (const [q, p] of brut) { const b = V.get(q).besoin, f = Math.min(1, ...Object.keys(b).map(r => part[r])), fait = faits.get(q); fait.matiere = f; for (const [r, x] of Object.entries(p)) t.prod[r] += fait.prod[r] = x * f; }
   // les silos : l'été et l'automne, la moitié du surplus d'alimentation va au stock (au lieu d'être vendue) ; il couvre les manques (l'hiver)
   const cap = SILO * ile.quartiers.filter(q => q.etat !== 'ruine' && q.specs.slice(0, slots(q)).includes('silos')).length, stock = Math.min(ile.stock || 0, cap), libreA = t.prod.alimentation + imp.alimentation - exp.alimentation - t.conso.alimentation;
   t.silos = { cap, stock, sortie: Math.min(stock, Math.max(0, -libreA)), entree: Math.min(Math.max(0, libreA) * 0.5, cap - stock) };
@@ -361,7 +364,7 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
   const habitat = ile.quartiers.filter(q => actifs.includes(q) && TYPES[q.type].genre === 'habitat'), logH = habitat.reduce((s, q) => s + V.get(q).logement, 0);
   const cadreHabitat = logH ? habitat.reduce((s, q) => s + q.cadre * V.get(q).logement, 0) / logH : 0;
   ile.bilan = bilan; ile.ratio = ratio; ile.bonus = bonus;
-  ile._t = { ...t, velos, actifs, serv, V, bus, tram, occupationEmplois, satisf: satisf.reduce((a, b) => a + b, 0) / satisf.length, cadreHabitat, actifsPop,
+  ile._t = { ...t, velos, actifs, serv, V, faits, bus, tram, occupationEmplois, satisf: satisf.reduce((a, b) => a + b, 0) / satisf.length, cadreHabitat, actifsPop,
     congestion: Math.min(9.99, Math.max(0, ile.pop - velos + t.trafic * 250) / Math.max(1, t.transport) * (1 + (bonus.bouchons || 0)) * (rues?.facteur ?? 1)), rues: rues?.rues, chomage: actifsPop > 0 ? Math.max(0, 1 - t.emplois / actifsPop) : 0 };
   { const t = ile._t; let L; Object.defineProperty(t, 'lignes', { get: () => (L ??= Tr.bilanLignes(m, ile)) }); } // transports (à la demande : calculer tourne souvent)
   if (m.vie && reparti !== true) { const e = bilan.elec; if (Coup.repartir(ile, t.conso.elec + e.exp - t.prod.elec - e.imp, reparti === 'garder')) return calculer(m, ile, true); } else if (m.vie) ile._t.noir = noir;
@@ -870,8 +873,24 @@ function impotsDe(m, ile, t = ile._t) {
   const gouv = ile.quartiers.some(q => q.type === 'gouvernement' && q.etat === 'actif') ? 1.15 : 1;
   return Math.round((ile.pop * 0.03 * (m.vie ? Vie.revenus(t.vie) : 1) + t.impotsEnt * 0.015) * ile.taux * gouv * (1 + (ile.bonus.impots || 0)));
 }
-function ventesDe(m, ile) {
-  let s = 0; for (const res of Object.keys(RES)) if (RES[res].produit && ile.bilan[res].solde > 0) s += Math.round(ile.bilan[res].solde * Co.prix(m, res) * (port(ile) && !coupee(m, ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))); return s; // le surplus vendu au marché libre
+const venteDe = (m, ile, res) => (RES[res].produit && ile.bilan[res].solde > 0 ? Math.round(ile.bilan[res].solde * Co.prix(m, res) * (port(ile) && !coupee(m, ile) ? 0.4 : 0.15) * (1 + (ile.bonus.commerce || 0))) : 0); // le surplus vendu au marché libre
+const ventesDe = (m, ile) => Object.keys(RES).reduce((s, res) => s + venteDe(m, ile, res), 0);
+/** Le compte d'un quartier, tiré du dernier bilan de l'île (à l'arrêt : des zéros) : { prod, conso : ce qu'il fait vraiment ce mois-ci, max : sa production quand tout va bien, tenus : emplois occupés, habitants, touristes, attrait,
+ *  impots, ventes (le surplus, à sa part), tourisme, entretien : en € par mois, total, ecarts : [[cause, ressource, ce qu'elle ajoute ou ôte], …], de max à prod }. Les habitants et les touristes sont répartis selon les logements et les lits. */
+export function compteQuartier(m, ile, q) {
+  const t = ile._t, f = t.faits.get(q), v = t.V.get(q), max = valeurs(q).prod, r = { prod: {}, conso: {}, max, tenus: 0, habitants: 0, touristes: 0, attrait: 0, impots: 0, ventes: 0, tourisme: 0, entretien: 0, total: 0, ecarts: [] };
+  if (q.etat !== 'ruine') r.entretien = Math.round(v.entretien + (q.arret ? ARRETS[q.arret].entretien : 0) * G.budgetDe(ile, 'transports'));
+  if (f) {
+    r.prod = f.prod; r.conso = f.conso; r.attrait = f.attrait; r.tenus = Math.round(v.emplois * t.occupationEmplois); r.touristes = t.hotel ? Math.round(ile.touristes * v.hotel / t.hotel) : 0; r.habitants = t.logement ? Math.round(ile.pop * v.logement / t.logement) : 0;
+    r.impots = impotsDe(m, { ...ile, pop: t.logement ? ile.pop * v.logement / t.logement : 0 }, { ...t, impotsEnt: f.impots }); r.tourisme = r.touristes * 6;
+    for (const k in f.prod) if (ile.bilan[k].prod > 0) r.ventes += venteDe(m, ile, k) * f.prod[k] / ile.bilan[k].prod; r.ventes = Math.round(r.ventes) + (q.type === 'mine' && q.res && !q.vide ? Gis.vente(m, q) : 0);
+    const avant = valeurs(q, ile).prod;
+    for (const k in max) { // (chaque cause ajoute ou ôte sa part, dans l'ordre de calculer)
+      let x = max[k]; const etape = (cause, y) => { if (Math.abs(y - x) >= 0.5) r.ecarts.push([cause, k, y - x]); x = y; };
+      etape('temps', avant[k] || 0); etape('reseau', v.prod[k] || 0); if (k !== 'elec') { etape('travailleurs', x * (v.emplois ? t.occupationEmplois : 1)); etape('livraisons', x * f.livraisons); etape('cadre', x * f.cadre); } etape('matiere', x * f.matiere); etape('bonus', f.prod[k] || 0);
+    }
+  }
+  r.total = r.impots + r.ventes + r.tourisme - r.entretien; return r;
 }
 /** Ce qui fait le bonheur, en points, cause par cause (pourquoi.js les montre au joueur). */
 function humeur(m, ile, t = ile._t, r = ile.ratio) {

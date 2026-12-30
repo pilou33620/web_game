@@ -53,7 +53,7 @@ export function ajouterBrest(g) {
 /** Le texte d'une sauvegarde complété, sur la carte d'aujourd'hui (graphismes/archipel/fleuves.js), des îles qu'elle n'a pas (Brest, pour une partie d'avant) : chacune telle qu'au début d'une
  *  partie, tenue par une IA (S : la simulation, carte : S.carteDepuisGrille). */
 export function completerSauvegarde(texte, carte, S) {
-  const m = JSON.parse(texte), n = m.iles?.length ?? 0;
+  const m = S.renumeroter(JSON.parse(texte), carte), n = m.iles?.length ?? 0;
   if (!n) return texte;
   const neuf = JSON.parse(S.sauver(S.creerMonde(carte, m.joueur, m.alea || 1, { difficulte: m.difficulte, catastrophes: m.catastrophes, militaire: m.militaire, stades: m.stades, vie: m.vie })));
   for (let k = n; k < carte.iles.length; k++) {

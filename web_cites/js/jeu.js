@@ -29,6 +29,7 @@ import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_LUMIERE, CLE_STYLE, CLE_TUTO, COU
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
+import { boutonArbre } from './arbre.js';
 import { boutonsEvacuer, jouerSecours, legende, majForet, peindreRisque } from './secours.js';
 import { legendeVie, peindreVie } from './habitants.js';
 import { ouvrirChoix, pastilleChoix } from './choix.js';
@@ -79,8 +80,9 @@ function majCiel() {
 
 // ── Le moteur ────────────────────────────────────────────────
 const grid = carteArchipel({ terrasses: true });
-ajouterBrest(grid); tracerEaux(grid);
+ajouterBrest(grid); tracerEaux(grid); S.rogner(grid, 12); // (la mer s'arrête à 12 cases des terres ; les parties d'avant s'y adaptent au chargement)
 const e = creerVille($('#app'), grid, { ...(banc ? { quality: 'haute' } : { quality: G.preset, reglages: G.reglages }), routes: 'avenues', graine: 'archipel' }); // (la scène de la ville : Ville.js du moteur)
+e.rig.maxDist = Math.round(3.4 * grid.extent); // (de tout là-haut, l'archipel remplit l'écran : la mer s'arrête douze cases au large)
 e.scene.remove(e.weather.rainbowMesh); // (pas d'arc-en-ciel dans ce jeu)
 window.hexa = e; raccorderEaux(e);
 const carte = S.carteDepuisGrille(grid, ILES);
@@ -514,7 +516,7 @@ function majPalette() {
       if (outil.mode === 'defense' && outil.type === k) desc = titre;
     }
   }
-  $('#palette').innerHTML = h + (desc ? `${vue}<small class="desc">${esc(desc)}</small>` : '');
+  $('#palette').innerHTML = h + (desc ? `${vue}<div class="desc"><small>${esc(desc)}</small>${TYPES[outil.type] ? boutonArbre(outil.type) : ''}</div>` : '');
 }
 $('#palette').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.outil) choisirOutil(b.dataset.outil); else if (b.dataset.type) choisirOutil('construire', b.dataset.type); else if (b.dataset.def) choisirOutil('defense', b.dataset.def); };
 

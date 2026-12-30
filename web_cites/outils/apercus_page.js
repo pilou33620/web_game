@@ -20,7 +20,7 @@ for (const s of [e.ambient, e.clouds]) e.systems.splice(e.systems.indexOf(s), 1)
 const RIVIERE = g.cells.find(c => c.river && c.h >= 0 && c.h < 0.5 && !c.coast && !c.mont && [0, 1, 2].some(k => c.n[k]?.river && c.n[k + 3]?.river && c.n.filter(n => n?.river).length === 2 && c.n.every(n => n && Math.abs(n.h - c.h) < 0.05))); // (un pont géant : le fleuve va tout droit)
 const vues = window.vues = [], quoi = new Map(), ajouter = (nom, o) => { vues.push(nom); quoi.set(nom, o); };
 for (const [type, T] of Object.entries(TYPES)) {
-  if (type === 'centre') { for (const v of ILES) if (v.cell && !v.decor) ajouter('centre__ville_' + slugVille(v.nom), { type, niveau: 3, specs: [], cell: v.cell }); continue; }
+  if (type === 'centre') { for (const v of ILES) if (v.cell && !v.decor) for (let n = 1; n <= 7; n++) ajouter(`centre__ville_${slugVille(v.nom)}${n < 7 ? '_e' + n : ''}`, { type, niveau: 3, specs: [], cell: v.cell, etape: n }); continue; }
   if (T.sauvage) { ajouter(`${type}_n1`, { type, niveau: 1, specs: [], cote: type === 'marais' }); continue; }
   if (type === 'mine') { for (const id in MATIERES) for (let n = 1; n <= 3; n++) { ajouter(`mine_${id}_n${n}`, { type: 'mine_' + id, niveau: n, specs: [] }); if (n > 1) ajouter(`mine_${id}_fonte_n${n}`, { type: `mine_${id}_fonte`, niveau: n, specs: [] }); } ajouter('mine_vide_n1', { type: 'mine_vide', niveau: 1, specs: [] }); continue; }
   const S = specialitesDe(type).map(s => s.id);
@@ -40,9 +40,9 @@ const image = () => new Promise(ok => requestAnimationFrame(() => requestAnimati
 let pose = null;
 const duMoteur = (c) => { const it = c.building, g = e.buildings.model(it.type, it.variant, it.liens)._geo?.body; if (!g) return 0; g.computeBoundingBox(); return g.boundingBox.max.y; }; // (un quartier dessiné par le moteur)
 window.photo = async (nom) => {
-  const { type, niveau, specs, cell, cote } = quoi.get(nom), c = cell || (cote ? COTE : PRE);
+  const { type, niveau, specs, cell, cote, etape } = quoi.get(nom), c = cell || (cote ? COTE : PRE);
   for (const x of e.particles.systems) x.age.fill(99); // (les fumées du quartier d'avant)
-  if (pose) e.ville.retirer(pose); const mer = !!TYPES[type]?.mer; e.houlomoteur.set(mer ? [[LARGE.i, niveau, 'actif', 1.1]] : []); if (mer) { pose = null; return photographier(LARGE, 0); } e.ville.poser(c, type, { etat: 'niveau' + niveau, specialites: specs, animer: false }); pose = c;
+  if (pose) e.ville.retirer(pose); const mer = !!TYPES[type]?.mer; e.houlomoteur.set(mer ? [[LARGE.i, niveau, 'actif', 1.1]] : []); if (mer) { pose = null; return photographier(LARGE, 0); } if (etape) e.modeles.etape(c, etape); e.ville.poser(c, type, { etat: 'niveau' + niveau, specialites: specs, animer: false }); pose = c;
   if (TYPES[type]?.fleuve) c.building.rot = type === 'barrage' ? -Math.PI / 3 : 0; // (sans rivière à côté, il serait tourné au hasard : l'aval du barrage face à la caméra)
   await image(); return photographier(c, Math.max(0, (e.modeles.hauteur(c) || duMoteur(c)) - 0.62)); // (un quartier haut : on recule et on vise plus haut, pour garder le sommet dans l'image)
 };

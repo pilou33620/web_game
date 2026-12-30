@@ -4,6 +4,8 @@
 //  (ou par « Suivant » quand il n'y a rien à faire). Le jeu (jeu.js) donne ce qu'il faut lire et faire : voir new Tuto(jeu).
 //  shortcut: l'étape en cours n'est pas sauvegardée ; recharger la page reprend la partie sans le tutoriel.
 // ─────────────────────────────────────────────────────────────
+import { CENTRALES } from '../graphismes/ville/simulation.js';
+
 const $ = (s) => document.querySelector(s);
 const nb = (j, ...types) => j.quartiers.filter(q => types.includes(q.type)).length;
 
@@ -22,8 +24,8 @@ export const ETAPES = [
   { titre: 'Le courant', image: V('energie_n1'), cible: '#palette [data-type="energie"]', entree: (J) => J.montrerPalette(),
     texte: 'Commençons par l’électricité. Dans la palette à gauche, choisissez « Quartier électrique ».',
     fait: (J) => J.outil.type === 'energie' },
-  { titre: 'Poser la centrale',
-    texte: 'Touchez une case de l’île, à deux ou trois cases du centre-ville. Un quartier ne fonctionne que s’il est relié au centre-ville (par d’autres quartiers ou par une route 🛣️). Et la centrale est bruyante : gardez de la place pour les logements ! (Au doigt, un appui long sur une case ouvre aussi la roue des constructions.)',
+  { titre: 'Poser le quartier électrique',
+    texte: 'Touchez une case de l’île, à deux ou trois cases du centre-ville. Un quartier ne fonctionne que s’il est relié au centre-ville (par d’autres quartiers ou par une route 🛣️). Et celui-ci est bruyant : gardez de la place pour les logements ! (Au doigt, un appui long sur une case ouvre aussi la roue des constructions.)',
     fait: (J) => nb(J.j, 'energie') > 0 },
   { titre: 'L’eau courante', image: V('aqueduc_n1'), cible: '#palette [data-type="aqueduc"]',
     texte: 'Le chantier démarre : il faut quelques mois pour bâtir. Passons à l’eau : choisissez « Château d’eau et réseau » et posez-le près du centre.',
@@ -32,7 +34,7 @@ export const ETAPES = [
     texte: 'Les poubelles débordent déjà… Le « Pôle déchets » sent mauvais : placez-le à l’écart, là où personne n’habitera.',
     fait: (J) => nb(J.j, 'dechets') > 0 },
   { titre: 'Des logements', image: V('residentiel_n1'), cible: '#pRCI',
-    texte: 'La jauge R C I en haut dit ce que la ville demande : R des logements, C des commerces, I des industries. Les familles veulent s’installer : posez un « Quartier résidentiel » près du centre, loin de la centrale et des déchets.',
+    texte: 'La jauge R C I en haut dit ce que la ville demande : R des logements, C des commerces, I des industries. Les familles veulent s’installer : posez un « Quartier résidentiel » près du centre, loin du quartier électrique et des déchets.',
     fait: (J) => nb(J.j, 'residentiel') > 0 },
   { titre: 'Des emplois', image: V('industrie_n1'), cible: '#palette [data-type="industrie"]',
     texte: 'Qui dit habitants dit emplois. Une « Zone industrielle » fabrique des biens à vendre aux autres îles, mais elle pollue : mettez-la loin des logements. (Une « Zone commerciale », plus propre, convient aussi.)',
@@ -43,6 +45,9 @@ export const ETAPES = [
   { titre: 'Un mois passe', cible: '#pDate',
     texte: 'Chaque nouveau mois, les impôts rentrent, les chantiers avancent et les quartiers grandissent. Attendons le mois prochain… ⏩ et ⏭ vont plus vite.',
     fait: (J, d) => J.m.mois > d.mois },
+  { titre: 'La centrale', image: V('solaire_n1'), cible: '#palette [data-type="solaire"]', entree: (J) => { J.pause(); J.montrerPalette(); },
+    texte: 'Notre quartier électrique est prêt, mais seul il n’a qu’un petit secours : 5 ⚡. Il transforme le courant des centrales. Choisissez « Champ de panneaux solaires » et posez-le juste à côté : collé, il se branche tout seul.',
+    fait: (J) => J.j.quartiers.some(q => CENTRALES[q.type]) },
   { titre: 'Inspecter', cible: '#palette [data-outil="inspecter"]',
     texte: 'Choisissez « Inspecter » 🔍, puis touchez un de vos quartiers : sa fiche dit son état, son voisinage (bruit, pollution, nature…) et ce qu’on peut y améliorer.',
     fait: () => !!$('#fiche.on') },

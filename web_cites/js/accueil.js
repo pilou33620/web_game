@@ -60,6 +60,6 @@ function accueil() {
   };
   $('#aSpectateur').onclick = () => regarder(graineDe($('#aGraine').value.trim()), { difficulte: $('#aDifficulte').value, catastrophes: $('#aCatastrophes').value, militaire: $('#aMilitaire').checked, stades: $('#aEtapes').checked, vie: true }, 12 * Number($('#aDuree').value));
   $('#accueil').classList.add('on');
-  const c = grid.cells[Math.floor(grid.cells.length / 2)]; e.rig.focus(c.x, c.z, 300);
+  e.rig.focus(grid.cx, grid.cz, 300);
 }
 export { accueil, graineDe, majSauvegardes };

@@ -55,6 +55,16 @@ if (joue('etapes')) {
   o.jour = await bouton('☀️') && await p.waitForFunction(() => Math.abs(hexa.ambiance.hour - 11) < 0.3).then(() => true, () => false);
   o.nuit = await bouton('🌙') && await p.waitForFunction(() => Math.min(hexa.ambiance.hour, 24 - hexa.ambiance.hour) < 0.3).then(() => true, () => false);
   await p.evaluate(() => { const m = window.cites.monde; m.ciel = { cle: `${m.mois}|${m.meteo}`, parts: [['pluie', 1]] }; }); o.averse = await p.waitForFunction(() => hexa.weather.current === 'pluie' && document.querySelector('#meteoTxt').textContent === '🌧️').then(() => true, () => false);
+  Object.assign(o, await p.evaluate(OUTILS), await p.evaluate(async () => { // l'arbre des améliorations (palette puis fiche), le tableau d'infos, la mer rognée et une partie d'avant
+    const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), etats = () => [...document.querySelectorAll('#arbre .niveaux .etat')].map(x => x.textContent.slice(0, 2).trim()).join(), o = {};
+    $('#palette [data-type="commerce"]').click(); $('#palette [data-arbre]').click(); o.arbrePalette = $('#arbre.on') && etats() === '●,🔒,🔒' && document.querySelectorAll('#arbre .branches .noeud').length >= 3 && !$('#arbre [data-f]');
+    const vues = [...document.querySelectorAll('#arbre img')]; await Promise.all(vues.map(i => { i.loading = 'eager'; return i.decode(); })); o.arbreImages = vues.length > 5; $('[data-arbre-fermer]').click(); $('#palette [data-outil="inspecter"]').click();
+    j.tresor = 90000; j.pop = 3500; const c = libre(j); S.construire(m, j, 'energie', c); for (let k = 0; k < 4; k++) { j.pop = 3500; window.cites.moisSuivant(); } $('#annonce [data-fermer]')?.click(); const q = S.quartierEn(m, c).q; taper(c);
+    const T = $('#infos')?.textContent || ''; o.tableau = /⚡ Produit5 sur 5 possibles/.test(T) && /Emplois/.test(T) && /Entretien/.test(T) && /par mois/.test(T);
+    $('#fiche [data-arbre]').click(); o.arbreFiche = etats() === '✔,●,🔒'; $('#arbre [data-f="ameliorer"]').click(); o.arbreAchat = q.niveau === 2 && q.etat === 'chantier' && etats() === '✔,🏗,🔒'; document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); o.arbreFerme = !$('#arbre.on') && !!$('#fiche.on'); $('#fiche .fermer').click();
+    const [A, F, B] = await Promise.all(['/graphismes/archipel/carte.js', '/graphismes/archipel/fleuves.js', '/js/brest.js'].map(x => import(x))), g = A.carteArchipel({ terrasses: true }); A.ILES.splice(A.ILES.findIndex(v => v.nom === 'Brest'), 1); B.ajouterBrest(g); F.tracerEaux(g); const fl = new Set(g.chains.flat()), grande = S.carteDepuisGrille(g, A.ILES, x => fl.has(x.i)), v = S.creerMonde(grande, 2, 7, { stades: true, vie: true }); for (let k = 0; k < 6; k++) S.avancer(v);
+    const n = S.charger(B.completerSauvegarde(S.sauver(v), m.carte, S), m.carte, { stades: true, vie: true }), ou = (w) => w.iles.map(i => i.quartiers.map(q => `${q.type} ${w.carte.cases[q.c].q} ${w.carte.cases[q.c].r}`).join()).join(); o.mer = hexa.grid.cells.length < g.cells.length * 0.75; o.ancienne = ou(n) === ou(v) && n.iles.every((i, k) => i.pop === v.iles[k].pop); return o;
+  }));
   for (const [k, v] of Object.entries(o)) ok(v, `étapes : ${k} ${JSON.stringify(o)} ${await heure()}`);
   await p.context().close();
 }

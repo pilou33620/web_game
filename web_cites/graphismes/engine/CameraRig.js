@@ -95,6 +95,8 @@ export class CameraRig {
   clampTarget() {
     const cx = this.e.grid?.cx || 0, cz = this.e.grid?.cz || 0, dx = this.target.x - cx, dz = this.target.z - cz, d = Math.hypot(dx, dz);
     if (d > this.bounds) { this.target.x = cx + dx * this.bounds / d; this.target.z = cz + dz * this.bounds / d; }
+    const g = this.e.grid; if (!g?.anciennes || g.at(this.target.x, this.target.z)) return; // (une carte à la mer rognée, src/ville/bords.js : la vue glisse le long de son bord)
+    let b = null, m = Infinity; for (const c of g.cells) { const k = (c.x - this.target.x) ** 2 + (c.z - this.target.z) ** 2; if (k < m) { m = k; b = c; } } this.target.x = b.x; this.target.z = b.z;
   }
 
   panBy(dx, dz) { this.target.x += dx; this.target.z += dz; this.clampTarget(); this.apply(); }
