@@ -57,17 +57,24 @@ function ligne(l) {
 }
 const minutes = (x) => `${x.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} min`, etatRue = (x) => (x > 1 ? ['mal', 'bouchée'] : x > 0.7 ? ['moyen', 'chargée'] : ['bon', 'ça roule']);
 const boutonFeux = (c) => { const r = S.refusFeux(m, j, c); return `<button data-tr-feux="${c}" ${r ? `disabled title="${esc(r)}"` : ''}>🚦 ${fmt(S.FEUX.cout)} €</button>`; };
+/** Les heures où la rue f est bouchée : « de 7 h à 9 h et de 17 h à 20 h ». */
+function quandBouchee(f) {
+  const L = []; for (const h of S.heuresBouchees(f)) if (L.at(-1)?.[1] === h) L.at(-1)[1]++; else L.push([h, h + 1]);
+  return L.map(([a, b]) => `de ${a} h à ${b} h`).join(' et ');
+}
+/** La journée de la rue f, heure par heure. */
+const journee = (f) => `<div class="tr-heures" role="img" aria-label="La rue heure par heure, bouchée ${quandBouchee(f) || 'jamais'}">${Array.from({ length: 24 }, (_, h) => { const x = S.remplie(f, h); return `<i class="${etatRue(x)[0]}" style="height:${Math.round(Math.max(4, Math.min(100, x / 1.5 * 100)))}%"></i>`; }).join('')}</div><small class="tr-graduation"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></small>`;
 /** La circulation, rue par rue : les pires carrefours, et de quoi les débloquer. */
 function circulation() {
   const R = j._t.rues; if (!R) return ''; const L = S.ruesBouchees(j), n = S.feux(j).length;
-  return `<h3>🚦 Rues bouchées${L.length ? ` (${L.length})` : ''}</h3><div class="ligne"><small>${L.length ? `<b class="mal">${Math.round(R.bloques * 100)} % des trajets</b> sont pris dans un bouchon.` : '<b class="bon">Aucun carrefour n’est bouché.</b>'} Un carrefour laisse passer un quart de voitures en moins qu’une rue droite ; des feux intelligents lui en rendent presque tout.${n ? ` Vous en avez ${n}.` : ''}</small><button data-tr-calque>🗺️ Voir</button></div>
-  ${L.slice(0, 5).map(f => `<div class="carte ligne"><span>${f.carrefour ? '✚ Carrefour' : '🛣️ Rue'} <small>· ${fmt(f.n)} voitures pour ${fmt(f.cap)}</small><br><small class="mal">${minutes(S.attenteRue(f))} d’attente${f.feux ? ' malgré les feux : élargissez en avenue' : f.carrefour ? '' : ' : un bus, une avenue, ou une autre rue'}</small></span><span><button data-tr-voir="${f.c}" aria-label="Voir cette rue">📍</button> ${f.carrefour && !f.feux ? boutonFeux(f.c) : ''}</span></div>`).join('')}`;
+  return `<h3>🚦 Rues bouchées${L.length ? ` (${L.length})` : ''}</h3><div class="ligne"><small>${L.length ? `<b class="mal">${Math.round(R.bloques * 100)} % des trajets</b> sont pris dans un bouchon, surtout le matin et le soir.${R.detours > 0.005 ? ` Pour les éviter, ${Math.round(R.detours * 100)} % du trafic passe par d’autres rues.` : ''}` : '<b class="bon">Aucun carrefour n’est bouché.</b>'} Un carrefour laisse passer un quart de voitures en moins qu’une rue droite ; des feux intelligents lui en rendent presque tout.${n ? ` Vous en avez ${n}.` : ''}</small><button data-tr-calque>🗺️ Voir</button></div>
+  ${L.slice(0, 5).map(f => `<div class="carte ligne"><span>${f.carrefour ? '✚ Carrefour' : '🛣️ Rue'} <small>· bouché${f.carrefour ? '' : 'e'} ${quandBouchee(f)}</small><br><small class="mal">${minutes(S.attenteRue(f))} d’attente${f.feux ? ' malgré les feux : élargissez en avenue' : f.carrefour ? '' : ' : un bus, une avenue, ou une autre rue'}</small></span><span><button data-tr-voir="${f.c}" aria-label="Voir cette rue">📍</button> ${f.carrefour && !f.feux ? boutonFeux(f.c) : ''}</span></div>`).join('')}`;
 }
 /** La circulation et les feux, dans la fiche d'une route. */
 function ficheFeux(c) {
   const f = j._t.rues?.flux.get(c), F = S.FEUX; if (!f) return ''; const [cl, mot] = etatRue(f.part), r = S.refusFeux(m, j, c);
-  return `<div class="carte" id="trafic">🚗 <b class="${cl}">${mot[0].toUpperCase() + mot.slice(1)}</b> · ${minutes(S.attenteRue(f))} d’attente<br><small>${fmt(f.n)} voitures par mois, la place pour ${fmt(f.cap)}</small><progress max="1.5" value="${f.part}" aria-label="Circulation"></progress></div>` + (!f.carrefour ? '' : f.feux ? `<div class="ligne"><span>🚦 <b>${F.nom}</b><br><small>passent au vert là où l’on attend le plus · ${F.entretien} €/mois</small></span><button data-tr-sansfeux="${c}">Retirer</button></div>`
-    : `<div class="ligne"><small>${r ? esc(r) : `Au moins 15 % d’attente en moins à ce carrefour, sans élargir la rue ; ${F.entretien} €/mois`}</small>${boutonFeux(c)}</div>`);
+  return `<div class="carte" id="trafic">🚗 <b class="${cl}">${mot[0].toUpperCase() + mot.slice(1)}</b> · ${minutes(S.attenteRue(f))} d’attente à l’heure de pointe${f.part > 1 ? `<br><small>Bouchée ${quandBouchee(f)}</small>` : ''}${journee(f)}<small>${fmt(f.n)} voitures par mois, la place pour ${fmt(f.cap)}</small></div>` + (!f.carrefour ? '' : f.feux ? `<div class="ligne"><span>🚦 <b>${F.nom}</b><br><small>passent au vert là où l’on attend le plus · ${F.entretien} €/mois</small></span><button data-tr-sansfeux="${c}">Retirer</button></div>`
+    : `<div class="ligne"><small>${r ? esc(r) : `Près d’un quart de voitures en plus y passent : souvent presque moitié moins d’attente, sans élargir la rue ; ${F.entretien} €/mois`}</small>${boutonFeux(c)}</div>`);
 }
 /** Calque « Circulation » : vert, ça roule ; rouge, c'est bouché ; clair, un carrefour qui a ses feux. */
 function peindreTrafic(c, col) { const f = j._t.rues?.flux.get(c); if (!f) return col.setRGB(0.22, 0.24, 0.3); const x = Math.min(1, f.part / 1.2); col.setRGB(x < 0.5 ? 0.3 + x * 1.4 : 1, x < 0.5 ? 1 : 2 - 1.8 * x, 0.2); return f.feux ? col.setRGB((col.r + 1) / 2, (col.g + 1) / 2, (col.b + 1) / 2) : col; }

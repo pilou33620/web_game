@@ -97,7 +97,7 @@ export { FROID, DENEIGER, gele, equipes as equipesNeige } from './froid.js';
 export { pourquoi } from './pourquoi.js';
 export { ISOLER, TOITS, coutIsoler, coutToit, refusIsoler, refusToit } from './toits.js';
 export { VOLS, auSol, enSaison, envie as envieVol, fermerVol, ouvrirVol, recetteVol, refusVol, volsMax } from './vols.js';
-export { TRAFIC, FEUX, attente as attenteRue, bouchons as ruesBouchees, carrefour, feux, refusFeux } from './trafic.js';
+export { TRAFIC, FEUX, attente as attenteRue, bouchons as ruesBouchees, heuresBouchees, presence, remplie, carrefour, feux, refusFeux } from './trafic.js';
 export { FOUDRE, abri as abriFoudre, gagne as gagneFoudre, meilleur as meilleurParatonnerre, protection as protectionFoudre, refus as refusParatonnerre } from './foudre.js';
 export { effets } from './effet.js';
 export { SMOG, FREINS } from './smog.js';
@@ -726,9 +726,9 @@ export function poserArret(m, ile, c, genre) {
 export function retirerArret(m, ile, c) { const q = ile.quartiers.find(x => x.c === c); if (!q?.arret) return 'Pas d’arrêt'; delete q.arret; calculer(m, ile); return ''; }
 /** La charge des routes et des quartiers reliés de l'île, pour la circulation visible : case → 0 (vide) à 2 (bouchée). La congestion de
  *  l'île, plus forte près des quartiers (selon leur niveau) et de leurs camions (voisinage trafic), allégée le long des lignes de bus et de tram. */
-export function chargeRoutes(m, ile) {
+export function chargeRoutes(m, ile, h = 8) {
   const C = m.carte.cases, t = ile._t, av = new Set(Tr.avenues(ile)), pi = new Set(Tr.pietonnes(ile)), sb = new Set(t.bus.flatMap(l => l.cases)), st = new Set(t.tram.flatMap(l => l.cases)), out = new Map();
-  if (t.rues) { for (const c of t.serv) out.set(c, clamp((t.rues.flux.get(c)?.part || 0) * 1.3, 0, 2)); return out; } // (trafic.js : rue par rue)
+  if (t.rues) { for (const c of t.serv) out.set(c, clamp((t.rues.flux.has(c) ? Cir.remplie(t.rues.flux.get(c), h) : 0) * 1.3, 0, 2)); return out; } // (trafic.js : rue par rue, à l'heure h)
   for (const c of t.serv) {
     let x = 0; for (const q of t.actifs) { const d = dist(C[q.c], C[c]), f = d <= 1 ? 1 : d <= 2 ? 0.4 : 0; if (f) x += f * (0.25 * q.niveau + 0.3 * Math.max(0, t.V.get(q).voisinage.trafic?.[0] || 0) * Tr.camionsEn(C, ile, c)); }
     out.set(c, pi.has(c) ? 0 : clamp(t.congestion * x / 4 * (st.has(c) ? 0.4 : sb.has(c) ? 0.6 : 1) * (av.has(c) ? 0.5 : 1), 0, 2)); // transports (une avenue : deux fois plus fluide)

@@ -66,6 +66,7 @@ export class Vehicles {
     engine.scene.add(this.group);
     this.charge = null; // la circulation, posée par le jeu : Map (indice de case → 0 vide … 2 bouchée) ; les voitures y vont plus et y roulent moins vite
     this.camions = null; // l'heure des camions, posée par le jeu : Map (indice de case → 1 la nuit seulement, 2 jamais) ; ailleurs, ils roulent à toute heure
+    this.presence = 1; // la part des voitures dehors à cette heure, posée par le jeu (les heures de pointe) ; les autres s'effacent, et reviennent
     this.geos = {};
     for (const k of ['loco', 'wagon', 'vapeur', 'voiture', 'van', 'cargo', 'voilier', 'ballon']) this.geos[k] = vehicleGeo(k);
     this.clear();
@@ -109,15 +110,15 @@ export class Vehicles {
     return tr;
   }
 
-  /** n véhicules sur les routes (plutôt les chargées, voir charge) ; modele(i) : une géométrie à la place de la camionnette (un véhicule d'époque), mise à sa longueur. */
-  addCars(n, rng, modele) {
-    const roads = this.e.grid.cells.filter(c => c.road && !c.pieton), w = c => 0.25 + (this.charge?.get(c.i) || 0), tot = roads.reduce((s, c) => s + w(c), 0);
+  /** n véhicules sur les routes (plutôt les chargées, voir charge) ; modele(i) : une géométrie à la place de la camionnette (un véhicule d'époque), mise à sa longueur ; ici(case) : les routes où les poser. */
+  addCars(n, rng, modele, ici = () => true) {
+    const roads = this.e.grid.cells.filter(c => c.road && !c.pieton && ici(c)), w = c => 0.25 + (this.charge?.get(c.i) || 0), tot = roads.reduce((s, c) => s + w(c), 0);
     if (roads.length < 2) return;
     for (let i = 0; i < n; i++) {
       let r = rng() * tot; const a = this.charge ? roads.find(c => (r -= w(c)) < 0) || roads[0] : rng.pick(roads);
       const nbs = a.n.filter(x => voie(a, x) && !x.pieton);
       if (!nbs.length) continue;
-      this.cars.push({ a, b: rng.pick(nbs), t: rng(), camion: !modele && this.variante('van', i).camion, speed: (0.7 + rng() * 0.5) * (modele ? 0.6 : 1), g: modele ? this.meshGeo(modele(i)) : this.voiture(this.variante('van', i)) }); // (attelages : plus lents)
+      this.cars.push({ a, b: rng.pick(nbs), t: rng(), rang: this.cars.length * 0.618 % 1, camion: !modele && this.variante('van', i).camion, speed: (0.7 + rng() * 0.5) * (modele ? 0.6 : 1), g: modele ? this.meshGeo(modele(i)) : this.voiture(this.variante('van', i)) }); // (attelages : plus lents)
     }
   }
 
@@ -287,17 +288,25 @@ export class Vehicles {
     let v = c.urgence ? this.intervenir(c, dt) : c.speed / (1 + charge(c.c));
     if (c.fuite && c.c === c.ligne.at(-1)) c.parti = true;
     for (const [ligne, voie, N, cote] of c.ch.arrets || []) { // un passage à niveau fermé : elle s'arrête à la ligne, ou derrière celles qui attendent
-      if (N.rue && c.urgence) continue; const clos = N.clos || N.ferme > 0.3, F = N.files[cote]; // (les secours passent au rouge)
+      if (N.rue && (c.urgence || (c.vu === 0 && !c.file))) continue; const clos = N.clos || N.ferme > 0.3, F = N.files[cote]; // (les secours passent au rouge ; une voiture effacée ne tient pas de place dans la file)
       if (c.file === N && !clos) { const i = F.indexOf(c); c.repart = (c.repart ?? i * 0.35) - dt; if (c.repart <= 0) { F.splice(i, 1); c.file = null; c.repart = null; } else v = 0; continue; } // (elles repartent l'une après l'autre)
       if (!clos || c.d > voie) continue; if (c.d > ligne + 0.01 && !c.file) { if (!N.rue) v = Math.max(v, 0.7); continue; } // (déjà engagée : elle dégage, même dans un bouchon)
       const reste = ligne - (c.file ? F.indexOf(c) : F.length) * 0.075 - c.d; if (reste < 0.02) { if (!c.file) { c.file = N; F.push(c); } v = 0; } else if (reste < 0.15) v *= 0.45;
     }
     if (c.ch.halte) v = this.aQuai(c, v, dt);
+    if (!c.file && !c.urgence && this.colle(c)) v *= 0.15; // (au pas, jamais à l'arrêt : une boucle pleine ne se bloque pas)
     c.d += v * dt;
     while (c.d >= c.ch.L) { c.d -= c.ch.L; const p = c.c; c.c = c.n; c.p = p; c.n = this.suivante(c, charge); c.ch = this.chemin(c.c, c.p, c.n, c.bus); }
     const { P, s } = c.ch; let i = 1; while (i < s.length - 1 && s[i] < c.d) i++; const a = P[i - 1], b = P[i], l = s[i] - s[i - 1] || 1, u = (c.d - s[i - 1]) / l, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
     c.g.position.set(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u + YAUTO, a[1] + (b[1] - a[1]) * u); c.g.rotation.set(-Math.atan2(b[2] - a[2], l), Math.atan2(dx, dz), 0, 'YXZ');
     this.inscrire(c, demiLargeurRoute() / 0.105, c.c, dt);
+  }
+  /** La voiture c est juste derrière une autre : même entrée de la case (au début) ou même sortie (à la fin), ou la première de la case d'après. */
+  colle(c) {
+    const E = 0.085, L = c.ch.L, reste = L - c.d, debut = c.d < L / 2;
+    for (const o of this.parCase.get(c.c) || []) if (o !== c && o.c === c.c) { const e = debut ? (o.p === c.p ? o.d - c.d : 0) : o.n === c.n ? reste - (o.ch.L - o.d) : 0; if (e > 0 && e < E) return true; }
+    if (reste < E) for (const o of this.parCase.get(c.n) || []) if (o.c === c.n && o.p === c.c && reste + o.d < E) return true;
+    return false;
   }
   /** Le bus c dans un quartier de transports : il s'arrête quelques secondes au quai, derrière celui qui y est déjà ; rend sa vitesse. */
   aQuai(c, v, dt) {
@@ -305,9 +314,9 @@ export class Vehicles {
     for (const o of this.cars) if (o.bus && o !== c && o.c === c.c && o.ch?.halte) { const r = o.ch.halte - o.d; if (r > -0.03 && r < reste && reste - r < 0.09) return 0; }
     if (v * dt >= reste) { c.halte = 5; return reste / dt * 1.0001; } return Math.min(v, 0.08 + reste * 2); // (il freine en arrivant)
   }
-  /** Écrit la voiture c dans ses lots, à l'échelle k ; un camion là où la règle l'interdit s'efface (et revient) en une seconde. */
+  /** Écrit la voiture c dans ses lots, à l'échelle k ; un camion là où la règle l'interdit, une voiture hors des heures de pointe s'effacent (et reviennent) en une seconde. */
   inscrire(c, k, cell, dt) {
-    if (c.camion) { const r = this.camions?.get(cell.i), voulu = r === 2 || (r === 1 && this.jour) ? 0 : 1; c.vu = c.vu == null ? voulu : Math.max(0, Math.min(1, c.vu + (voulu ? dt : -dt))); if (!c.vu) return; k *= c.vu; }
+    if (c.camion || c.rang != null) { const r = c.camion && this.camions?.get(cell.i), voulu = r === 2 || (r === 1 && this.jour) || (c.vu > 0 && c.file ? false : c.rang >= this.presence) ? 0 : 1; c.vu = c.vu == null ? voulu : Math.max(0, Math.min(1, c.vu + (voulu ? dt : -dt))); if (!c.vu) return; k *= c.vu; }
     c.g.scale.setScalar(k * (c.g.userData.base || 1)); c.g.updateMatrix(); const ls = c.g.userData.lots; for (let j = 0; j < ls.length; j++) ls[j].m.setMatrixAt(ls[j].n++, c.g.matrix); // (pas de for…of : son itérateur est alloué à chaque voiture)
   }
   /** La voiture c repart d'une autre route, au hasard (son accident est fini, ou sa rue est devenue piétonne). */
@@ -386,6 +395,7 @@ export class Vehicles {
     const charge = (x) => this.charge?.get(x.i) || 0;
     const h = this.e.ambiance?.hour ?? 12; this.jour = h > 6 && h < 21;
     for (const L of this.lots.values()) L.n = 0;
+    if (avenues) { const P = this.parCase ||= new Map(); for (const A of P.values()) A.length = 0; for (const c of this.cars) if (c.ch && c.vu !== 0) { const A = P.get(c.c); if (A) A.push(c); else P.set(c.c, [c]); } } // (qui est où, pour garder ses distances)
     for (const c of this.cars) {
       if (avenues) { if (c.choc) this.accidenter(c, dt); else { this.rouler(c, dt, charge); if (c.c.road && c.ch.arrets?.length && !c.file && !c.urgence && c.vu !== 0) this.heurter(c); } continue; }
       c.t += dt * c.speed / 1.73 / (1 + charge(c.t < 0.5 ? c.a : c.b)); // (bouchons : jusqu'à trois fois plus lent)

@@ -58,12 +58,18 @@ const joursDe = (k) => new Date(2030 + Math.floor(k / 12), k % 12 + 1, 0).getDat
 /** Le temps qui reste avant le début du mois `mois`, en jours. */
 function joursAvant(mois) { let n = 1 - jourDuMois(); for (let k = m.mois; k < mois; k++) n += joursDe(k); return `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`; }
 let horloge = CYCLE_JOUR * 0.22, lumiere = localStorage.getItem(CLE_LUMIERE) || 'auto', heureVue = 10; // (lumiere : 'auto', toujours 'jour' ou toujours 'nuit')
-/** L'heure de la lumière du moteur (lever à 6 h, coucher à 18 h) : la nuit dure un quart du cycle, un peu moins l'été, un peu plus l'hiver. */
-function heureLumiere() {
-  if (!m?.banc && lumiere !== 'auto') return lumiere === 'jour' ? 11 : 0;
+/** L'heure qu'il est dans l'île, pour la lumière et la circulation (lever à 6 h, coucher à 18 h) : la nuit dure un quart du cycle, un peu moins l'été, un peu plus l'hiver. */
+function heureJour() {
   const jour = 0.75 + 0.06 * Math.cos(2 * Math.PI * (m.mois % 12 + acc / DUREE_MOIS - 5.67) / 12), p = horloge / CYCLE_JOUR % 1;
   const u = 2 * p / jour - 1; // (l'aube et le couchant passent vite, la pleine lumière dure)
   return p < jour ? 12 + 6 * Math.sign(u) * Math.abs(u) ** 1.5 : (18 + 12 * (p - jour) / (1 - jour)) % 24;
+}
+const heureLumiere = () => (!m?.banc && lumiere !== 'auto' ? (lumiere === 'jour' ? 11 : 0) : heureJour());
+/** La circulation de l'heure : pleine le matin et le soir, presque rien la nuit (le banc d'essai : l'heure de pointe). */
+let heureRues = -1;
+function majRues(force) {
+  const h = m.banc || !m.vie ? 8 : Math.floor(heureJour()) % 24; if (h === heureRues && !force) return; heureRues = h;
+  e.vehicles.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i, h)])); e.vehicles.presence = m.vie ? S.presence(h) : 1;
 }
 /** La météo du moment à l'écran et dans la barre : averses et éclaircies se suivent au fil du mois (S.cielA). */
 function majCiel() {
@@ -142,7 +148,7 @@ function synchroniser() {
   }
   for (const it of [...e.buildings.items.values()]) if (!vus.has(it.cell.i)) Vi.retirer(it.cell);
   for (const c of grid.cells) if (c.road && !vus.has(c.i)) Vi.route(c, false);
-  const Ve = e.vehicles; Ve.charge = new Map(m.iles.flatMap(i => [...S.chargeRoutes(m, i)])); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
+  const Ve = e.vehicles; majRues(true); // (la circulation : plus de voitures, et plus lentes, là où ça bouchonne)
   Ve.camions = camionsVus(); { const P = m.iles.flatMap(i => i.quartiers.filter(q => q.relais && q.etat === 'actif').map(q => q.c)), k = P.join(); if (k !== relaisPoses) { relaisPoses = k; e.relais.set(P); } } // transports
   vuesRues(); e.avions.set(m.vie ? avionsVus() : []); e.toits.set(m.iles.flatMap(i => i.quartiers.filter(q => q.toit && q.etat === 'actif').map(q => [q.c, q.toit]))); // (les feux, les vols, les toits vivants)
   { const N = m.iles.flatMap(i => { const ouvert = S.nuitEn(i); return i.quartiers.filter(ouvert).map(q => q.c); }), A = m.vie ? S.animauxVus(m) : [], k = JSON.stringify([N, A, N.map(c => e.nocturne.tour(grid.cells[c]))]); if (k !== vivantPose) { vivantPose = k; e.nocturne.set(N); e.especes.set(A); } e.ambiances.set(m.iles.flatMap(i => i.quartiers.filter(q => q.etat === 'actif' && (q.rats || q.robots || q.caractere)).map(q => ({ c: q.c, id: q.rats ? 'rats' : q.robots ? 'robots' : q.caractere })))); } // (enseignes de nuit, animaux revenus, robots et rats)
@@ -150,9 +156,13 @@ function synchroniser() {
     e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c), peche: m.iles.filter(i => !i.tempete && !i.abri?.includes('bateaux')).flatMap(i => i.quartiers.filter(q => q.bateaux && q.etat === 'actif' && !q.inonde).map(q => [q.c, Math.min(q.bateaux, S.placesPeche(q)), Math.round(S.poisson(i) * 10) / 10])), mines: m.iles.flatMap(i => S.plateforme(i)?.c ?? []) }); }
   if (m.vie) { const N = m.iles.flatMap(i => i.quartiers.filter(q => q.enneige).map(q => q.c)), gel = S.gele(m), chasse = gel ? m.iles.flatMap(i => { const R = i.routes.filter(r => grid.cells[r].n.some(v => v?.road)), n = Math.min(S.equipesNeige(i), R.length); return Array.from({ length: n }, (_, k) => R[Math.floor((k + 0.5) * R.length / n)]); }) : []; // (les chasse-neige, répartis dans les rues)
     e.hiver.set({ enneiges: N, chasse }); montrerPrevoyance(e); e.reseaux.set({ tuyaux: m.iles.flatMap(i => S.tuyaux(m, i)), lignes: montrerSousSol(e) }); } // (et les mines, les machines à vagues, les rues en travaux, les pylônes : soussol.js)
-  const autos = Ve.cars.filter(c => !c.ligne), voulues = Math.round(grid.cells.filter(c => c.road).length / 4 + m.iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + [...Ve.charge.values()].reduce((s, x) => s + x, 0) / 6);
-  if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue);
-  else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) c.g.userData.lots.forEach(L => L.k--); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
+  // les voitures, à l'heure de pointe : la foule dans l'île du joueur (240 au plus : moins d'une milliseconde), quelques-unes dans les autres
+  for (const mien of [true, false]) {
+    const la = (c) => (!!j && m.carte.cases[c.i].ile === j.id) === mien, iles = m.iles.filter(i => (i === j) === mien); let pointe = 0; for (const i of iles) for (const x of S.chargeRoutes(m, i).values()) pointe += x;
+    const autos = Ve.cars.filter(c => !c.ligne && la(c.c || c.a)), voulues = Math.round(grid.cells.filter(c => c.road && la(c)).length / 4 + iles.reduce((s, i) => s + i.quartiers.length, 0) / 6 + (mien && m.vie ? Math.min(240, pointe * 6) : pointe / 6));
+    if (autos.length < voulues - 4) Ve.addCars(voulues - autos.length, rngVue, undefined, la);
+    else if (autos.length > voulues + 8) { const trop = new Set(autos.slice(voulues)); for (const c of trop) c.g.userData.lots.forEach(L => L.k--); Ve.cars = Ve.cars.filter(c => !trop.has(c)); }
+  }
   // la météo, la pollution et le vent, les ferries : l'état du mois (pas à chaque image)
   majCiel();
   const saison = S.SAISONS.indexOf(S.saison(m.mois % 12)); if (SAISON.v !== saison) setSaison(e, saison); // (quatre fois par an, et au chargement : feuillage, champs, terrain, décor des routes)
@@ -312,7 +322,7 @@ function podium() {
 
 e.on('frame', (dt) => {
   if (m) {
-    const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) { el.textContent = d; for (const b of document.querySelectorAll('[data-jours]')) b.textContent = joursAvant(+b.dataset.jours); } majCiel();
+    const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) { el.textContent = d; for (const b of document.querySelectorAll('[data-jours]')) b.textContent = joursAvant(+b.dataset.jours); } majCiel(); majRues();
     heureVue += (((heureLumiere() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); e.ambiance.setHour(heureVue); // (en douceur quand on change de mode)
   }
   if (m && moisEnCours) finirMois(6); else if (m && moisAVoir) return montrerMois(moisAVoir);
@@ -745,6 +755,6 @@ $('#chargement').remove();
 if (introEnCours) { const i = e.q.fpsMax; e.q.fpsMax = 10; introFinie.then(() => { e.q.fpsMax = i; }); } // (derrière le film : peu d'images, il garde la machine pour lui)
 if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
-window.cites = { get monde() { return m; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, rafraichir() { synchroniser(); majTout(); }, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
+window.cites = { get monde() { return m; }, set horloge(x) { horloge = x * CYCLE_JOUR; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, rafraichir() { synchroniser(); majTout(); }, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
 export { basculerCalque };
 export { ALERTE, agir, agirSur, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, joursAvant, m, majBarre, majTout, message, montrer, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };
