@@ -5,7 +5,7 @@ import { esc, fmt, icone } from './commun.js';
 import { agir, depense, j, joursAvant, m } from './jeu.js';
 import { nomQuartier } from './transports.js';
 
-const enC = (c) => j.quartiers.find(q => q.c === c), s = (n) => (n > 1 ? 's' : ''), pct = (x) => `${Math.round(x * 100)} %`, note = (r) => (r < 0.25 ? 'bon' : r < 0.5 ? 'moyen' : 'mal');
+const enC = (c) => j.quartiers.find(q => q.c === c), s = (n) => (n > 1 ? 's' : ''), pct = (x) => `${Math.round(x * 100)}\u00a0%`, note = (r) => (r < 0.25 ? 'bon' : r < 0.5 ? 'moyen' : 'mal');
 const voir = (c) => `<button data-besoin-voir="${c}" aria-label="Voir le quartier">📍</button>`;
 const actif = () => m.vie && m.catastrophes !== 'aucune';
 
@@ -25,7 +25,7 @@ function nettoyage() {
   const L = S.quartiersSales(m, j), E = j.quartiers.filter(q => q.trempe), choisi = S.NETTOYER[j.nettoyer] ? j.nettoyer : 'secours'; if (!L.length && !E.length) return '';
   return `<div class="carte alerte" id="boue">${E.length ? `<b class="mal">🌊 ${E.length} quartier${s(E.length)} sous l’eau ce mois-ci.</b> <small>Elle s’en va le mois prochain, la boue reste.</small><br>` : ''}${L.length ? `<b class="mal">🧹 ${L.length} quartier${s(L.length)} à nettoyer</b> <small>· ${S.equipesBoue(j)} équipe${s(S.equipesBoue(j))} au travail. Où vont-elles d’abord ?</small>` : '<small>Vos équipes nettoieront ensuite. Où iront-elles d’abord ?</small>'}
   <div class="puces" role="group" aria-label="Où nettoyer d’abord">${Object.entries(S.NETTOYER).map(([id, D]) => `<button data-pluie="ordre" data-id="${id}" class="${id === choisi ? 'on' : ''}" aria-pressed="${id === choisi}">${D.icone} ${D.nom}</button>`).join('')}</div>
-  ${L.slice(0, 5).map((q, k) => `<div class="ligne sec"><small>${icone(q.type)} ${esc(nomQuartier(q.c))} : ${q.boue <= 1 ? '<b class="bon">propre le mois prochain</b>' : `encore ${reste(q, k)} mois`}</small>${voir(q.c)}${boutonEquipe(q)}</div>`).join('')}${L.length > 5 ? `<small>et ${L.length - 5} autre${s(L.length - 5)}. </small>` : ''}${L.length ? '<small>Une équipe payée finit le quartier dans le mois.</small>' : ''}</div>`;
+  ${L.slice(0, 5).map((q, k) => `<div class="ligne sec"><small>${icone(q.type)} ${esc(nomQuartier(q.c))} : ${q.boue <= 1 ? '<b class="bon">propre le mois prochain</b>' : `encore\u00a0${reste(q, k)}\u00a0mois`}</small>${voir(q.c)}${boutonEquipe(q)}</div>`).join('')}${L.length > 5 ? `<small>et ${L.length - 5} autre${s(L.length - 5)}. </small>` : ''}${L.length ? '<small>Une équipe payée finit le quartier dans le mois.</small>' : ''}</div>`;
 }
 /** L'orage : ce qui presse (presse : la boue, l'orage annoncé) en haut de l'onglet ; le reste plus bas. */
 export function orageEcran(presse) {
