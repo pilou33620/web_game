@@ -460,7 +460,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
       if (SAISON.v !== saison) { saison = SAISON.v; cat.kit.saison(saison); lib.saison(saison); }
       for (const o of animes) {
         if (o.name === 'mobile') { const u = o.userData, P = u.pose.elements, C = e.camera.position; o.visible = (P[12] - C.x) ** 2 + (P[13] - C.y) ** 2 + (P[14] - C.z) ** 2 < LOIN_ANIMES ** 2; if (o.visible) { suivreTrajet(o, t + u.phase); o.position.applyMatrix4(u.pose); o.rotation.y += u.ry; } }
-        else if (o.name === 'helice') o.rotation.y += dt * 14; else if (o.name === 'radar') o.rotation.y += dt * 1.15; else if (o.name === 'roue') o.rotation.z += dt * 0.42; else if (o.name === 'grue') o.rotation.y += dt * 0.12; else o.rotation.z -= dt * (1 + U.uWind.value * 2); }
+        else if (o.name === 'helice') o.rotation.y += dt * 14; else if (o.name === 'radar') o.rotation.y += dt * 1.15; else if (o.name === 'roue') o.rotation.z += dt * 0.42; else if (o.name === 'grue') o.rotation.y += dt * 0.12; else if (o.name !== 'avion') o.rotation.z -= dt * (1 + U.uWind.value * 2); }
       for (const b of bateaux) { const a = b.a + t * b.v; b.o.position.set(b.x + Math.cos(a) * b.r, EAU + 0.01 + Math.sin(t * 1.8 + b.a) * 0.02, b.z + Math.sin(a) * b.r); b.o.rotation.y = -a + (b.v > 0 ? 0 : Math.PI); }
       for (const b of ballons) { const a = b.a + t * b.v; b.o.position.set(b.x + Math.cos(a) * b.r, b.y + Math.sin(t * 0.9 + b.a) * 0.35, b.z + Math.sin(a) * b.r); }
       for (const b of bouchons) { b.o.position.y = b.y + Math.sin(t * 1.7 + b.ph) * 0.022; b.o.rotation.z = Math.sin(t * 1.2 + b.ph) * 0.05; }

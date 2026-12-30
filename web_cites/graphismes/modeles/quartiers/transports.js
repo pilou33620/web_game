@@ -1318,17 +1318,17 @@ export function createTransports(kit) {
     return finish('aerodrome_n2', PAL.grassPark, (b) => {
       const ly = landDeck(b, RIM_COLS.aerodrome, PAL.grassPark);
       const ryTop = runwayStrip(b, 1.36, 0.32, 0.30, { y: ly + 0.002, lights: true, nLights: 6 });
-      b.box(0.96, 0.01, 0.30, PAL.concrete, { x: -0.02, y: ly + 0.001, z: -0.02 }, 'soil');
+      b.box(0.96, 0.01, 0.30, PAL.concrete, { x: -0.02, y: ly + 0.001, z: -0.01 }, 'soil');
 
       // Aérogare blanche vitrée + tour de contrôle
-      b.box(0.58, 0.17, 0.24, PAL.wallWhite, { x: -0.14, y: ly, z: -0.34 });
-      b.box(0.54, 0.105, 0.014, PAL.windowCool, { x: -0.14, y: ly + 0.032, z: -0.216 }, 'glass');
-      b.box(0.64, 0.024, 0.30, PAL.wallWhite, { x: -0.14, y: ly + 0.17, z: -0.34 });
-      b.box(0.64, 0.012, 0.018, PAL.roofBlue, { x: -0.14, y: ly + 0.168, z: -0.19 });
-      controlTower(b, 0.34, ly, -0.34, 0.94, false);
+      b.box(0.58, 0.17, 0.24, PAL.wallWhite, { x: -0.14, y: ly, z: -0.3 });
+      b.box(0.54, 0.105, 0.014, PAL.windowCool, { x: -0.14, y: ly + 0.032, z: -0.176 }, 'glass');
+      b.box(0.64, 0.024, 0.30, PAL.wallWhite, { x: -0.14, y: ly + 0.17, z: -0.3 });
+      b.box(0.64, 0.012, 0.018, PAL.roofBlue, { x: -0.14, y: ly + 0.168, z: -0.15 });
+      controlTower(b, 0.16, ly, 0.59, 0.94, false); // (de l’autre côté de la piste : autour de l’aérogare, les rues prennent la place)
 
       // Parking, réservoir carburant, bagages & kiosque
-      parkingLot(b, 0.18, ly + 0.001, -0.52, 0.34, 0.15, rng, { slots: 3, cars: 3, carScale: 0.72 });
+      parkingLot(b, -0.16, ly + 0.001, -0.585, 0.34, 0.15, rng, { slots: 3, cars: 3, carScale: 0.72 }); // (derrière l'aérogare : la rue entre à côté)
       fuelTank(b, -0.52, ly, -0.34, 0.052, 0.11, PAL.wallWhite, PAL.roofBlue);
       baggageCart(b, 0.18, ly + 0.011, -0.02, -0.2, 0.95);
       truck(b, 0.34, ly + 0.011, -0.02, PAL.indYellow, PAL.wallWhite, 0, 0.72);

@@ -256,6 +256,7 @@ function reglage(id){
   if(f==='commerce') return {mode:'secteurs'};
   if(id==='dessalement_n1') return {mode:'secteurs',force:1,hautes:true,avec:b=>Math.hypot(b.x-0.08,b.z-0.22)<0.17,filtreE:b=>!(b.x>-0.29&&b.x<0.05&&b.z>-0.12&&b.z<0.285)}; // (les membranes du modèle entières, à la place de celles du moteur)
   if(SECTEURS.has(f)) return {mode:'secteurs',force:1,hautes:true,...(id==='industrie_n3'&&{sansEolienne:true})};
+  if(f==='aerodrome') return {mode:'phare',droit:true}; // (jamais tourné : son tarmac longe la piste, celle du moteur)
   if(f==='port') return {mode:'phare',souder:true};
   return {mode:'phare'};
 }
@@ -294,7 +295,7 @@ export function aligner(L){
 export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,deux=false}){
   const cfg=reglage(id.split('+')[0]),cote=CATALOG[type].rule==='coast'; FACES=cote?EAU:TERRE; if(deux)cfg.secteursE=[90,30,-30,-90,-150,150];
   const [id1,suite]=id.split('+'),id2=suite&&id1.split('_')[0]+'_'+suite; // (« industrie_electronique+robotique » : les pièces maîtresses des deux modèles, côte à côte)
-  const src=cfg.mode==='moteur'?null:creer(id1),avion=!cfg.vedette&&src?.getObjectByName('avion'); avion?.removeFromParent(); // (l'avion arrêté sur la piste reste à part : il s'efface quand de vrais vols décollent)
+  const src=cfg.mode==='moteur'?null:creer(id1),avion=cfg.vedette?null:src?.getObjectByName('avion'); avion?.removeFromParent(); // (l'avion arrêté sur la piste se pose à part : il s'efface quand de vrais vols décollent)
   const brut=src?duModele(src):[],LE=memo(`${type}:${variant}:${details}:${!!cfg.souder}`,()=>{const D=duMoteur(type,variant,details),L=lire(D,!!cfg.souder,0.5);L.fumees=D.fumees;return cote?aligner(L):L;}); let r=null,A=new THREE.Matrix4(),tour=0;
   if(cfg.mode==='moteur')r={gardes:LE.bat,modele:[],moteur:[...LE.sol,...LE.plats,...LE.bat.flatMap(b=>b.ms)].map(m=>({...m,off:null}))};
   else if(cfg.vedette){
@@ -304,7 +305,7 @@ export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,d
     const couper=cfg.mode==='secteurs'?0.25:9,tourner=(t,s)=>new THREE.Matrix4().makeRotationY(t*Math.PI/3).multiply(new THREE.Matrix4().makeScale(s,s,s));
     const lireM=m=>lire(m?brut.map(x=>({...x,geo:Object.assign(x.geo.clone().applyMatrix4(m),{commun:x.geo.commun,rotor:x.geo.rotor,groupes:x.geo.groupes})})):brut,true,couper);
     const M0=lireM(),s=echelleDe(M0,cfg); // (l'orientation qui garde le plus de bâtiments ; au bord de l'eau, celle du quai)
-    for(const t of cote?[0]:[0,1,2,3,4,5]){const m=tourner(t,s),q=melanger(LE,s===1&&!t?M0:lireM(m),cfg);if(!r||q.note>r.note*(t?1.04:1)){r=q;A=m;tour=t;}}
+    for(const t of cote||cfg.droit?[0]:[0,1,2,3,4,5]){const m=tourner(t,s),q=melanger(LE,s===1&&!t?M0:lireM(m),cfg);if(!r||q.note>r.note*(t?1.04:1)){r=q;A=m;tour=t;}}
   }
   const K=new Set(r.gardes.filter(b=>!b.off||Math.hypot(...b.off)<0.01).flatMap(b=>[...b.cells])),KD=dilater(K,1),fumees=LE.fumees.filter(f=>KD.has(cel(f.x)+N*cel(f.z))&&r.gardes.some(b=>b.h+LE.ySol>f.y-0.12&&b.cells.has(cel(f.x)+N*cel(f.z)))).map(({x,y,z,type,rate})=>({x,y,z,type,rate}));
   const G=new THREE.Group(),poser=(p,mat,y,B,petit)=>{
@@ -317,7 +318,7 @@ export function fusionnerQuartier({id,type,variant,creer,existe,mats,details=0,d
   },I=new THREE.Matrix4();
   for(const p of r.moteur)poser(p,mats[p.cle],0,I,p.petit);
   for(const p of r.modele)poser(p,p.cle,r.dy+0.002,A);
-  const M=new THREE.Matrix4().makeTranslation(0,(r.dy||0)+0.002,0).multiply(A); if(avion){avion.applyMatrix4(M);G.add(avion);}
+  const M=new THREE.Matrix4().makeTranslation(0,(r.dy||0)+0.002,0); /* (la piste reste celle du moteur, jamais tournée : l'avion et les vols la suivent) */ if(avion){avion.applyMatrix4(M);G.add(avion);}
   if(!cfg.vedette&&src?.userData.piste)G.userData.piste=src.userData.piste.map(p=>new THREE.Vector3(...p).applyMatrix4(M).toArray());
   G.userData.fumees=fumees; G.userData.place=!!CATALOG[type].liens; return G; // (place : une place centrale, dont une rue peut faire le tour)
 }

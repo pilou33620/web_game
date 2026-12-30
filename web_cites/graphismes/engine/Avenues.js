@@ -48,7 +48,7 @@ const polyligne = (P) => { const s = [0]; for (let i = 1; i < P.length; i++) s.p
 export const signatureVoies = (e) => [e.rails, e.trams].map(R => (R?.lines || []).map(l => l.cells.map(c => c.i).join()).join(';')).join('|') + '|' + SAISON.v;
 
 export function tracerAvenues(roads) {
-  const e = roads.e, grid = e.grid, W = demiLargeurRoute(), K = BORDURE_ROUTE, geo = new Geo(), lum = new Geo(), traces = roads.traces, passages = [], HERBE = PELOUSE[SAISON.v], FEUILLE = FEUILLES[SAISON.v];
+  const e = roads.e, grid = e.grid, W = demiLargeurRoute(), K = BORDURE_ROUTE, geo = new Geo(), lum = new Geo(), traces = roads.traces, passages = [], gares = [], HERBE = PELOUSE[SAISON.v], FEUILLE = FEUILLES[SAISON.v];
   // par quelles arêtes passent le tram, et le train à côté de la route : l'avenue d'un côté, le train de l'autre, à droite du train
   const trams = new Set(), ecRoute = new Map(), ecTrain = new Map(), NUL = [0, 0], fleuve = (c) => !!c.river;
   for (const l of e.trams?.lines || []) l.cells.forEach((c, i) => { if (i) trams.add(lien(l.cells[i - 1], c)); });
@@ -118,6 +118,7 @@ export function tracerAvenues(roads) {
     for (let i = 1; i < P.length; i++) { const A = S(i - 1, a), B = S(i - 1, b), C = S(i, b), D = S(i, a); T.push(...A, ...B, ...C, ...A, ...C, ...D); }
     geo.tris(new Float32Array(T), col, {});
   }
+  function disque(x, y, z, r, col) { const T = [], c = (k) => [x + Math.sin(k * 0.6283) * r, y, z + Math.cos(k * 0.6283) * r]; for (let k = 0; k < 10; k++) T.push(x, y, z, ...c(k), ...c(k + 1)); geo.tris(new Float32Array(T), col, {}); }
   function semer(P, pas, f, debut = pas / 2) { let s = 0, k = debut; for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], l = long(p, q); if (!l) continue; const tx = (q[0] - p[0]) / l, tz = (q[1] - p[1]) / l; while (k <= s + l) { const u = (k - s) / l; f(mix(p[0], q[0], u), mix(p[1], q[1], u), tx, tz, mix(p[2], q[2], u), mix(p[4] ?? 0, q[4] ?? 0, u), mix(p[5] ?? 0, q[5] ?? 0, u)); k += pas; } s += l; } }
   /** Ce qui porte une route plus haute que le terrain : un talus d'herbe, ou un pont (tablier, garde-corps, piles). */
   const T = { P: [], K: [], S: [] }; let sol; // (les talus d'herbe, dans la matière du terrain ; sol : le dessus de la case, Terrain.dessus)
@@ -174,19 +175,18 @@ export function tracerAvenues(roads) {
       const m = (g) => (f, p) => s * g(f, p), entre = (a, b, y, col) => (s > 0 ? bande(P, m(a), m(b), y, col) : bande(P, m(b), m(a), y, col)); entre((f) => B(f), (f, p) => B(f) + p, Y1 + 0.0003, CYCLE); entre((f) => B(f), (f, p) => B(f) + Math.min(p, 0.0024), Y1 + 0.0008, BLANC);
       let i = s > 0 ? 0 : 1; semer(P, 0.3, (x, z, tx, tz, y, f, p) => {
         i++; if (p < PISTE * 0.98) return; const sens = s, ux = tx * sens, uz = tz * sens, at = (u, v) => [x + ux * u - tz * s * (B(f) + PISTE * 0.54 + v), z + uz * u + tx * s * (B(f) + PISTE * 0.54 + v)], h = y + Y1 + 0.0009; // (le nez dans le sens de la marche ; v : vers le trottoir)
-        { const [a, b] = at(0, 0); if (libre(a, b, 0.03)) { const K = (u, v) => { const [a, b] = at(u, v); return [a, h, b]; }, trait = (a, b) => geo.seg(K(...a), K(...b), 0.0007, BLANC, 3); for (const u of [-0.0085, 0.0085]) { const [a, b] = at(u, 0.0035); geo.cyl(0.0052, 0.0052, 0.0004, 10, BLANC, { x: a, y: h, z: b }); geo.cyl(0.0036, 0.0036, 0.0006, 10, CYCLE, { x: a, y: h, z: b }); } trait([-0.0085, 0.0035], [-0.003, -0.0035]); trait([-0.003, -0.0035], [0.006, -0.0035]); trait([0.006, -0.0035], [0.0085, 0.0035]); trait([-0.0085, 0.0035], [0.0005, 0.0035]); trait([0.0005, 0.0035], [0.006, -0.0035]); } }
+        { const [a, b] = at(0, 0); if (libre(a, b, 0.03)) { const trait = (a, b) => bande([a, b].map(q => [...at(...q), h]), -0.0007, 0.0007, 0.0007, BLANC); for (const u of [-0.0085, 0.0085]) { const [a, b] = at(u, 0.0035); disque(a, h + 0.0004, b, 0.0052, BLANC); disque(a, h + 0.0006, b, 0.0036, CYCLE); } // (à plat : seul le dessus se voit)
+          trait([-0.0085, 0.0035], [-0.003, -0.0035]); trait([-0.003, -0.0035], [0.006, -0.0035]); trait([0.006, -0.0035], [0.0085, 0.0035]); trait([-0.0085, 0.0035], [0.0005, 0.0035]); trait([0.0005, 0.0035], [0.006, -0.0035]); } }
       }, 0.12 + (s > 0 ? 0 : 0.08));
       let n = -1; semer(P, 0.3 / 22, (x, z, tx, tz, y, f, p) => { // (trois vélos à leurs arceaux, à côté d'un vélo peint sur deux)
         n++; const w = s * (B(f) + PISTE + o.trot * 0.5), a = x - tz * w, b = z + tx * w; if (n % 44 < 3 && p >= PISTE * 0.98 && libre(a, b, 0.04)) garer(a, b, y + Y0 + 0.0003, Math.atan2(-tz * s, tx * s) + Math.PI / 2, teintes[(c.i + n) % 6]);
       }, s > 0 ? 0.48 : 0.11);
     }
   }
-  /** Un vélo garé, sous son arceau : ry, son nez. */
+  /** Un vélo garé (dessiné à part : poserVelos), sous son arceau : ry, son nez. */
   function garer(x, z, y, ry, col) {
-    const cx = Math.cos(ry) * 1.45, cz = -Math.sin(ry) * 1.45, A = (d, h, v = 0) => [x + cx * d - cz * v, y + h * 1.45, z + cz * d + cx * v], trait = (a, b, r, k, n = 4) => geo.seg(A(...a), A(...b), r * 1.45, k, n), boite = (l, h, p, d, y2) => { const [a, b, e] = A(d, y2); geo.box(l * 1.45, h * 1.45, p * 1.45, SOMBRE, { x: a, y: b, z: e, ry }); };
-    for (const d of [-0.0056, 0.0056]) for (let k = 0; k < 10; k++) { const r = (k) => [d + Math.cos(k * 0.6283) * 0.0039, 0.0042 + Math.sin(k * 0.6283) * 0.0039]; trait(r(k), r(k + 1), 0.0005, SOMBRE, 3); if (k < 5) trait(r(k), r(k + 5), 0.00012, RAIL, 3); } // (le pneu, ses rayons)
-    for (const [a, b] of [[[-0.0056, 0.0042], [-0.0015, 0.0098]], [[-0.0015, 0.0098], [0.0042, 0.0094]], [[0.0056, 0.0042], [0.0038, 0.0114]], [[-0.0056, 0.0042], [0, 0.004]], [[0, 0.004], [0.0042, 0.0094]], [[0, 0.004], [-0.0019, 0.0102]]]) trait(a, b, 0.0004, col);
-    boite(0.0036, 0.0008, 0.0016, -0.0021, 0.0106); boite(0.0006, 0.0006, 0.0062, 0.0037, 0.0116); for (const [a, b] of [[[-0.001, 0, 0.0016], [-0.001, 0.0085, 0.0016]], [[-0.001, 0.0085, 0.0016], [0.0025, 0.0085, 0.0016]], [[0.0025, 0.0085, 0.0016], [0.0025, 0, 0.0016]]]) trait(a, b, 0.0004, RAIL); // (la selle, le guidon ; l'arceau à côté du cadre)
+    const cx = Math.cos(ry) * 1.45, cz = -Math.sin(ry) * 1.45, A = (d, h, v) => [x + cx * d - cz * v, y + h * 1.45, z + cz * d + cx * v]; gares.push([x, y, z, ry, col]);
+    for (const [a, b] of [[[-0.001, 0, 0.0016], [-0.001, 0.0085, 0.0016]], [[-0.001, 0.0085, 0.0016], [0.0025, 0.0085, 0.0016]], [[0.0025, 0.0085, 0.0016], [0.0025, 0, 0.0016]]]) geo.seg(A(...a), A(...b), 0.00058, RAIL, 4);
   }
   /** Une rue piétonne : ses dalles, un filet clair, puis le long des façades des arbres en pot, des terrasses, des bancs et des lampadaires. */
   function paver(c, S, o, ici) {
@@ -248,7 +248,28 @@ export function tracerAvenues(roads) {
   }
   if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(parSecteurs(m)); }
   if (!lum.empty) roads.group.add(new THREE.Mesh(lum.build(), roads.winMat));
-  (roads.passages ||= new Passages(e, roads.decorMat)).refaire(passages);
+  (roads.passages ||= new Passages(e, roads.decorMat)).refaire(passages); poserVelos(roads, gares);
+}
+
+/** Un vélo garé, nez vers +x, au cadre blanc teinté par instance ; loin : plus simple, pour l'œil à quelques cases. */
+const veloGare = (loin) => {
+  const g = new Geo(), A = (d, h) => [d * 1.45, h * 1.45, 0], trait = (a, b, r, k, n = 4) => g.seg(A(...a), A(...b), r * 1.45, k, n);
+  for (const d of [-0.0056, 0.0056]) { const N = loin ? 6 : 10, r = (k) => [d + Math.cos(k * 2 * Math.PI / N) * 0.0039, 0.0042 + Math.sin(k * 2 * Math.PI / N) * 0.0039]; for (let k = 0; k < N; k++) if (loin) { const [a, b] = r(k), [c, f] = r(k + 1), q = (x, y, e) => [(x + (x - d) * e) * 1.45, (y + (y - 0.0042) * e) * 1.45, 0]; g.tris(new Float32Array([q(a, b, 0.13), q(c, f, 0.13), q(c, f, -0.13), q(a, b, 0.13), q(c, f, -0.13), q(a, b, -0.13), q(a, b, 0.13), q(c, f, -0.13), q(c, f, 0.13), q(a, b, 0.13), q(a, b, -0.13), q(c, f, -0.13)].flat()), SOMBRE, {}); } else { trait(r(k), r(k + 1), 0.0005, SOMBRE, 3); if (k < 5) trait(r(k), r(k + 5), 0.00012, RAIL, 3); } } // (le pneu, ses rayons)
+  const cadre = [[[-0.0056, 0.0042], [-0.0015, 0.0098]], [[-0.0015, 0.0098], [0.0042, 0.0094]], [[0.0056, 0.0042], [0.0038, 0.0114]], [[0, 0.004], [0.0042, 0.0094]], [[-0.0056, 0.0042], [0, 0.004]], [[0, 0.004], [-0.0019, 0.0102]]];
+  for (const [a, b] of loin ? cadre.slice(0, 4) : cadre) trait(a, b, 0.0004, 0xffffff, loin ? 3 : 4);
+  g.box(0.0052, 0.0012, 0.0023, SOMBRE, { x: -0.003, y: 0.0154 }); g.box(0.0009, 0.0009, 0.009, SOMBRE, { x: 0.0054, y: 0.0168 }); return g.build(); // (la selle, le guidon)
+};
+let VELO, VELO_LOIN; const O = new THREE.Object3D(), TEINTE = new THREE.Color(), COIN = 5;
+/** Les vélos garés L : [[x, y, z, ry, couleur]…], par morceaux de ville, entiers de près, simples de loin, absents au-delà (dessinés avec la rue, ils pesaient neuf fois la rue). */
+function poserVelos(roads, L) {
+  const G = roads.velos ||= new THREE.Group(); if (!G.parent) { G.name = 'velos-gares'; roads.group.parent.add(G); } for (const l of [...G.children]) { G.remove(l); for (const { object: o } of l.levels) o.dispose?.(); }
+  const S = new Map(); for (const v of L) { const k = Math.floor(v[0] / COIN) + ',' + Math.floor(v[2] / COIN); (S.get(k) || S.set(k, []).get(k)).push(v); }
+  for (const V of S.values()) {
+    const l = new THREE.LOD(), cx = (Math.floor(V[0][0] / COIN) + 0.5) * COIN, cz = (Math.floor(V[0][2] / COIN) + 0.5) * COIN; l.position.set(cx, V[0][1], cz);
+    const [a, b] = [VELO ||= veloGare(), VELO_LOIN ||= veloGare(true)].map(g => { const m = new THREE.InstancedMesh(g, roads.decorMat, V.length); m.castShadow = m.receiveShadow = true; return m; });
+    V.forEach(([x, y, z, ry, col], i) => { O.position.set(x - cx, y - V[0][1], z - cz); O.rotation.y = ry; O.updateMatrix(); a.setMatrixAt(i, O.matrix); a.setColorAt(i, TEINTE.set(col)); }); b.instanceMatrix.copy(a.instanceMatrix); b.instanceColor = a.instanceColor.clone();
+    l.addLevel(a, 0); l.addLevel(b, 6); l.addLevel(new THREE.Object3D(), 10); G.add(l);
+  }
 }
 
 /** Les trottoirs, pour les passants (src/modeles/gens.js) : [{ c, tram, P : [x, z, y]… }], deux par case traversée, prolongés sur les deux cases suivantes ; ils s'arrêtent

@@ -99,12 +99,12 @@ const engin = () => new Geo().box(0.5, 0.3, 0.62, 0xffffff, { y: 0.12, z: -0.1 }
   .box(0.22, 0.24, 0.16, 0x2f5fa8, { y: 0.42, z: -0.1 }).ball(0.08, 0xf0c8a0, { y: 0.74, z: -0.1 }).box(0.34, 0.62, 0.05, 0x5a5f68, { y: 0.06, z: 0.25 }).box(0.4, 0.28, 0.32, 0xb07a45, { y: 0.14, z: 0.46 })
   .cyl(0.12, 0.12, 0.54, 8, 0x2f2b36, { x: 0.27, y: 0.12, z: 0.1, rz: Math.PI / 2 }).cyl(0.1, 0.1, 0.52, 8, 0x2f2b36, { x: 0.26, y: 0.1, z: -0.3, rz: Math.PI / 2 }).build();
 
-/** Le vélo sous un cycliste, à l'échelle de sa figure (haute de 1) : nez vers +z ; le cadre blanc prend la teinte de chacun. */
-const velo = () => {
-  const g = new Geo(), roue = (z) => { const n = 14; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832; g.seg([0, 0.2 + Math.sin(a) * 0.185, z + Math.cos(a) * 0.185], [0, 0.2 + Math.sin(b) * 0.185, z + Math.cos(b) * 0.185], 0.018, 0x2f2b36, 4); } for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI; g.seg([0, 0.2 + Math.sin(a) * 0.18, z + Math.cos(a) * 0.18], [0, 0.2 - Math.sin(a) * 0.18, z - Math.cos(a) * 0.18], 0.004, 0xb8bec6, 3); } g.cyl(0.028, 0.028, 0.05, 8, 0x8a929c, { x: 0.025, y: 0.2, z, rz: Math.PI / 2 }); };
-  roue(-0.29); roue(0.33); const T = (a, b, c = 0xffffff, r = 0.019) => g.seg([0, ...a], [0, ...b], r, c, 5), P = [0.2, -0.03], S = [0.52, -0.13], G = [0.55, 0.22], A = [0.2, -0.29];
+/** Le vélo sous un cycliste, à l'échelle de sa figure (haute de 1) : nez vers +z ; le cadre blanc prend la teinte de chacun ; loin : sans ses détails. */
+const velo = (loin) => {
+  const g = new Geo(), roue = (z) => { const n = loin ? 8 : 14; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832; g.seg([0, 0.2 + Math.sin(a) * 0.185, z + Math.cos(a) * 0.185], [0, 0.2 + Math.sin(b) * 0.185, z + Math.cos(b) * 0.185], 0.018, 0x2f2b36, loin ? 3 : 4); } if (loin) return; for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI; g.seg([0, 0.2 + Math.sin(a) * 0.18, z + Math.cos(a) * 0.18], [0, 0.2 - Math.sin(a) * 0.18, z - Math.cos(a) * 0.18], 0.004, 0xb8bec6, 3); } g.cyl(0.028, 0.028, 0.05, 8, 0x8a929c, { x: 0.025, y: 0.2, z, rz: Math.PI / 2 }); };
+  roue(-0.29); roue(0.33); const T = (a, b, c = 0xffffff, r = 0.019) => g.seg([0, ...a], [0, ...b], r, c, loin ? 3 : 5), P = [0.2, -0.03], S = [0.52, -0.13], G = [0.55, 0.22], A = [0.2, -0.29];
   T(P, S); T(P, G); T([0.48, -0.115], [0.53, 0.215]); T(P, A, 0xffffff, 0.012); T(A, [0.47, -0.11], 0xffffff, 0.012); T([0.2, 0.33], G, 0xffffff, 0.017); T(G, [0.66, 0.19], 0x4b535e, 0.013); T(S, [0.58, -0.145], 0x4b535e, 0.013);
-  g.box(0.1, 0.035, 0.19, 0x2f2b36, { y: 0.575, z: -0.15 }); g.box(0.34, 0.022, 0.024, 0x4b535e, { y: 0.655, z: 0.2 }); for (const s of [-1, 1]) { g.box(0.07, 0.03, 0.035, 0x2f2b36, { x: s * 0.15, y: 0.652, z: 0.17 }); g.box(0.09, 0.02, 0.05, 0x2f2b36, { x: s * 0.075, y: 0.19 - s * 0.09, z: -0.03 }); }
+  g.box(0.1, 0.035, 0.19, 0x2f2b36, { y: 0.575, z: -0.15 }); g.box(0.34, 0.022, 0.024, 0x4b535e, { y: 0.655, z: 0.2 }); if (loin) return g.box(0.2, 0.15, 0.15, 0xb07a45, { y: 0.5, z: 0.37 }).build(); for (const s of [-1, 1]) { g.box(0.07, 0.03, 0.035, 0x2f2b36, { x: s * 0.15, y: 0.652, z: 0.17 }); g.box(0.09, 0.02, 0.05, 0x2f2b36, { x: s * 0.075, y: 0.19 - s * 0.09, z: -0.03 }); }
   g.cyl(0.05, 0.05, 0.02, 10, 0x8a929c, { x: 0.03, y: 0.2, z: -0.03, rz: Math.PI / 2 }); g.box(0.2, 0.13, 0.15, 0xb07a45, { y: 0.5, z: 0.37 }); g.box(0.21, 0.02, 0.16, 0x8a5e3c, { y: 0.63, z: 0.37 }); g.box(0.12, 0.018, 0.2, 0x4b535e, { y: 0.42, z: -0.33 }); g.box(0.05, 0.05, 0.02, 0xd8433a, { y: 0.45, z: -0.44 }); g.box(0.05, 0.05, 0.02, 0xfff2c0, { y: 0.56, z: 0.46 }); return g.build();
 };
 
@@ -160,7 +160,7 @@ export function creerGens(e, monde) {
   const foule = new THREE.InstancedMesh(g, animer(surfaceMaterial({ snow: false, roughness: 0.85 }), true), MAX); foule.name = 'gens'; foule.count = 0; foule.frustumCulled = false; foule.castShadow = true; foule.userData.noAO = true; // (hors de la passe des arêtes : elle ignore les gestes)
   foule.customDepthMaterial = animer(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false); foule.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const parc = new THREE.InstancedMesh(engin(), e.buildings.bodyMat.userData.plain || e.buildings.bodyMat, ENGINS); parc.name = 'engins'; parc.count = 0; parc.frustumCulled = false; parc.castShadow = true; parc.userData.noAO = true; parc.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parc.setColorAt(0, new THREE.Color(1, 1, 1));
-  const bicy = new THREE.InstancedMesh(velo(), parc.material, VELOS); bicy.name = 'velos'; bicy.count = 0; bicy.frustumCulled = false; bicy.castShadow = true; bicy.userData.noAO = true; bicy.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bicy.setColorAt(0, new THREE.Color(1, 1, 1));
+  const bicy = new THREE.InstancedMesh(velo(), parc.material, VELOS), veloPres = bicy.geometry, veloLoin = velo(true); bicy.name = 'velos'; bicy.count = 0; bicy.frustumCulled = false; bicy.castShadow = true; bicy.userData.noAO = true; bicy.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bicy.setColorAt(0, new THREE.Color(1, 1, 1));
   monde.add(foule, parc, bicy);
   const sols = new WeakMap(), villages = new Map(), c = new THREE.Color(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), champ = new THREE.Frustum(), M4 = new THREE.Matrix4(); let liste = [], actifs = [], sale = true, attente = 0, version = 0, dessin = null; const ICI = { x: 0, z: 0, h: 0 };
 
@@ -233,7 +233,7 @@ export function creerGens(e, monde) {
       if (roads?.style === 'avenues') { if (dessin !== roads.traces) { dessin = roads.traces; version++; } const R = new Map(), rueDe = (c) => ({ chemins: [], tours: [], quais: roads.traces.get(c).quais, assis: roads.traces.get(c).assis }); for (const x of trottoirs(roads)) (R.get(x.c) || R.set(x.c, rueDe(x.c)).get(x.c)).chemins.push(x); for (const x of boucles(roads, makeRng('velos'))) (R.get(x.c) || R.set(x.c, rueDe(x.c)).get(x.c)).tours.push(x); for (const [cell, rue] of R) liste.push({ it: { cell, type: 'rue', variant: 1, rot: 0 }, rue, cle: `rue:${cell.i}:${version}` }); }
       const garde = new Set(liste.map(q => q.cle)); for (const k of villages.keys()) if (!garde.has(k)) villages.delete(k); sale = true; },
     update(dt, t) {
-      if (attente > 0) attente--; const loin = e.rig?.dist > PRES * 1.3; foule.visible = parc.visible = bicy.visible = !loin; if (loin) return;
+      if (attente > 0) attente--; const loin = e.rig?.dist > PRES * 1.3; foule.visible = parc.visible = bicy.visible = !loin; if (loin) return; bicy.geometry = e.rig?.dist > 5 ? veloLoin : veloPres;
       const M = e.weather?.s || {}, froid = SAISON.v === 0 || M.snow > 0.3 || M.frost > 0.3; TEMPS.uPluie.value = M.rain > 0.3 ? 1 : 0; TEMPS.uFroid.value = froid ? 1 : 0;
       choisir(e.ambiance?.hour ?? 12, Math.max(M.rain || 0, M.snow || 0), froid); if (!foule.count) return;
       const gros = 1 + 0.7 * Math.min(1, Math.max(0, ((e.rig?.dist ?? 5) - 3.5) / 9)); // (un peu plus grands de loin : on voit encore du monde)
