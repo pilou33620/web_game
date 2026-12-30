@@ -157,7 +157,7 @@ if (joue('mer')) {
   const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
   const o = await p.evaluate(() => {
     const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, F = () => $('#fiche').textContent, ong = (k) => $(`#onglets [data-onglet="${k}"]`).click(), propre = (t) => !/NaN|undefined|null|Infinity/.test(t), P = (c) => [...document.querySelectorAll('#pastilles button')].find(b => b.dataset.c == c);
-    $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    $('#aCatastrophes').value = 'aucune'; $('#aGraine').value = '42'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
     const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b);
     const Q = (type, c, x) => { const q = { type, c, niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }), ...x }; j.quartiers.push(q); return q; }, loinDe = (c, L) => L.every(x => S.dist(C[c], C[x]) > 1);
     const cotes = vides.filter(c => C[c].cote).sort((a, b) => S.seuilMer(m, a) - S.seuilMer(m, b)), A = []; for (const c of cotes) if (A.length < 3 && loinDe(c, A)) A.push(c); const terre = vides.filter(c => !C[c].cote);
@@ -329,9 +329,9 @@ if (joue('habitants')) {
   const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
   const o = await p.evaluate(() => {
     const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, T = () => $('#contenu').textContent, propre = () => !/NaN|undefined|null|Infinity/.test(T()), ong = (k) => $(`#onglets [data-onglet="${k}"]`).click();
-    $('#aCatastrophes').value = 'aucune'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
+    $('#aCatastrophes').value = 'aucune'; $('#aGraine').value = '42'; $('#aEtapes').checked = false; $('#choixIles button:nth-child(9)').click(); $('#barre [data-v="0"]').click();
     const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b);
-    ['commerce', 'residentiel', 'industrie', 'campus', 'reserve', 'energie'].forEach((type, k) => j.quartiers.push({ type, c: vides[k], niveau: 2, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }) })); j.pop = 5000; m._occ = null; S.calculer(m, j);
+    ['commerce', 'residentiel', 'industrie', 'campus', 'reserve', 'energie'].forEach((type, k) => j.quartiers.push({ type, c: vides[k], niveau: 2, etat: 'actif', specs: type === 'energie' ? ['geothermie'] : [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }) })); j.pop = 5000; m._occ = null; S.calculer(m, j);
     j.prochainChoix = m.mois + 1; j.choixVus = Object.keys(S.CHOIX).filter(k => k !== 'usine'); window.cites.moisSuivant();
     o.carte = !!$('#choix') && $('#choix').querySelectorAll('[data-choix]').length === 3 && /400 emplois/.test($('#choix').textContent); o.pastille = !!$('#pChoix'); o.doigt = Math.min(...[...$('#choix').querySelectorAll('button')].map(b => b.getBoundingClientRect().height)) >= 42;
     $('#choix [data-choix-tard]').click(); o.ferme = !$('#choix') && !!j.choix; ong('habitants'); o.onglet = !!$('#choixOnglet'); $('#pChoix').click(); $('#choix [data-choix="0"]').click(); o.suites = !j.choix && !$('#choix') && j.suites.length === 1 && /Vos choix passés/.test(T()) && /350 €\/mois/.test(T()) && !$('#pChoix');
