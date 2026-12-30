@@ -646,7 +646,7 @@ export class Roads {
     // d'un mois à l'autre, peu de cases changent : leur décor est gardé sous la signature de ce qu'il lit (comme la banlieue, Liaisons) ; si rien n'a changé, on ne refait rien
     const cases = []; for (const [c, T] of this.traces) {
       if (c.building || c.river || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
-      cases.push([c, T, `${V}${dirt}${c.h}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}|${[...(this.e.reseaux?.bords.get(c.i) || [])]}|${c.ligne || ''}`]);
+      cases.push([c, T, `${V}${dirt}${c.h}|${c.arbres ?? ''}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}|${[...(this.e.reseaux?.bords.get(c.i) || [])]}|${c.ligne || ''}`]);
     }
     const cle = cases.map(([c, , s]) => c.i + s).join('\n'); if (cle === this.decorCle && this.decor.children.length) return; this.decorCle = cle; vider();
     for (const [c, T, sig] of cases) {
@@ -667,7 +667,7 @@ export class Roads {
       // l'angle (ry de Geo) qui tourne le z local vers la chaussée la plus proche (façades, bandes des champs le long de la route)
       const versRoute = (x, z) => { let best = Infinity, ry = 0; for (const [x0, z0, x1, z1] of routes) { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = x0 + dx * t - x, pz = z0 + dz * t - z, d = Math.hypot(px, pz); if (d < best) { best = d; ry = Math.atan2(px, pz); } } return ry; };
       const loc = (x, z, ry, lx, lz) => { const o = rot(lx, lz, ry); return { x: x + o.x, y, z: z + o.z, ry }; };
-      const arbre = (x, z, s = 1, col = 0x6aa548) => { g.cyl(0.005 * s, 0.008 * s, 0.05 * s, 4, 0x7a5236, { x, y, z }); const [cf, k] = feuillage(col, x, z); g.ball(0.036 * s * k, cf, { x, y: y + 0.065 * s, z }); };
+      const age = c.arbres == null ? 1 : 0.55 + 0.75 * c.arbres, arbre = (x, z, s = 1, col = 0x6aa548) => { s *= age; /* (c.arbres : leur âge, de 0 à 1, dans une ville qui le compte ; relu à chaque saison) */ g.cyl(0.005 * s, 0.008 * s, 0.05 * s, 4, 0x7a5236, { x, y, z }); const [cf, k] = feuillage(col, x, z); g.ball(0.036 * s * k, cf, { x, y: y + 0.065 * s, z }); };
       // au bord de la chaussée, côté intérieur de la case (z local vers la route), au premier des points (part de la longueur du tracé) qui est libre
       const auBord = (r, parts, rangs = [0.004]) => { // rangs : les écarts au trottoir essayés tour à tour (seconde rangée, derrière une voie ferrée)
         for (const e of rangs) for (const f of parts) {

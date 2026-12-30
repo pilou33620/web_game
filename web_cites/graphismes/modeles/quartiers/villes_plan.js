@@ -129,7 +129,7 @@ export function createPlan(kit, makeLocal) {
     const N = cote ? N6C : N6, tourne = cote ? 0.5 : 0, ap = rue ? RUE - 0.007 : AP, bordSol = rue ? RUE : BORD;
     const group = new THREE.Group(); group.name = id;
     if (opts.includeBase !== false) { const s = hexBase(terre ? 0xd8c79a : PAL.concrete, opts.cliffHeight ?? 0.22, opts.baseOpts); if (terre) s.position.y = FOND; if (cote) s.rotation.y = Math.PI / 6; group.add(s); }
-    const b = makeBuilder(), rng = makeRng(seed), pris = [], lieux = [], voies = [], conflits = [], eaux = [], fleuves = [], quais = [], chaussees = [], chemins = [];
+    const b = makeBuilder(), rng = makeRng(seed), pris = [], lieux = [], voies = [], conflits = [], eaux = [], fleuves = [], quais = [], chaussees = [], chemins = [], rues = [];
     if (rue) { // (les entrées, là où il y a une route : raccords.js)
       for (const q of anneau(BORD, 0.798)) prisme(b, q, 0, 0.02, TROTTOIR);
       b.cyl(BORD * 1.1547, BORD * 1.1547, 0.016, 6, 0x807b76); b.cyl(RUE * 1.1547, RUE * 1.1547, 0.0255, 6, sol);
@@ -171,7 +171,7 @@ export function createPlan(kit, makeLocal) {
         for (const q of bande(pts, w + 0.014)) { const c = couper(q, bordSol, N); prisme(b, c, 0.02, Y + 0.002, 0xe2ddd0); if (c.length) pris.push(c); }
         for (const q of bande(pts, w)) prisme(b, couper(q, bordSol, N), 0.02, Y + 0.0055, col);
         if (axe) for (const q of bande(pts, 0.003)) prisme(b, couper(q, Math.min(bordSol, 0.7), N), 0.02, Y + 0.008, 0xf0e9d8);
-        chaussees.push(...pts); if (facades) voies.push({ pts, w: w + 0.014, cotes: [-1, 1] });
+        chaussees.push(...pts); rues.push({ pts, demi: w / 2 }); if (facades) voies.push({ pts, w: w + 0.014, cotes: [-1, 1] });
         if (arbres) pts.slice(1).forEach((q, i) => {
           const p = pts[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / L, dz = (q[1] - p[1]) / L;
           for (let t = 0.03; t < L; t += 0.06) for (const s of [-1, 1]) { const x = p[0] + dx * t - dz * s * (w / 2 + 0.012), z = p[1] + dz * t + dx * s * (w / 2 + 0.012); if (dedans([[x, z]]) && !eaux.some((o) => touche(disque(x, z, 0.012, 5), o.q))) T(x, z).miniTree(0, 0, 0.55, 0x6f9c3c); }
@@ -270,7 +270,7 @@ export function createPlan(kit, makeLocal) {
     for (const { q, rang, quai, haut } of quais) { // les quais s'arrêtent au bord de la ville (au-delà, les berges de la campagne) et là où une autre eau arrive
       const [x, z] = [0, 1].map((k) => q.reduce((t, p) => t + p[k], 0) / 4); if (!eaux.some((o) => o.rang !== rang && dansPoly(x, z, o.q))) prisme(b, couper(q, 0.752), PIED, haut, quai);
     }
-    group.userData.conflits = conflits; group.userData.fleuves = fleuves; group.userData.acces = N.filter(ouvert); group.userData.champs = champs; if (petit) group.userData.chemins = chemins; if (petit) group.userData.herbe = terre ? terre.map((t) => couper(t, 0.752, N)) : [[0, 1, 2, 3, 4, 5].map((k) => coin(0.752, k))]; // (raccords.js y met l'herbe du terrain, saison comprise)
+    group.userData.conflits = conflits; group.userData.rues = rues; group.userData.fleuves = fleuves; group.userData.acces = N.filter(ouvert); group.userData.champs = champs; if (petit) group.userData.chemins = chemins; if (petit) group.userData.herbe = terre ? terre.map((t) => couper(t, 0.752, N)) : [[0, 1, 2, 3, 4, 5].map((k) => coin(0.752, k))]; // (raccords.js y met l'herbe du terrain, saison comprise)
     group.userData.entree = rue ? 'anneau' : cote || nu ? null : champs ? undefined : 'rue';
     group.add(b.build(`${id}_geo`));
     return group;

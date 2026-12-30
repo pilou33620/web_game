@@ -15,13 +15,17 @@ export const DENEIGER = {
 };
 /** Les rues sont-elles prises par la neige ou le verglas ce mois-ci ? */
 export const gele = (m) => !!m.vie && ['neige', 'gel'].includes(m.meteo);
-const bloquable = (q) => q.type !== 'centre' && TYPES[q.type].cat !== 'reseaux' && !['reserve', 'agricole'].includes(q.type) && !TYPES[q.type].merveille && !TYPES[q.type].sauvage && q.etat !== 'ruine';
+export const bloquable = (q) => q.type !== 'centre' && TYPES[q.type].cat !== 'reseaux' && !['reserve', 'agricole'].includes(q.type) && !TYPES[q.type].merveille && !TYPES[q.type].sauvage && q.etat !== 'ruine';
 export const equipes = (ile) => FROID.equipes + Math.ceil(ile.quartiers.length / FROID.parQuartiers) + (ile.engins || 0);
+/** Les quartiers L dans l'ordre où passent les équipes (id : une clé de DENEIGER) : celui que le joueur a montré, son choix, les secours, puis du centre vers les bords. */
+export function trier(m, ile, L, id) {
+  const C = m.carte.cases, o = C[ile.quartiers[0].c], P = DENEIGER[id] || DENEIGER.secours, rang = (q) => (q.sel ? 0 : P.qui(q) ? 1 : SECOURS.includes(q.type) ? 2 : 3);
+  return L.sort((a, b) => rang(a) - rang(b) || dist(C[a.c], o) - dist(C[b.c], o) || a.c - b.c);
+}
 /** Dit quels quartiers restent sous la neige (lu par calculer, avant les valeurs). */
 export function deblayer(m, ile) {
   for (const q of ile.quartiers) if (q.enneige) delete q.enneige; if (!gele(m)) return;
-  const C = m.carte.cases, o = C[ile.quartiers[0].c], P = DENEIGER[ile.deneiger] || DENEIGER.secours, rang = (q) => (q.sel ? 0 : P.qui(q) ? 1 : SECOURS.includes(q.type) ? 2 : 3);
-  const L = ile.quartiers.filter(bloquable).sort((a, b) => rang(a) - rang(b) || dist(C[a.c], o) - dist(C[b.c], o) || a.c - b.c), faits = new Set(); let n = equipes(ile);
+  const C = m.carte.cases, L = trier(m, ile, ile.quartiers.filter(bloquable), ile.deneiger), faits = new Set(); let n = equipes(ile);
   for (const q of L) { if (faits.has(q)) continue; if (!n--) break; faits.add(q); for (const x of L) if (C[q.c].v.includes(x.c)) faits.add(x); }
   for (const q of L) if (!faits.has(q)) q.enneige = true;
 }

@@ -141,6 +141,7 @@ const METIERS = {
   securite: { n: [18, 22, 27], gens: [[4, POLICIER], [4, POMPIER], [2, GARDE], [2, R('poste', 'travaille', { haut: [0xc8322a], bas: [0x3a3440], tenue: T_OUTIL, quand: J })]] },
   parc: { n: [24, 30, 39], gens: [[6, NAGEUR], [4, BAIGNEUR], [4, ENFANT], [3, ASSIS], [3, PROMENEUR], [1, VOISINS]] },
   reserve: { n: [9, 12, 15], gens: [[4, CHALAND], [1, JARDINIER], [1, VOISINS], [1, COUREUR]] },
+  bassin: { n: [16, 22, 28], gens: [[5, PROMENEUR], [3, ENFANT], [2, COUREUR], [2, VOISINS], [1, ASSIS], [1, JARDINIER]] },
   culte: { n: [14, 18, 22], gens: [[5, PROMENEUR], [3, VOISINS], [1, ASSIS]] },
   theatre: { n: [21, 27, 36], gens: [[5, PROMENEUR], [5, SPECTATEUR], [3, VOISINS], [2, ASSIS], [1, SUPPORTER]] },
   divertissement: { n: [24, 33, 42], gens: [[6, SUPPORTER], [5, PROMENEUR], [3, VOISINS], [2, ENFANT]] },

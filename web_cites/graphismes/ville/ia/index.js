@@ -17,6 +17,7 @@ import { LITTORAL, MISSIONS_ESPACE, USINES, coutMission, coutSurelever, demandeR
   MINES, blanchir, coutBlanc, coutRats, coutRobots, deratiser, etouffants, foule, ouvrirMine, refusRobots, robotiser,
   amenagerToit, coutIsoler, isoler, refusIsoler, refusToit,
   FOUDRE, meilleurParatonnerre, poserParatonnerre,
+  PLUIE, alerteOrage, coutCiterne, coutCurage, curerEgouts, menacesOrage, nettoyerBoue, poserCiterne, quartiersSales, refusCiterne, reglerNettoyage,
   BOUCLES, FROID, acheterEngin, boucleDe, freiner, ouvrirBoucle, refusBoucle, servisBoucle,
   INONDABLE, PREPARER, alerteTempete, inonder, preparatifs, preparerTempete, refusInondable, repondreDepart, sauvesCrue, REPONSES_DEPART,
   GISEMENT, METIERS, effectifs, finirMine, fondre, refusFonderie, reglerFiliere, reglerMine, reglerVoirie } from '../simulation.js';
@@ -115,7 +116,15 @@ function prevoirIA(m, ile) {
   if (alerteTempete(m, ile) && !ile.abri) { const L = preparatifs(m, ile).filter(id => libre > (PREPARER[id].cout || 0)).sort((a, b) => (G.commerce > 0.6 ? 1 : -1) * ((a === 'ecoles') - (b === 'ecoles'))).slice(0, G.prudence < 0.35 ? 2 : 3).filter(id => !preparerTempete(m, ile, id, true)); if (L.length) dire(`La tempête arrive : ${L.map(id => PREPARER[id].nom.toLowerCase()).join(', ')}`); }
   if (m.mois % 12 === (ile.id + 6) % 12 && G.prudence > 0.3 && libre > 4 * INONDABLE.cout) { const q = ile.quartiers.filter(q => q.etat === 'actif' && !q.inondable && !refusInondable(m, ile, q) && sauvesCrue(m, ile, q).length).sort((a, b) => sauvesCrue(m, ile, b).length - sauvesCrue(m, ile, a).length || a.c - b.c)[0]; if (q && !inonder(m, ile, q.c, true)) dire('Un champ pour recevoir les crues, à la place de la ville'); }
   if (m.catastrophes !== 'aucune' && m.mois % 6 === (ile.id + 1) % 6 && G.prudence > 0.3 && libre > 8 * FOUDRE.cout) { const p = meilleurParatonnerre(m, ile); if (p?.n >= 4 && !poserParatonnerre(m, ile, p.c)) dire('Un paratonnerre avant les orages'); }
+  orageIA(m, ile, G, libre, dire);
   if (ile.depart) { const q = ile.quartiers.find(q => q.c === ile.depart.c); if (!q) return; const id = libre > 2 * REPONSES_DEPART.moderniser.cout(q) && G.prudence + G.science > 0.8 ? 'moderniser' : G.economie + G.commerce > 0.9 || ile._t.chomage > 0.08 ? 'rabais' : 'laisser'; if (!repondreDepart(m, ile, id)) dire(`L’usine voulait partir : ${REPONSES_DEPART[id].nom.toLowerCase()}`); }
+}
+/** Le gros orage : les égouts entretenus à l'annonce (chaque printemps pour un prudent), une citerne deux fois par an là où l'on risque le plus, et la boue enlevée dans l'ordre qui convient à ce dirigeant, plus vite s'il est riche. */
+function orageIA(m, ile, G, libre, dire) {
+  const L = quartiersSales(m, ile); if (L.length) { const id = G.economie + G.commerce > 1.1 ? 'travail' : G.prudence > 0.6 ? 'secours' : 'logements'; if (ile.nettoyer !== id) reglerNettoyage(m, ile, id); const q = L.findLast(q => q.boue > 1); if (q && libre > 15 * PLUIE.equipe && !nettoyerBoue(m, ile, q.c)) dire('Une équipe de plus contre la boue'); }
+  if (m.catastrophes === 'aucune') return;
+  if ((alerteOrage(m, ile) || (G.prudence > 0.6 && m.mois % 12 === 3)) && libre > 3 * coutCurage(ile) && !curerEgouts(m, ile)) dire('Les égouts sont nettoyés avant l’orage');
+  if (m.mois % 6 === (ile.id + 3) % 6 && G.prudence > 0.3) { const x = menacesOrage(m, ile).find(x => x.r > 0.45 && !refusCiterne(ile, x.q)); if (x && libre > 6 * coutCiterne(x.q) && !poserCiterne(m, ile, x.q.c)) dire('Une citerne dans le quartier le plus menacé par les orages'); }
 }
 /** La prochaine technologie d'une île IA (id, ou null). */
 export const recherche = (m, ile) => choixTechIA(m, ile);

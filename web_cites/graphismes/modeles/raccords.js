@@ -13,7 +13,7 @@ import { surfaceMaterial, compacter, parSecteurs } from '../engine/shared.js';
 import { rueDe } from '../engine/Quartiers.js';
 import { TROTTOIR as BORDURE } from './quartiers/commun.js';
 import { ruesTraversee } from './quartiers/villes_plan.js';
-import { essenceDe, occupation, planter } from './alignements.js';
+import { essenceDe, jardiner, loin, occupation, planter } from './alignements.js';
 import { CHEMIN_FERME } from './quartiers/fermes.js';
 import { coteVers, libre, interdit, couloirs, ENTREE, PARC, SOL_MER } from './acces.js';
 
@@ -218,13 +218,15 @@ export function creerRaccords(e, monde) {
       if (!t) for (const pts of e.buildings.model(it.type, it.variant, it.liens).rues || []) voies.push({ pts: pts.map(deCase), demi: W + K });
       if (genre === 'anneau') voies.push({ pts: Array.from({ length: 7 }, (_, i) => { const a = (i + 0.5) * Math.PI / 3; return [Math.cos(a) * anneau / COTE, Math.sin(a) * anneau / COTE]; }), demi: W + K });
       if (U.champs) voies.push({ pts: CHEMIN_FERME.map(deCase), demi: 0.021, ecart: 0.018 });
-      const cle = [essence, it.type, it.variant, it.rot, rues, ...voies.map(({ pts }) => [pts.length, pts[0], pts.at(-1)])].join(); let q = plantes.get(c); if (q?.cle !== cle || q.vide !== vide) plantes.set(c, q = { cle, vide, P: planter(voies, essence, (x, z) => vide(x * co - z * si, x * si + z * co, rues)) });
-      for (const [n, [x, z]] of q.P.entries()) {
+      const V = [...voies.filter(v => !v.nu && v.pts.length > 1), ...(U.rues || []).map(({ pts, demi }) => ({ pts: pts.map(deCase), demi }))]; // (toutes ses rues, celles du dessin comprises)
+      const cle = [essence, it.type, it.variant, it.rot, rues, ...voies.map(({ pts }) => [pts.length, pts[0], pts.at(-1)])].join(); let q = plantes.get(c); if (q?.cle !== cle || q.vide !== vide) plantes.set(c, q = { cle, vide, P: null }), q.P = planter(voies, essence, (x, z) => vide(x * co - z * si, x * si + z * co, rues)), q.libre = (x, z) => vide(x * co - z * si, x * si + z * co, rues), q.P.push(...jardiner(CATALOG[it.type].quartier, (x, z) => q.libre(x, z) && V.every(v => loin([x, z], v.pts) > v.demi + 0.004), q.P, c.i + 7)), q.mur = undefined; q.haut = (x, z) => vide.mur(x * co - z * si, x * si + z * co); q.voies = V;
+      for (const [n, [x, z, large, nom = essence]] of q.P.entries()) {
         const [r, k] = TOURNE.reduce((m, [a, b], k) => { const d = x * a + z * b; return d > m[0] ? [d, k] : m; }, [-9]), v = c.n[k], h = v && v.h > c.h + 0.01 && v.h - c.h < PLAT && r > debutPente(c) ? (v.h - c.h) * (r - debutPente(c)) / (COTE - debutPente(c)) : 0, u = Math.abs(Math.sin(x * 127.1 + z * 311.7) * 43758.5) % 1;
-        arbres.push({ nom: essence, v: Math.floor(u * 3), x: c.x + x, y: c.h + dessus - 0.001 + h, z: c.z + z, ry: u * 6.28, s: 0.92 + (u * 7 % 1) * 0.28, loin: n % 2 });
+        arbres.push({ c: c.i, large, nom, v: Math.floor(u * 3), x: c.x + x, y: c.h + dessus - 0.001 + h, z: c.z + z, ry: u * 6.28, s: 0.92 + (u * 7 % 1) * 0.28, loin: n % 2 });
       }
     }
     acces.clear(); for (const [k, v] of places) acces.set(k, v); for (const [k, v] of Object.entries({ parcs, arbres, seules })) { rendu[k].length = 0; for (const x of v) rendu[k].push(x); }
+    rendu.version = (rendu.version || 0) + 1;
     for (const [pose, t, rues] of ouvertures) t.ouvrir(pose, t, rues);
     if ([...places].join() !== avant) for (const x of e.vehicles?.cars || []) x.sa = null; // (les accès ont changé : les voitures refont leur chemin)
     for (const [o, g] of [[mesh, R], [sols, S]]) {
@@ -234,6 +236,15 @@ export function creerRaccords(e, monde) {
     }
     lisiere.geometry.dispose(); const l = lisiere.geometry = new THREE.BufferGeometry(), haut = new Float32Array(H.P.length); for (let i = 1; i < haut.length; i += 3) haut[i] = 1;
     for (const [nom, a, n] of [['position', H.P, 3], ['normal', haut, 3], ['color', H.K, 4], ['aSoil', H.T, 1]]) l.setAttribute(nom, new THREE.Float32BufferAttribute(a, n)); l.setIndex(H.I); parSecteurs(lisiere);
-  } };
+  }, version: 0,
+    /** Les rues et les chemins du quartier de la case c : [{ pts: [[x, z]…], demi }], depuis son centre. */
+    rues: (c) => plantes.get(c)?.voies || [],
+    /** Une place au pied d'un mur du quartier, près d'une rue : [x, z, l'angle vers le mur], ou null. */
+    mur(c) {
+      const q = plantes.get(c); if (!q) return null; if (q.mur !== undefined) return q.mur; let h = c.i + 3, mieux = null; const r = () => (h = (h * 16807 + 11) % 2147483647) / 2147483647, P = q.voies.flatMap(v => v.pts), loinDesRues = (x, z, e) => q.voies.every(v => loin([x, z], v.pts) > v.demi + e);
+      for (let n = 0; n < 700; n++) { const a = r() * 6.283, d = Math.sqrt(r()) * 0.74, x = Math.cos(a) * d, z = Math.sin(a) * d, tour = (e) => [0, 1, 2, 3, 4, 5, 6, 7].filter(k => !q.libre(x + Math.cos(k * 0.785) * e, z + Math.sin(k * 0.785) * e)); if (!q.libre(x, z) || !loinDesRues(x, z, 0.02) || tour(0.017).length) continue; const T = tour(0.034).filter(k => q.haut(x + Math.cos(k * 0.785) * 0.034, z + Math.sin(k * 0.785) * 0.034)); if (T.length < 2 || T.length > 4 || q.P.some(([u, w]) => Math.hypot(u - x, w - z) < 0.05)) continue;
+        const l = Math.min(...P.map(([u, w]) => Math.hypot(u - x, w - z))); if (!mieux || l < mieux[3]) mieux = [x, z, Math.atan2(T.reduce((t, k) => t + Math.sin(k * 0.785), 0), T.reduce((t, k) => t + Math.cos(k * 0.785), 0)), l]; }
+      return q.mur = mieux;
+    } };
   return rendu;
 }

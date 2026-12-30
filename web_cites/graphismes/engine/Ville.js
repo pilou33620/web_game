@@ -33,6 +33,7 @@ import { ToitsVivants } from './ToitsVivants.js';
 import { Avions } from './Avions.js';
 import { Carrefours } from './Carrefours.js';
 import { Prevoyance } from './Prevoyance.js';
+import { Orages } from './Orages.js';
 import { Reseaux } from './Reseaux.js';
 import { Houlomoteur } from './Houlomoteur.js';
 import { Gisements } from './Gisements.js';
@@ -82,6 +83,7 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.avions = e.add(new Avions(e)); // (les vols entre les îles)
   e.carrefours = e.add(new Carrefours(e)); // (feux intelligents)
   e.prevoyance = e.add(new Prevoyance(e)); // (réserves de l'entrepôt, champs inondables, tempête, usine qui part)
+  e.orages = e.add(new Orages(e)); // (l'eau dans les rues, la boue, les équipes, les citernes)
   e.reseaux = e.add(new Reseaux(e)); // (tuyaux et lignes à haute tension entre quartiers)
   e.houlomoteur = e.add(new Houlomoteur(e)); // (machines à vagues)
   e.gisements = e.add(new Gisements(e)); // (le sous-sol visible sur la carte)

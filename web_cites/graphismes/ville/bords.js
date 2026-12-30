@@ -18,14 +18,14 @@ export function rogner(g, marge) {
 
 // Ce qui, dans une partie, désigne des cases : par ces champs (un numéro, ou des listes de numéros), et par les clés de ces objets.
 const CASES = new Set(['c', 'cell', 'de', 'vers', 'a', 'b', 'zone', 'cases', 'cible', 'base', 'degats', 'epaves', 'helico', 'ligne', 'routes', 'avenues', 'pietonnes', 'cyclables', 'feux', 'avenue', 'voie', 'merveille', 'veilles']);
-const CLES = new Set(['brulees', 'air', 'eau', 'sol', 'depollution', 'sousSol', 'chantiers', 'usures']);
+const CLES = new Set(['brulees', 'air', 'eau', 'sol', 'depollution', 'sousSol', 'chantiers', 'usures', 'pertes', 'bannis']); // (pertes, bannis : « case~spécialité »)
 /** Une partie (lue, pas encore chargée) sauvegardée sur la grande carte passe sur la carte rognée ; sinon, rien. (Les numéros d'île, tout petits, sont ceux de cases ôtées : ils restent.) */
 export function renumeroter(m, carte) {
   const N = carte.anciennes; if (!N || m.grille === carte.cases.length) return m; m.grille = carte.cases.length;
   const neuf = (x) => (typeof x === 'number' ? (N[x] >= 0 ? N[x] : x) : Array.isArray(x) ? x.map(neuf) : passer(x));
   function passer(o, nom) {
     if (Array.isArray(o)) return o.map(x => passer(x, nom)); if (!o || typeof o !== 'object') return o; if (nom === 'course') return o; // (la découverte : sa cible est un nombre de points)
-    const r = {}; for (const [k, x] of Object.entries(o)) if (CLES.has(nom) && /^\d+$/.test(k)) { if (N[k] >= 0) r[N[k]] = passer(x); } else r[k] = CASES.has(k) ? neuf(x) : k === 'postes' && typeof x === 'string' ? x.split(',').map(c => (N[c] >= 0 ? N[c] : c)).join() : passer(x, k);
+    const r = {}; for (const [k, x] of Object.entries(o)) if (CLES.has(nom) && /^\d+(~|$)/.test(k)) { const [c, ...id] = k.split('~'); if (N[c] >= 0) r[[N[c], ...id].join('~')] = passer(x); } else r[k] = CASES.has(k) ? neuf(x) : k === 'postes' && typeof x === 'string' ? x.split(',').map(c => (N[c] >= 0 ? N[c] : c)).join() : passer(x, k);
     return r;
   }
   return Object.assign(m, passer(m));

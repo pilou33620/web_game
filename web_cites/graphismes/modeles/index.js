@@ -25,7 +25,7 @@ import { createTreeLibrary, CATALOG as ARBRES } from './arbres/arbres_forets.js'
 import { CHOIX, DUOS } from './choix.js';
 import { fusionnerForet, fusionnerPlante, fusionnerQuartier } from './fusion.js';
 import { creerRaccords } from './raccords.js';
-import { cleArbre, dessiner, occupation } from './alignements.js';
+import { cleArbre, dessiner, occupation, pousse } from './alignements.js';
 import { couloirs, PARC, ENTREE, PLACE } from './acces.js';
 import { geoDe } from '../engine/models.js';
 import { creerVoies, angleGare } from './voies.js';
@@ -37,6 +37,7 @@ import { creerUsines } from './usines.js';
 import { creerCentrales } from './centrales.js';
 import { creerMines } from './mines.js';
 import { creerEntrepot } from './entrepot.js';
+import { creerBassin } from './bassin.js';
 export { lignesDeBus, lignesDeTram } from './voies.js';
 
 const BLANC = new THREE.Vector4(1, 1, 1, 1);
@@ -63,7 +64,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
   const g = e.grid, B = e.buildings;
   const cat = createCatalogue(THREE), lib = createTreeLibrary(THREE), IDS = new Set(cat.CATALOG.map(it => it.id));
   Object.assign(cat.builders, creerMerveilles(cat)); // (les merveilles : à toutes les étapes de leur chantier)
-  const usines = { ...creerUsines(cat), ...creerCentrales(cat), ...creerMines(cat), ...creerEntrepot(cat) }; Object.assign(cat.builders, usines); for (const id in usines) IDS.add(id); // (les vieilles usines transformées, le marais, les centrales et les mines)
+  const usines = { ...creerUsines(cat), ...creerCentrales(cat), ...creerMines(cat), ...creerEntrepot(cat), ...creerBassin(cat) }; Object.assign(cat.builders, usines); for (const id in usines) IDS.add(id); // (les vieilles usines transformées, le marais, les centrales, les mines, l'entrepôt et le bassin)
   for (const id of DUOS) cat.builders[id] = {}; for (const id in cat.builders) if (id.includes('+')) IDS.add(id); // (deux spécialités ensemble : par fusion.js, ou un modèle à part)
   const rng = makeRng('modeles:' + graine);
   const monde = new THREE.Group(); monde.name = 'modeles'; e.scene.add(monde);
@@ -98,6 +99,10 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     etape(cell, n) { const v = villes.find(v => v.cell === cell); if (!v || v.etape === n) return; v.etape = n; sale = true; if (enJeu && cell.building) cell.building.born = e.time; },
     /** Les façades du quartier de la case se ternissent : u de 0 (neuf) à 1 (vieux de 40 ans). */
     ternir(cell, u) { u = Math.round(u * 4) / 4; if ((usures.get(cell.i) || 0) === u) return; if (u) usures.set(cell.i, u); else usures.delete(cell.i); const q = quartiers.get(cell.i); if (q) teinter(q.p, u, q.it); },
+    /** Les arbres du quartier de la case grandissent : t de 0 (jeunes plants) à 1 (trente ans) ; undefined : des arbres moyens. */
+    grandir(cell, t) { t = t == null ? undefined : Math.round(t * 12) / 12; if (ages.get(cell.i) === t) return; ages.set(cell.i, t); for (const a of alignes.values()) if (a.q.c === cell.i) { a.p.m = placeArbre(a.q); for (const [b, id] of a.p.parts) b.setMatrixAt(id, a.p.m); } },
+    /** Les rues d'un quartier, et une place au pied d'un de ses murs (raccords.js) ; versionRues change quand elles sont retracées. */
+    rues: (cell) => raccords.rues(cell), mur: (cell) => raccords.mur(cell), get versionRues() { return raccords.version; },
     /** Le quartier de la case n'a plus de courant ou plus d'eau, ou en a de nouveau (it.eteint, it.sec), ou ses toits changent de couleur (it.blanc). */
     eteindre(cell) { const q = quartiers.get(cell.i); if (q) teinter(q.p, usures.get(cell.i) || 0, q.it); },
     /** Les n plus beaux murs aveugles du quartier de la case, pour y peindre : [{ x, y, z, a (l'angle de la façade), l, h }] ; cle change quand il est redessiné. Null : pas encore dessiné. */
@@ -285,10 +290,10 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     }), B.bodyMat)), matrice(x, y, z, ry)));
   };
   /** Les arbres le long des rues et des chemins des quartiers (raccords.js, alignements.js). */
-  const alignes = new Map();
+  const alignes = new Map(), ages = new Map(), placeArbre = ({ c, x, y, z, ry, s, large }) => matrice(x, y, z, ry, s * pousse(ages.get(c), large));
   const aligner = () => {
-    const voulus = new Map(raccords.arbres.map((q) => [[cleArbre(q.nom, q.v), q.x.toFixed(3), q.y.toFixed(3), q.z.toFixed(3)].join(), q])); for (const [cle, p] of alignes) if (!voulus.has(cle)) { retirer(p); alignes.delete(cle); }
-    for (const [cle, { nom, v, x, y, z, ry, s, loin }] of voulus) if (!alignes.has(cle)) alignes.set(cle, poser(type(cleArbre(nom, v), () => new THREE.Mesh(dessiner(nom, v), B.bodyMat)), matrice(x, y, z, ry, s), { niv: loin ? VEG : PETIT })); // (à mi-distance, un arbre sur deux)
+    const voulus = new Map(raccords.arbres.map((q) => [[cleArbre(q.nom, q.v), q.x.toFixed(3), q.y.toFixed(3), q.z.toFixed(3)].join(), q])); for (const [cle, { p }] of alignes) if (!voulus.has(cle)) { retirer(p); alignes.delete(cle); }
+    for (const [cle, q] of voulus) if (!alignes.has(cle)) alignes.set(cle, { q, p: poser(type(cleArbre(q.nom, q.v), () => new THREE.Mesh(dessiner(q.nom, q.v), B.bodyMat)), placeArbre(q), { niv: q.loin ? VEG : PETIT }) }); // (à mi-distance, un arbre sur deux)
   };
   // un quartier bâti ou amélioré sort de terre, comme ceux du moteur (it.born)
   const pousses = new Map(), POUSSE = 0.9, MP = new THREE.Matrix4(), MH = new THREE.Matrix4();

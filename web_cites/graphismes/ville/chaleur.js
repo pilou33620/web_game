@@ -5,15 +5,16 @@
 import { TYPES } from './donnees.js';
 import { degres } from './climat.js';
 import { frais } from './toits.js';
+import { frais as ombre } from './arbres.js';
 import { occupation } from './simulation.js';
 
 export const CHALEUR = { seuil: 5, niveau: 1.4, mur: 0.5, nature: 1.5, eau: 1.5, blanc: 2.5, climat: 0.5, canicule: 1, secheresse: 0.7, ete: 0.35, cadre: 2.2, max: 7, clim: 0.08, cout: 500 };
-const VERT = ['reserve', 'parc', 'agricole', 'marais'];
+const VERT = ['reserve', 'parc', 'agricole', 'marais', 'bassin'];
 const peuple = (q) => ['habitat', 'commerce'].includes(TYPES[q.type].genre);
 /** La chaleur du quartier q (0 à 10). */
 export function chaleur(m, ile, q) {
   if (VERT.includes(q.type)) return 0; const c = m.carte.cases[q.c], occ = occupation(m); let murs = 0; for (const n of c.v) { const x = occ.get(n)?.q; if (x && !VERT.includes(x.type)) murs++; }
-  const x = CHALEUR.niveau * Math.min(3, q.niveau) + CHALEUR.mur * murs + CHALEUR.climat * Math.max(0, degres(m) - 1) - CHALEUR.nature * Math.min(3, q.recu?.nature || 0) - (c.cote || c.bordFleuve ? CHALEUR.eau : 0) - (q.blanc ? CHALEUR.blanc : 0) - frais(q);
+  const x = CHALEUR.niveau * Math.min(3, q.niveau) + CHALEUR.mur * murs + CHALEUR.climat * Math.max(0, degres(m) - 1) - CHALEUR.nature * Math.min(3, q.recu?.nature || 0) - (c.cote || c.bordFleuve ? CHALEUR.eau : 0) - (q.blanc ? CHALEUR.blanc : 0) - frais(q) - ombre(q);
   return Math.round(Math.max(0, Math.min(10, x)) * 10) / 10;
 }
 /** À quel point il fait chaud ce mois-ci : 0 hors de l'été, 1 en pleine canicule. */

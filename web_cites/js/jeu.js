@@ -43,6 +43,7 @@ import { camionsVus, peindreTrafic, vuesRues, cyclable, elargir, pietonne, insta
 import { typeVu } from './littoral.js';
 import { effetTxt, fermerAvant, majAvant, motifPause, proposer } from './aides.js'; // (l'effet avant de bâtir, la pause automatique)
 import { montrerPrevoyance, pastillePrevoir } from './prevoir.js';
+import { montrerPluie } from './pluie.js';
 import { bulleSousSol, sousLigne, montrerSousSol, peindreSousSol } from './soussol.js'; // (mines, électricité, rues en travaux)
 import { acheveesCeMois, descMerveille, etapeTxt, etatVu, paletteMerveilles, visible } from './merveilles.js';
 import { accueil, graineDe, majSauvegardes } from './accueil.js';
@@ -158,6 +159,7 @@ function synchroniser() {
     e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c), peche: m.iles.filter(i => !i.tempete && !i.abri?.includes('bateaux')).flatMap(i => i.quartiers.filter(q => q.bateaux && q.etat === 'actif' && !q.inonde).map(q => [q.c, Math.min(q.bateaux, S.placesPeche(q)), Math.round(S.poisson(i) * 10) / 10])), mines: m.iles.flatMap(i => S.plateforme(i)?.c ?? []) }); }
   if (m.vie) { const N = m.iles.flatMap(i => i.quartiers.filter(q => q.enneige).map(q => q.c)), gel = S.gele(m), chasse = gel ? m.iles.flatMap(i => { const R = i.routes.filter(r => grid.cells[r].n.some(v => v?.road)), n = Math.min(S.equipesNeige(i), R.length); return Array.from({ length: n }, (_, k) => R[Math.floor((k + 0.5) * R.length / n)]); }) : []; // (les chasse-neige, répartis dans les rues)
     e.hiver.set({ enneiges: N, chasse }); montrerPrevoyance(e); e.reseaux.set({ tuyaux: m.iles.flatMap(i => S.tuyaux(m, i)), lignes: montrerSousSol(e) }); } // (et les mines, les machines à vagues, les rues en travaux, les pylônes : soussol.js)
+  montrerPluie(e); // (les rues inondées, la boue, les citernes, les arbres qui grandissent)
   // les voitures, à l'heure de pointe : la foule dans l'île du joueur (240 au plus : moins d'une milliseconde), quelques-unes dans les autres
   for (const mien of [true, false]) {
     const la = (c) => (!!j && m.carte.cases[c.i].ile === j.id) === mien, iles = m.iles.filter(i => (i === j) === mien); let pointe = 0; for (const i of iles) for (const x of S.chargeRoutes(m, i).values()) pointe += x;
@@ -247,6 +249,7 @@ function montrerMois({ avant, niv }) {
   if (m.evenements.some(x => x.type === 'secheresse' && x.ile === j.id && x.manque)) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } // (il manque de l'eau : qui se prive)
   if (m.evenements.some(x => (x.type === 'smog' || (x.type === 'grandfroid' && x.bloques)) && x.ile === j.id)) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } // (la neige ou la fumée : que faire)
   { const d = m.evenements.find(x => x.type === 'decouverte' && x.ile === j.id); if (d) { e.quartiersVie.evenement('fete', grid.cells[j.quartiers[0].c]); montrerOnglet('recherche'); $('#contenu').scrollTop = 0; } } // (vos chercheurs ont trouvé : feu d'artifice)
+  if (m.evenements.some(x => x.type === 'orage' && x.ile === j.id && x.noyes)) { montrerOnglet('secours'); $('#contenu').scrollTop = 0; } // (des rues inondées : où nettoyer d'abord)
   if (m.evenements.some(x => x.type === 'depart' && x.ile === j.id)) { montrerOnglet('besoins'); $('#contenu').scrollTop = 0; } // (une usine veut partir : que répondre)
   if (ouvertureSeule() && m.evenements.some(x => x.type === 'annee' && x.ile === j.id)) ouvrirAnnee(); // (le 1er janvier)
   if (j.mandat.mois === m.mois) { montrerOnglet('politique'); $('#contenu').scrollTop = 0; } // (le soir des élections : le résultat)
@@ -569,7 +572,7 @@ function majBarre() {
   $('#bAnnuler').disabled = !pile.length; $('#bRefaire').disabled = !refaits.length;
 }
 /** Une alerte : [son nom, ce qui protège]. */
-const ALERTE = (a) => a.type === 'tempete' ? ['Tempête', 'Elle peut endommager vos quartiers de la côte : préparez-vous dans l’onglet 🚨 Secours'] : a.type === 'eruption' ? ['Éruption', 'Le volcan gronde : coulée au pied du volcan (3 cases), cendres jusqu’à 5 cases ; un hôpital soigne les blessés']
+const ALERTE = (a) => a.type === 'orage' ? ['Gros orage', 'Il peut inonder des rues : égouts entretenus, citernes et grand bassin protègent, dans l’onglet 🚨 Secours'] : a.type === 'tempete' ? ['Tempête', 'Elle peut endommager vos quartiers de la côte : préparez-vous dans l’onglet 🚨 Secours'] : a.type === 'eruption' ? ['Éruption', 'Le volcan gronde : coulée au pied du volcan (3 cases), cendres jusqu’à 5 cases ; un hôpital soigne les blessés']
   : a.forte ? ['Grande crue', 'Un parc ou une réserve à côté protège les quartiers du bord une fois sur deux'] : ['Crue', 'Un parc ou une réserve à côté protège les quartiers du bord'];
 /** Les trois jauges de la demande RCI : la barre monte au-dessus du trait si la demande est forte, descend dessous s'il y a trop de ce type. */
 const RCI = [['r', 'R', 'var(--vert)', 'Résidentiel'], ['c', 'C', 'var(--bleu)', 'Commerce'], ['i', 'I', 'var(--or)', 'Industrie']];

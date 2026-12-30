@@ -53,6 +53,8 @@ import * as Rue from './chantiers.js';
 import * as Met from './metiers.js';
 import * as Tem from './tempete.js';
 import * as Fou from './foudre.js';
+import * as Plu from './pluie.js';
+import * as Arb from './arbres.js';
 import * as Cir from './trafic.js';
 import * as Pq from './pourquoi.js';
 import * as Toi from './toits.js';
@@ -101,6 +103,8 @@ export { ISOLER, TOITS, coutIsoler, coutToit, refusIsoler, refusToit } from './t
 export { VOLS, auSol, enSaison, envie as envieVol, fermerVol, ouvrirVol, recetteVol, refusVol, volsMax } from './vols.js';
 export { TRAFIC, FEUX, attente as attenteRue, bouchons as ruesBouchees, heuresBouchees, presence, remplie, carrefour, feux, refusFeux } from './trafic.js';
 export { FOUDRE, abri as abriFoudre, gagne as gagneFoudre, meilleur as meilleurParatonnerre, protection as protectionFoudre, refus as refusParatonnerre } from './foudre.js';
+export { PLUIE, NETTOYER, alerte as alerteOrage, bassinDe, coutCiterne, coutCurage, cures as egoutsCures, equipes as equipesBoue, menaces as menacesOrage, refusCiterne, reserve as reservePluie, risque as risqueOrage, sales as quartiersSales } from './pluie.js';
+export { ARBRES, taille as tailleArbres } from './arbres.js';
 export { effets } from './effet.js';
 export { SMOG, FREINS } from './smog.js';
 export { BOUCLE, BOUCLES, boucleDe, servis as servisBoucle, refus as refusBoucle, tuyaux } from './boucles.js';
@@ -252,7 +256,7 @@ export function valeurs(q, ile) { // (appelée des millions de fois : des boucle
   if (q.occupe) Mil.occupe(v); // militaire (quartier occupé)
   if (ile && q.loyer) v.logement *= Vie.occupes(q);
   if (ile && q.age) Vie.user(v, q);
-  if (ile) { Nuit.ajuster(v, q, ile); Choix.ajuster(v, q, ile); Fri.ajuster(v, q); Lit.ajuster(v, q); Pe.ajuster(v, q, ile); Sech.ajuster(v, q, ile); Car.ajuster(v, q); Esp.ajuster(v, q, ile); Rob.ajuster(v, q, ile); Vol.ajuster(v, q); Min.ajuster(v, q, ile); Rats.ajuster(v, q); Fro.ajuster(v, q); Bou.ajuster(v, q, ile); Smo.ajuster(v, q, ile); Cen.ajuster(v, q, ile); Fou.ajuster(v, q); Toi.ajuster(v, q, ile); Gis.ajuster(v, q, ile); Rue.ajuster(v, q); Tem.ajuster(v, q, ile); Ino.ajuster(v, q); Viv.ajuster(v, q, ile); Dep.ajuster(v, q); if (ile._metiers) Met.ajuster(v, q, ile); if (ile._ble > 1 && q.type === 'agricole' && v.prod.alimentation) v.prod.alimentation *= ile._ble; Coup.ajuster(v, q, ile); }
+  if (ile) { Nuit.ajuster(v, q, ile); Choix.ajuster(v, q, ile); Fri.ajuster(v, q); Lit.ajuster(v, q); Pe.ajuster(v, q, ile); Sech.ajuster(v, q, ile); Car.ajuster(v, q); Esp.ajuster(v, q, ile); Rob.ajuster(v, q, ile); Vol.ajuster(v, q); Min.ajuster(v, q, ile); Rats.ajuster(v, q); Fro.ajuster(v, q); Bou.ajuster(v, q, ile); Smo.ajuster(v, q, ile); Cen.ajuster(v, q, ile); Fou.ajuster(v, q); Toi.ajuster(v, q, ile); Gis.ajuster(v, q, ile); Rue.ajuster(v, q); Tem.ajuster(v, q, ile); Ino.ajuster(v, q); Plu.ajuster(v, q, ile); Arb.ajuster(v, q); Viv.ajuster(v, q, ile); Dep.ajuster(v, q); if (ile._metiers) Met.ajuster(v, q, ile); if (ile._ble > 1 && q.type === 'agricole' && v.prod.alimentation) v.prod.alimentation *= ile._ble; Coup.ajuster(v, q, ile); }
   return v;
 }
 
@@ -531,6 +535,11 @@ export const amenagerToit = (m, ile, c, id) => agir(m, ile, id ? Toi.amenager(il
 export const poserFeux = (m, ile, c) => agir(m, ile, Cir.poserFeux(m, ile, c));
 export const retirerFeux = (m, ile, c) => agir(m, ile, Cir.retirerFeux(ile, c));
 export const poserParatonnerre = (m, ile, c) => agir(m, ile, Fou.poser(ile, enC(ile, c)));
+/** Le gros orage : une citerne dans un quartier, les égouts entretenus, par où commence le nettoyage, une équipe payée pour finir plus vite ; '' ou la raison du refus. */
+export const poserCiterne = (m, ile, c) => agir(m, ile, Plu.poser(ile, enC(ile, c)));
+export const curerEgouts = (m, ile) => agir(m, ile, Plu.curer(m, ile));
+export const reglerNettoyage = (m, ile, id) => agir(m, ile, Plu.regler(ile, id));
+export const nettoyerBoue = (m, ile, c) => agir(m, ile, Plu.nettoyer(ile, enC(ile, c)));
 export const acheterEngin = (m, ile) => agir(m, ile, Fro.acheter(ile));
 export const freiner = (m, ile, id, oui) => agir(m, ile, Smo.freiner(ile, id, oui));
 export const ouvrirBoucle = (m, ile, c) => agir(m, ile, Bou.ouvrir(m, ile, enC(ile, c)));
@@ -791,6 +800,7 @@ export function* moisParEtapes(m) {
   if (m.vie) Tem.passer(m, (texte, genre, ile) => noter(m, texte, genre, ile));
   G.evenements(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (météo, alertes, tempêtes, crues, canicule, grèves…)
   catastrophes(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (éruption, raz-de-marée, grande crue, séisme, tornade)
+  if (m.vie) Plu.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (avant la foudre : le gros orage en apporte)
   if (m.vie) Fou.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile));
   Sec.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (feux de forêt, puis les secours : secours.js)
   for (const ile of m.iles) {
@@ -932,7 +942,7 @@ function moisIle(m, ile) {
     Vie.mois(m, ile, { dist, pres: ligne(m, ile), noter: (texte, genre) => noter(m, texte, genre, ile.id), possible: possible(ile) });
     Faune.mois(m, ile, (texte, genre) => noter(m, texte, genre, ile.id)); Choix.mois(m, ile);
     Lit.mois(m, ile, (texte, genre) => noter(m, texte, genre, ile.id)); Coup.mois(ile, (texte, genre) => noter(m, texte, genre, ile.id));
-    const dire = (texte, genre) => noter(m, texte, genre, ile.id); Pe.mois(ile, dire); Sech.mois(m, ile, dire, () => calculer(m, ile)); Car.mois(m, ile, dire); Esp.mois(m, ile, dire); Chal.mois(ile, dire); Tou.mois(ile, dire); Rats.mois(m, ile, dire); Smo.mois(m, ile, dire); Fro.mois(m, ile, dire); Ino.mois(m, ile, dire); Dep.mois(m, ile, () => alea(m.aleaDepart ??= { alea: m.alea }), (texte, genre, i) => noter(m, texte, genre, i));
+    const dire = (texte, genre) => noter(m, texte, genre, ile.id); Pe.mois(ile, dire); Sech.mois(m, ile, dire, () => calculer(m, ile)); Car.mois(m, ile, dire); Esp.mois(m, ile, dire); Chal.mois(ile, dire); Tou.mois(ile, dire); Rats.mois(m, ile, dire); Smo.mois(m, ile, dire); Fro.mois(m, ile, dire); Ino.mois(m, ile, dire); Arb.mois(m, ile, dire); Dep.mois(m, ile, () => alea(m.aleaDepart ??= { alea: m.alea }), (texte, genre, i) => noter(m, texte, genre, i));
   }
   // la recherche
   ile.rp += t.recherche * (1 + (ile.bonus.recherche || 0)) * (1 - Dec.part(m, ile));

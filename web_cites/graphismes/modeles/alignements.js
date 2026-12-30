@@ -22,30 +22,46 @@ const PAR_QUARTIER = { agricole: 'platane', reserve: 'sapin', residentiel: 'ceri
 const FERMES = { vignoble: 'cypres', bio: 'fruitier', elevage: 'platane' };
 /** L'essence d'un quartier (q : son genre, ep : son époque, specialite : celle d'une ferme) ; null : aucune (une piste d'avions). */
 export const essenceDe = (q, ep, specialite) => (ep === 'romain' ? 'cypres' : (q === 'agricole' && FERMES[specialite]) || (q in PAR_QUARTIER ? PAR_QUARTIER[q] : 'platane'));
+/** La taille d'un arbre selon son âge (t : 0, un jeune plant, à 1, un grand arbre de trente ans ; undefined : la taille d'un arbre moyen), sans dépasser large, ce que lui laissent les façades. */
+export const pousse = (t, large = 9) => (t == null ? 1 : Math.min(large, 0.5 + 1.3 * t ** 0.6));
+/** Jusqu'où l'arbre planté en (x, z) peut grandir : ses branches passent au-dessus de la rue, pas dans les murs. */
+const largeur = (x, z, libre) => [1.8, 1.5, 1.25, 1].find((s) => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => !libre(x + Math.cos(k * 0.785) * 0.034 * s, z + Math.sin(k * 0.785) * 0.034 * s)).length < 4) || 0.9;
+/** Les quartiers où l'on plante aussi loin des rues : combien d'arbres, et leurs essences. */
+const JARDINS = { reserve: [14, ['platane', 'tilleul', 'sapin']], parc: [10, ['tilleul', 'platane']], residentiel: [9, ['tilleul', 'cerisier', 'fruitier']], campus: [9, ['tilleul', 'platane']], hopital: [7, ['tilleul', 'cerisier']], culte: [7, ['cypres', 'tilleul']], tourisme: [6, ['palmier']], diplomatique: [7, ['tilleul', 'cypres']] };
+/** Les arbres des jardins et des parcs d'un quartier q, là où il reste de la place, à l'écart des arbres des rues P : [[x, z, large, essence]]. */
+export function jardiner(q, libre, P, graine) {
+  const J = JARDINS[q], out = []; if (!J) return out; let h = graine; const r = () => (h = (h * 16807 + 11) % 2147483647) / 2147483647;
+  for (let k = 0; k < 160 && out.length < J[0]; k++) {
+    const a = r() * 6.283, d = Math.sqrt(r()) * 0.78, x = Math.cos(a) * d, z = Math.sin(a) * d, nom = J[1][Math.floor(r() * J[1].length)]; if ([...P, ...out].some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.095)) continue;
+    if ([0.012, 0.03, 0.044].every((e) => [0, 1, 2, 3, 4, 5, 6, 7].every((i) => libre(x + Math.cos(i * 0.785) * e, z + Math.sin(i * 0.785) * e)))) out.push([x, z, largeur(x, z, libre), nom]);
+  }
+  return out;
+}
 /** Le dessin d'un arbre, aux couleurs de la saison ; sa clé change avec elle. */
 export const cleArbre = (nom, v) => `alignement_${nom}_${v}_${SAISON.v}`;
 export const dessiner = (nom, v) => geoDe((g) => ESSENCES[nom].f(g, v));
 
-/** Ce qui occupe le sol d'un quartier (parts : [{ geo, masque }]) → (x, z, rues) → la place est-elle libre quand ces rues y entrent ? */
+/** Ce qui occupe le sol d'un quartier (parts : [{ geo, masque }]) → (x, z, rues) → la place est-elle libre quand ces rues y entrent ? (.mur(x, z) : un mur s'y dresse-t-il ?) */
 export function occupation(parts) {
-  const O = new Uint32Array(N * N).fill(0x7fffffff);
+  const O = new Uint32Array(N * N).fill(0x7fffffff), M = new Uint8Array(N * N); // (M : les murs : du sol jusqu'assez haut)
   for (const { geo, masque = 0 } of parts) {
     const P = geo.attributes.position, C = geo.attributes.color, I = geo.index, n = I ? I.count : P.count;
     for (let i = 0; i < n; i += 3) {
       const [a, b, c] = I ? [I.getX(i), I.getX(i + 1), I.getX(i + 2)] : [i, i + 1, i + 2], h = Math.max(P.getY(a), P.getY(b), P.getY(c)); if (h < 0.02) continue;
       if (h < 0.042 && (!C || !(C.getZ(a) > 0.2 && C.getZ(a) > C.getX(a) * 1.8) && Math.max(C.getX(a), C.getY(a), C.getZ(a)) > 0.075)) continue; // (le sol, sauf l'eau et l'enrobé)
       const X = [P.getX(a), P.getX(b), P.getX(c)], Z = [P.getZ(a), P.getZ(b), P.getZ(c)], k = (v) => Math.max(0, Math.min(N - 1, Math.floor((v + 1) / PAS)));
-      const aire = (X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]), x1 = k(Math.max(...X)), z1 = k(Math.max(...Z));
+      const aire = (X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]), x1 = k(Math.max(...X)), z1 = k(Math.max(...Z)), mur = h > 0.07 && Math.abs(aire) < 2e-5 && Math.min(P.getY(a), P.getY(b), P.getY(c)) < 0.03; // (debout, du sol jusqu'assez haut : pas un feuillage)
       for (let z = k(Math.min(...Z)); z <= z1; z++) for (let x = k(Math.min(...X)); x <= x1; x++) {
         if (Math.abs(aire) > 0.002) { const px = (x + 0.5) * PAS - 1, pz = (z + 0.5) * PAS - 1; if ([0, 1, 2].some((i) => { const j = (i + 1) % 3, ex = X[j] - X[i], ez = Z[j] - Z[i]; return ((px - X[i]) * ez - (pz - Z[i]) * ex) * Math.sign(aire) > PAS * Math.hypot(ex, ez); })) continue; }
-        O[z * N + x] &= masque;
+        O[z * N + x] &= masque; if (mur) M[z * N + x] = 1;
       }
     }
   }
-  return (x, z, rues) => { const c = Math.floor((z + 1) / PAS) * N + Math.floor((x + 1) / PAS); return !!(O[c] & (rues | TOUJOURS)); };
+  const c = (x, z) => Math.floor((z + 1) / PAS) * N + Math.floor((x + 1) / PAS); return Object.assign((x, z, rues) => !!(O[c(x, z)] & (rues | TOUJOURS)), { mur: (x, z) => !!M[c(x, z)] });
 }
 
-const loin = ([x, z], pts) => { let d = 9; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], u = pts[i][0] - a, w = pts[i][1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * w) / (u * u + w * w || 1))); d = Math.min(d, Math.hypot(x - a - u * t, z - b - w * t)); } return d; };
+/** La distance d'un point à une ligne brisée. */
+export const loin = ([x, z], pts) => { let d = 9; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], u = pts[i][0] - a, w = pts[i][1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * w) / (u * u + w * w || 1))); d = Math.min(d, Math.hypot(x - a - u * t, z - b - w * t)); } return d; };
 const COTES = [0, 1, 2, 3, 4, 5].map((k) => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)]);
 /** Les places des arbres le long des voies ([{ pts, demi }], repère de la case) : à écart régulier des deux côtés, jamais sur une autre voie, seulement là où libre(x, z) le dit. (nu : un parking, sans arbres ; ecart : au bord de la voie) */
 export function planter(voies, nom, libre) {
@@ -57,7 +73,7 @@ export function planter(voies, nom, libre) {
       for (; d < l; d += pas) {
         const p = [a + u * d / l - w / l * s * (demi + ecart), b + w * d / l + u / l * s * (demi + ecart)];
         if (COTES.some(([x, z]) => p[0] * x + p[1] * z > 0.838) || voies.some((v) => loin(p, v.pts) < v.demi + 0.011) || out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.062)) continue;
-        if ([[0, 0], [0.012, 0], [-0.012, 0], [0, 0.012], [0, -0.012]].every(([x, z]) => libre(p[0] + x, p[1] + z))) out.push(p);
+        if ([[0, 0], [0.012, 0], [-0.012, 0], [0, 0.012], [0, -0.012]].every(([x, z]) => libre(p[0] + x, p[1] + z))) out.push([...p, largeur(...p, libre)]);
       }
       reste = d - l;
     }

@@ -22,6 +22,7 @@ function gains(q, n) {
   for (const k in CHAMPS) { const d = v[k] - (u?.[k] || 0); if (Math.round(d)) L.push(CHAMPS[k].replace('%', signe(d))); }
   for (const [k, mot] of [['prod', 'produits'], ['conso', 'consommés'], ['besoin', 'utilisés']]) for (const r in v[k]) { const d = v[k][r] - (u?.[k][r] || 0); if (Math.round(d)) L.push(`${RES[r].icone} ${signe(d)} ${r === 'dechets' ? (k === 'prod' ? 'traités' : 'à jeter') : mot}`); }
   if (q.type === 'energie') L.push(`🔌 ${signe(C.places[n - 1] - (C.places[n - 2] || 0))} de courant transformé`);
+  if (q.type === 'bassin') L.push(n === 1 ? `⛈️ les rues à ${S.PLUIE.bassin.rayon} cases mieux protégées des gros orages` : '⛈️ boit plus d’eau des orages', `💧 ${signe(S.PLUIE.bassin.eau)} par mois de sécheresse`);
   if (q.type === 'campus') L.push(`🎓 ${signe(S.FORMATION.parNiveau)} diplômés par mois`);
   if (q.res) L.push(`${S.MATIERES[q.res].icone} ${signe(S.MATIERES[q.res].rend)} par mois`);
   for (const g in v.voisinage) { const [I, R] = v.voisinage[g], [i, r] = u?.voisinage[g] || [0, 0]; if (I > i || R > r) L.push(`<span class="${VOISINAGE[g].mal ? 'mal' : 'bon'}">${VOISINAGE[g].icone} ${VOISINAGE[g].nom.toLowerCase()} autour</span>`); }

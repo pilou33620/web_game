@@ -10,6 +10,7 @@ const VUES = new Set([
   'aerodrome_n1', 'aerodrome_n2', 'aerodrome_n3', 'agricole__bio', 'agricole__bio__elevage', 'agricole__bio__irrigation', 'agricole__elevage',
   'agricole__irrigation', 'agricole__irrigation__elevage', 'agricole__vignoble', 'agricole__vignoble__bio', 'agricole__vignoble__elevage',
   'agricole__vignoble__irrigation', 'agricole_n1', 'agricole_n2', 'agricole_n3', 'aqueduc_n1', 'aqueduc_n2', 'aqueduc_n3', 'barrage_n1', 'barrage_n2',
+  'bassin_n1', 'bassin_n2', 'bassin_n3',
   'barrage_n3', 'camp_n1', 'camp_n2', 'camp_n3', 'campus__medicale', 'campus__medicale__numerique', 'campus__medicale__observatoire',
   'campus__medicale__robotique', 'campus__numerique', 'campus__numerique__robotique', 'campus__observatoire', 'campus__observatoire__numerique',
   'campus__observatoire__robotique', 'campus__robotique', 'campus_n1', 'campus_n2', 'campus_n3', 'canal_n1', 'canal_n2', 'canal_n3',

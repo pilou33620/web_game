@@ -198,7 +198,7 @@ const protegeCrue = (q) => (q.recu?.nature || 0) >= 1; // (une réserve naturell
 /** Une digue (la spécialité, ou celle du bord de mer : q.digue, littoral.js) en service sur la case c ou sur une case voisine : elle arrête la crue et le raz-de-marée. */
 export const protegeDigue = (m, ile, c) => ile.quartiers.some(q => (q.digue ? q.etat !== 'ruine' : q.etat === 'actif' && q.specs?.includes('digue')) && (q.c === c || m.carte.cases[q.c].v.includes(c)));
 const NOMS = { tempete: 'Tempête', crue: 'Crue', inondation: 'Grande crue', seisme: 'Séisme', tornade: 'Tornade', razdemaree: 'Raz-de-marée', eruption: 'Éruption' };
-NOMS.feu = 'Feu de forêt'; NOMS.foudre = 'Foudre';
+NOMS.feu = 'Feu de forêt'; NOMS.foudre = 'Foudre'; NOMS.orage = 'Gros orage';
 /** Un quartier frappé : en ruine (probabilité pRuine), sinon endommagé (production réduite `duree` mois, réparable) ; noté au journal. */
 export function endommager(m, A, N, ile, q, type, pRuine = type === 'tempete' ? 0.08 : 0.03, duree) {
   const D = difficulte(m);
@@ -226,8 +226,8 @@ export function evenements(m, A, N) {
   }
   m.evenements = [];
   m.meteo = tirer(A, METEO[saison(s)]);
-  // les tempêtes et les crues annoncées arrivent (l'éruption annoncée : catastrophes.js)
-  for (const a of m.alertes.filter(a => a.mois <= m.mois && a.type !== 'eruption' && a.type !== 'canicule')) {
+  // les tempêtes et les crues annoncées arrivent (l'éruption annoncée : catastrophes.js ; le gros orage : pluie.js)
+  for (const a of m.alertes.filter(a => a.mois <= m.mois && (a.type === 'tempete' || a.type === 'crue'))) {
     if (a.type === 'tempete') m.meteo = 'tempete'; else if (m.meteo !== 'tempete') m.meteo = 'pluie';
     for (const id of a.iles) {
       const ile = m.iles[id];
@@ -250,7 +250,7 @@ export function evenements(m, A, N) {
       }
     }
   }
-  m.alertes = m.alertes.filter(a => a.mois > m.mois || a.type === 'eruption' || a.type === 'canicule');
+  m.alertes = m.alertes.filter(a => a.mois > m.mois || !(a.type === 'tempete' || a.type === 'crue'));
   // la canicule (l'été) : tout l'archipel ; annoncée un mois avant (même chance : 15 % par mois d'été)
   if (m.alertes.some(a => a.type === 'canicule' && a.mois <= m.mois) && m.meteo !== 'tempete') {
     m.meteo = 'canicule';

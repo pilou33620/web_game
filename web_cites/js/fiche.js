@@ -18,6 +18,7 @@ import { ficheQuotidien, impossible } from './quotidien.js';
 import { lignesAeriennes } from './vols.js';
 import { ficheHiver } from './hiver.js';
 import { fichePrevoir } from './prevoir.js';
+import { fichePluie } from './pluie.js';
 import { ficheGisement, ficheRue, ficheSousSol, sousLigne } from './soussol.js';
 import { boutonArbre, majArbre } from './arbre.js';
 import { tableau } from './tableau.js';
@@ -33,7 +34,7 @@ function ficheQuartier({ q, ile }) {
   ${q.degats > 0 ? `<div class="carte ligne alerte"><span>⚠️ <b>Endommagé</b> : production réduite encore ${q.degats} mois</span>${moi ? `<button data-f="reparer" ${j.tresor < S.coutReparation(q) ? 'disabled' : ''}>🔧 Réparer (${fmt(S.coutReparation(q))} €)</button>` : ''}</div>` : ''}
   ${ficheUsure(q, moi)}
   ${q.evacue ? '<div class="carte">🚨 <b>Évacué</b> ce mois-ci : à l’arrêt, les habitants sont à l’abri</div>' : ''}
-  ${moi ? fichePrevoir(q) + ficheBesoins(q) + ficheSousSol(q) + ficheQuotidien(q) + ficheHiver(q) + ficheMer(q) + ficheUsine(q) + fichePeche(q) + ficheEspace(q) : ''}
+  ${moi ? fichePrevoir(q) + fichePluie(q) + ficheBesoins(q) + ficheSousSol(q) + ficheQuotidien(q) + ficheHiver(q) + ficheMer(q) + ficheUsine(q) + fichePeche(q) + ficheEspace(q) : ''}
   ${T.merveille ? ficheMerveille(q, ile) : ''}
   <div>${[!moi && v.logement && `🏠 ${fmt(v.logement)} logements`, !moi && v.emplois && `💼 ${fmt(v.emplois)} emplois`, !moi && v.hotel && `🛏️ ${fmt(v.hotel)} lits`, v.attrait && `📸 attrait ${fmt(v.attrait)}`, v.loisir && `🎉 loisir ${fmt(v.loisir)}`, v.recherche && `🔬 ${fmt(v.recherche)}/mois`, v.transport && `🚗 ${fmt(v.transport)}`].filter(Boolean).join(' · ')}</div>
   ${q._eq ? `<div>🎓 Éducation <b>${S.NIVEAUX_EDUC[S.niveauEducation(q)]}</b> <small>(à portée : école ${q._eq.ecole ? '✔' : '✘'} · campus ${q._eq.campus ? '✔' : '✘'} · hôpital ${q._eq.hopital ? '✔' : '✘'})</small></div>` : ''}
