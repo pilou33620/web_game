@@ -29,13 +29,14 @@ export class Police {
     const V = this.e.vehicles, L = [c]; for (let k = 0; k < n; k++) { const a = L.at(-1), l = a.n.filter(v => v?.road && !L.includes(v) && !sauf.includes(v) && V.passe(a, v) && !this.e.accidents?.en.has(v)); if (!l.length) break; const d = (v) => (loinDe ? Math.hypot(v.x - loinDe.x, v.z - loinDe.z) : Math.hypot(v.x - c.x, v.z - c.z)) + ((v.i * 7 + c.i) % 5) * 0.2; L.push(l.reduce((p, v) => (d(v) > d(p) ? v : p))); }
     return L;
   }
-  /** Le cambriolage du quartier c ; faux si aucune rue n'en part, ou s'il y en a déjà un. */
+  /** Le cambriolage du quartier c ; faux si aucune rue n'en part (ou n'y mène la police qui doit l'arrêter), ou s'il y en a déjà un. */
   vol(c, { arrete = false } = {}) {
     const e = this.e, V = e.vehicles; if (e.roads?.style !== 'avenues' || !c?.building || this.liste.some(X => X.c === c)) return false;
     const V8 = (L) => (L.length > 9 ? L.slice(-9) : L), auto = (qui, ligne, t, guide) => { const v = { a: ligne[0], b: ligne[1], ligne, pas: 0, dir: 1, k: 1, t, speed: 1.8, urgence: qui, guide, vu: 1, g: V.voiture(V.modele(qui)) }; V.cars.push(v); return v; };
     // la police vient du commissariat relié (jamais montrée de plus loin que huit rues) ; la voiture du voleur attend dans la rue par où elle arrivera, ou dans une autre rue du quartier
-    const venue = V.route(c, 'securite'), rue = venue?.at(-2)?.road && venue.at(-2), rues = rue ? [rue] : c.n.filter(v => v?.road && V.passe(c, v)), L = rues.map(v => this.fuite(v, rue ? venue.at(-3) : c, [c, ...(rue ? venue : [])])).sort((x, y) => y.length - x.length)[0]; if (!L || L.length < 4) return false;
-    const X = { c, L, t: 0, arrete: arrete && !!venue, phase: 'casse', voleur: this.mesh('voleur'), pris: null }; X.A = auto('voleur', L, 0.08, () => X.vA ?? 0); X.B = venue && auto('police', [...V8(rue ? venue.slice(0, -2) : venue), ...L], 0.5, () => X.vB ?? 0); this.liste.push(X); return true;
+    const venue = V.route(c, 'securite'); if (arrete && !venue) return false; // (aucune rue ne l'amène ici : plutôt rien qu'une fuite, le journal dira l'arrestation)
+    const rue = venue?.at(-2)?.road && venue.at(-2), rues = rue ? [rue] : c.n.filter(v => v?.road && V.passe(c, v)), L = rues.map(v => this.fuite(v, rue ? venue.at(-3) : c, [c, ...(rue ? venue : [])])).sort((x, y) => y.length - x.length)[0]; if (!L || L.length < 4) return false;
+    const X = { c, L, t: 0, arrete, phase: 'casse', voleur: this.mesh('voleur'), pris: null }; X.A = auto('voleur', L, 0.08, () => X.vA ?? 0); X.B = venue && auto('police', [...V8(rue ? venue.slice(0, -2) : venue), ...L], 0.5, () => X.vB ?? 0); this.liste.push(X); return true;
   }
   /** Le personnage m à côté de la voiture v : cote (droite), long (devant), à l'échelle des voitures ; il regarde vers ry de plus que la voiture. */
   poser(m, v, cote, long, ry = 0) { const a = v.g.rotation.y, k = demiLargeurRoute() / 0.105, p = v.g.position; m.visible = true; m.position.set(p.x + (Math.sin(a) * long - Math.cos(a) * cote) * k, p.y, p.z + (Math.cos(a) * long + Math.sin(a) * cote) * k); m.rotation.y = a + ry; }

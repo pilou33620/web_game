@@ -14,10 +14,11 @@ import { pretee } from './secours.js';
  *  proximite : la loi « Police de proximité » ; neige : une police bloquée par la neige ; peur, calme : la délinquance du quartier après ; humeur : [bonheur de l'île, mois]. */
 export const VOLEURS = { seuil: 15, pente: 0.003, max: 0.12, couvreFeu: 0.4, pres: 1.1, loin: 0.13, proximite: 0.15, neige: 0.5, peur: 5, calme: -5, humeur: [-1, 2] };
 
-/** La police la plus utile pour la case c : { de (sa case, ou null), chance (0 à 1) d'y arrêter un voleur }. */
+/** La police reliée la plus utile pour la case c : { de (sa case, ou null), chance (0 à 1) d'y arrêter un voleur }. */
 export function police(m, ile, c) {
   const C = m.carte.cases, V = VOLEURS; let de = null, chance = 0; const b = efficacite(budgetDe(ile, 'securite')) * (pretee(m, ile) ? 0.5 : 1);
-  for (const q of ile.quartiers) if (q.type === 'securite' && q.etat === 'actif') { const x = (V.pres - V.loin * dist(C[q.c], C[c])) * b * (q.enneige ? V.neige : 1); if (x > chance || de == null) { de = q.c; chance = Math.max(0, x); } }
+  for (const q of ile.quartiers) if (q.type === 'securite' && q.etat === 'actif' && ile._t?.serv.has(q.c) !== false) { // (sans route, elle ne part pas)
+    const x = (V.pres - V.loin * dist(C[q.c], C[c])) * b * (q.enneige ? V.neige : 1); if (x > chance || de == null) { de = q.c; chance = Math.max(0, x); } }
   return { de, chance: de == null ? 0 : Math.min(0.95, chance + (chance > 0 && ile.lois?.includes('police_proximite') ? V.proximite : 0)) };
 }
 /** La chance d'un cambriolage ce mois-ci dans le quartier q. */

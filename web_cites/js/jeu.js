@@ -204,7 +204,7 @@ function demarrer(monde) {
   document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); document.body.classList.toggle('vie', !!m.vie && !!j); disposer();
   for (const o of $('#sCalque').options) { if (o.value === 'defenses') o.hidden = !m.militaire; if (VIE.includes(o.value)) o.hidden = !m.vie; }
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
-  acc = 0; heureVue = heureJour(); e.accidents.clear(); preparerCasses(); preparerMessages(true); // (on commence le matin)
+  acc = 0; heureVue = heureJour(); e.accidents.clear(); e.police.clear(); preparerCasses(); preparerMessages(true); // (on commence le matin)
   creerNoms(); motifPause(true); majTout(); vitesse = 1; majVitesse();
 }
 let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
@@ -278,9 +278,9 @@ function jouerCatastrophes() {
 /** Les cambriolages de ce mois (graphismes/ville/voleurs.js) : la course-poursuite se joue à la nuit tombée (tout de suite si le joueur a figé l'heure), chez lui et là où il regarde ; le journal en donne la fin le mois suivant. */
 let casses = [];
 const nuitTombee = () => { const h = heureJour(); return h >= 20 || h < 5; };
-function preparerCasses() { e.police.clear(); casses = m.vie && !m.banc ? m.iles.flatMap(i => (i.casses || []).map(x => ({ ...x, ile: i.id }))) : []; }
+function preparerCasses() { casses = m.vie && !m.banc ? m.iles.flatMap(i => (i.casses || []).map(x => ({ ...x, ile: i.id }))) : []; }
 function jouerCasses() {
-  const T = e.rig.target, L = casses; casses = []; for (const x of L) { const c = grid.cells[x.c], moi = x.ile === j?.id; if (!moi && Math.hypot(c.x - T.x, c.z - T.z) > Math.max(12, e.rig.dist)) continue; e.police.vol(c, { arrete: x.arrete }); if (moi) message(`🥷 Cambriolage ! ${x.de == null ? 'La ville n’a pas de police' : 'La police part à sa poursuite'}`, 'mal', x.c); }
+  const T = e.rig.target, L = casses; casses = []; for (const x of L) { const c = grid.cells[x.c], moi = x.ile === j?.id; if (!c.building) continue; /* (démoli avant la nuit) */ if (!moi && Math.hypot(c.x - T.x, c.z - T.z) > Math.max(12, e.rig.dist)) continue; e.police.vol(c, { arrete: x.arrete }); if (moi) message(`🥷 Cambriolage ! ${x.de == null ? 'La ville n’a pas de police' : 'La police part à sa poursuite'}`, 'mal', x.c); }
 }
 /** La fête du mois au centre-ville (P.FETES) et l'hôpital de campagne d'une épidémie : chez le joueur, et sur l'île que regarde la caméra. */
 function jouerFetes() {
