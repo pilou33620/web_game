@@ -36,11 +36,11 @@ const OUTILS = () => {
   window.libre = (ile, filtre = () => true) => { const { monde: m, S } = window.cites, C = m.carte.cases; for (const q of [...ile.quartiers].reverse()) for (const n of C[q.c].v) if (C[n].ile === ile.id && C[n].sol && !S.quartierEn(m, n) && filtre(C[n])) return n; };
 };
 
-// ── Les étapes de la ville (cadenas, annonce, prime), la date jour par jour, le bouton du jour et de la nuit, une averse en cours de mois
+// ── Les étapes de la ville (cadenas, annonce, prime), la date jour par jour, l'heure et la fenêtre « Temps et météo », une averse en cours de mois
 if (joue('etapes')) {
   const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
-  await p.evaluate(() => { localStorage.removeItem('web_cites:lumiere'); document.querySelector('#aCatastrophes').value = 'aucune'; document.querySelector('#aGraine').value = '5'; document.querySelector('#choixIles button:nth-child(9)').click(); document.querySelector('#barre [data-v="0"]').click(); });
-  await p.waitForTimeout(1500); const heure = () => p.evaluate(() => hexa.ambiance.hour), bouton = (t) => p.evaluate((t) => { const b = document.querySelector('#bLumiere'); b.click(); return b.textContent === t; }, t);
+  await p.evaluate(() => { localStorage.removeItem('web_cites:temps'); document.querySelector('#aCatastrophes').value = 'aucune'; document.querySelector('#aGraine').value = '5'; document.querySelector('#choixIles button:nth-child(9)').click(); document.querySelector('#barre [data-v="0"]').click(); });
+  await p.waitForTimeout(1500); const heure = () => p.evaluate(() => hexa.ambiance.hour);
   const o = await p.evaluate(() => {
     const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), B = (k) => $(`#palette [data-type="${k}"]`), o = {}, tresor = j.tresor;
     o.depart = j.stade === 1 && /Hameau/.test($('#pPop').textContent) && B('port').disabled && B('port').textContent.includes('🔒') && /Village/.test(B('port').title) && !B('energie').disabled;
@@ -52,9 +52,21 @@ if (joue('etapes')) {
     a.querySelector('[data-fermer]').click(); o.fermee = !$('#annonce'); return o;
   });
   await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/etapes.png` });
-  o.jour = await bouton('☀️') && await p.waitForFunction(() => Math.abs(hexa.ambiance.hour - 11) < 0.3).then(() => true, () => false);
-  o.nuit = await bouton('🌙') && await p.waitForFunction(() => Math.min(hexa.ambiance.hour, 24 - hexa.ambiance.hour) < 0.3).then(() => true, () => false);
+  // le temps et la météo, façon City Skylines 2 : une journée par mois, et des réglages qui ne changent que l'image
+  const heureVers = (h) => p.waitForFunction((h) => Math.abs(hexa.ambiance.hour - h) < 0.3, h, { timeout: 60000 }).then(() => true, () => false), etat = () => p.evaluate(() => JSON.stringify([window.cites.monde.mois, window.cites.monde.iles.map(i => [i.tresor, i.pop])])), avant = await etat();
+  Object.assign(o, await p.evaluate(async () => {
+    const $ = (s) => document.querySelector(s), T = await import('/js/temps.js'), { SAISON } = await import('/graphismes/engine/shared.js'), o = {}, regle = (k, id) => $(`#temps [data-temps-regle="${k}"][data-id="${id}"]`).click(), nuit = () => { let n = 0; for (let k = 0; k < 1200; k++) { const h = T.heureVille(k % 12, k / 1200); if (h < 6 || h >= 18) n++; } return n / 1200; };
+    o.matin = $('#pHeure').textContent === '🕑 10:00'; o.midi = T.heureVille(3, 0.13) > 11 && T.heureVille(3, 0.13) < 13; o.minuit = T.heureVille(3, 0.6) > 21 && T.heureVille(3, 0.65) < 3; o.fin = T.heureVille(3, 0.999) > 9.9 && T.heureVille(3, 0.999) < 10.01; o.ete = T.heureVille(5, 0.5) < T.heureVille(11, 0.5);
+    $('#bTemps').click(); o.ouverte = $('#temps.on') && $('#bTemps').getAttribute('aria-expanded') === 'true'; const n = {}; for (const k of ['courte', 'normale', 'longue']) { regle('nuit', k); n[k] = nuit(); } regle('nuit', 'normale'); o.nuits = n.courte < 0.16 && n.normale > 0.2 && n.normale < 0.3 && n.longue > 0.45;
+    regle('duree', 'court'); o.duree = T.dureeMois() === 30 && JSON.parse(localStorage.getItem('web_cites:temps')).duree === 'court'; regle('duree', 'normal'); o.minute = T.dureeMois() === 60;
+    regle('saison', 'ete'); o.saison = SAISON.v === 2 && window.cites.S.saison(window.cites.monde.mois % 12) === window.cites.S.SAISONS[0]; regle('saison', 'auto'); o.saisonJeu = SAISON.v === 0;
+    const c = $('#tempsHeure'); c.value = 23; c.dispatchEvent(new Event('input', { bubbles: true })); o.curseur = $('#tempsHeure') === c && $('#temps [data-temps-heure="fixe"]').getAttribute('aria-pressed') === 'true'; return o;
+  }));
+  o.nuit = await heureVers(23) && await p.evaluate(() => document.querySelector('#pHeure').textContent === '📌 23:00'); await p.screenshot({ path: `${out}/temps.png` });
+  await p.evaluate(() => document.querySelector('#temps [data-temps-heure="auto"]').click()); o.jour = await heureVers(10);
   await p.evaluate(() => { const m = window.cites.monde; m.ciel = { cle: `${m.mois}|${m.meteo}`, parts: [['pluie', 1]] }; }); o.averse = await p.waitForFunction(() => hexa.weather.current === 'pluie' && document.querySelector('#meteoTxt').textContent === '🌧️').then(() => true, () => false);
+  o.meteoCoupee = await p.evaluate(() => { document.querySelector('#tempsMeteo').click(); return hexa.weather.current === 'clair' && hexa.weather.s.rain === 0 && document.querySelector('#meteoTxt').textContent === '🌧️' && /elle agit comme avant/.test(document.querySelector('#temps').textContent); });
+  o.meteoRevenue = await p.evaluate(() => { document.querySelector('#tempsMeteo').click(); return hexa.weather.current === 'pluie'; }); o.imageSeule = avant === await etat(); await p.keyboard.press('Escape'); o.tempsFerme = await p.evaluate(() => !document.querySelector('#temps').classList.contains('on'));
   Object.assign(o, await p.evaluate(OUTILS), await p.evaluate(async () => { // l'arbre des améliorations (palette puis fiche), le tableau d'infos, la mer rognée (une partie d'avant : tests/ville/bords.test.mjs du moteur)
     const { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), etats = () => [...document.querySelectorAll('#arbre .niveaux .etat')].map(x => x.textContent.slice(0, 2).trim()).join(), o = {};
     $('#palette [data-type="commerce"]').click(); $('#palette [data-arbre]').click(); o.arbrePalette = $('#arbre.on') && etats() === '●,🔒,🔒' && document.querySelectorAll('#arbre .branches .noeud').length >= 3 && !$('#arbre [data-f]');
@@ -143,7 +155,7 @@ if (joue('suite')) {
     const [A, B] = L, au = (d) => { const v = hexa.avions.ou(x, d, x.g.position.clone()), u = B.clone().sub(A), t = Math.max(0, Math.min(1, v.clone().sub(A).dot(u) / u.lengthSq())); return v.distanceTo(A.clone().addScaledVector(u, t)); }; let gares = 0; hexa.scene.traverse(o => { if (o.name === 'avion' && o.userData.c === c.i && o.visible) gares++; });
     n[q.niveau] = au(0) < 0.06 && hexa.vols.has(c.i) && x.sols.every(d => [A, B].some(P => hexa.avions.ou(x, d, x.g.position.clone()).distanceTo(P) < 0.4) || au(d) > 1) && !gares; if (q.niveau === 3) return n; q.niveau++; window.cites.rafraichir(); return false; }, null, { timeout: 150000 }).then(h => h.jsonValue(), () => false); o.piste = [1, 2, 3].every(n => o.piste?.[n]) || !console.log('piste', JSON.stringify(o.piste), await p.evaluate(() => JSON.stringify([window.pisteOK, window.pisteDe, hexa.avions.liste.length]))) && false;
   // les heures de pointe : les rues pleines à 8 h, presque vides la nuit
-  { const autos = []; for (const x of [0.1, 0.9]) { await p.evaluate(x => { window.cites.horloge = x; window.t0 = hexa.time; }, x); await p.waitForFunction(() => hexa.time > window.t0 + 2, null, { timeout: 150000 }); autos.push(await p.evaluate(() => hexa.vehicles.cars.filter(c => !c.ligne && c.vu !== 0).length)); } o.pointe = autos[0] > 3 * autos[1] && autos[1] > 0 || !console.log('voitures', autos.join()) && false; }
+  { const autos = []; for (const x of [0.92, 0.7]) { await p.evaluate(x => { window.cites.partDuMois = x; window.t0 = hexa.time; }, x); await p.waitForFunction(() => hexa.time > window.t0 + 2, null, { timeout: 150000 }); autos.push(await p.evaluate(() => hexa.vehicles.cars.filter(c => !c.ligne && c.vu !== 0).length)); } o.pointe = autos[0] > 3 * autos[1] && autos[1] > 0 || !console.log('voitures', autos.join()) && false; }
   await p.setViewportSize({ width: 1180, height: 820 });
   // sur un vrai immeuble, les bacs et les parasols sont tous sur un toit ; annuler rend les toits au ciel
   o.poses = await p.waitForFunction(() => { const x = hexa.toits.L.find(x => x.c.i === window.logis); return x?.poses.length && x.poses.every(q => q[2] > x.c.h + 0.08 && Math.hypot(q[1] - x.c.x, q[3] - x.c.z) < 1); }, null, { timeout: 60000 }).then(() => true, () => false);
@@ -583,7 +595,11 @@ if (joue('spectateur')) {
     o.toucher = !window.cites.visite;
     const b = [...document.querySelectorAll('#contenu [data-aller]')].at(-1), id = Number(b.dataset.aller), c = hexa.grid.cells[window.cites.monde.carte.iles[id].centre];
     b.click(); o.aller = window.cites.ileVue === id && Math.hypot(hexa.rig.target.x - c.x, hexa.rig.target.z - c.z - 2) < 0.5;
-    o.tap = (window.taper(window.cites.monde.iles[id].quartiers[0].c), !$('#fiche').classList.contains('on'));
+    // toucher un quartier : toutes ses informations, sans rien pouvoir y faire ; « Reprendre la visite » referme la fiche
+    const vus = {}, dit = () => $('#fiche').innerText, lu = (c) => { window.taper(c); return $('#fiche').classList.contains('on') && $('#fiche').querySelectorAll('button, select, input').length === 1 && !/NaN|undefined|null|\[object/.test(dit()); }, tresor = window.cites.monde.iles.map(i => i.tresor).join();
+    o.tap = window.cites.monde.iles[id].quartiers.every(q => vus[q.type] || (vus[q.type] = lu(q.c) && dit().includes(window.cites.monde.iles[id].nom) && (q.etat !== 'actif' || /Au total/.test(dit()))));
+    window.taper(window.cites.monde.iles[id].quartiers[0].c); o.complete = /Habitants/.test(dit()) && /Emplois/.test(dit()) && /Au total/.test(dit()); o.sansOffre = !/Confier|Ouvrir la nuit|Poser/.test(dit()); o.inchange = tresor === window.cites.monde.iles.map(i => i.tresor).join(); $('#fiche .fermer').click(); o.ferme = !$('#fiche').classList.contains('on');
+    window.taper(window.cites.monde.iles[id].quartiers[0].c); $('#bVisite').click(); o.visiteFerme = !$('#fiche').classList.contains('on');
     const m = window.cites.monde; m.fin = m.mois + 1; window.cites.moisSuivant();
     o.podium = $('#fin').classList.contains('on') && /podium/.test($('#finTexte').textContent) && $('#finTexte').querySelectorAll('tr').length === 4 && !!$('#pRelancer') && !$('#fContinuer').offsetParent;
     return o;

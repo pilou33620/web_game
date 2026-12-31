@@ -9,7 +9,8 @@ import { creerVille } from '../graphismes/engine/Ville.js';
 import { CORNERS } from '../graphismes/engine/hex.js';
 import { makeRng } from '../graphismes/engine/noise.js';
 import { setSaison } from '../graphismes/engine/Epoques.js';
-import { SAISON } from '../graphismes/engine/shared.js';
+import { SAISON, U } from '../graphismes/engine/shared.js';
+import { WEATHERS } from '../graphismes/engine/Weather.js';
 import { carteArchipel, ILES } from '../graphismes/archipel/carte.js';
 import { RES, TYPES, CATEGORIES, ROUTE, VOISINAGE, TECHS } from '../graphismes/ville/donnees.js';
 import { specialitesDe } from '../graphismes/ville/specialites.js';
@@ -25,7 +26,8 @@ import { ajouterBrest } from './brest.js'; // (la quatorzième île)
 import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js'; // (les fleuves et la mer dans les centres-villes)
 import { corrigerJournal, retirerSpecialites } from './regles.js'; // (les règles propres à ce jeu, en place dès l'import)
 import { installerModeles, lignesDeBus, lignesDeTram } from '../graphismes/modeles/index.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles ; les trams et les bus des quartiers de transports)
-import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_LUMIERE, CLE_STYLE, CLE_TUTO, COULEURS, CYCLE_JOUR, DUREE_MOIS, METEO, VENTS, dateTxt, esc, fmt, icone, retenir, signe } from './commun.js';
+import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, METEO, VENTS, dateTxt, esc, fmt, icone, retenir, signe } from './commun.js';
+import { dureeMois, heureTxt, heureVille, installerTemps, meteoVue, saisonVue, suivreTemps, tempsOuvert } from './temps.js'; // (l'heure, les saisons et la météo à l'image)
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
@@ -55,18 +57,13 @@ addEventListener('error', (ev) => { // une erreur avant la fin du chargement : l
   c.innerHTML = `Le chargement a échoué : ${esc(ev.message || 'erreur inconnue')}<br><button id="chargementReessayer">Réessayer avec des graphismes plus légers</button>`;
   $('#chargementReessayer').onclick = () => location.reload();
 });
-// ── Le temps : la date avance jour par jour avec le mois ; le jour et la nuit ont leur propre horloge, bien plus lente ──
-const joursDe = (k) => new Date(2030 + Math.floor(k / 12), k % 12 + 1, 0).getDate(), jourDuMois = () => 1 + Math.floor(acc / DUREE_MOIS * joursDe(m.mois)), dateJour = () => `📅 ${jourDuMois()} ${dateTxt(m.mois)}`;
+// ── Le temps : la date avance jour par jour avec le mois (`acc` : la part du mois écoulée, de 0 à 1), et une journée entière passe à l'écran ──
+const joursDe = (k) => new Date(2030 + Math.floor(k / 12), k % 12 + 1, 0).getDate(), jourDuMois = () => 1 + Math.floor(acc * joursDe(m.mois)), dateJour = () => `📅 ${jourDuMois()} ${dateTxt(m.mois)}`;
 /** Le temps qui reste avant le début du mois `mois`, en jours. */
 function joursAvant(mois) { let n = 1 - jourDuMois(); for (let k = m.mois; k < mois; k++) n += joursDe(k); return `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`; }
-let horloge = CYCLE_JOUR * 0.22, lumiere = localStorage.getItem(CLE_LUMIERE) || 'auto', heureVue = 10; // (lumiere : 'auto', toujours 'jour' ou toujours 'nuit')
-/** L'heure qu'il est dans l'île, pour la lumière et la circulation (lever à 6 h, coucher à 18 h) : la nuit dure un quart du cycle, un peu moins l'été, un peu plus l'hiver. */
-function heureJour() {
-  const jour = 0.75 + 0.06 * Math.cos(2 * Math.PI * (m.mois % 12 + acc / DUREE_MOIS - 5.67) / 12), p = horloge / CYCLE_JOUR % 1;
-  const u = 2 * p / jour - 1; // (l'aube et le couchant passent vite, la pleine lumière dure)
-  return p < jour ? 12 + 6 * Math.sign(u) * Math.abs(u) ** 1.5 : (18 + 12 * (p - jour) / (1 - jour)) % 24;
-}
-const heureLumiere = () => (!m?.banc && lumiere !== 'auto' ? (lumiere === 'jour' ? 11 : 0) : heureJour());
+let heureVue = 10, imageHeure = 0;
+/** L'heure de la ville, pour la lumière, l'horloge et la circulation : une journée par mois, ou l'heure choisie par le joueur (temps.js). Le banc d'essai : la fin d'après-midi. */
+const heureJour = () => (m?.banc ? 14.8 : heureVille(m?.mois ?? 0, acc));
 /** La circulation de l'heure : pleine le matin et le soir, presque rien la nuit (le banc d'essai : l'heure de pointe). */
 let heureRues = -1;
 function majRues(force) {
@@ -75,7 +72,7 @@ function majRues(force) {
 }
 /** La météo du moment à l'écran et dans la barre : averses et éclaircies se suivent au fil du mois (S.cielA). */
 function majCiel() {
-  const t = S.cielA(m, acc / DUREE_MOIS); if (e.weather.current !== t) e.weather.set(t);
+  const t = S.cielA(m, acc), vu = meteoVue() || m.banc ? t : 'clair'; if (e.weather.current !== vu) e.weather.set(vu); // (dessin coupé : ciel clair à l'écran, mais l'icône et la partie gardent la vraie météo)
   const el = $('#meteoTxt'), x = (METEO[t] || '☀️').split(' ')[0]; if (el.textContent !== x) el.textContent = x;
 }
 
@@ -158,7 +155,7 @@ function synchroniser() {
   { const Q = m.iles.flatMap(i => i.quartiers), cases = (f) => Q.filter(f).map(q => q.c); Vi.eteindre(cases(q => q.eteint)); Vi.blanchir(cases(q => q.blanc)); Vi.assecher(m.iles.flatMap(i => (i.restrictions || []).flatMap(id => (id === 'jardins' ? [] : i.quartiers.filter(S.RESTRICTIONS[id].qui).map(q => q.c))))); // (coupures de courant, mer qui monte, été à la plage)
     e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c), peche: m.iles.filter(i => !i.tempete && !i.abri?.includes('bateaux')).flatMap(i => i.quartiers.filter(q => q.bateaux && q.etat === 'actif' && !q.inonde).map(q => [q.c, Math.min(q.bateaux, S.placesPeche(q)), Math.round(S.poisson(i) * 10) / 10])), mines: m.iles.flatMap(i => S.plateforme(i)?.c ?? []) }); }
   if (m.vie) { const N = m.iles.flatMap(i => i.quartiers.filter(q => q.enneige).map(q => q.c)), gel = S.gele(m), chasse = gel ? m.iles.flatMap(i => { const R = i.routes.filter(r => grid.cells[r].n.some(v => v?.road)), n = Math.min(S.equipesNeige(i), R.length); return Array.from({ length: n }, (_, k) => R[Math.floor((k + 0.5) * R.length / n)]); }) : []; // (les chasse-neige, répartis dans les rues)
-    e.hiver.set({ enneiges: N, chasse }); montrerPrevoyance(e); e.reseaux.set({ tuyaux: m.iles.flatMap(i => S.tuyaux(m, i)), lignes: montrerSousSol(e) }); } // (et les mines, les machines à vagues, les rues en travaux, les pylônes : soussol.js)
+    e.hiver.set(meteoVue() ? { enneiges: N, chasse } : { enneiges: [], chasse: [] }); montrerPrevoyance(e); e.reseaux.set({ tuyaux: m.iles.flatMap(i => S.tuyaux(m, i)), lignes: montrerSousSol(e) }); } // (et les mines, les machines à vagues, les rues en travaux, les pylônes : soussol.js)
   montrerPluie(e); // (les rues inondées, la boue, les citernes, les arbres qui grandissent)
   // les voitures, à l'heure de pointe : la foule dans l'île du joueur (240 au plus : moins d'une milliseconde), quelques-unes dans les autres
   for (const mien of [true, false]) {
@@ -169,7 +166,7 @@ function synchroniser() {
   }
   // la météo, la pollution et le vent, les ferries : l'état du mois (pas à chaque image)
   majCiel();
-  const saison = S.SAISONS.indexOf(S.saison(m.mois % 12)); if (SAISON.v !== saison) setSaison(e, saison); // (quatre fois par an, et au chargement : feuillage, champs, terrain, décor des routes)
+  const saison = saisonVue(S.SAISONS.indexOf(S.saison(m.mois % 12))); if (SAISON.v !== saison) setSaison(e, saison); // (quatre fois par an, et au chargement : feuillage, champs, terrain, décor des routes)
   e.pollution.set(S.pollutionCases(m)); if (m.vent) e.pollution.vent(m.vent.angle, m.vent.force);
   const f = S.lignes(m).filter(([a, b]) => S.ferry(m, a, b)).map(([a, b]) => [portDe(m.iles[a]), portDe(m.iles[b]), vueFerry(m.iles[a], m.iles[b])]), k = JSON.stringify(f);
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
@@ -205,7 +202,7 @@ function demarrer(monde) {
   document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); document.body.classList.toggle('vie', !!m.vie && !!j); disposer();
   for (const o of $('#sCalque').options) { if (o.value === 'defenses') o.hidden = !m.militaire; if (VIE.includes(o.value)) o.hidden = !m.vie; }
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
-  acc = 0; horloge = CYCLE_JOUR * 0.22; heureVue = 10; // (on commence le matin)
+  acc = 0; heureVue = heureJour(); // (on commence le matin)
   creerNoms(); motifPause(true); majTout(); vitesse = 1; majVitesse();
 }
 let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
@@ -273,11 +270,11 @@ function jouerCatastrophes() {
   }
   if (noyes.length) K.vague(noyes);
   const T = e.rig.target, F = m.evenements.filter(x => x.type === 'foudre').map(x => cell(x.c)).filter(c => Math.hypot(c.x - T.x, c.z - T.z) < Math.max(12, e.rig.dist)), monde = m; // (les éclairs du mois, là où l'on regarde, l'un après l'autre)
-  F.forEach((c, k) => setTimeout(() => { if (m === monde) { const [x, y, z] = e.prevoyance.cible(c); e.weather.strike(x, z, y); } }, 400 + k * 1100));
+  if (meteoVue()) F.forEach((c, k) => setTimeout(() => { if (m === monde) { const [x, y, z] = e.prevoyance.cible(c); e.weather.strike(x, z, y); } }, 400 + k * 1100));
 }
 /** La fête du mois au centre-ville (P.FETES) et l'hôpital de campagne d'une épidémie : chez le joueur, et sur l'île que regarde la caméra. */
 function jouerFetes() {
-  const T = e.rig.target, mois = DUREE_MOIS / Math.max(1, vitesse), loin = (i) => { const c = grid.cells[i.quartiers[0].c]; return Math.hypot(c.x - T.x, c.z - T.z); };
+  const T = e.rig.target, mois = dureeMois() / Math.max(1, vitesse), loin = (i) => { const c = grid.cells[i.quartiers[0].c]; return Math.hypot(c.x - T.x, c.z - T.z); };
   for (const i of new Set([j, m.iles.reduce((a, b) => (loin(b) < loin(a) ? b : a))])) {
     if (!i) continue; const f = P.FETES[m.mois % 12]?.[0], q = (type) => i.quartiers.find(q => q.type === type && q.etat === 'actif'), c = q('centre'), h = q('hopital');
     if (c && i.evts[f]) e.quartiersVie.evenement(f, grid.cells[c.c], { ...(f === 'noel' && { duree: mois }) });
@@ -305,7 +302,7 @@ e.on('frame', (dt) => {
   T.x += (cible.x - T.x) * k; T.z += (cible.z - T.z) * k; e.rig.goalYaw += dt * 0.04; e.rig.apply(); // (un lent tour sur soi)
 });
 installerSuivi(); // transports
-function reprendreVisite() { visite = true; tVisite = 0; majCote(); }
+function reprendreVisite() { visite = true; tVisite = 0; fermerFiche(); majCote(); }
 function libre() { if (!visite) return; visite = false; majCote(); }
 for (const [el, t] of [[e.renderer.domElement, 'pointerdown'], [e.renderer.domElement, 'wheel'], [bulleCam, 'pointerdown']]) el.addEventListener(t, libre);
 /** La caméra sur la case c, et sa fiche. */
@@ -328,19 +325,21 @@ function podium() {
 e.on('frame', (dt) => {
   if (m) {
     const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) { el.textContent = d; for (const b of document.querySelectorAll('[data-jours]')) b.textContent = joursAvant(+b.dataset.jours); } majCiel(); majRues();
-    heureVue += (((heureLumiere() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); e.ambiance.setHour(heureVue); // (en douceur quand on change de mode)
+    const h = heureTxt(heureJour()), eh = $('#pHeure'); if (eh.textContent !== h) { eh.textContent = h; if (tempsOuvert()) suivreTemps(); }
+    heureVue += (((heureJour() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); if (++imageHeure % 5 === 0) e.ambiance.setHour(heureVue); // (en douceur quand on change de réglage ; une image sur cinq, au rythme des ombres du moteur : le soleil va vite, elles seraient sinon recalculées à chaque image)
   }
   if (m && moisEnCours) finirMois(6); else if (m && moisAVoir) return montrerMois(moisAVoir);
   if (!m || !vitesse) return;
-  const pas = Math.min(dt, 0.25) * vitesse; acc += pas; horloge += pas;
-  if (acc >= DUREE_MOIS && !moisEnCours) { acc = 0; moisEnCours = simulerMois(); }
+  acc += Math.min(dt, 0.25) * vitesse / dureeMois();
+  if (acc >= 1) if (moisEnCours) acc = 0.9999; else { acc = 0; moisEnCours = simulerMois(); } // (le calcul du mois traîne : le dernier jour dure)
 });
 function majVitesse() { for (const b of document.querySelectorAll('#barre [data-v]')) b.classList.toggle('on', Number(b.dataset.v) === vitesse); }
 for (const b of document.querySelectorAll('#barre [data-v]')) b.onclick = () => { vitesse = Number(b.dataset.v); majVitesse(); };
-const LUMIERES = { auto: ['🌗', 'Jour et nuit : ils alternent'], jour: ['☀️', 'Toujours le jour'], nuit: ['🌙', 'Toujours la nuit'] };
-function majLumiere() { const [i, t] = LUMIERES[lumiere] || LUMIERES[lumiere = 'auto'], b = $('#bLumiere'); b.textContent = i; b.title = t + ' (touchez pour changer)'; b.setAttribute('aria-label', t); }
-$('#bLumiere').onclick = () => { const L = Object.keys(LUMIERES); lumiere = L[(L.indexOf(lumiere) + 1) % 3]; majLumiere(); message(LUMIERES[lumiere][1]); retenir(CLE_LUMIERE, lumiere); };
-majLumiere();
+/** Un réglage du temps ou de la météo a changé : seule l'image suit. */
+installerTemps(heureJour, (quoi) => {
+  if (!m) return; if (quoi === 'saison' || quoi === 'meteo') synchroniser();
+  if (quoi === 'meteo' && !meteoVue()) { const { name, ...clair } = WEATHERS.clair; Object.assign(e.weather.s, clair, { wind: e.weather.s.wind, level: 0, ice: 0 }); U.uSnow.value = U.uWet.value = U.uFrost.value = U.uDry.value = 0; } // (la neige et les flaques disparaissent tout de suite)
+});
 
 // ── Les noms des îles ────────────────────────────────────────
 const noms = [];
@@ -427,12 +426,13 @@ function survol(p, mode = outil.mode) {
 /** Au doigt, pas de survol : la bulle s'affiche au toucher, quelques secondes. */
 function bulleBreve(p, mode) { survol(p, mode); clearTimeout(tBulle); tBulle = setTimeout(() => { $('#bulle').style.display = 'none'; }, 3500); }
 function inspecter(p) {
-  const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on') || !j) return; // (le spectateur n'ouvre pas de fiche : elle permet d'agir)
+  const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
   sel = carte.cases[cell.i].ile >= 0 || S.quartierEn(m, cell.i) ? cell.i : null; majFiche(); // (en mer : les machines à vagues)
 }
 e.on('hover', (p) => survol(p)); e.on('frame', suivrePastilles);
 e.on('tap', (p) => {
-  if (appuiLong || !j) return; // (l'appui long a déjà inspecté ; le spectateur ne bâtit pas)
+  if (appuiLong) return; // (l'appui long a déjà inspecté)
+  if (!j) return inspecter(p); // (le spectateur ne bâtit pas : il regarde)
   const cell = m && e.pickCell(p.x, p.y); if (!cell || $('.ecran.on')) return;
   if (outil.mode === 'inspecter') inspecter(p);
   else if (p.pointerType !== 'mouse' && outil.mode === 'construire' && proposer(cell, outil.type)) { survol(p); $('#bulle').style.display = 'none'; return; } // (au doigt : d'abord ce que ça va changer)
@@ -443,6 +443,8 @@ e.on('tap', (p) => {
 /** f, une dépense du joueur ; réussie, elle est notée au journal avec son prix (un clic de trop se voit, et s'annule avant la fin du mois). */
 const depense = (f, texte) => () => { const avant = j.tresor, raison = f(); if (!raison) m.journal.unshift({ mois: m.mois + 1, texte: `${texte} (−${fmt(avant - j.tresor)} €)`, genre: 'info' }); return raison; }; // (mois + 1 : le journal date ses lignes du mois écoulé, noté au passage du mois)
 function fermerFiche() { sel = null; majFiche(); }
+/** Ce que rend f, comme si le joueur dirigeait cette île : le spectateur voit d'un quartier tout ce que voit son propriétaire. */
+function commeIle(ile, f) { const avant = j; j = ile; try { return f(); } finally { j = avant; } }
 function agirSur(cell, mode, t) {
   if (mode === 'construire') return agir(depense(() => S.construire(m, j, t, cell.i), `${TYPES[t].nom} : chantier lancé`), `${TYPES[t].nom} : chantier lancé`);
   if (mode === 'defense') return agir(depense(() => S.poserDefense(m, j, t, cell.i), `${S.DEFENSES[t].nom} posée`), `${S.DEFENSES[t].nom} posée`);
@@ -548,7 +550,7 @@ function majBarre() {
   const r = j.ratio, t = j._t, F = j.finances, solde = Object.values(F).reduce((s, x) => s + (x || 0), 0);
   const pill = (id, html, mal, moyen) => { const el = $(id); el.innerHTML = html; el.className = 'pill' + (mal ? ' mal' : moyen ? ' moyen' : ''); };
   pill('#pIle', `🏝️ ${esc(j.nom)}`);
-  pill('#pDate', dateJour());
+  $('#pDate').textContent = dateJour();
   pill('#pTresor', `💰 ${fmt(j.tresor)} € <small>${signe(solde)}</small>`, j.tresor < 0, solde < 0);
   pill('#pPop', `👥 ${fmt(j.pop)}${j.stade ? ` <small>${nomEtape(j)}</small>` : ''}`); $('#pPop').style.setProperty('--p', `${Math.round((progres(j) ?? 0) * 100)}%`);
   $('#pPop').title = !j.stade ? 'Habitants' : `Habitants · étape ${j.stade} sur ${S.STADES.length} : ${nomEtape(j)}${S.STADES[j.stade] ? `, ${S.STADES[j.stade].nom} à ${fmt(S.STADES[j.stade].pop)} habitants` : ''} (onglet Ville)`;
@@ -648,7 +650,7 @@ for (const el of [$('#conseilStyle'), $('#mStyle')]) {
 const tuto = new Tuto({ get m() { return m; }, get j() { return j; }, get outil() { return outil; }, get onglet() { return onglet; }, get vitesse() { return vitesse; }, rig: e.rig,
   pause: () => { vitesse = 0; majVitesse(); }, montrerPalette: () => basculer('sans-palette', false), montrerCote: () => basculer('sans-cote', false),
   fin: () => { retenir(CLE_TUTO, 'fait'); compris = ''; majConseil(); } });
-function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); if (!j) return; majPalette(); majFiche(); majConseil(); majAvant(); majPourquoi(); } // (le spectateur : ni palette, ni fiche, ni conseiller)
+function majTout() { majBarre(); majCoteHorsSaisie(); majNoms(); majPastilles(); majFiche(); if (!j) return; majPalette(); majConseil(); majAvant(); majPourquoi(); } // (le spectateur : ni palette, ni conseiller)
 
 // ── La mise en page : barre qui passe à la ligne, panneaux repliables ─
 function disposer() {
@@ -678,7 +680,7 @@ addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase(), n = /^(?:Digit|Numpad)([123])$/.exec(ev.code)?.[1]; // (la touche, pas son signe : sur un clavier AZERTY, « 1 » est « & »)
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) refaire(); else annuler(); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if (!j) { if (/^(arrow|[zqsdwae+=-]$)/.test(k)) libre(); if (ev.key !== ' ' && !n) return; } // (spectateur : la caméra et les vitesses seulement)
+  if (!j) { if (k === 'escape') fermerFiche(); if (/^(arrow|[zqsdwae+=-]$)/.test(k)) libre(); if (ev.key !== ' ' && !n) return; } // (spectateur : la caméra et les vitesses seulement)
   if (ev.key === ' ') { ev.preventDefault(); vitesse = vitesse ? 0 : 1; majVitesse(); }
   else if (n) { vitesse = Number(n); majVitesse(); }
   else if (ev.key === 'Escape') { choisirOutil('inspecter'); fermerFiche(); fermerPourquoi(); }
@@ -717,7 +719,7 @@ async function testerPerformances() {
   $('#bPasser').onclick = () => location.reload(); // premier lancement : Haute, déjà enregistré ; depuis le menu : les réglages restent
   // la ville : des quartiers au niveau 3 sur toutes les cases constructibles à 7 cases du centre de la plus grande île, une route sur cinq
   const k = carte.iles.reduce((b, v, i) => (v.cases.length > carte.iles[b].cases.length ? i : b), 0), C = carte.cases;
-  m = S.creerMonde(carte, k, 1); m.banc = true; m.meteo = 'nuageux'; j = m.iles[k]; vitesse = 0; acc = 0; horloge = CYCLE_JOUR * 0.62; // (la fin d'après-midi)
+  m = S.creerMonde(carte, k, 1); m.banc = true; m.meteo = 'nuageux'; j = m.iles[k]; vitesse = 0; acc = 0;
  
   const centre = C[j.quartiers[0].c], TY = ['residentiel', 'commerce', 'residentiel', 'industrie', 'residentiel', 'commerce', 'campus', 'tourisme', 'hopital', 'parc'];
   carte.iles[k].cases.map(c => C[c]).filter(c => c.sol && c.i !== centre.i && S.dist(c, centre) <= 7).forEach((c, n) => {
@@ -760,6 +762,6 @@ $('#chargement').remove();
 if (introEnCours) { const i = e.q.fpsMax; e.q.fpsMax = 10; introFinie.then(() => { e.q.fpsMax = i; }); } // (derrière le film : peu d'images, il garde la machine pour lui)
 if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
-window.cites = { get monde() { return m; }, set horloge(x) { horloge = x * CYCLE_JOUR; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, rafraichir() { synchroniser(); majTout(); }, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
+window.cites = { get monde() { return m; }, get partDuMois() { return acc; }, set partDuMois(x) { acc = x; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, rafraichir() { synchroniser(); majTout(); }, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
 export { basculerCalque };
-export { ALERTE, agir, agirSur, allerA, basculer, carte, choisirOutil, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, joursAvant, m, majBarre, majTout, message, montrer, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };
+export { ALERTE, agir, agirSur, allerA, basculer, carte, choisirOutil, commeIle, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, joursAvant, m, majBarre, majTout, message, montrer, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };

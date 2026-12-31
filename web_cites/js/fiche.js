@@ -5,7 +5,7 @@ import { specialitesDe } from '../graphismes/ville/specialites.js';
 import * as S from '../graphismes/ville/simulation.js';
 import { $, esc, fmt, icone, signe } from './commun.js';
 import { apercu, imgApercu } from './apercus.js';
-import { agir, carte, depense, disposer, envTxt, etatTxt, fermerFiche, j, m, occupeTxt, sel, voisinsTxt } from './jeu.js';
+import { agir, carte, commeIle, depense, disposer, envTxt, etatTxt, fermerFiche, j, m, occupeTxt, sel, voisinsTxt } from './jeu.js';
 import { montrerOnglet } from './panneau.js';
 import { ficheAvenue, ficheFeux, ficheCyclable, fichePietonne, ficheRelais } from './transports.js'; // transports
 import { ficheBase, ficheDefense } from './militaire.js';
@@ -115,11 +115,26 @@ function ficheCase(c, o) {
   if (moi && o?.route) h += `<div class="ligne" style="margin-top:8px"><span></span><button data-f="demolir">🧨 Démolir la route</button></div>`;
   return h;
 }
+/** Pour le spectateur : ni bouton ni offre ; d'un réglage, il reste ce qui est choisi. */
+const OFFRES = '[data-prevoir="mat"], [data-f="ouvrirNuit"], [data-tr-feux], [data-tr-elargir], [data-tr-pieton], [data-tr-cycler], [data-quotidien="robots"]'; // (sans leur bouton, on les croirait déjà là)
+function lectureSeule(f) {
+  const oter = (x) => { // (avec son titre s'il n'y a plus rien dessous, et ce qui le contenait s'il est vide)
+    const p = x.parentElement, titre = x.previousElementSibling, suite = x.nextElementSibling; x.remove(); if (!p) return;
+    if (x.tagName !== 'BUTTON' && titre?.tagName === 'H3' && (!suite || suite.tagName === 'H3' || x.id)) titre.remove();
+    if (p !== f && !p.children.length && !p.textContent.trim()) oter(p);
+  };
+  for (const b of f.querySelectorAll(OFFRES)) { const x = b.closest('#robots, .ligne'); if (x) oter(x); }
+  for (const x of f.querySelectorAll('.offre, .choix, details.maire, button:not(.fermer), select')) {
+    const garde = x.tagName === 'SELECT' ? x.selectedOptions[0]?.textContent : x.getAttribute('aria-pressed') === 'true' && x.textContent; if (!garde) { oter(x); continue; }
+    const b = document.createElement('b'); b.textContent = garde; x.replaceWith(b);
+  }
+}
 function majFiche() {
   const f = $('#fiche'), o = sel != null && m && S.quartierEn(m, sel);
   majArbre(); if (sel == null || !m) { f.classList.remove('on'); disposer(); return; }
   if (!o && carte.cases[sel].ile < 0) return fermerFiche(); // (en mer, une machine à vagues démolie ne laisse rien à montrer)
-  f.innerHTML = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button>` + (o?.q ? ficheQuartier(o) : o?.defense ? ficheDefense(o) : ficheCase(sel, o)); f.classList.add('on'); disposer();
+  const html = () => (o?.q ? ficheQuartier(o) : o?.defense ? ficheDefense(o) : ficheCase(sel, o));
+  f.innerHTML = `<button class="fermer" data-f="fermer" aria-label="Fermer">✖</button>` + (j ? html() : commeIle(o?.ile ?? m.iles[carte.cases[sel].ile], html)); if (!j) lectureSeule(f); f.classList.add('on'); disposer();
 }
 $('#fiche').onclick = (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const a = b.dataset.f;
