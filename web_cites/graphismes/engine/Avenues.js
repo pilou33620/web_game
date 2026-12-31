@@ -246,7 +246,7 @@ export function tracerAvenues(roads) {
     const g = new THREE.BufferGeometry(); for (const [nom, a, n] of [['position', T.P, 3], ['normal', T.P.map((_, i) => +(i % 3 === 1)), 3], ['color', T.K, 3], ['aSoil', T.S, 1]]) g.setAttribute(nom, new THREE.Float32BufferAttribute(a, n)); // (éclairé comme le sol à plat : on ne voit plus la pente)
     const m = new THREE.Mesh(g, roads.talusMat ||= surfaceMaterial({ snow: true, roughness: 0.92, soil: true })); m.receiveShadow = true; m.name = 'talus'; roads.group.add(m);
   }
-  if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), roads.decorMat); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(parSecteurs(m)); }
+  if (!geo.empty) { const m = new THREE.Mesh(compacter(geo.build()), roads.rueMat ||= surfaceMaterial({ snow: true, roughness: 0.9, feuilles: true })); m.castShadow = m.receiveShadow = true; m.name = 'avenues'; roads.group.add(parSecteurs(m)); }
   if (!lum.empty) roads.group.add(new THREE.Mesh(lum.build(), roads.winMat));
   (roads.passages ||= new Passages(e, roads.decorMat)).refaire(passages); poserVelos(roads, gares);
 }

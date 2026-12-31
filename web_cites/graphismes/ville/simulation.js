@@ -57,6 +57,7 @@ import * as Plu from './pluie.js';
 import * as Arb from './arbres.js';
 import * as Cir from './trafic.js';
 import * as Acc from './accidents.js';
+import * as Vlr from './voleurs.js';
 import * as Pq from './pourquoi.js';
 import * as Toi from './toits.js';
 import * as Air from './vols.js';
@@ -103,6 +104,7 @@ export { pourquoi } from './pourquoi.js';
 export { ISOLER, TOITS, coutIsoler, coutToit, refusIsoler, refusToit } from './toits.js';
 export { VOLS, auSol, enSaison, envie as envieVol, fermerVol, ouvrirVol, recetteVol, refusVol, volsMax } from './vols.js';
 export { messages } from './messages.js';
+export { VOLEURS, police as policePour, risqueVol } from './voleurs.js';
 export { RADAR, ACCIDENTS, dangers, nomRue, radars, refusRadar, risque as risqueAccident } from './accidents.js';
 export { TRAFIC, FEUX, partEcole, attente as attenteRue, bouchons as ruesBouchees, heuresBouchees, presence, remplie, carrefour, feux, refusFeux } from './trafic.js';
 export { FOUDRE, abri as abriFoudre, gagne as gagneFoudre, meilleur as meilleurParatonnerre, protection as protectionFoudre, refus as refusParatonnerre } from './foudre.js';
@@ -807,6 +809,7 @@ export function* moisParEtapes(m) {
   catastrophes(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (éruption, raz-de-marée, grande crue, séisme, tornade)
   if (m.vie) Plu.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (avant la foudre : le gros orage en apporte)
   if (m.vie) Acc.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile));
+  if (m.vie) Vlr.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile));
   if (m.vie) Fou.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile));
   Sec.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (feux de forêt, puis les secours : secours.js)
   for (const ile of m.iles) {

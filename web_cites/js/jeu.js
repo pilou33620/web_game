@@ -27,7 +27,7 @@ import { tracerEaux, raccorderEaux } from '../graphismes/archipel/fleuves.js'; /
 import { corrigerJournal, retirerSpecialites } from './regles.js'; // (les règles propres à ce jeu, en place dès l'import)
 import { installerModeles, lignesDeBus, lignesDeTram } from '../graphismes/modeles/index.js'; // (les quartiers, la nature de près et le décor dessinés par les modèles ; les trams et les bus des quartiers de transports)
 import { $, ANNULATIONS, CLE, CLE_CONSEIL, CLE_STYLE, CLE_TUTO, COULEURS, METEO, VENTS, dateTxt, esc, fmt, icone, retenir, signe } from './commun.js';
-import { dureeMois, heureTxt, heureVille, installerTemps, meteoVue, saisonVue, suivreTemps, tempsOuvert } from './temps.js'; // (l'heure, les saisons et la météo à l'image)
+import { dureeMois, heureFixe, heureTxt, heureVille, installerTemps, meteoVue, saisonVue, suivreTemps, tempsOuvert } from './temps.js'; // (l'heure, les saisons et la météo à l'image)
 import { CLE_DEMARRAGE, G, PRESETS, banc, choisirPreset, descendu, enregistrerGraphismes, majGraphismes, nomGraphismes } from './reglages-graphismes.js';
 import { DIR_ICONE, majCote, majCoteHorsSaisie, montrerOnglet, onglet, oublierReglage, vuePensees } from './panneau.js';
 import { majFiche } from './fiche.js';
@@ -107,8 +107,9 @@ e.ville.rng = rngVue; // (les arbres qui repoussent tirent du même hasard)
 const form = { ile: null, sens: 'acheter', res: 'elec', qte: 10, prix: 12, mois: 12, montant: 20000, duree: 60 };
 const pile = [], refaits = []; // instantanés (S.sauver) pour annuler et refaire ; vidés quand un mois passe
 
-function message(texte, genre = '') {
-  const d = document.createElement('div'); d.className = 'toast ' + genre; d.textContent = texte; $('#messages').appendChild(d);
+/** Un message passager ; c : la case où il se passe (le toucher y mène). */
+function message(texte, genre = '', c = null) {
+  const d = document.createElement(c == null ? 'div' : 'button'); d.className = 'toast ' + genre; d.textContent = c == null ? texte : `${texte} 📍`; if (c != null) d.onclick = () => { d.remove(); montrer(c, true); }; $('#messages').appendChild(d);
   setTimeout(() => d.remove(), 4600); while ($('#messages').children.length > 4) $('#messages').firstChild.remove();
 }
 /** Une carte postale : la vignette d'un quartier et une ligne, comme un message (un peu plus longtemps). */
@@ -203,7 +204,7 @@ function demarrer(monde) {
   document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); document.body.classList.toggle('vie', !!m.vie && !!j); disposer();
   for (const o of $('#sCalque').options) { if (o.value === 'defenses') o.hidden = !m.militaire; if (VIE.includes(o.value)) o.hidden = !m.vie; }
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
-  acc = 0; heureVue = heureJour(); e.accidents.clear(); preparerMessages(true); // (on commence le matin)
+  acc = 0; heureVue = heureJour(); e.accidents.clear(); preparerCasses(); preparerMessages(true); // (on commence le matin)
   creerNoms(); motifPause(true); majTout(); vitesse = 1; majVitesse();
 }
 let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
@@ -223,7 +224,7 @@ function* simulerMois() {
 }
 function montrerMois({ avant, niv }) {
   moisAVoir = null; synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
-  preparerMessages(); jouerSecours(); // (les secours partent, la sirène des évacués)
+  preparerCasses(); preparerMessages(); jouerSecours(); // (les secours partent, la sirène des évacués)
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
     const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => !['canicule', 'secheresse'].includes(x.type)), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
@@ -273,6 +274,13 @@ function jouerCatastrophes() {
   if (noyes.length) K.vague(noyes);
   const T = e.rig.target, F = m.evenements.filter(x => x.type === 'foudre').map(x => cell(x.c)).filter(c => Math.hypot(c.x - T.x, c.z - T.z) < Math.max(12, e.rig.dist)), monde = m; // (les éclairs du mois, là où l'on regarde, l'un après l'autre)
   if (meteoVue()) F.forEach((c, k) => setTimeout(() => { if (m === monde) { const [x, y, z] = e.prevoyance.cible(c); e.weather.strike(x, z, y); } }, 400 + k * 1100));
+}
+/** Les cambriolages de ce mois (graphismes/ville/voleurs.js) : la course-poursuite se joue à la nuit tombée (tout de suite si le joueur a figé l'heure), chez lui et là où il regarde ; le journal en donne la fin le mois suivant. */
+let casses = [];
+const nuitTombee = () => { const h = heureJour(); return h >= 20 || h < 5; };
+function preparerCasses() { e.police.clear(); casses = m.vie && !m.banc ? m.iles.flatMap(i => (i.casses || []).map(x => ({ ...x, ile: i.id }))) : []; }
+function jouerCasses() {
+  const T = e.rig.target, L = casses; casses = []; for (const x of L) { const c = grid.cells[x.c], moi = x.ile === j?.id; if (!moi && Math.hypot(c.x - T.x, c.z - T.z) > Math.max(12, e.rig.dist)) continue; e.police.vol(c, { arrete: x.arrete }); if (moi) message(`🥷 Cambriolage ! ${x.de == null ? 'La ville n’a pas de police' : 'La police part à sa poursuite'}`, 'mal', x.c); }
 }
 /** La fête du mois au centre-ville (P.FETES) et l'hôpital de campagne d'une épidémie : chez le joueur, et sur l'île que regarde la caméra. */
 function jouerFetes() {
@@ -328,7 +336,7 @@ e.on('frame', (dt) => {
   if (m) {
     const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) { el.textContent = d; for (const b of document.querySelectorAll('[data-jours]')) b.textContent = joursAvant(+b.dataset.jours); } majCiel(); majRues();
     const h = heureTxt(heureJour()), eh = $('#pHeure'); if (eh.textContent !== h) { eh.textContent = h; if (tempsOuvert()) suivreTemps(); }
-    suivreMessages(heureJour());
+    suivreMessages(heureJour()); if (casses.length && (nuitTombee() || heureFixe())) jouerCasses();
     heureVue += (((heureJour() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); if (++imageHeure % 5 === 0) e.ambiance.setHour(heureVue); // (en douceur quand on change de réglage ; une image sur cinq, au rythme des ombres du moteur : le soleil va vite, elles seraient sinon recalculées à chaque image)
   }
   if (m && moisEnCours) finirMois(6); else if (m && moisAVoir) return montrerMois(moisAVoir);
@@ -765,6 +773,6 @@ $('#chargement').remove();
 if (introEnCours) { const i = e.q.fpsMax; e.q.fpsMax = 10; introFinie.then(() => { e.q.fpsMax = i; }); } // (derrière le film : peu d'images, il garde la machine pour lui)
 if (banc) introFinie.then(testerPerformances); else { creerNoms(); accueil(); }
 if (descendu) message(`Le chargement précédent en ${QUALITY[descendu].name} n'a pas abouti : graphismes passés en ${QUALITY[G.preset].name}`, 'mal');
-window.cites = { get monde() { return m; }, get partDuMois() { return acc; }, set partDuMois(x) { acc = x; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, rafraichir() { synchroniser(); majTout(); }, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
+window.cites = { get monde() { return m; }, get partDuMois() { return acc; }, set partDuMois(x) { acc = x; }, demarrer, get visite() { return visite; }, get ileVue() { return ileVue; }, S, P, moisSuivant, preparerCasses, rafraichir() { synchroniser(); majTout(); }, annuler, refaire, get annulables() { return pile.length; }, get refaisables() { return refaits.length; }, get calque() { return calque ? modeCalque : ''; }, tuto, roue };
 export { basculerCalque };
 export { ALERTE, agir, agirSur, allerA, basculer, carte, choisirOutil, commeIle, demarrer, depense, disposer, e, empiler, envTxt, etatTxt, fermerFiche, form, grid, ileVue, j, jauges, joursAvant, m, majBarre, majTout, message, montrer, occupeTxt, outil, regarder, relationTxt, reprendreVisite, sel, tuto, visite, voirCase, voisinsTxt };

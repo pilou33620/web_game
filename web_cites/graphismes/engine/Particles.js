@@ -15,6 +15,7 @@ const TYPES = {
   splash: { sys: 0, life: [0.18, 0.3], size: [0.06, 0.22], rise: 0.5, spread: 0.3, alpha: 0.55, col: 0, drift: 0 },
   bounce: { sys: 0, life: [0.3, 0.5], size: [0.07, 0.05], rise: 1.6, spread: 1.2, alpha: 0.95, col: 5, drift: 0 },
   leaf:   { sys: 0, life: [2.5, 4.5], size: [0.17, 0.13], rise: 0.6, spread: 0.6, alpha: 1, col: 6, drift: 4.5, alt: 7 },
+  feuille: { sys: 0, life: [3.5, 5.5], size: [0.014, 0.013], rise: -0.012, spread: 0.05, alpha: 1, col: 7, drift: 0.12, alt: 8, gravity: 0.018 }, // une feuille d'automne qui tombe en flottant (Saisons.js)
   foam:   { sys: 0, life: [1.6, 2.6], size: [0.1, 0.42], rise: 0, spread: 0.12, alpha: 0.55, col: 5, drift: 0 },
   dust:   { sys: 0, life: [3, 5], size: [1.5, 4.5], rise: 0.15, spread: 0.5, alpha: 0.38, col: 8, drift: 3.5 },
   exhaust: { sys: 0, life: [1.8, 2.8], size: [0.06, 0.45], rise: 0.45, spread: 0.05, alpha: 0.42, col: 1, drift: 1 },

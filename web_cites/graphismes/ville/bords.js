@@ -17,7 +17,7 @@ export function rogner(g, marge) {
 }
 
 // Ce qui, dans une partie, désigne des cases : par ces champs (un numéro, ou des listes de numéros), et par les clés de ces objets.
-const CASES = new Set(['c', 'cell', 'de', 'vers', 'a', 'b', 'zone', 'cases', 'cible', 'base', 'degats', 'epaves', 'helico', 'ligne', 'routes', 'avenues', 'pietonnes', 'cyclables', 'feux', 'avenue', 'voie', 'merveille', 'veilles']);
+const CASES = new Set(['c', 'cell', 'de', 'vers', 'a', 'b', 'zone', 'cases', 'cible', 'base', 'degats', 'epaves', 'helico', 'ligne', 'routes', 'avenues', 'pietonnes', 'cyclables', 'feux', 'radars', 'accidents', 'avenue', 'voie', 'merveille', 'veilles']);
 const CLES = new Set(['brulees', 'air', 'eau', 'sol', 'depollution', 'sousSol', 'chantiers', 'usures', 'pertes', 'bannis']); // (pertes, bannis : « case~spécialité »)
 /** Une partie (lue, pas encore chargée) sauvegardée sur la grande carte passe sur la carte rognée ; sinon, rien. (Les numéros d'île, tout petits, sont ceux de cases ôtées : ils restent.) */
 export function renumeroter(m, carte) {

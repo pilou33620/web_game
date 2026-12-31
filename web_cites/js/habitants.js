@@ -27,7 +27,7 @@ function demande() {
   const D = j.demande, s = D && S.SUJETS[D.sujet], H = j.humeurs || [], X = S.DEMANDES, mois = (f) => `${f - m.mois} mois`;
   return (D ? `<h3>🙋 La demande d’un quartier</h3><div class="carte demande"><b>${s.icone} ${esc(nomQuartier(D.c))}</b> veut <b>${s.texte}</b>${D.promis ? ` : <b class="moyen">promis</b>, encore ${mois(D.fin)}` : ` <small>(répondez avant ${mois(D.fin)})</small>`}<br><small>→ ${esc(s.aide)}.<br>Obtenu : <b class="bon">bonheur +${X.merci}</b>${D.promis ? ` · promesse non tenue : <b class="mal">${signe(X.trahi)}</b>` : ` · refus ou silence : <b class="mal">${signe(X.boude)}</b> · promesse non tenue : <b class="mal">${signe(X.trahi)}</b>`}</small>
   <div class="reponses">${D.promis ? '' : `<button data-vie-repondre="1" class="on">🤝 Promettre (${X.delai} mois)</button><button data-vie-repondre="0">Refuser</button>`}<button data-vie-voir="${D.c}">📍 Voir</button></div></div>` : '')
-    + (H.length ? `<div class="carte"><small>${H.map(h => `${h.x > 0 ? '💚' : '😒'} ${esc(nomQuartier(h.c))} ${h.x > 0 ? 'vous remercie' : h.x === X.trahi ? 'se sent trahi' : 'boude'} : bonheur <b class="${h.x > 0 ? 'bon' : 'mal'}">${signe(h.x)}</b> encore ${mois(h.fin)}`).join('<br>')}</small></div>` : '');
+    + (H.length ? `<div class="carte"><small>${H.map(h => `${h.x > 0 ? '💚' : '😒'} ${esc(nomQuartier(h.c))} ${h.x > 0 ? 'vous remercie' : h.peur ? 'a peur des voleurs' : h.x === X.trahi ? 'se sent trahi' : 'boude'} : bonheur <b class="${h.x > 0 ? 'bon' : 'mal'}">${signe(h.x)}</b> encore ${mois(h.fin)}`).join('<br>')}</small></div>` : '');
 }
 const ans = (q) => Math.floor((q.age || 0) / 12);
 /** Les bâtiments : les plus vieux quartiers, et ce que coûte leur rénovation. */
@@ -69,18 +69,23 @@ function habitants() {
   <h3>🏠 Prix des logements</h3><div class="carte">Loyer moyen <b>${Math.round(B.loyer)}</b> : ${motLoyer(B.loyer)}<br><small>100 : le prix ordinaire. Parcs, tram, école et centre-ville le font monter. Au-dessus de ${S.LOYER.cher}, les revenus modestes partent ; des logements sociaux les gardent.</small></div>
   ${H.length > 1 ? `<div class="lieux">${bouton(H[0], `${Math.round(H[0].loyer)}`)}${bouton(H.at(-1), `${Math.round(H.at(-1).loyer)}`)}</div>` : ''}<button data-vie-calque="loyers">🗺️ Voir les loyers sur la carte</button>
   ${batiments(bouton)}
-  <h3>🚓 Délinquance</h3><div class="carte">Niveau <b>${Math.round(B.delits)} / 100</b> : ${motDelits(B.delits)}<br><small>Le chômage et les enfants sans école la font monter ; la police, l’école et les loisirs la font baisser. Elle vide les commerces.</small></div>
+  <h3>🚓 Délinquance</h3><div class="carte">Niveau <b>${Math.round(B.delits)} / 100</b> : ${motDelits(B.delits)}<br><small>Le chômage et les enfants sans école la font monter ; la police, l’école et les loisirs la font baisser. Elle vide les commerces, et attire les voleurs la nuit.</small></div>${voleurs(j)}
   ${chauds.length ? `<div class="lieux">${chauds.map(q => bouton(q, `${Math.round(q.delits)} / 100`)).join('')}</div>` : ''}<button data-vie-calque="delits">🗺️ Voir la délinquance sur la carte</button>
   <h3>🔗 Filières</h3><small>Les quartiers se fournissent entre eux : les commerces vendent ce qui leur arrive.</small>${filieres(B.filieres)}
   <small>Recettes des commerces : <b class="${v < 0 ? 'mal' : 'bon'}">${signe(Math.round(v * 100))} %</b> selon leurs rayons.</small>
   ${metiers()}${etudiants()}${animaux()}`;
+}
+/** Le cambriolage de la nuit dernière (ici, si q), et ce que ferait la police : la chance d'arrêter un voleur, du quartier q ou de toute la ville. */
+function voleurs(ile, q) {
+  const h = ile.casseHier, P = (q ? [q] : ile.quartiers.filter(x => x.etat === 'actif' && x.delits != null)).map(x => S.policePour(m, ile, x.c)), x = P.reduce((s, p) => s + p.chance, 0) / Math.max(1, P.length);
+  return `${h && (!q || h.c === q.c) ? `<div class="carte ${h.arrete ? '' : 'alerte'}">${h.arrete ? '🚓 <b>Cambriolage la nuit dernière</b> : le voleur est arrêté, on est rassuré.' : `🥷 <b>Cambriolage la nuit dernière</b> : le voleur s’est échappé, le quartier a peur.`}${q ? '' : ` <button data-vie-voir="${h.c}" aria-label="Voir le quartier cambriolé">📍</button>`}</div>` : ''}<small id="${q ? 'voleurQ' : 'voleurV'}">🥷 Un voleur ${q ? 'ici' : 'en ville'} serait arrêté <b class="${x > 0.6 ? 'bon' : x > 0.3 ? 'moyen' : 'mal'}">${Math.round(x * 100)} fois sur 100</b>${P[0]?.de == null ? ' : bâtissez « Police et pompiers »' : x <= 0.6 ? ' : le commissariat est trop loin, ou son budget trop bas' : ''}.</small>`;
 }
 /** Dans la fiche d'un quartier : ses habitants, son loyer, sa délinquance et ses causes, sa place dans les filières. */
 function ficheVie(q, ile) {
   const B = ile._t.vie; if (!B || q.etat !== 'actif' || (q.delits == null && !['industrie', 'agricole'].includes(q.type))) return ''; let h = '';
   if (q.ages) h += barreAges(q.ages);
   if (q.loyer) h += `<div>🏠 Loyer <b>${Math.round(q.loyer)}</b> · ${motLoyer(q.loyer)}${q.loyer > S.LOYER.cher ? ' <small class="mal">les revenus modestes partent : « Logements sociaux »</small>' : ''}</div>`;
-  if (q.delits != null) h += `<details><summary>🚓 Délinquance ${Math.round(q.delits)} / 100 · ${motDelits(q.delits)}</summary><small>${S.causesDelits(ile, q).filter(([, x]) => Math.abs(x) >= 0.5).map(([n, x]) => `<span class="voisin ${x > 0 ? 'mal' : 'bon'}">${n} ${signe(Math.round(x))}</span>`).join('')}</small></details>`;
+  if (q.delits != null) h += `<details><summary>🚓 Délinquance ${Math.round(q.delits)} / 100 · ${motDelits(q.delits)}</summary><small>${S.causesDelits(ile, q).filter(([, x]) => Math.abs(x) >= 0.5).map(([n, x]) => `<span class="voisin ${x > 0 ? 'mal' : 'bon'}">${n} ${signe(Math.round(x))}</span>`).join('')}</small>${voleurs(ile, q)}</details>`;
   const A = B.filieres.alimentation;
   if (TYPES[q.type].genre === 'commerce') h += `<div>🔗 Rayons garnis à <b class="${ile.rayons < 0.5 ? 'mal' : 'bon'}">${pct(ile.rayons)}</b> <small>(récoltes ${pct(A.ferme)}, usines ${pct(A.usine)}, produits ${pct(B.filieres.biens.usine)})</small></div>`;
   if (q.type === 'agricole') h += `<div>🔗 <small>Fournit les usines, puis les commerces : récoltes à <b>${pct(A.ferme)}</b> du besoin de la ville.</small></div>`;

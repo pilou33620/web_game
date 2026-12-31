@@ -29,7 +29,7 @@ const RUES = { port: ['rue du Port', 'quai des Docks'], industrie: ['rue des Usi
   reserve: ['rue des Bois'], parc: ['rue des Bains'], theatre: ['rue du Théâtre'], divertissement: ['rue du Stade'], tourisme: ['rue de la Plage'], culte: ['rue de l’Église'], transports: ['rue du Terminus'], energie: ['rue Ampère'], securite: ['rue de la Caserne'], aerodrome: ['rue des Pilotes'] },
   AUTRES = ['rue des Lilas', 'rue du Moulin', 'rue des Écoles', 'rue Haute', 'rue des Tilleuls', 'rue Basse', 'rue du Lavoir', 'rue des Cerisiers', 'rue du Puits', 'rue des Artisans'];
 /** Le nom de la rue c, toujours le même tant que ses voisins ne changent pas : celui du quartier le plus marquant à côté. */
-export function nomRue(m, ile, c) { const v = m.carte.cases[c].v, q = Object.keys(RUES).find(t => ile.quartiers.some(q => q.type === t && v.includes(q.c))), L = q ? RUES[q] : AUTRES; return L[c % L.length]; }
+export function nomRue(m, ile, c) { const { v, q: x, r: y } = m.carte.cases[c], q = Object.keys(RUES).find(t => ile.quartiers.some(q => q.type === t && v.includes(q.c))), L = q ? RUES[q] : AUTRES; return L[(((x * 7 + y * 3) % L.length) + L.length) % L.length]; } // (par la place de la case, pas son numéro : une vieille partie garde ses noms)
 
 /** Le mois commence : les voies d'hier sont dégagées, et les rues trop pleines ont leurs accidents. noter(texte, genre, île). */
 export function mois(m, noter) {

@@ -13,6 +13,7 @@ const rue = (L) => L.map(c => ({ c })), si = (f, g) => (m, i) => (f(m, i) ? g(m,
 /** Un sujet : [id, heure, ses lieux (les pires d'abord), ce qu'on en dit ({r} : la rue)]. Du plus grave au moins grave. */
 const MAL = [
   ['accident', 8, (m, i) => rue(i.accidents || []), ['Accident {r} ! On passe au compte-gouttes.', 'Deux voitures froissées {r}. Vivement la dépanneuse !']],
+  ['vol', 11, (m, i) => (i.casseHier && !i.casseHier.arrete ? [i.casseHier] : []), ['Cambriolés cette nuit ! Et la police est arrivée après la bataille…', 'Le voleur court toujours. Ce soir, je ferme à double tour.']],
   ['elec', 21, si((m, i) => i.ratio?.elec < 1, (m, i) => logis(i)), ['Encore une coupure de courant ! On dîne à la bougie.', 'Plus de lumière dans l’immeuble… ça va durer longtemps ?']],
   ['eau', 7, si((m, i) => i.ratio?.eau < 1, (m, i) => logis(i)), ['Un filet d’eau au robinet ce matin. Et la douche ?', 'L’eau est encore coupée chez nous.']],
   ['degats', 11, (m, i) => actifs(i).filter(q => q.degats > 0), ['Le toit est toujours abîmé. Quelqu’un va réparer ?']],
@@ -27,6 +28,7 @@ const MAL = [
   ['air', 9, (m, i) => logis(i).filter(q => q.recu?.pollution >= 4).sort((a, b) => b.recu.pollution - a.recu.pollution), ['Le linge étendu ce matin est déjà gris…', 'Ça sent la fumée jusque dans la cuisine.']],
   ['loyer', 19, (m, i) => logis(i).filter(q => q.loyer > 135).sort((a, b) => b.loyer - a.loyer), ['Mon loyer a encore augmenté. Je vais finir sous la tente.']],
 ], BON = [
+  ['arrete', 11, (m, i) => (i.casseHier?.arrete ? [i.casseHier] : []), ['Ils ont eu le voleur, sirène hurlante, juste sous mes fenêtres !', 'Bravo la police : dix minutes, et le voleur était menotté.']],
   ['radar', 18, (m, i) => rue(radars(i)), ['Flashé {r}… Bon, d’accord, on roule mieux maintenant.']],
   ['feux', 8, (m, i) => rue(feux(i)), ['Les feux intelligents {r}, quel changement !']],
   ['velo', 17, (m, i) => rue(i.cyclables || []), ['Au bureau à vélo {r} : dix minutes, et le sourire.']],

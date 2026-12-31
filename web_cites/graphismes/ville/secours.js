@@ -22,7 +22,7 @@ const hasard = (m) => () => alea(m.aleaSecours ??= { alea: m.alea });
 // ── Les équipes ──────────────────────────────────────────────
 const sources = (ile, type) => ile.quartiers.filter(q => (type ? q.type === type : q.type === 'securite' || q.type === 'hopital') && q.etat === 'actif');
 /** Une équipe prêtée le mois dernier ou ce mois-ci : la moitié des secours manque. */
-const pretee = (m, ile) => ile.prete != null && m.mois - ile.prete <= 1;
+export const pretee = (m, ile) => ile.prete != null && m.mois - ile.prete <= 1;
 export const entraine = (m, ile) => (ile.exercice || 0) > m.mois;
 /** Les équipes prêtes à partir : { pompiers, ambulances, helico (la case d'où il décolle, ou null), total }. L'hélicoptère : une caserne, ou un hôpital de niveau 2 (héliport). */
 export function equipes(m, ile) {

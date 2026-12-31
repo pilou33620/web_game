@@ -20,6 +20,7 @@ function heureDuMois(mois, part) {
   const nuit = NUITS[R.nuit][2] * (1 - 0.24 * Math.cos(2 * Math.PI * (mois % 12 + part - 5.67) / 12)), jour = 1 - nuit, p = (part + jour * (DEBUT - 6) / 12) % 1;
   return p < jour ? 6 + 12 * p / jour : (18 + 12 * (p - jour) / nuit) % 24;
 }
+const heureFixe = () => R.heure !== null;
 const heureVille = (mois, part) => R.heure === null ? heureDuMois(mois, part) : R.heure % 24;
 /** « 🕑 14:30 », à dix minutes près ; 📌 quand la ville reste à cette heure. */
 function heureTxt(h) { const n = Math.floor(h * 6 + 1e-6) % 144; return `${R.heure === null ? '🕑' : '📌'} ${Math.floor(n / 6)}:${n % 6}0`; }
@@ -54,4 +55,4 @@ $('#barre').addEventListener('click', (ev) => { if (ev.target.closest('[data-tem
 document.addEventListener('pointerdown', (ev) => { if (ouvert() && !ev.target.closest('#temps, [data-temps]')) basculer(false); }); // (toucher ailleurs la ferme)
 /** `ville()` : l'heure de la ville ; `apres(reglage)` : ce que le jeu refait quand un réglage change. */
 function installerTemps(ville, apres) { laVille = ville; regler = apres; }
-export { dureeMois, heureTxt, heureVille, installerTemps, meteoVue, ouvert as tempsOuvert, saisonVue, suivre as suivreTemps };
+export { dureeMois, heureFixe, heureTxt, heureVille, installerTemps, meteoVue, ouvert as tempsOuvert, saisonVue, suivre as suivreTemps };
