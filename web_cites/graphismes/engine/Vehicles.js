@@ -310,19 +310,20 @@ export class Vehicles {
     }
     if (c.ch.halte) v = this.aQuai(c, v, dt);
     const X = !c.urgence && this.e.accidents?.en.get(c.c); if (X) v = this.e.accidents.passer(X, c, v, dt); // (un accident dans la rue)
-    if (!c.file && !c.urgence && this.colle(c)) v *= 0.15; // (au pas, jamais à l'arrêt : une boucle pleine ne se bloque pas)
+    const D = !c.file && !c.urgence && this.colle(c); if (D) v *= D.guide ? 0 : 0.15; // (au pas, jamais à l'arrêt : une boucle pleine ne se bloque pas ; sauf derrière la police et son voleur, arrêtés quelques secondes)
     c.d += v * dt;
     while (c.d >= c.ch.L) { c.d -= c.ch.L; const p = c.c; c.c = c.n; c.p = p; c.n = this.suivante(c, charge); c.ch = this.chemin(c.c, c.p, c.n, c.bus); }
     const { P, s } = c.ch; let i = 1; while (i < s.length - 1 && s[i] < c.d) i++; const a = P[i - 1], b = P[i], l = s[i] - s[i - 1] || 1, u = (c.d - s[i - 1]) / l, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
     c.g.position.set(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u + YAUTO, a[1] + (b[1] - a[1]) * u); c.g.rotation.set(-Math.atan2(b[2] - a[2], l), Math.atan2(dx, dz), 0, 'YXZ'); { const Y = (!c.urgence || c.guide) && this.e.accidents?.en.get(c.c); if (Y) this.e.accidents.eviter(Y, c); }
     this.inscrire(c, demiLargeurRoute() / 0.105, c.c, dt);
   }
-  /** La voiture c est juste derrière une autre : même entrée de la case (au début) ou même sortie (à la fin), ou la première de la case d'après. */
+  /** La voiture que c suit de trop près (ou null) : même entrée de la case (au début) ou même sortie (à la fin), ou la première de la case d'après. */
   colle(c) {
+    for (const k of [c.c, c.n]) for (const o of this.parCase.get(k) || []) if (o.guide && o !== c) { const g = c.g.position, dx = o.g.position.x - g.x, dz = o.g.position.z - g.z, sx = Math.sin(c.g.rotation.y), sz = Math.cos(c.g.rotation.y), long = dx * sx + dz * sz; if (long > 0 && long < 0.12 && Math.abs(dx * sz - dz * sx) < 0.03 && Math.cos(o.g.rotation.y - c.g.rotation.y) > 0) return o; } // (la police ou son voleur, juste devant : où qu'ils tournent ensuite)
     const E = 0.085, L = c.ch.L, reste = L - c.d, debut = c.d < L / 2;
-    for (const o of this.parCase.get(c.c) || []) if (o !== c && o.c === c.c) { const e = debut ? (o.p === c.p ? o.d - c.d : 0) : o.n === c.n ? reste - (o.ch.L - o.d) : 0; if (e > 0 && e < E) return true; }
-    if (reste < E) for (const o of this.parCase.get(c.n) || []) if (o.c === c.n && o.p === c.c && reste + o.d < E) return true;
-    return false;
+    for (const o of this.parCase.get(c.c) || []) if (o !== c && o.c === c.c) { const e = debut ? (o.p === c.p ? o.d - c.d : 0) : o.n === c.n ? reste - (o.ch.L - o.d) : 0; if (e > 0 && e < E) return o; }
+    if (reste < E) for (const o of this.parCase.get(c.n) || []) if (o.c === c.n && o.p === c.c && reste + o.d < E) return o;
+    return null;
   }
   /** Le bus c dans un quartier de transports : il s'arrête quelques secondes au quai, derrière celui qui y est déjà ; rend sa vitesse. */
   aQuai(c, v, dt) {

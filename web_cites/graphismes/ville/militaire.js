@@ -327,7 +327,7 @@ function combat(m, ctx, ia, att, def, vers, de, type) {
   if (D) { D.unites = D.unites.filter(u => u.n > 0); D.puissance = puissance(def); }
   if (ilA) { ilA.armee.unites = ilA.armee.unites.filter(u => u.n > 0); ilA.armee.puissance = puissance(ilA); }
   const navires = [...morts, ...mortsD].filter(u => (UNITES[u.modele] || MENACES[u.modele]).type === 'navire');
-  const k = { cell: vers, intensite: clamp(Math.round(tot / 150 * 100) / 100, 0.2, 1), armes: [...new Set([...types, ...defs.map(u => u.type)].map(t => ARMES[t]).concat(types.includes('aviation') || tirs.length ? ['missiles'] : []))], de: [de ?? merPres(m, vers)].concat(defs.length && b ? [b.c] : []).concat(tirs.map(d => d.c)), degats: [], epaves: navires.map(() => merPres(m, vers)) };
+  const k = { cell: vers, ile: def.id, intensite: clamp(Math.round(tot / 150 * 100) / 100, 0.2, 1), armes: [...new Set([...types, ...defs.map(u => u.type)].map(t => ARMES[t]).concat(types.includes('aviation') || tirs.length ? ['missiles'] : []))], de: [de ?? merPres(m, vers)].concat(defs.length && b ? [b.c] : []).concat(tirs.map(d => d.c)), degats: [], epaves: navires.map(() => merPres(m, vers)) };
   m.combats.push(k); m.annales.tirs = (m.annales.tirs || 0) + tirs.length;
   if (defs.length) { // (les défenseurs vont au combat : une mission de défense, pour l'image)
     const ids = defs.filter(u => u.n > 0 && u.ou !== 'mission').slice(0, 6);

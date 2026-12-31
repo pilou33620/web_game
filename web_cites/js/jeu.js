@@ -226,7 +226,7 @@ function montrerMois({ avant, niv }) {
   moisAVoir = null; synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
   preparerCasses(); preparerMessages(); jouerSecours(); // (les secours partent, la sirène des évacués)
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
-    const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => !['canicule', 'secheresse'].includes(x.type)), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
+    const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: k.ile ?? carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => !['canicule', 'secheresse'].includes(x.type)), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
     if (aVoir.length) tVisite = Math.min(tVisite, 1);
     if (m.mois >= m.fin) podium();

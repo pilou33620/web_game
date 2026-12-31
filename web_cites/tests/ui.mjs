@@ -602,7 +602,7 @@ if (joue('militaire')) {
     mo.graine = 42; mo.fin = mo.mois + 120; demarrer(mo);
     for (let k = 0; k < 60 && (!k || !mo.combats.length); k++) window.cites.moisSuivant(); // (un mois au moins : c'est lui qui prévient la visite)
     o.lance = o0; o.combat = mo.combats.length; o.puissance = !!document.querySelector('#contenu th[title^="Puissance"]') && /Guerres et menaces/.test(document.querySelector('#contenu').textContent);
-    o.ileCombat = mo.combats.length ? mo.carte.cases[mo.combats[0].cell].ile : -1;
+    o.ileCombat = mo.combats.length ? mo.combats[0].ile : -1;
     document.querySelector('#contenu').scrollTop = 0; return o;
   });
   if (sp.combat) await s.waitForFunction((i) => window.cites.ileVue === i, sp.ileCombat, { timeout: 120000 }).catch(() => errs.push('militaire : la visite ne va pas voir la bataille')); // (sans GPU, la première image d'un archipel de 830 quartiers prend 30 s ici, le double sur une machine lente de GitHub)
