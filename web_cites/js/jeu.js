@@ -40,6 +40,7 @@ import { pastilleVote } from './conseil.js';
 import { majPastilles, suivrePastilles, urgence } from './besoins.js';
 import { oublierForces } from './militaire.js';
 import { avionsVus } from './vols.js';
+import { preparerMessages, suivreMessages } from './messages.js';
 import { majPourquoi, fermerPourquoi } from './pourquoi.js';
 import { camionsVus, peindreTrafic, vuesRues, cyclable, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { typeVu } from './littoral.js';
@@ -202,7 +203,7 @@ function demarrer(monde) {
   document.body.classList.add('enjeu'); document.body.classList.toggle('spectateur', !j); document.body.classList.toggle('militaire', !!m.militaire); document.body.classList.toggle('vie', !!m.vie && !!j); disposer();
   for (const o of $('#sCalque').options) { if (o.value === 'defenses') o.hidden = !m.militaire; if (VIE.includes(o.value)) o.hidden = !m.vie; }
   visite = !j; tVisite = 0; iVisite = -1; ileVue = 0; aVoir = []; cible = { x: c.x, z: c.z + 2 };
-  acc = 0; heureVue = heureJour(); // (on commence le matin)
+  acc = 0; heureVue = heureJour(); e.accidents.clear(); preparerMessages(true); // (on commence le matin)
   creerNoms(); motifPause(true); majTout(); vitesse = 1; majVitesse();
 }
 let pleinDit = false; // (le stockage plein n'est signalé qu'une fois, jusqu'à la prochaine sauvegarde réussie)
@@ -222,7 +223,7 @@ function* simulerMois() {
 }
 function montrerMois({ avant, niv }) {
   moisAVoir = null; synchroniser(); majTout(); jouerCatastrophes(); jouerFetes();
-  jouerSecours(); // (les secours partent, la sirène des évacués)
+  preparerMessages(); jouerSecours(); // (les secours partent, la sirène des évacués)
   if (!j) { // spectateur : la visite va d'abord voir les événements du mois (catastrophes, grèves, élections, faillites) ; à la fin, le podium
     const ev = [...acheveesCeMois(), ...(m.combats || []).map(k => ({ ile: carte.cases[k.cell].ile, c: k.cell })), ...m.evenements.filter(x => !['canicule', 'secheresse'].includes(x.type)), ...m.journal.filter(x => x.mois === m.mois && /^(Élections|Faillite)/.test(x.texte))]; // (les batailles d'abord)
     aVoir = [...new Map(ev.filter(x => m.iles[x.ile]).map(x => [x.ile, { ile: x.ile, c: x.zone?.[0] ?? x.c }])).values()];
@@ -265,6 +266,7 @@ function jouerCatastrophes() {
   const K = e.catastrophes, cell = (c) => grid.cells[c], noyes = m.evenements.filter(x => x.type === 'inondation').map(x => cell(x.c));
   for (const x of m.evenements) {
     if (x.zone?.length) { const z = x.zone.map(cell); if (x.type === 'eruption') K.eruption(z[0]); else if (x.type === 'grondement') K.eruption(z[0], { force: 0.4, duree: 8 }); else if (x.type === 'tornade') K.tornade(z); else if (x.type === 'razdemaree') K.vague(z); }
+    else if (x.type === 'collision') { const c = cell(x.c), T = e.rig.target; if (x.ile === j?.id || Math.hypot(c.x - T.x, c.z - T.z) < Math.max(12, e.rig.dist)) e.accidents.collision(c); }
     else if (x.type === 'lancement') { const c = cell(x.c); e.ville.evenement('lancement', c, { rate: !x.ok }); if (j && x.ile === j.id) { e.rig.focus(c.x, c.z, 9, c.h); e.rig.goalTilt = 0.5; } } // (le vôtre : la caméra y va)
     else if (x.type === 'seisme') { const c = cell(x.c); for (let k = 0; k < 14; k++) e.particles.emit('dust', c.x + (Math.random() - 0.5), c.h + 0.1, c.z + (Math.random() - 0.5)); } // (un nuage de gravats)
   }
@@ -326,6 +328,7 @@ e.on('frame', (dt) => {
   if (m) {
     const d = dateJour(), el = $('#pDate'); if (el.textContent !== d) { el.textContent = d; for (const b of document.querySelectorAll('[data-jours]')) b.textContent = joursAvant(+b.dataset.jours); } majCiel(); majRues();
     const h = heureTxt(heureJour()), eh = $('#pHeure'); if (eh.textContent !== h) { eh.textContent = h; if (tempsOuvert()) suivreTemps(); }
+    suivreMessages(heureJour());
     heureVue += (((heureJour() - heureVue) % 24 + 36) % 24 - 12) * Math.min(1, dt * 3); if (++imageHeure % 5 === 0) e.ambiance.setHour(heureVue); // (en douceur quand on change de réglage ; une image sur cinq, au rythme des ombres du moteur : le soleil va vite, elles seraient sinon recalculées à chaque image)
   }
   if (m && moisEnCours) finirMois(6); else if (m && moisAVoir) return montrerMois(moisAVoir);

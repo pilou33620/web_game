@@ -132,6 +132,7 @@ export const U = {
   uWind: { value: 0.4 },
   uSnow: { value: 0 },          // 0 → 1 : couverture neigeuse (ou de grêle)
   uWet: { value: 0 },           // 0 → 1 : sol mouillé, flaques
+  uVeille: { value: 0 },        // les fenêtres éteintes la nuit : 0 aucune → 1 toutes (l'heure : Ambiance)
   uNight: { value: 0 },         // 0 jour → 1 nuit
   uCreux: { value: new THREE.Vector2(0.9, 0.35) }, // l'ombrage gardé dans les modèles (ombrage.js) : sur la lumière du ciel, sur celle du soleil
   uCloudShadow: { value: 0.2 }, // force des ombres de nuages
@@ -308,7 +309,9 @@ const SOIL_GLSL = `{
  * sway : amplitude du balancement (active aussi le feuillage « peint ») ; swayBase : hauteur locale de départ ;
  * soil : textures de sol (géométrie avec attribut aSoil) ; tex : motifs procéduraux 'bati' (bâtiments) ou 'route' (bitume).
  */
-export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil = false, foliage = sway > 0, rim = false, tex = '' } = {}) {
+/** Une fenêtre est-elle allumée (1) ou éteinte ? Chacune, à sa place p dans le monde, s'éteint à son heure (uVeille). */
+export const FENETRES = `float allumee(vec3 p, float veille) { vec3 q = fract(floor(p * vec3(14.0, 22.0, 14.0) + 0.5) * 0.1031); q += dot(q, q.zyx + 31.32); float h = fract((q.x + q.y) * q.z); return 1.0 - 0.93 * smoothstep(h - 0.02, h + 0.02, veille * 1.04 - 0.02); }\n`;
+export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, swayBase = 0.05, soil = false, foliage = sway > 0, rim = false, tex = '' } = {}) {
   const choix = TEX_CHOIX[soil ? 'soil' : tex]; // textures procédurales (Textures.js) : lues seulement si engine.q.textures > 0
   if (choix) TEX.mats.add(mat);
   mat.userData.vent = sway > 0;
@@ -348,6 +351,7 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
       varying vec3 vWN; varying vec3 vWP;
       ${soil ? 'varying float vSoil;' : ''}
       ${tex ? 'varying float vLY;' : ''}
+      ${fenetre ? 'uniform float uVeille;\n' + FENETRES : ''}
       ${ATMOS_PARS}
       ${NOISE_GLSL}
       ${soil || tex ? TEX_PARS : ''}
@@ -381,6 +385,7 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
           normal *= faceDirection; // feuilles/brins : même éclairage des deux côtés (pas de revers noir)
         #endif` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        ${fenetre ? 'if (uVeille > 0.0) totalEmissiveRadiance *= allumee(vWP, uVeille);' : ''}
         ${soil ? 'totalEmissiveRadiance += soilGlow;' : ''}
         ${rim ? `float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * rimF * 0.22 * (1.0 - uNight * 0.6);` : ''}`)
@@ -393,7 +398,7 @@ export function patchSurface(mat, { snow = true, sway = 0, swayBase = 0.05, soil
         ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.6, frostM * 0.6);' : ''}`)
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
   };
-  mat.customProgramCacheKey = () => `surf14-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
+  mat.customProgramCacheKey = () => `surf15-${fenetre}-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}${choix && TEX.size > 0 ? '-tx' : ''}`;
   return mat;
 }
 

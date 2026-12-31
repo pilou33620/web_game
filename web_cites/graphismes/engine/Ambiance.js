@@ -50,6 +50,8 @@ const MOON = new THREE.Vector3(-0.45, 0.75, -0.35).normalize(); // la lune (et l
 const COLOR_KEYS = ['zen', 'hor', 'fog', 'sun', 'hs', 'hg', 'deep', 'shal', 'tint'];
 const NUM_KEYS = ['sunI', 'hi', 'night', 'bloom', 'sat', 'exp', 'haze', 'ton']; // haze : voile d'air (lointains noyés dans la couleur de la brume)
 
+/** La part des fenêtres éteintes à chaque heure : on se couche peu à peu, quelques-uns veillent, on se lève avant le jour. */
+const VEILLE = [0.72, 0.84, 0.9, 0.93, 0.93, 0.88, 0.66, 0.35, 0.12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.08, 0.28, 0.52];
 export class Ambiance {
   constructor(engine) {
     this.e = engine;
@@ -323,7 +325,7 @@ export class Ambiance {
       wu.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.45 * (1 - s.night * 0.9));
       wu.uWave.value = 0.7 + (e.weather?.s.wind ?? 0.4) * 1.2;
     }
-    U.uNight.value = s.night;
+    U.uNight.value = s.night; { const i = Math.floor(this.hour), f = this.hour - i; U.uVeille.value = VEILLE[i] + (VEILLE[(i + 1) % 24] - VEILLE[i]) * f; }
     // Brume de vallée : forte à l'aube, présente la nuit, renforcée par la brume / la pluie
     const h = this.hour;
     const dawnMist = Math.max(0, 1 - Math.abs(h - 6.6) / 2.6);

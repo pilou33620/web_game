@@ -56,6 +56,7 @@ import * as Fou from './foudre.js';
 import * as Plu from './pluie.js';
 import * as Arb from './arbres.js';
 import * as Cir from './trafic.js';
+import * as Acc from './accidents.js';
 import * as Pq from './pourquoi.js';
 import * as Toi from './toits.js';
 import * as Air from './vols.js';
@@ -101,7 +102,9 @@ export { FROID, DENEIGER, gele, equipes as equipesNeige } from './froid.js';
 export { pourquoi } from './pourquoi.js';
 export { ISOLER, TOITS, coutIsoler, coutToit, refusIsoler, refusToit } from './toits.js';
 export { VOLS, auSol, enSaison, envie as envieVol, fermerVol, ouvrirVol, recetteVol, refusVol, volsMax } from './vols.js';
-export { TRAFIC, FEUX, attente as attenteRue, bouchons as ruesBouchees, heuresBouchees, presence, remplie, carrefour, feux, refusFeux } from './trafic.js';
+export { messages } from './messages.js';
+export { RADAR, ACCIDENTS, dangers, nomRue, radars, refusRadar, risque as risqueAccident } from './accidents.js';
+export { TRAFIC, FEUX, partEcole, attente as attenteRue, bouchons as ruesBouchees, heuresBouchees, presence, remplie, carrefour, feux, refusFeux } from './trafic.js';
 export { FOUDRE, abri as abriFoudre, gagne as gagneFoudre, meilleur as meilleurParatonnerre, protection as protectionFoudre, refus as refusParatonnerre } from './foudre.js';
 export { PLUIE, NETTOYER, alerte as alerteOrage, bassinDe, coutCiterne, coutCurage, cures as egoutsCures, equipes as equipesBoue, menaces as menacesOrage, refusCiterne, reserve as reservePluie, risque as risqueOrage, sales as quartiersSales } from './pluie.js';
 export { ARBRES, taille as tailleArbres } from './arbres.js';
@@ -280,7 +283,7 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
     if (q.relais) { const v = V.get(q), o = v.voisinage.trafic || [0, 0]; v.transport += Tr.capaciteRelais(ile, q, A || gareDesservie(ile, q, serv)); v.voisinage.trafic = [o[0] - Tr.RELAIS.trafic, 2]; } // transports
   }
   const logement = actifs.reduce((s, q) => s + V.get(q).logement, 0), velos = Tr.velos(m, ile, { logement }, V, actifs), rues = m.vie ? { actifs, V, serv, logement, velos } : null;
-  if (rues) rues.facteur = Cir.rouler(m, ile, rues, { camions: (c) => Tr.camionsEn(C, ile, c), travaux: (c) => Rue.enTravaux(ile, c), lignes: (q) => { const pres = (S) => S.has(q.c) || C[q.c].v.some(n => S.has(n)); return (pres(st) ? Cir.TRAFIC.tram : pres(sb) ? Cir.TRAFIC.bus : 0) + (gareDesservie(ile, q, serv) ? Cir.TRAFIC.tram : 0); } });
+  if (rues) rues.facteur = Cir.rouler(m, ile, rues, { camions: (c) => Tr.camionsEn(C, ile, c), travaux: (c) => Rue.enTravaux(ile, c), accident: (c) => !!ile.accidents?.includes(c), ecoles: Acc.ecoles(sources), lignes: (q) => { const pres = (S) => S.has(q.c) || C[q.c].v.some(n => S.has(n)); return (pres(st) ? Cir.TRAFIC.tram : pres(sb) ? Cir.TRAFIC.bus : 0) + (gareDesservie(ile, q, serv) ? Cir.TRAFIC.tram : 0); } });
   const bonus = {}; for (const q of actifs) for (const [b, x] of Object.entries(V.get(q).bonus)) bonus[b] = (bonus[b] || 0) + x;
   for (const [b, x] of Object.entries(P.effets(ile.lois).bonus)) bonus[b] = (bonus[b] || 0) + x; // politique
   Mer.ajouterBonus(actifs, bonus); // merveilles
@@ -321,7 +324,7 @@ export function calculer(m, ile, reparti = false) { // (reparti : les coupures d
   for (const [a, b] of lignes(m, ile.id)) t.entretien += entretienFerry(m, a, b);
   for (const l of ile.trains) t.entretien += entretienTrain(l); // (chaque bout paie l'entretien de la ligne)
   for (const q of ile.quartiers) if (q.arret) t.entretien += ARRETS[q.arret].entretien * G.budgetDe(ile, 'transports');
-  { const n = Tr.avenues(ile).length, p = Tr.pietonnes(ile).length, y = Tr.cyclables(ile).length, b = G.budgetDe(ile, 'transports'); t.transport += Tr.CYCLABLE.transport * y * G.efficacite(b); t.transport += Tr.AVENUE.transport * n * G.efficacite(b); t.transport += Tr.PIETONNE.transport * p * G.efficacite(b); t.attrait += Tr.PIETONNE.attrait * p; t.entretien += Cir.FEUX.entretien * Cir.feux(ile).length * b; t.entretien += (Tr.AVENUE.entretien * n + Tr.PIETONNE.entretien * p + Tr.CYCLABLE.entretien * y + Tr.RELAIS.entretien * ile.quartiers.filter(q => q.relais).length) * b; } // transports
+  { const n = Tr.avenues(ile).length, p = Tr.pietonnes(ile).length, y = Tr.cyclables(ile).length, b = G.budgetDe(ile, 'transports'); t.transport += Tr.CYCLABLE.transport * y * G.efficacite(b); t.transport += Tr.AVENUE.transport * n * G.efficacite(b); t.transport += Tr.PIETONNE.transport * p * G.efficacite(b); t.attrait += Tr.PIETONNE.attrait * p; t.entretien += Cir.FEUX.entretien * Cir.feux(ile).length * b; t.entretien += Acc.RADAR.entretien * Acc.radars(ile).length * b; t.entretien += (Tr.AVENUE.entretien * n + Tr.PIETONNE.entretien * p + Tr.CYCLABLE.entretien * y + Tr.RELAIS.entretien * ile.quartiers.filter(q => q.relais).length) * b; } // transports
   if (m.vie) t.transport = Math.max(0, t.transport - Rue.perdu(ile));
   const actifsPop = Math.max(0, ile.pop * (m.vie ? Vie.actifs(ile, q => V.get(q).logement) : 0.55) * (1 - 0.8 * (ile.epidemie?.taux || 0)) - (ile.armee ? Mil.soldats(ile) : 0)); // militaire (les équipages des unités)
   for (const q of actifs) { const v = V.get(q); t.emplois += v.emplois; }
@@ -533,6 +536,8 @@ export const deneiger = (m, ile, c, oui) => agir(m, ile, Fro.saler(enC(ile, c), 
 export const isoler = (m, ile, c) => agir(m, ile, Toi.isoler(ile, enC(ile, c)));
 export const amenagerToit = (m, ile, c, id) => agir(m, ile, id ? Toi.amenager(ile, enC(ile, c), id) : Toi.vider(enC(ile, c)));
 export const poserFeux = (m, ile, c) => agir(m, ile, Cir.poserFeux(m, ile, c));
+export const poserRadar = (m, ile, c) => agir(m, ile, Acc.poserRadar(ile, c));
+export const retirerRadar = (m, ile, c) => agir(m, ile, Acc.retirerRadar(ile, c));
 export const retirerFeux = (m, ile, c) => agir(m, ile, Cir.retirerFeux(ile, c));
 export const poserParatonnerre = (m, ile, c) => agir(m, ile, Fou.poser(ile, enC(ile, c)));
 /** Le gros orage : une citerne dans un quartier, les égouts entretenus, par où commence le nettoyage, une équipe payée pour finir plus vite ; '' ou la raison du refus. */
@@ -801,6 +806,7 @@ export function* moisParEtapes(m) {
   G.evenements(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (météo, alertes, tempêtes, crues, canicule, grèves…)
   catastrophes(m, () => alea(m), (texte, genre, ile) => noter(m, texte, genre, ile)); // (éruption, raz-de-marée, grande crue, séisme, tornade)
   if (m.vie) Plu.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (avant la foudre : le gros orage en apporte)
+  if (m.vie) Acc.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile));
   if (m.vie) Fou.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile));
   Sec.mois(m, (texte, genre, ile) => noter(m, texte, genre, ile)); // (feux de forêt, puis les secours : secours.js)
   for (const ile of m.iles) {

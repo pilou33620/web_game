@@ -17,12 +17,11 @@ import { expo, jeux } from './GrandsEvenements.js'; // idees
 
 /** Les événements, et le quartier où chacun se joue. */
 export const EVENEMENTS = { match: 'divertissement', marche: 'centre', cortege: 'gouvernement', lancement: 'spatioport', fete: 'centre', noel: 'centre', carnaval: 'centre', musique: 'centre', epidemie: 'hopital' };
+const MATIN = [7, 13]; // (de quand à quand le marché est là)
 const DUREES = { marche: 60, match: 16, cortege: 14, fete: 16, noel: 60, carnaval: 32, musique: 24, epidemie: 60 }; // secondes
 const RAYONS = { marche: 0.34, fete: 0.23, noel: 0.24, carnaval: 0.3, musique: 0.18 }; // la place que prend chaque fête (rayon)
 const TRICOLORE = [0x3a6fd8, 0xffffff, 0xff4a4a], VIFS = [0xff5a5a, 0xffd54a, 0x5ab4ff, 0x7aff8a, 0xff7ae0];
 Object.assign(EVENEMENTS, { jeux: 'divertissement', expo: 'centre' }); Object.assign(DUREES, { jeux: 60, expo: 60 }); RAYONS.expo = 0.28; // idees (les grands événements)
-/** Le jour du marché (jour % 7). */
-export const SAMEDI = 5;
 /** L'icône de chaque quartier dans la vue « carte ». */
 export const ICONES = { centre: '🏛️', campus: '🎓', culte: '⛪', theatre: '🎭', commerce: '💰', industrie: '🏭', divertissement: '🏉', port: '⚓', camp: '⛺', aerodrome: '✈️',
   spatioport: '🚀', aqueduc: '💧', residentiel: '🏠', gouvernement: '👑', diplomatique: '🤝', canal: '🚤', barrage: '🌊', reserve: '🌲', parc: '🏊',
@@ -61,6 +60,20 @@ function scene(decor, lueur) {
 }
 /** L'hôpital de campagne : trois tentes blanches à croix verte, devant l'hôpital. */
 const tentes = (p) => { for (const x of [-0.22, -0.08, 0.06]) { p.box(0.12, 0.034, 0.07, 0xb9c4cc, { x, y: SOL, z: 0.56 }); p.roof(0.13, 0.08, 0.03, 0xa9b7c1, { x, y: SOL + 0.034, z: 0.56 }); p.box(0.024, 0.008, 0.003, 0x1f9a58, { x, y: SOL + 0.015, z: 0.5955 }); p.box(0.008, 0.024, 0.003, 0x1f9a58, { x, y: SOL + 0.007, z: 0.596 }); p.box(0.02, 0.022, 0.002, 0x5c6a78, { x: x + 0.042, y: SOL, z: 0.5955 }); } };
+/** Le marché du matin sur une place de rayon R : ses n étals (trois à huit, selon la place) en rond sous leur toile rayée, des cageots de fruits, de légumes, de fleurs et de poissons, des paniers au pied ; au milieu, les chalands. */
+const tour = (R) => { const d = R - 0.04; return { d, n: Math.max(3, Math.min(8, Math.floor(d * 6.2832 / 0.105))) }; };
+const etals = (R) => (p) => {
+  const { d, n: N } = tour(R);
+  const TOILES = [0xd8433a, 0x2f8f6a, 0xf2b030, 0x3a6fd8], ETALAGES = [[0xe0402e, 0xff8a1e, 0xf6d23a], [0x4fa83e, 0x8fcb4a, 0x7a3f9a], [0xff6fa8, 0xffd84a, 0xf4f1ea], [0x9fc4d6, 0xc9dbe2, 0xf08a6a]], BOIS = 0x9a7448, PIED = 0x5a4a3a;
+  for (let k = 0; k < N; k++) {
+    const a = k * 6.2832 / N + 0.2, sx = Math.sin(a), cz = Math.cos(a), at = (u, y, v, o = {}) => ({ x: sx * (d + v) + cz * u, y: SOL + y, z: cz * (d + v) - sx * u, ry: a, ...o }), T = TOILES[k % 4], E = ETALAGES[k % 4]; // (u : le long de l'étal ; v : vers le dehors)
+    p.box(0.092, 0.003, 0.036, BOIS, at(0, 0.018, 0)); p.box(0.09, 0.014, 0.002, 0xf0e8d8, at(0, 0.004, -0.0175)); for (const s of [-1, 1]) for (const v of [-0.022, 0.022]) p.box(0.0022, v < 0 ? 0.05 : 0.058, 0.0022, PIED, at(s * 0.046, 0, v));
+    for (let i = 0; i < 6; i++) p.box(0.0168, 0.0022, 0.062, i % 2 ? 0xf6f2e6 : T, at(-0.0415 + i * 0.0166, 0.054, -0.002, { rx: -0.16 })); for (let i = 0; i < 6; i++) p.box(0.0168, 0.007, 0.0014, i % 2 ? 0xf6f2e6 : T, at(-0.0415 + i * 0.0166, 0.0425, -0.0325)); // la toile et son lambrequin
+    for (let i = 0; i < 4; i++) { const u = -0.033 + i * 0.022, c = E[i % 3]; p.box(0.019, 0.006, 0.026, 0xc49a62, at(u, 0.021, 0.001, { rx: -0.18 })); for (let n = 0; n < 6; n++) p.ball(0.0038, c, at(u - 0.0055 + (n % 3) * 0.0055, 0.0275 + (n > 2 ? 0.0012 : 0), n > 2 ? 0.006 : -0.004), 0); }
+    p.cyl(0.0065, 0.005, 0.009, 8, BOIS, at(0.036, 0, -0.03)); p.ball(0.0055, E[(k + 1) % 3], at(0.036, 0.01, -0.03, { sy: 0.6 }), 0); p.box(0.016, 0.009, 0.012, 0xc49a62, at(-0.03, 0, 0.034)); p.box(0.016, 0.009, 0.012, 0xb08850, at(-0.029, 0.009, 0.034, { ry: a + 0.2 }));
+    p.box(0.009, 0.02, 0.006, [0x3a6fd8, 0xf4f1ea, 0x3fa86b, 0xd8433a][k % 4], at(0.004, 0.006, 0.03)); p.ball(0.0048, 0xf0c8a0, at(0.004, 0.0305, 0.03), 0); p.cyl(0.0052, 0.0052, 0.003, 8, [0xf4f1ea, 0xc9a05a][k % 2], at(0.004, 0.0335, 0.03)); // le marchand
+  }
+};
 const COULEUR = Object.fromEntries(QUARTIERS.map(q => [q.id, q.couleur]));
 
 export class QuartiersVie {
@@ -70,7 +83,7 @@ export class QuartiersVie {
     this.carte = new THREE.Group(); this.carte.name = 'carteQuartiers'; engine.scene.add(this.carte);
     this.actifs = [];
     this.croissance = 0; // 0 : pas de croissance ; n : un niveau toutes les n secondes ; ou (it) => niveau voulu (1 à 3), donné par le jeu
-    this.jour = 0; this.marcheAuto = true; // le jour de la semaine (jour % 7 : 0 lundi … 5 samedi) ; le marché revient chaque samedi
+    this.jour = 0; this.marcheAuto = true; // le jour qu'il est ; le marché du matin (MATIN) sur la place de chaque centre-ville
     this.vueCarte = true; // la vue « carte » au dézoom (de 45 à 75 de distance)
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.lueur = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); // (guirlandes, projecteurs : allumés jour et nuit)
@@ -117,10 +130,11 @@ export class QuartiersVie {
   repere(it, type, out) {
     const q = this.e.modeles?.repere?.(it); if (!q) return this.e.buildings.baseMatrix(it, out);
     out.copy(q.m); if (EVENEMENTS[type] !== 'centre' || !q.fete) return out;
-    const k = q.fete.r / RAYONS[type]; return out.multiply(M4.makeScale(k, k, k).setPosition(q.fete.x, 0.031 - SOL * k, q.fete.z));
+    const k = type === 'marche' ? (q.fete.r < 0.12 ? 0.75 : 1) : q.fete.r / RAYONS[type]; // (le marché garde sa taille : une petite place a moins d'étals)
+    return out.multiply(M4.makeScale(k, k, k).setPosition(q.fete.x, 0.031 - SOL * k, q.fete.z));
   }
   /** Joue un événement (EVENEMENTS) sur la case donnée, ou sur le premier quartier qui convient, dans `delai` secondes, pendant `duree`. Rend vrai s'il a lieu.
-   *  Une seule chose à la fois dans un quartier : une fête remplace la précédente, le marché du samedi attend, le même événement se prolonge. */
+   *  Une seule chose à la fois dans un quartier : une fête remplace la précédente, le marché du matin attend, le même événement se prolonge. */
   evenement(type, cell, { delai = 0, duree = DUREES[type], rate = false } = {}) { // (rate : la fusée explose peu après le décollage)
     const id = EVENEMENTS[type]; if (!id) return false;
     const it = cell?.building && CATALOG[cell.building.type]?.quartier === id ? cell.building : this.quartiers(id).find(x => x.variant <= 2);
@@ -132,7 +146,7 @@ export class QuartiersVie {
     if (deja && !delai) deja.duree = 0;
     const g = new THREE.Group(); g.matrixAutoUpdate = false; this.repere(it, type, g.matrix); this.group.add(g);
     const ev = { type, it, g, t0: this.e.time + delai, gens: [], duree };
-    const geo = (c) => passant(c).scale(MOB, MOB, MOB), Y = 0.025;
+    const taille = type === 'marche' ? 0.72 : MOB, geo = (c) => passant(c).scale(taille, taille, taille), Y = 0.025;
     const gens = (n, cols, trajet) => cols.forEach((c, j) => { // (une foule par couleur : un seul appel de dessin chacune)
       const ks = []; for (let k = j; k < n; k += cols.length) ks.push(k);
       const foule = new THREE.InstancedMesh(geo(c), this.mat, ks.length); foule.frustumCulled = false; g.add(foule);
@@ -145,10 +159,8 @@ export class QuartiersVie {
       gens(36, [0xd8433a, 0x3a6fd8, 0xf2c94c, 0xffffff], k => { const a = rues(k % 6) + (k % 3 - 1) * 0.08, d0 = 0.95 + (k % 4) * 0.1; return (s) => { const d = Math.max(0.5, d0 - s * 0.09); return [Math.sin(a) * d, Math.cos(a) * d, d <= 0.5]; }; });
       ev.feux = [];
     } else if (type === 'marche') { // des étals sur la place, des chalands qui vont de l'un à l'autre
-      const etals = geoDe(p => { for (let k = 0; k < 6; k++) { const a = rues(k) + Math.PI / 6, x = Math.sin(a) * 0.3, z = Math.cos(a) * 0.3, c = [0xd8433a, 0xf2c94c, 0x3a6fd8, 0x6bbf59][k % 4];
-        p.box(0.07, 0.022, 0.035, 0x8a6a48, { x, y: Y, z, ry: a }); p.box(0.085, 0.004, 0.05, c, { x, y: Y + 0.045, z, ry: a }); for (const s of [-1, 1]) p.box(0.004, 0.045, 0.004, 0x5a4a3a, { x: x + Math.cos(a) * 0.04 * s, y: Y, z: z - Math.sin(a) * 0.04 * s }); } });
-      g.add(new THREE.Mesh(etals, this.mat));
-      gens(18, [0x8a5a3a, 0x3a6fd8, 0xd8433a, 0x6a6a72, 0xe8d8b8], k => (s) => { const a = k * 0.35 + s * (0.12 + (k % 3) * 0.04) * (k % 2 ? 1 : -1), d = 0.22 + (k % 4) * 0.04; return [Math.sin(a) * d, Math.cos(a) * d]; });
+      const f = this.e.modeles?.repere?.(it)?.fete, R = f ? f.r / (f.r < 0.12 ? 0.75 : 1) : RAYONS.marche, T = tour(R), m = decor(etals(R)); m.castShadow = m.receiveShadow = true;
+      gens(T.n * 3, [0x8a5a3a, 0x3a6fd8, 0xd8433a, 0x6a6a72, 0xe8d8b8], k => (s) => { const a = k * 2.4 + s * (0.12 + (k % 3) * 0.04) * (k % 2 ? 1 : -1), d = (T.d - 0.045) * (1 - (k % 4) * 0.2); return [Math.sin(a) * d, Math.cos(a) * d]; });
     } else if (type === 'cortege') { // un cortège traverse la place d'un bord à l'autre, drapeaux en tête
       const a = rues(0), b = rues(3);
       gens(16, [0x2f3446, 0x2f3446, 0xd8433a, 0x3a6fd8], k => (s) => { const u = s * 0.12 - (k >> 1) * 0.06, r = 0.85 - u, o = (k % 2 ? 0.02 : -0.02); const [x0, z0] = r >= 0 ? [Math.sin(a) * r, Math.cos(a) * r] : [Math.sin(b) * -r, Math.cos(b) * -r]; return [x0 + Math.cos(a) * o, z0 - Math.sin(a) * o, u < 0 || u > 1.7]; });
@@ -194,13 +206,17 @@ export class QuartiersVie {
   }
 
   update(dt, t) {
-    // les jours passent avec l'heure de l'ambiance (minuit franchi : un jour de plus) ; le samedi à 8 h, jour de marché dans chaque centre-ville
+    // les jours passent avec l'heure de l'ambiance (minuit franchi : un jour de plus) ; le matin, le marché dans chaque centre-ville
     const h = this.e.ambiance?.hour;
     if (h != null && this.h0 != null) {
       if (h < this.h0 - 12) this.jour++;
-      if (this.marcheAuto && this.jour % 7 === SAMEDI && this.h0 < 8 && h >= 8) for (const it of this.quartiers('centre')) if (it.variant <= 2) this.evenement('marche', it.cell);
     }
     this.h0 = h;
+    if (this.marcheAuto && h != null && t >= (this.vuMarche || 0)) { // (deux fois par seconde : les marchés s'installent et remballent, là où l'on regarde)
+      this.vuMarche = t + 0.5; const ouvert = h >= MATIN[0] && h < MATIN[1], C = this.e.camera?.position, pres = (c) => !C || (c.x - C.x) ** 2 + (c.z - C.z) ** 2 < 900;
+      for (const a of this.actifs) if (a.duJour && !(ouvert && pres(a.it.cell))) a.duree = 0;
+      if (ouvert) for (const it of this.quartiers('centre')) if (it.variant <= 2 && pres(it.cell) && !this.actifs.some(a => a.it === it) && this.evenement('marche', it.cell, { duree: 1e9 })) this.actifs.at(-1).duJour = true;
+    }
     // croissance : un quartier qui doit grandir passe par un court chantier, puis gagne un niveau
     if (this.croissance) for (const it of this.quartiers()) {
       if (it.variant >= 2 || it.fin) continue; // (niveau 3, chantier en cours, ruine ou friche)

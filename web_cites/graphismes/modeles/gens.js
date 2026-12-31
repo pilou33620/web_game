@@ -110,24 +110,24 @@ const velo = (loin) => {
 
 // ── Les métiers ──────────────────────────────────────────────
 const VIFS = [0xd8433a, 0x3a6fd8, 0xf2c94c, 0x3fa86b, 0xe2607e, 0xf4f1ea, 0xff8a3d, 0x6a8fc0, 0x9a6ab8], SOMBRES = [0x2f3446, 0x4a4654, 0x3a4a6a, 0x5b4a3a, 0x6a6a72], TIFS = [0x3b2a1e, 0x1e1a18, 0x8a5a34, 0xc9a05a, 0x6a6460], PEAUX = [0xf0c8a0, 0xd8a47a];
-const J = 'jour', S = 'soir', T = 'toujours';
+const J = 'jour', S = 'soir', T = 'toujours', BALADE = 'balade', TRAVAIL = 'travail', TABLE = 'table';
 /** Un rôle : ou : 'marche' (d'un repère à l'autre), 'poste' (au pied d'un bâtiment), 'place' (là où c'est libre), 'groupe' (à deux ou trois, face à face), 'file' (à la queue leu leu). */
 const R = (ou, geste, o = {}) => ({ ou, geste, haut: VIFS, bas: SOMBRES, chef: TIFS, tenue: 0, quand: T, ...o });
-const PROMENEUR = R('marche', 'marche'), CHALAND = R('marche', 'marche', { tenue: T_SAC, quand: J }), VOISINS = R('groupe', 'parle'), ENFANT = R('place', 'joue', { taille: 0.68, quand: J }), COUREUR = R('marche', 'court', { vite: 2.6, haut: [0xff8a3d, 0x3fd8c0, 0xf2c94c], quand: J });
+const PROMENEUR = R('marche', 'marche', { quand: BALADE }), NAVETTE = R('marche', 'marche', { haut: SOMBRES, tenue: T_SAC, vite: 1.5, quand: TRAVAIL }), ECOLIER = R('marche', 'marche', { taille: 0.66, tenue: T_SAC, vite: 1.1, quand: 'ecole' }), ELEVE = R('place', 'joue', { taille: 0.68, quand: 'recre' }), DINEUR = R('place', 'assis', { quand: TABLE }), CHALAND = R('marche', 'marche', { tenue: T_SAC, quand: J }), VOISINS = R('groupe', 'parle'), ENFANT = R('place', 'joue', { taille: 0.68, quand: 'gouter' }), COUREUR = R('marche', 'court', { vite: 2.6, haut: [0xff8a3d, 0x3fd8c0, 0xf2c94c], quand: J });
 const gilet = (haut, chef) => ({ haut: [haut], bas: [0x2f4a7a, 0x3a4a6a], chef: [chef], tenue: T_CASQUE, quand: J });
 const OUVRIER = R('poste', 'travaille', { ...gilet(0xff8a3d, 0xf2c94c), tenue: T_CASQUE | T_OUTIL }), PORTEUR = R('marche', 'porte', { ...gilet(0xff8a3d, 0xf2c94c), tenue: T_CASQUE | T_CAISSE }), CHEF = R('marche', 'marche', gilet(0xf4f1ea, 0xf4f1ea)), PELLETEUR = R('place', 'creuse', { ...gilet(0xd8e040, 0xf2c94c), tenue: T_CASQUE | T_OUTIL });
 const TECHNICIEN = R('poste', 'travaille', { ...gilet(0x3a6fd8, 0xf4f1ea), tenue: T_CASQUE | T_OUTIL }), RONDE = R('marche', 'marche', gilet(0x3a6fd8, 0xf4f1ea)), JARDINIER = R('place', 'creuse', { haut: [0x3fa86b, 0x5a8a4a], chef: [0xd8b878], tenue: T_CASQUE | T_OUTIL, quand: J });
-const VOYAGEUR = R('marche', 'marche', { tenue: T_SAC, vite: 1.3 }), CYCLISTE = R('marche', 'pedale', { vite: 5, tenue: T_CASQUE, chef: [0xf4f1ea, 0xd8433a, 0x3a6fd8, 0xf2c94c, 0x2f3446] }), FLANEUR = R('marche', 'pedale', { vite: 3.6, tenue: T_SAC }), ATTEND = R('place', 'garde', { tenue: T_SAC }), ASSIS = R('place', 'assis', { quand: J }), COSTUME = R('marche', 'marche', { haut: SOMBRES, quand: J }), GARDE = R('poste', 'garde', { haut: [0x2a3f7a], bas: [0x1e2438], chef: [0x1e2438], tenue: T_CASQUE, dos: true });
+const VOYAGEUR = R('marche', 'marche', { tenue: T_SAC, vite: 1.3 }), CYCLISTE = R('marche', 'pedale', { vite: 5, tenue: T_CASQUE, chef: [0xf4f1ea, 0xd8433a, 0x3a6fd8, 0xf2c94c, 0x2f3446] }), FLANEUR = R('marche', 'pedale', { vite: 3.6, tenue: T_SAC }), ATTEND = R('place', 'garde', { tenue: T_SAC }), ASSIS = R('place', 'assis', { quand: BALADE }), COSTUME = R('marche', 'marche', { haut: SOMBRES, quand: J }), GARDE = R('poste', 'garde', { haut: [0x2a3f7a], bas: [0x1e2438], chef: [0x1e2438], tenue: T_CASQUE, dos: true });
 const SOIGNANT = R('marche', 'marche', { haut: [0xf4f8f8, 0x8fd0d8], bas: [0xf4f8f8, 0x8fd0d8], vite: 1.3 }), SOLDAT = R('file', 'marche', { haut: [0x5a6b3a], bas: [0x4a5a32], chef: [0x4a5a32], tenue: T_CASQUE, quand: J }), POLICIER = R('marche', 'marche', { haut: [0x2a4a9a], bas: [0x1e2a4a], chef: [0x1e2a4a], tenue: T_CASQUE }), POMPIER = R('file', 'court', { haut: [0xc8322a], bas: [0x3a3440], chef: [0xe8c040], tenue: T_CASQUE, vite: 2.2, quand: J });
 const NAGEUR = R('eau', 'nage', { ete: true, haut: PEAUX, bas: VIFS, quand: J }), BAIGNEUR = R('place', 'joue', { ete: true, haut: PEAUX, bas: VIFS, quand: J }), SPECTATEUR = R('groupe', 'parle', { quand: S }), SUPPORTER = R('place', 'joue', { haut: [0xd8433a, 0x3a6fd8], quand: S }), FERMIER = R('place', 'creuse', { haut: [0x4a78b0, 0xb0583a, 0x6a8a4a], chef: [0xd8b878], tenue: T_CASQUE | T_OUTIL, quand: J });
 const ORANGE = 0xf2a024, ROUGE = 0xd8433a, VERT = 0x3fa86b;
 /** Quartier → { gens : [part, rôle], n : combien aux niveaux 1, 2, 3, engins : combien (et leur teinte) }. Les spécialités d'abord. */
 const METIERS = {
   chantier: { n: [18, 18, 18], gens: [[5, OUVRIER], [3, PORTEUR], [2, PELLETEUR], [1, CHEF]], engins: [2, ORANGE] },
-  centre: { n: [24, 33, 42], gens: [[6, PROMENEUR], [4, CHALAND], [3, VOISINS], [2, COSTUME], [1, JARDINIER], [1, POLICIER], [1, ASSIS]] },
-  residentiel: { n: [18, 24, 30], gens: [[5, PROMENEUR], [2, VOISINS], [3, ENFANT], [2, JARDINIER], [1, COUREUR], [1, ASSIS]] },
-  'residentiel~ecole': { n: [30, 36, 42], gens: [[9, ENFANT], [2, R('marche', 'court', { taille: 0.68, vite: 2.2, quand: J })], [2, R('groupe', 'parle', { taille: 0.7, quand: J })], [2, PROMENEUR], [1, VOISINS]] },
-  commerce: { n: [24, 30, 36], gens: [[8, CHALAND], [2, VOISINS], [2, R('poste', 'parle', { haut: [0xf4f1ea], dos: true, quand: J })], [2, R('marche', 'porte', { tenue: T_CAISSE, haut: [0x3fa86b], quand: J })], [2, PROMENEUR]] },
+  centre: { table: 5, n: [24, 33, 42], gens: [[6, PROMENEUR], [4, CHALAND], [3, VOISINS], [2, COSTUME], [1, JARDINIER], [1, POLICIER], [1, ASSIS]] },
+  residentiel: { n: [22, 29, 36], gens: [[5, PROMENEUR], [3, NAVETTE], [2, VOISINS], [3, ENFANT], [2, JARDINIER], [1, COUREUR], [1, ASSIS]] },
+  'residentiel~ecole': { n: [76, 88, 100], gens: [[24, ELEVE], [8, R('marche', 'court', { taille: 0.68, vite: 2.2, quand: 'recre' })], [5, R('groupe', 'parle', { taille: 0.7, quand: 'recre' })], [16, ECOLIER], [2, PROMENEUR], [1, VOISINS]] },
+  commerce: { table: 6, n: [24, 30, 36], gens: [[8, CHALAND], [2, VOISINS], [2, R('poste', 'parle', { haut: [0xf4f1ea], dos: true, quand: J })], [2, R('marche', 'porte', { tenue: T_CAISSE, haut: [0x3fa86b], quand: J })], [2, PROMENEUR]] },
   industrie: { n: [21, 27, 33], gens: [[7, OUVRIER], [4, PORTEUR], [2, CHEF], [1, R('groupe', 'parle', gilet(0xff8a3d, 0xf2c94c))]], engins: [3, ORANGE] },
   agricole: { n: [15, 18, 18], gens: [[6, FERMIER], [3, R('marche', 'porte', { haut: [0x4a78b0], chef: [0xd8b878], tenue: T_CASQUE | T_CAISSE, quand: J })], [1, PROMENEUR]], engins: [2, ROUGE] },
   energie: { n: [12, 16, 21], gens: [[4, TECHNICIEN], [4, RONDE], [1, CHEF]], engins: [1, ORANGE] },
@@ -152,8 +152,20 @@ const METIERS = {
 };
 Object.assign(METIERS, { gare: METIERS.transports, dessalement: METIERS.aqueduc, epuration: METIERS.aqueduc, diplomatique: METIERS.gouvernement, camp: METIERS.militaire, barrage: METIERS.energie, canal: METIERS.commerce });
 Object.assign(METIERS, { louvre: METIERS.theatre, observatoire: METIERS.campus, phare: METIERS.culte, millau: METIERS.culte, iter: METIERS.energie }); // (les merveilles)
-/** Combien de monde, de 0 à 1, à l'heure h : les métiers le jour, les sorties l'après-midi et le soir, les autres un peu tout le temps. */
-const presence = { jour: (h) => (h > 7 && h < 19.5 ? 1 : 0), soir: (h) => (h > 13 && h < 24 ? 1 : 0.25), toujours: (h) => (h > 6.5 && h < 22.5 ? 1 : 0.3) };
+/** Combien de monde, de 0 à 1, à l'heure h, selon ce qu'on fait : travailler, sortir le soir, se promener (midi, fin de journée), aller au travail et en revenir, aller à l'école, jouer dans la cour, jouer dehors après l'école, manger en terrasse. La nuit, presque personne. */
+const entre = (h, ...P) => { for (const [a, b, x] of P) if (h >= a && h < b) return x; return 0; };
+const presence = {
+  jour: (h) => entre(h, [7.5, 19, 1]), soir: (h) => entre(h, [0, 1, 0.3], [9, 13, 0.25], [13, 24, 1]), toujours: (h) => entre(h, [6.5, 22, 0.9], [22, 23, 0.4]) || 0.07,
+  balade: (h) => entre(h, [7, 11.5, 0.4], [11.5, 14, 0.8], [14, 17, 0.55], [17, 21.5, 1], [21.5, 23, 0.35]) || 0.03, travail: (h) => entre(h, [6.5, 7, 0.4], [7, 9.5, 1], [9.5, 12, 0.15], [12, 14, 0.45], [14, 16.5, 0.15], [16.5, 19.5, 1], [19.5, 21, 0.3]) || 0.03,
+  ecole: (h) => entre(h, [7.5, 9, 1], [16, 17.5, 1]), recre: (h) => entre(h, [9, 10, 0.25], [10, 10.5, 1], [10.5, 12, 0.25], [12, 13.5, 0.8], [13.5, 15, 0.25], [15, 16, 1]), gouter: (h) => entre(h, [10, 16.5, 0.2], [16.5, 20, 1]), table: (h) => entre(h, [8, 11.5, 0.35], [11.5, 14.5, 1], [14.5, 18.5, 0.45], [18.5, 23, 1], [23, 24, 0.3]), place: (h) => (h < 13 ? 0 : presence.table(h)),
+};
+/** Une terrasse : le parasol (blanc : la teinte de chacune), sa table dressée et ses deux chaises, en x. */
+const TERRASSES = 160, DECALE = 0.019, terrasse = () => {
+  const g = new Geo(), B = 0x9a6b42; g.cyl(0.009, 0.01, 0.0035, 10, 0x4b535e, { y: 0 }); g.cyl(0.0014, 0.0014, 0.05, 6, 0x5a6068, { y: 0 }); g.cone(0.031, 0.011, 8, 0xffffff, { y: 0.045 }); g.cyl(0.0312, 0.0312, 0.0016, 8, 0xe4e0d8, { y: 0.0438 }); g.ball(0.0018, 0x5a6068, { y: 0.057 }, 0);
+  g.cyl(0.0095, 0.0095, 0.0014, 12, 0xf4f1ea, { y: 0.0145 }); for (const s of [-1, 1]) { g.cyl(0.0024, 0.0024, 0.0006, 8, 0xffffff, { x: s * 0.0055, y: 0.0159 }); g.cyl(0.0009, 0.0011, 0.0034, 6, s > 0 ? 0xc8443a : 0xf2d27a, { x: s * 0.0045, y: 0.0159, z: 0.004 }); }
+  for (const s of [-1, 1]) { const x = s * DECALE; g.box(0.0078, 0.001, 0.0078, B, { x, y: 0.0082 }); for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(0.0009, 0.0082, 0.0009, 0x4b535e, { x: x + a * 0.0032, y: 0, z: b * 0.0032 }); for (let k = 0; k < 2; k++) g.box(0.0009, 0.0022, 0.0078, B, { x: x + s * 0.0036, y: 0.0135 + k * 0.0038 }); for (const b of [-1, 1]) g.box(0.0009, 0.0105, 0.0009, 0x4b535e, { x: x + s * 0.0036, y: 0.009, z: b * 0.0033 }); }
+  return g.build();
+};
 
 export function creerGens(e, monde) {
   const g = figure(), dyn = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * n), n); if (k) a.setUsage(THREE.DynamicDrawUsage); return a; };
@@ -162,7 +174,8 @@ export function creerGens(e, monde) {
   foule.customDepthMaterial = animer(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false); foule.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const parc = new THREE.InstancedMesh(engin(), e.buildings.bodyMat.userData.plain || e.buildings.bodyMat, ENGINS); parc.name = 'engins'; parc.count = 0; parc.frustumCulled = false; parc.castShadow = true; parc.userData.noAO = true; parc.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parc.setColorAt(0, new THREE.Color(1, 1, 1));
   const bicy = new THREE.InstancedMesh(velo(), parc.material, VELOS), veloPres = bicy.geometry, veloLoin = velo(true); bicy.name = 'velos'; bicy.count = 0; bicy.frustumCulled = false; bicy.castShadow = true; bicy.userData.noAO = true; bicy.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bicy.setColorAt(0, new THREE.Color(1, 1, 1));
-  monde.add(foule, parc, bicy);
+  const tables = new THREE.InstancedMesh(terrasse(), parc.material, TERRASSES); tables.name = 'terrasses'; tables.count = 0; tables.frustumCulled = false; tables.castShadow = tables.receiveShadow = true; tables.setColorAt(0, new THREE.Color(1, 1, 1));
+  monde.add(foule, parc, bicy, tables);
   const sols = new WeakMap(), villages = new Map(), c = new THREE.Color(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), champ = new THREE.Frustum(), M4 = new THREE.Matrix4(); let liste = [], actifs = [], sale = true, attente = 0, version = 0, dessin = null; const ICI = { x: 0, z: 0, h: 0 };
 
   /** Le sol du quartier q, s'il est prêt (un seul calcul par image : quelques millisecondes). */
@@ -177,16 +190,16 @@ export function creerGens(e, monde) {
   function peuplerRue({ it, rue }) {
     const rng = makeRng('rue' + it.cell.i), gens = [], pose = poseur(gens, rng);
     for (const { P } of rue.tours) { const tr = { ...tracer(P), boucle: true }, n = 2 + (rng() < 0.6) + (tr.L > 6); for (let k = 0; k < n; k++) pose(rng() < 0.6 ? CYCLISTE : FLANEUR, { trajet: tr, serre: true, ph: rng() * 400, velo: rng.pick(VIFS) }); }
-    for (const { P, tram, pieton } of rue.chemins) { const tr = tracer(P), n = Math.min(pieton ? 18 : tram ? 14 : 6, Math.ceil(tr.L * (pieton ? 9 : tram ? 5 : 2.4))); for (let k = 0; k < n; k++) { const r = rng.pick([PROMENEUR, PROMENEUR, CHALAND, VOYAGEUR, COSTUME, COUREUR]); pose(r, { trajet: tr, serre: true, ph: rng() * 400 }); } }
+    for (const { P, tram, pieton } of rue.chemins) { const tr = tracer(P), n = Math.min(pieton ? 18 : tram ? 14 : 6, Math.ceil(tr.L * (pieton ? 9 : tram ? 5 : 2.4))); for (let k = 0; k < n; k++) { const r = rng.pick([PROMENEUR, PROMENEUR, CHALAND, NAVETTE, NAVETTE, COUREUR]); pose(r, { trajet: tr, serre: true, ph: rng() * 400 }); } for (let k = Math.min(rue.ecole ? 24 : 2, Math.ceil(tr.L * (rue.ecole ? 11 : 1))); k > 0; k--) pose(k % 4 ? ECOLIER : { ...PROMENEUR, quand: 'ecole' }, { trajet: tr, serre: true, ph: rng() * 400 }); }
     for (const [x, z, y, a] of rue.quais || []) if (rng() < 0.6) pose(rng() < 0.7 ? ATTEND : VOISINS, { x, z, y, a: a + (rng() - 0.5) * 0.7 });
-    for (const [x, z, y, a] of rue.assis || []) if (rng() < 0.6) pose(ASSIS, { x, z, y: y + 0.004, a });
+    for (const [x, z, y, a] of rue.assis || []) if (rng() < 0.8) pose(DINEUR, { x, z, y: y + 0.004, a });
     return { gens, engins: [] };
   }
   const poseur = (gens, rng) => (r, o) => gens.push({ r, quand: r.quand, g: GESTES[r.geste], taille: TAILLE * (r.taille || 1) * (0.94 + rng() * 0.12), haut: rng.pick(r.haut), bas: rng.pick(r.bas), chef: rng.pick(r.chef), tenue: r.tenue | (!(r.tenue & (T_CASQUE | T_CAISSE | T_OUTIL)) && ['marche', 'parle', 'garde'].includes(r.geste) && rng() < 0.8 ? T_PARAPLUIE : 0), ph: rng() * 60, v: 0.034 * (r.vite || 1) * (0.85 + rng() * 0.3), seuil: rng(), ...o });
   /** Les habitants d'un quartier, toujours les mêmes : { gens, engins }. */
   function peupler(q, s) {
     const { it } = q, d = CATALOG[it.type], rng = makeRng('gens' + it.cell.i + it.type), V = d.specialites?.map(x => METIERS[`${d.quartier}~${x}`]).find(Boolean), W = it.variant === 3 || (d.merveille && it.variant !== 2) ? METIERS.chantier : V || METIERS[d.quartier] || METIERS.residentiel;
-    const gens = [], tot = W.gens.reduce((a, x) => a + x[0], 0), n = Math.min(W.n[Math.min(2, it.variant)], Math.ceil(s.libres.length / 5)); if (!s.noeuds.length) return { gens, engins: [] };
+    const gens = [], terrasses = [], tot = W.gens.reduce((a, x) => a + x[0], 0), n = Math.min(W.n[Math.min(2, it.variant)], Math.ceil(s.libres.length / 5)); if (!s.noeuds.length) return { gens, engins: [], terrasses };
     const chemin = (long) => { let i = Math.floor(rng() * s.noeuds.length); for (let k = 0; k < 8 && !s.liens[i].length; k++) i = Math.floor(rng() * s.noeuds.length); const l = [i]; for (let k = 0; k < long && s.liens[i].length; k++) { const v = s.liens[i].filter(j => j !== l.at(-2)), j = rng.pick(v.length ? v : s.liens[i]); l.push(j); i = j; } return tracer(l.map(j => s.noeuds[j])); };
     const libre = () => s.libres[Math.floor(rng() * s.libres.length)], pose = poseur(gens, rng);
     for (let k = 0; k < n;) {
@@ -197,8 +210,16 @@ export function creerGens(e, monde) {
       else if (r.ou === 'eau') { if (s.eaux.length) { const [a, b, y] = s.eaux[Math.floor(rng() * s.eaux.length)]; pose(r, { x: a, z: b, y, a: rng() * 6.28, nage: 0.03 + rng() * 0.03 }); } k++; }
       else { const p = r.ou === 'poste' && s.postes.length ? s.postes[Math.floor(rng() * s.postes.length)] : null, [a, b, y, d] = p || libre(); pose(r, { x: a, z: b, y, a: (d ?? rng() * 6.28) + (r.dos && p ? Math.PI : 0) }); k++; }
     }
+    const fete = q.t?.src.userData.fete; // (sur la place du marché, les tables sortent quand il remballe, et rentrent l'hiver, pour les fêtes)
+    if (W.table) { // les terrasses : au pied d'une façade, là où le sol est libre tout autour, jamais deux au même endroit
+      const L = new Set(s.libres.map(p => Math.round(p[0] / PAS - 0.5) + ',' + Math.round(p[1] / PAS - 0.5))), libreEn = (x, z) => L.has(Math.round(x / PAS - 0.5) + ',' + Math.round(z / PAS - 0.5)), large = (x, z) => [0, 1, 2, 3, 4, 5, 6, 7].every(i => libreEn(x + Math.cos(i * 0.785) * 0.033, z + Math.sin(i * 0.785) * 0.033));
+      for (let e = 0; e < 500 && terrasses.length < W.table + Math.min(2, it.variant) * 2 && s.postes.length; e++) {
+        const [px, pz, y, d] = s.postes[Math.floor(rng() * s.postes.length)], D = 0.03 + (e % 4) * 0.012, x = px - Math.sin(d) * D, z = pz - Math.cos(d) * D; if (!large(x, z) || terrasses.some(o => Math.hypot(o.x - x, o.z - z) < 0.07)) continue; const c = rng.pick([0xd8433a, 0xf4f2ea, 0x3f9f74, 0xf2b84a, 0x4a88c8]);
+        const place = !!fete && Math.hypot(fete.x - x, fete.z - z) < fete.r + 0.035; terrasses.push({ x, z, y, a: d, c, place }); for (const q of [-1, 1]) pose(place ? { ...DINEUR, quand: 'place' } : DINEUR, { x: x + Math.cos(d) * q * DECALE, z: z - Math.sin(d) * q * DECALE, y: y + 0.004, a: Math.atan2(-Math.cos(d) * q, Math.sin(d) * q) });
+      }
+    }
     const engins = []; for (let k = 0; k < (W.engins?.[0] || 0) + (W.engins ? Math.min(1, it.variant) : 0); k++) { const tr = chemin(5); if (tr.L > 0.25) engins.push({ trajet: tr, ph: rng() * 60, v: 0.075 * (0.85 + rng() * 0.3), teinte: W.engins[1] }); }
-    return { gens, engins };
+    return { gens, engins, terrasses };
   }
   const tracer = (pts) => { const l = [0]; for (let i = 1; i < pts.length; i++) l.push(l[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, l, L: l.at(-1) }; };
   const O = { x: 0, z: 0, y: 0, a: 0, d: 0, arret: false }, PAUSE = 2.2;
@@ -217,24 +238,25 @@ export function creerGens(e, monde) {
     const C = e.camera.position, vus = [];
     champ.setFromProjectionMatrix(M4.multiplyMatrices(e.camera.projectionMatrix, e.camera.matrixWorldInverse));
     for (const q of liste) { const k = q.it.cell, d = Math.hypot(k.x - C.x, k.h - C.y, k.z - C.z); if (d > PRES) continue; sphere.center.set(k.x, k.h, k.z); if (champ.intersectsSphere(sphere)) vus.push([d, q]); }
-    vus.sort((a, b) => a[0] - b[0]); const cle = vus.map(v => v[1].it.cell.i).join() + '|' + Math.floor(h * 2) + '|' + (pluie > 0.4) + froid; if (cle === choisir.cle && !sale) return; choisir.cle = cle; sale = false; actifs = []; let n = 0, m = 0, b = 0;
+    vus.sort((a, b) => a[0] - b[0]); const cle = vus.map(v => v[1].it.cell.i).join() + '|' + Math.floor(h * 2) + '|' + (pluie > 0.4) + froid; if (cle === choisir.cle && !sale) return; choisir.cle = cle; sale = false; actifs = []; let n = 0, m = 0, b = 0, w = 0; const servi = h >= 7 && h < 24;
     for (const [, q] of vus) {
       let v = villages.get(q.cle); if (!v && q.rue) villages.set(q.cle, v = peuplerRue(q)); if (!v) { const s = solPour(q); if (!s) { sale = true; continue; } villages.set(q.cle, v = peupler(q, s)); }
-      const gens = v.gens.filter(p => p.seuil < presence[p.quand](h) * (pluie > 0.4 ? (p.tenue & T_PARAPLUIE ? 0.75 : 0.35) : 1) && !((froid || pluie > 0.4) && (p.r.ete || p.g === GESTES.assis)) && !(p.velo && froid && p.seuil > 0.2)), engins = h > 6.5 && h < 21 ? v.engins : []; if (n + gens.length > MAX || m + engins.length > ENGINS || b + gens.length > VELOS && gens.some(p => p.velo)) break;
+      const gens = v.gens.filter(p => p.seuil < presence[p.quand](h) * (pluie > 0.4 ? (p.tenue & T_PARAPLUIE ? 0.75 : 0.35) : 1) && !((froid || pluie > 0.4) && (p.r.ete || p.g === GESTES.assis)) && !(p.velo && froid && p.seuil > 0.2)), engins = h > 6.5 && h < 21 ? v.engins : []; if (n + gens.length > MAX || m + engins.length > ENGINS || b + gens.reduce((a, p) => a + !!p.velo, 0) > VELOS) break;
       actifs.push({ q, gens, engins, n, m });
+      if (servi) for (const p of v.terrasses || []) if (w < TERRASSES && !(p.place && (h < 13 || froid))) { const { cell: k, rot } = q.it, co = Math.cos(rot), si = Math.sin(rot); ecrire(tables.instanceMatrix.array, w, k.x + p.x * co + p.z * si, k.h + (q.t && !q.t.fusion ? 0.004 : 0) + p.y, k.z - p.x * si + p.z * co, p.a + rot, 1); tables.setColorAt(w++, c.setHex(p.c)); }
       for (const p of gens) { aTenue.array[n] = p.tenue; teinter(aHaut, n, p.haut); teinter(aBas, n, p.bas); teinter(aChef, n, p.chef); n++; if (p.velo) bicy.setColorAt(b++, c.setHex(p.velo)); } for (const p of engins) parc.setColorAt(m++, c.setHex(p.teinte));
     }
-    foule.count = n; parc.count = m; bicy.count = b; for (const a of [aTenue, aHaut, aBas, aChef, parc.instanceColor, bicy.instanceColor]) a.needsUpdate = true;
+    foule.count = n; parc.count = m; bicy.count = b; tables.count = w; tables.instanceMatrix.needsUpdate = true; for (const a of [tables.instanceColor, aTenue, aHaut, aBas, aChef, parc.instanceColor, bicy.instanceColor]) a.needsUpdate = true;
   }
   return {
-    foule, parc, bicy, villages,
+    foule, parc, bicy, tables, villages,
     /** Les quartiers posés, et les routes (en style 'avenues' : des passants sur leurs trottoirs). */
     suivre(l, roads) {
       liste = l.map(q => ({ ...q, cle: `${q.it.cell.i}:${q.it.type}:${q.it.variant}:${q.it.rot}` }));
-      if (roads?.style === 'avenues') { if (dessin !== roads.traces) { dessin = roads.traces; version++; } const R = new Map(), rueDe = (c) => ({ chemins: [], tours: [], quais: roads.traces.get(c).quais, assis: roads.traces.get(c).assis }); for (const x of trottoirs(roads)) (R.get(x.c) || R.set(x.c, rueDe(x.c)).get(x.c)).chemins.push(x); for (const x of boucles(roads, makeRng('velos'))) (R.get(x.c) || R.set(x.c, rueDe(x.c)).get(x.c)).tours.push(x); for (const [cell, rue] of R) liste.push({ it: { cell, type: 'rue', variant: 1, rot: 0 }, rue, cle: `rue:${cell.i}:${version}` }); }
+      if (roads?.style === 'avenues') { if (dessin !== roads.traces) { dessin = roads.traces; version++; } const R = new Map(), rueDe = (c) => ({ chemins: [], tours: [], quais: roads.traces.get(c).quais, assis: roads.traces.get(c).assis }); for (const x of trottoirs(roads)) (R.get(x.c) || R.set(x.c, rueDe(x.c)).get(x.c)).chemins.push(x); for (const x of boucles(roads, makeRng('velos'))) (R.get(x.c) || R.set(x.c, rueDe(x.c)).get(x.c)).tours.push(x); const E = new Set(l.filter(q => CATALOG[q.it.type].specialites?.includes('ecole') && q.it.variant <= 2).map(q => q.it.cell)); for (const [cell, rue] of R) { rue.ecole = cell.n.some(v => E.has(v)); liste.push({ it: { cell, type: 'rue', variant: 1, rot: 0 }, rue, cle: `rue:${cell.i}:${version}:${rue.ecole}` }); } } // (devant une école : plus d'écoliers)
       const garde = new Set(liste.map(q => q.cle)); for (const k of villages.keys()) if (!garde.has(k)) villages.delete(k); sale = true; },
     update(dt, t) {
-      if (attente > 0) attente--; const loin = e.rig?.dist > PRES * 1.3; foule.visible = parc.visible = bicy.visible = !loin; if (loin) return; bicy.geometry = e.rig?.dist > 5 ? veloLoin : veloPres;
+      if (attente > 0) attente--; const loin = e.rig?.dist > PRES * 1.3; foule.visible = parc.visible = bicy.visible = tables.visible = !loin; if (loin) return; bicy.geometry = e.rig?.dist > 5 ? veloLoin : veloPres;
       const M = e.weather?.s || {}, froid = SAISON.v === 0 || M.snow > 0.3 || M.frost > 0.3; TEMPS.uPluie.value = M.rain > 0.3 ? 1 : 0; TEMPS.uFroid.value = froid ? 1 : 0;
       choisir(e.ambiance?.hour ?? 12, Math.max(M.rain || 0, M.snow || 0), froid); if (!foule.count) return;
       const gros = 1 + 0.7 * Math.min(1, Math.max(0, ((e.rig?.dist ?? 5) - 3.5) / 9)); // (un peu plus grands de loin : on voit encore du monde)

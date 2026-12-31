@@ -51,7 +51,7 @@ export function majQuartiersMoteur(etat) {
     e.vehicles.clear();
     e.vehicles.addCars(Math.round((routes.length + B.items.size) / 4), makeRng('trafic' + sig), k => vehicule(ep, k));
   }
-  // un mois nouveau : parfois un cortège sur la place du gouvernement (le jour de marché revient seul chaque samedi)
+  // un mois nouveau : parfois un cortège sur la place du gouvernement (le marché revient seul chaque matin)
   if (tour != null && etat.tour !== tour && Math.random() < 0.3) QV.evenement('cortege');
   tour = etat.tour;
 }

@@ -32,6 +32,7 @@ import { Hiver } from './Hiver.js';
 import { ToitsVivants } from './ToitsVivants.js';
 import { Avions } from './Avions.js';
 import { Carrefours } from './Carrefours.js';
+import { Accidents } from './Accidents.js';
 import { Prevoyance } from './Prevoyance.js';
 import { Orages } from './Orages.js';
 import { Reseaux } from './Reseaux.js';
@@ -81,7 +82,7 @@ export function creerVille(el, grille, { graine = 'ville', routes = 'bords', ...
   e.hiver = e.add(new Hiver(e)); // (quartiers sous la neige, chasse-neige)
   e.toits = e.add(new ToitsVivants(e)); // (potagers et terrasses sur les toits)
   e.avions = e.add(new Avions(e)); // (les vols entre les îles)
-  e.carrefours = e.add(new Carrefours(e)); // (feux intelligents)
+  e.carrefours = e.add(new Carrefours(e)); e.accidents = e.add(new Accidents(e)); // (feux intelligents)
   e.prevoyance = e.add(new Prevoyance(e)); // (réserves de l'entrepôt, champs inondables, tempête, usine qui part)
   e.orages = e.add(new Orages(e)); // (l'eau dans les rues, la boue, les équipes, les citernes)
   e.reseaux = e.add(new Reseaux(e)); // (tuyaux et lignes à haute tension entre quartiers)

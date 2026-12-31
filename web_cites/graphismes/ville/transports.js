@@ -4,6 +4,7 @@
 //  Tout « normal » (l'état de départ, ou une vieille sauvegarde), chaque facteur vaut 1 : l'île vit exactement comme sans ce module.
 //  État : ile.transports = { billet, camions, freq: { cle de ligne: 'rare' | 'renforcee' } }, ile.avenues, ile.pietonnes et ile.cyclables = [cases], q.relais (parking relais).
 // ─────────────────────────────────────────────────────────────
+import { RADAR, dangers, poserRadar, refusRadar } from './accidents.js';
 import { TYPES, ARRETS, ROUTE } from './donnees.js';
 import { budgetDe, efficacite } from './gestion.js';
 import { calculer, dist, lignes, ferry, entretienFerry, entretienTrain, cle, railEn } from './simulation.js';
@@ -206,6 +207,7 @@ export function transportsIA(m, ile) {
     for (; n < 4; n++) { const c = ile.routes.filter(c => !peutCycler(m, ile, c) && pres(c)).sort((a, b) => suite(b) - suite(a) || pres(b) - pres(a) || dist(C[a], C[ile.quartiers[0].c]) - dist(C[b], C[ile.quartiers[0].c]) || a - b)[0]; if (c == null || cycler(m, ile, c)) break; } if (n) return dire('Des pistes cyclables contre les bouchons');
   }
   if (m.vie && ile.tresor > reserve(m, ile) + 10 * FEUX.cout) { const L = bouchons(ile).filter(f => !refusFeux(m, ile, f.c)).slice(0, 3); for (const f of L) poserFeux(m, ile, f.c); if (L.length) { calculer(m, ile); return dire('Des feux intelligents aux carrefours bouchés'); } }
+  if (m.vie && ile.tresor > reserve(m, ile) + 10 * RADAR.cout) { const L = dangers(m, ile).filter(x => x.risque > 0.05 && !refusRadar(ile, x.c)).slice(0, 2); for (const x of L) poserRadar(ile, x.c); if (L.length) { calculer(m, ile); return dire('Des radars dans les rues dangereuses'); } }
   if (!aise || t.congestion < 1.05) return;
   const q = ile.quartiers.find(q => !peutRelais(ile, q.c)); if (q) { poserRelais(m, ile, q.c); return dire('Un parking relais pour désengorger les rues'); }
   const a = ile.routes.filter(c => !peutElargir(m, ile, c) && !C[c].fleuve).map(c => ({ c, n: t.actifs.reduce((s, q) => s + (C[c].v.includes(q.c) ? (TYPES[q.type].genre === 'habitat' ? -2 : 1) : 0), 0) })).sort((x, y) => y.n - x.n)[0]; // (loin des logements : une avenue fait du bruit)

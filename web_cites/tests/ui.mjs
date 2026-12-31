@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'path';
 import { fileURLToPath } from 'url';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || '/tmp', RACINE = fileURLToPath(new URL('..', import.meta.url));
-const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'prevoir', 'suite', 'soussol', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
+const BLOCS = ['etapes', 'habitants', 'mer', 'annee', 'quotidien', 'hiver', 'prevoir', 'suite', 'heures', 'soussol', 'ia', 'merveilles', 'militaire', 'spectateur', 'banc', 'tablette', 'bureau'], blocs = process.argv[3]?.split(',') ?? BLOCS, joue = (bloc) => blocs.includes(bloc);
 if (!blocs.every(x => BLOCS.includes(x))) { console.error('blocs possibles : ' + BLOCS.join(', ')); process.exit(1); } // (un nom mal écrit ne doit pas réussir sans rien jouer)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = createServer(async (q, r) => { try { const f = join(RACINE, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/$/, '/index.html')); const d = await readFile(f); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(d); } catch { r.writeHead(404); r.end(); } });
@@ -309,6 +309,46 @@ if (joue('hiver')) {
   });
   await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/hiver.png` });
   for (const [k, v] of Object.entries(o)) ok(v, `quatre nouveautés : ${k} ${JSON.stringify(o)}`);
+  await p.context().close();
+}
+
+// ── La ville à ses heures (école, marché, terrasses, fenêtres, camions-poubelles), un accident et sa dépanneuse, les radars, les messages des habitants
+if (joue('heures')) {
+  const p = await ouvrir({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 }); await p.evaluate(OUTILS);
+  const o = await p.evaluate(async () => {
+    const { S } = window.cites, $ = (s) => document.querySelector(s), o = {}, F = () => $('#fiche').textContent, propre = (t) => !/NaN|undefined|null|Infinity/.test(t), doigt = (s) => { const L = [...document.querySelectorAll(s)]; return L.length > 0 && L.every(b => b.getBoundingClientRect().height >= 42); }, clic = (s) => $(s).click(), { U } = await import('/graphismes/engine/shared.js');
+    $('#aCatastrophes').value = 'aucune'; $('#aGraine').value = '5'; $('#aEtapes').checked = false; clic('#choixIles button:nth-child(9)'); clic('#barre [data-v="0"]');
+    const m = window.cites.monde, j = m.iles[m.joueur], C = m.carte.cases, c0 = j.quartiers[0].c; j.tresor = 1e6; const vides = () => m.carte.iles[j.id].cases.filter(c => C[c].sol && !C[c].fleuve && !S.quartierEn(m, c)).sort((a, b) => S.dist(C[a], C[c0]) - S.dist(C[b], C[c0]) || a - b);
+    let r = vides().find(c => C[c].v.includes(c0)); S.poserRoute(m, j, r); for (let k = 0; k < 5; k++) { const s = vides().find(c => C[c].v.includes(r) && !C[c].v.includes(c0) && C[c].v.filter(n => j.routes.includes(n)).length === 1); if (s == null || S.poserRoute(m, j, s)) break; r = s; }
+    const bords = vides().filter(c => C[c].v.some(n => j.routes.includes(n)) && !C[c].v.includes(c0)), TY = ['energie', 'energie', 'energie', 'commerce', 'residentiel', 'residentiel', 'residentiel', 'aqueduc', 'residentiel', 'residentiel', 'residentiel', 'commerce']; TY.forEach((type, k) => bords[k] != null && j.quartiers.push({ type, c: bords[k], niveau: 3, etat: 'actif', specs: [], bon: 0, malus: 0, delits: 10, ...(type === 'residentiel' && { ages: [0.3, 0.6, 0.1], loyer: 100 }) }));
+    j.quartiers[0].niveau = 3; j.quartiers[0].ages = [0.3, 0.6, 0.1]; const R = j.quartiers.filter(q => q.type === 'residentiel'), loin = R.sort((a, b) => S.dist(C[b.c], C[c0]) - S.dist(C[a.c], C[c0]))[0]; loin.specs = ['ecole']; S.changer(m); S.calculer(m, j); j.pop = j._t.logement * 1.5; S.calculer(m, j); window.cites.rafraichir();
+    // l'école, le risque et le radar, dans la fiche d'une rue
+    const X = [...j._t.rues.flux].sort((a, b) => b[1].n - a[1].n)[0]; X[1].e = X[1].n; taper(X[0]); o.ecole = S.partEcole(X[1]) > 0.08 && /conduisent un enfant à l’école/.test($('#ecoliers')?.textContent) && propre(F()); X[1].e = 0; const D = S.dangers(m, j), d = D[0]; o.danger = !!d; if (!d) return o;
+    taper(d.c); const or = j.tresor; o.fiche = /de risque d’accident/.test(F()) && propre(F()) && doigt('#fiche [data-tr-radar]'); clic('#fiche [data-tr-radar]'); o.radar = S.radars(j).includes(d.c) && j.tresor === or - S.RADAR.cout && hexa.accidents.cases.includes(d.c) && S.risqueAccident(m, j, d.c) < d.risque / 3; clic('#fiche [data-tr-sansradar]'); o.sans = !S.radars(j).length && !hexa.accidents.cases.length; clic('#fiche [data-tr-radar]');
+    clic('#onglets [data-onglet="transports"]'); o.onglet = /Rues dangereuses/.test($('#contenu').textContent) && propre($('#contenu').textContent) && doigt('#contenu [data-tr-voir]');
+    // l'accident : deux voitures, la dépanneuse vient, charge et s'en va ; la voie se libère
+    const A = hexa.accidents, V = hexa.vehicles, rue = D.find(x => hexa.accidents.collision(hexa.grid.cells[x.c])); o.accident = !!rue && A.liste.length === 1 && A.en.has(hexa.grid.cells[rue.c]); const T = A.liste[0]?.D; o.depanneuse = T?.urgence === 'depanneuse' && V.cars.includes(T); window.epave = rue?.c; hexa.rig.focus(hexa.grid.cells[rue.c].x, hexa.grid.cells[rue.c].z, 2.2);
+    return o;
+  });
+  await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/accident.png` });
+  Object.assign(o, await p.evaluate(async () => {
+    const o = {}, A = hexa.accidents, V = hexa.vehicles, X = A.liste[0], { S } = window.cites, m = window.cites.monde, j = m.iles[m.joueur], $ = (s) => document.querySelector(s), { U } = await import('/graphismes/engine/shared.js'), image = () => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    let t = 0, charge = false; for (; t < 80 && A.liste.length; t += 0.05) { V.update(0.05, t); A.update(0.05, t); charge ||= !!X.leve; } o.chargee = charge && !A.liste.length && !A.en.size && t < 74; o.duree = Math.round(t); o.partie = !V.cars.some(c => c.urgence === 'depanneuse');
+    // les heures : le marché le matin, les fenêtres la nuit, les camions-poubelles
+    const c0 = hexa.grid.cells[j.quartiers[0].c], Q = hexa.quartiersVie || hexa.vie || Object.values(hexa).find(x => x?.marcheAuto != null), a = async (h) => { hexa.ambiance.setHour(h); hexa.ambiance.update?.(0.01, 0); Q.vuMarche = 0; Q.update(0, hexa.time); V.update(0.01, 0); }; hexa.rig.focus(c0.x, c0.z, 4); await image();
+    await a(8); o.marche = Q.actifs.some(x => x.type === 'marche' && x.duJour); o.jour = U.uVeille.value < 0.2 && !V.nuit; await a(15); o.remballe = !Q.actifs.some(x => x.duJour); await a(2); o.nuit = U.uVeille.value > 0.85 && V.nuit && V.cars.some(c => c.nuit);
+    return o;
+  }));
+  // un message : la bulle à son heure, on la touche, la caméra y va ; la liste ; coupés
+  Object.assign(o, await p.evaluate(async () => {
+    const o = {}, $ = (s) => document.querySelector(s), M = await import('/js/messages.js'), taille = (s) => { const r = $(s).getBoundingClientRect(); return r.height >= 42 && r.width >= 42; }, dans = (s) => { const r = $(s).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= $('#barre').getBoundingClientRect().bottom - 1; };
+    window.cites.moisSuivant(); for (let k = 0; k < 3 && !$('#dit .dit'); k++) { M.suivreMessages(9.9); await new Promise(ok => setTimeout(ok, 50)); }
+    o.bulle = !!$('#dit .dit') && taille('#dit .dit') && taille('#bDits') && dans('#dit .dit') && !/undefined|\{r\}/.test($('#dit').textContent);
+    const c = Number($('#dit .dit')?.dataset.dit), k = hexa.grid.cells[c]; if (!k) return { ...o, message: false }; $('#dit .dit').click(); o.camera = Math.hypot((hexa.rig.goal || hexa.rig.target).x - k.x, (hexa.rig.goal || hexa.rig.target).z - k.z) < 0.5 && $('#fiche').classList.contains('on') && !$('#dit .dit');
+    $('#bDits').click(); o.liste = !!$('#ditsListe .dit') && $('#bDits').getAttribute('aria-expanded') === 'true'; $('#bDits').click(); $('#mMessages').click(); o.coupes = $('#dits').hidden; $('#mMessages').click(); o.remis = !$('#dits').hidden; $('#bDits').click(); return o;
+  }));
+  await p.screenshot({ path: `${out}/message.png` });
+  for (const [k, v] of Object.entries(o)) ok(v, `heures : ${k} ${JSON.stringify(o)}`);
   await p.context().close();
 }
 

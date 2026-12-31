@@ -21,7 +21,7 @@ export const ANNEE = { pages: 20, faits: 6, decisions: 30, seuil: 0.5 };
 const GARDE = ['type', 'c', 'niveau', 'etat', 'specs', 'arret', 'nuit', 'relais', 'bateaux', 'usine', 'digue', 'sureleve', 'caractere', 'inonde', 'blanc', 'robots', 'mine', 'rats', 'boucle', 'rabais', 'moderne', 'filiere', 'inondable', 'res', 'reste', 'garde', 'fonderie', 'vide', 'paratonnerre', 'isole', 'toit'];
 /** Ce qu'on retient de la ville au 1er janvier. */
 export const releve = (m, ile) => JSON.parse(JSON.stringify({ mois: m.mois, pop: ile.pop, bonheur: ile.bonheur, tresor: ile.tresor, taux: ile.taux, budget: ile.budget, stade: ile.stade, lois: ile.lois, techs: ile.techs, especes: ile.especes || [], trains: ile.trains.length,
-  suites: (ile.suites || []).map(s => s.id), pietonnes: ile.pietonnes || [], cyclables: ile.cyclables || [], feux: ile.feux || [], vols: (ile.vols || []).map(v => v.vers), filets: ile.filets, merveilles: (m.merveilles || []).filter(x => x.ile === ile.id).map(x => x.type), quartiers: ile.quartiers.map(q => Object.fromEntries(GARDE.filter(k => q[k] != null).map(k => [k, q[k]]))) }));
+  suites: (ile.suites || []).map(s => s.id), pietonnes: ile.pietonnes || [], cyclables: ile.cyclables || [], feux: ile.feux || [], radars: ile.radars || [], vols: (ile.vols || []).map(v => v.vers), filets: ile.filets, merveilles: (m.merveilles || []).filter(x => x.ile === ile.id).map(x => x.type), quartiers: ile.quartiers.map(q => Object.fromEntries(GARDE.filter(k => q[k] != null).map(k => [k, q[k]]))) }));
 
 /** Les décisions du joueur depuis A : [{ icone, texte, c, type, defaire(ile) }]. Un quartier qui a grandi tout seul n'en est pas une. */
 export function decisions(A, ile) {
@@ -48,6 +48,7 @@ export function decisions(A, ile) {
   for (const [k, icone, texte] of [['isole', '🧱', 'Isoler des logements'], ['toit', '🥬', 'Donner vie à des toits']]) { const L = ile.quartiers.filter(q => q[k] && avant.has(q.c) && !avant.get(q.c)[k]).map(q => q.c); if (L.length) dire(icone, texte, i => { for (const c of L) delete en(i, c)[k]; }, L[0]); }
   if (A.vols && (ile.vols || []).some(v => !A.vols.includes(v.vers))) dire('✈️', 'Ouvrir des lignes aériennes', i => { i.vols = i.vols.filter(v => A.vols.includes(v.vers)); });
   if (A.feux) { const N = (ile.feux || []).filter(c => !A.feux.includes(c)); if (N.length) dire('🚦', 'Poser des feux intelligents', i => { i.feux = A.feux; }, N[0]); }
+  if (A.radars) { const N = (ile.radars || []).filter(c => !A.radars.includes(c)); if (N.length) dire('📸', 'Poser des radars', i => { i.radars = A.radars; }, N[0]); }
   for (const id of ile.lois) if (!A.lois.includes(id)) dire(LOIS[id].icone || '📜', `Voter la loi « ${LOIS[id].nom} »`, i => { i.lois = ile.lois.filter(x => x !== id); });
   for (const id of A.lois) if (!ile.lois.includes(id) && LOIS[id]) dire('📜', `Supprimer la loi « ${LOIS[id].nom} »`, i => { i.lois = [...ile.lois, id]; });
   if (ile.taux !== A.taux) dire('💶', `${ile.taux > A.taux ? 'Monter' : 'Baisser'} les impôts de ${A.taux} à ${ile.taux} %`, i => { i.taux = A.taux; });

@@ -6,7 +6,7 @@ import { MODELS, Geo, vehicleGeo, PAL, STYLE, bench, rot } from './models.js';
 import { MeshBuilder } from './Terrain.js';
 import { makeRng, clamp } from './noise.js';
 import { ombrager } from './ombrage.js';
-import { surfaceMaterial, U, SAISON, feuillage, classer, compacter, lotRapide, parSecteurs } from './shared.js';
+import { surfaceMaterial, U, SAISON, feuillage, classer, compacter, lotRapide, parSecteurs, FENETRES } from './shared.js';
 import { CORNERS, HEX_INNER as HEX_IN, routeLiee, axePont, axesPont } from './hex.js';
 import { textures } from './Textures.js';
 import { tracerAvenues, signatureVoies, TRAM, YTRAM } from './Avenues.js';
@@ -111,14 +111,15 @@ function vitres(mat, u) {
         wn = mat3(instanceMatrix) * wn; wp = instanceMatrix * wp;
       #endif
       vWinN = mat3(modelMatrix) * wn; vWinP = (modelMatrix * wp).xyz;`);
-    sh.fragmentShader = 'uniform vec3 uWinZen, uWinHor; uniform float uWinRefl; varying vec3 vWinN, vWinP;\n' + sh.fragmentShader.replace('#include <envmap_fragment>', `#include <envmap_fragment>
+    sh.fragmentShader = 'uniform vec3 uWinZen, uWinHor; uniform float uWinRefl, uVeille; varying vec3 vWinN, vWinP;\n' + FENETRES + sh.fragmentShader.replace('#include <envmap_fragment>', `#include <envmap_fragment>
+      if (uVeille > 0.0) outgoingLight *= allumee(vWinP, uVeille);
       if (uWinRefl > 0.001) {
         vec3 V = normalize(vWinP - cameraPosition), N = normalize(vWinN + vec3(0.0, 1e-4, 0.0)), R = reflect(V, N);
         vec3 env = R.y > 0.0 ? mix(uWinHor, uWinZen, pow(smoothstep(0.0, 0.6, R.y), 0.7)) : mix(uWinHor * 0.7, vec3(0.1, 0.11, 0.09), smoothstep(0.0, -0.3, R.y));
         outgoingLight = mix(outgoingLight, env, uWinRefl * (0.45 + 0.55 * pow(1.0 - abs(dot(V, N)), 3.0)));
       }`);
   };
-  mat.customProgramCacheKey = () => 'vitres1';
+  mat.customProgramCacheKey = () => 'vitres2';
   return mat;
 }
 /** L'indice du modèle d'un élément dans meshes[type] : sa variante ; en mode dense, au-delà des variantes, selon ses liens (Buildings.liensDe). */
@@ -153,7 +154,7 @@ export class Buildings {
     this.bodyMat = surfaceMaterial({ snow: true, roughness: 0.7, rim: true, tex: 'bati' });
     this.bodyMat.userData.plain = surfaceMaterial({ snow: true, roughness: 0.7, rim: true }); // (ce qui roule ou vogue : des motifs en coordonnées monde y glisseraient)
     textures(engine); // (textures procédurales selon engine.q.textures)
-    this.winU = { uWinZen: { value: new THREE.Color() }, uWinHor: { value: new THREE.Color() }, uWinRefl: { value: 0 } };
+    this.winU = { uWinZen: { value: new THREE.Color() }, uWinHor: { value: new THREE.Color() }, uWinRefl: { value: 0 }, uVeille: U.uVeille };
     this.winMat = vitres(new THREE.MeshBasicMaterial({ vertexColors: true }), this.winU);
     this.neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     // un lot par matériau : corps et pièces (ombres portées), fenêtres et pièces lumineuses, liserés

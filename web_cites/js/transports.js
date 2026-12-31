@@ -57,6 +57,7 @@ function ligne(l) {
 }
 const minutes = (x) => `${x.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} min`, etatRue = (x) => (x > 1 ? ['mal', 'bouchée'] : x > 0.7 ? ['moyen', 'chargée'] : ['bon', 'ça roule']);
 const boutonFeux = (c) => { const r = S.refusFeux(m, j, c); return `<button data-tr-feux="${c}" ${r ? `disabled title="${esc(r)}"` : ''}>🚦 ${fmt(S.FEUX.cout)} €</button>`; };
+const boutonRadar = (c) => { const r = S.refusRadar(j, c); return `<button data-tr-radar="${c}" ${r ? `disabled title="${esc(r)}"` : ''}>📸 ${fmt(S.RADAR.cout)} €</button>`; }, chance = (x) => (x >= 0.01 ? `${Math.round(x * 100)} %` : 'moins de 1 %');
 /** Les heures où la rue f est bouchée : « de 7 h à 9 h et de 17 h à 20 h ». */
 function quandBouchee(f) {
   const L = []; for (const h of S.heuresBouchees(f)) if (L.at(-1)?.[1] === h) L.at(-1)[1]++; else L.push([h, h + 1]);
@@ -68,7 +69,19 @@ const journee = (f) => `<div class="tr-heures" role="img" aria-label="La rue heu
 function circulation() {
   const R = j._t.rues; if (!R) return ''; const L = S.ruesBouchees(j), n = S.feux(j).length;
   return `<h3>🚦 Rues bouchées${L.length ? ` (${L.length})` : ''}</h3><div class="ligne"><small>${L.length ? `<b class="mal">${Math.round(R.bloques * 100)} % des trajets</b> sont pris dans un bouchon, surtout le matin et le soir.${R.detours > 0.005 ? ` Pour les éviter, ${Math.round(R.detours * 100)} % du trafic passe par d’autres rues.` : ''}` : '<b class="bon">Aucun carrefour n’est bouché.</b>'} Un carrefour laisse passer un quart de voitures en moins qu’une rue droite ; des feux intelligents lui en rendent presque tout.${n ? ` Vous en avez ${n}.` : ''}</small><button data-tr-calque>🗺️ Voir</button></div>
-  ${L.slice(0, 5).map(f => `<div class="carte ligne"><span>${f.carrefour ? '✚ Carrefour' : '🛣️ Rue'} <small>· bouché${f.carrefour ? '' : 'e'} ${quandBouchee(f)}</small><br><small class="mal">${minutes(S.attenteRue(f))} d’attente${f.feux ? ' malgré les feux : élargissez en avenue' : f.carrefour ? '' : ' : un bus, une avenue, ou une autre rue'}</small></span><span><button data-tr-voir="${f.c}" aria-label="Voir cette rue">📍</button> ${f.carrefour && !f.feux ? boutonFeux(f.c) : ''}</span></div>`).join('')}`;
+  ${L.slice(0, 5).map(f => `<div class="carte ligne"><span>${f.carrefour ? '✚ Carrefour' : '🛣️ Rue'} <small>${esc(S.nomRue(m, j, f.c))} · bouché${f.carrefour ? '' : 'e'} ${quandBouchee(f)}</small><br><small class="mal">${minutes(S.attenteRue(f))} d’attente${f.feux ? ' malgré les feux : élargissez en avenue' : f.carrefour ? '' : ' : un bus, une avenue, ou une autre rue'}</small></span><span><button data-tr-voir="${f.c}" aria-label="Voir cette rue">📍</button> ${f.carrefour && !f.feux ? boutonFeux(f.c) : ''}</span></div>`).join('')}${dangereuses()}`;
+}
+/** Les rues où un accident est à craindre, et leurs radars. */
+function dangereuses() {
+  const D = S.dangers(m, j).filter(x => x.risque >= 0.01), n = S.radars(j).length, A = j.accidents || []; if (!D.length && !n && !A.length) return '';
+  return `<h3>💥 Rues dangereuses${D.length ? ` (${D.length})` : ''}</h3><small>Une rue trop pleine peut avoir un accident : une voie bloquée tout le mois, et la dépanneuse vient toute seule. Un radar y divise le risque par cinq, et par deux dans les rues d’à côté ; des feux intelligents, par deux. La pluie et la neige l’augmentent.${n ? ` Vous avez ${n} radar${n > 1 ? 's' : ''}.` : ''}</small>
+  ${A.map(c => `<div class="carte ligne alerte"><span>💥 <b>Accident ${esc(S.nomRue(m, j, c))}</b><br><small>une voie bloquée jusqu’à la fin du mois</small></span><button data-tr-voir="${c}" aria-label="Voir l’accident">📍</button></div>`).join('')}${D.slice(0, 4).map(x => `<div class="carte ligne"><span>🛣️ ${esc(S.nomRue(m, j, x.c))}<br><small class="${x.risque > 0.05 ? 'mal' : 'moyen'}">${chance(x.risque)} de risque par mois${j.radars?.includes(x.c) ? ' malgré le radar' : ''}</small></span><span><button data-tr-voir="${x.c}" aria-label="Voir cette rue">📍</button> ${j.radars?.includes(x.c) ? '' : boutonRadar(x.c)}</span></div>`).join('')}`;
+}
+/** L'accident du mois, son risque et le radar, dans la fiche d'une route. */
+function ficheRadar(c) {
+  if (!j._t.rues?.flux.has(c)) return ''; const x = S.risqueAccident(m, j, c), R = S.RADAR, la = j.radars?.includes(c), e = S.partEcole(j._t.rues.flux.get(c));
+  return `${j.accidents?.includes(c) ? '<div class="carte alerte">💥 <b>Accident</b> : une voie bloquée jusqu’à la fin du mois. La dépanneuse s’en charge.</div>' : ''}${e > 0.08 ? `<div class="carte" id="ecoliers">🎒 À 8 h, <b>${Math.round(e * 100)} % des voitures</b> conduisent un enfant à l’école.<br><small>Une école plus près de chez eux (dans leur quartier ou celui d’à côté) : ils iraient à pied.</small></div>` : ''}
+  ${la ? `<div class="ligne"><span>📸 <b>${R.nom}</b><br><small>risque d’accident : ${x ? `${chance(x)} par mois` : 'aucun'} · ${R.entretien} €/mois</small></span><button data-tr-sansradar="${c}">Retirer</button></div>` : `<div class="ligne"><small>${x ? `<b class="${x > 0.05 ? 'mal' : 'moyen'}">${chance(x)} de risque d’accident</b> par mois ; un radar le divise par cinq` : 'Peu de voitures : aucun risque d’accident'} · ${R.entretien} €/mois</small>${boutonRadar(c)}</div>`}`;
 }
 /** La circulation et les feux, dans la fiche d'une route. */
 function ficheFeux(c) {
@@ -78,8 +91,8 @@ function ficheFeux(c) {
 }
 /** Calque « Circulation » : vert, ça roule ; rouge, c'est bouché ; clair, un carrefour qui a ses feux. */
 function peindreTrafic(c, col) { const f = j._t.rues?.flux.get(c); if (!f) return col.setRGB(0.22, 0.24, 0.3); const x = Math.min(1, f.part / 1.2); col.setRGB(x < 0.5 ? 0.3 + x * 1.4 : 1, x < 0.5 ? 1 : 2 - 1.8 * x, 0.2); return f.feux ? col.setRGB((col.r + 1) / 2, (col.g + 1) / 2, (col.b + 1) / 2) : col; }
-/** Les feux posés, dans toutes les îles. */
-const vuesRues = () => e.carrefours.set(m.iles.flatMap(i => S.feux(i)));
+/** Les feux et les radars posés, dans toutes les îles. */
+const vuesRues = () => { e.carrefours.set(m.iles.flatMap(i => S.feux(i))); e.accidents.radars(m.iles.flatMap(i => S.radars(i))); };
 function transports() {
   const t = j._t, L = [...t.lignes].sort((a, b) => b.taux - a.taux), T = j.transports, B = S.BILLETS[T.billet], net = t.lignes.recettes - t.lignes.frais, c = t.congestion, places = j.quartiers.filter(q => S.RELAIS.types.includes(q.type) && q.etat === 'actif'), bon = (x) => (x > 0 ? '+' : '') + String(x).replace('.', ',');
   return `<div class="carte">🚗 Routes chargées à <b class="${c > 1.1 ? 'mal' : c > 0.9 ? 'moyen' : 'bon'}">${Math.round(c * 100)} %</b>${c > 1 ? ' : ça bouchonne' : ''}<br><small>Lignes : ${fmt(t.lignes.recettes)} € de billets, ${fmt(t.lignes.frais)} € de fonctionnement${net ? ` (<b class="${net < 0 ? 'mal' : 'bon'}">${signe(net)} €</b> par mois)` : ''}, hors entretien.</small></div>
@@ -121,6 +134,8 @@ function toucher(ev) {
   else if (d.trCamions) agir(() => S.reglerCamions(m, j, d.trCamions), `Camions : ${S.CAMIONS[d.trCamions].nom.toLowerCase()}`);
   else if (d.trFeux) agir(depense(() => S.poserFeux(m, j, Number(d.trFeux)), 'Feux intelligents'), 'Les feux s’allument : le carrefour respire');
   else if (d.trSansfeux) agir(() => S.retirerFeux(m, j, Number(d.trSansfeux)), 'Les feux sont retirés');
+  else if (d.trRadar) agir(depense(() => S.poserRadar(m, j, Number(d.trRadar)), 'Un radar'), 'Le radar est posé : on lève le pied');
+  else if (d.trSansradar) agir(() => S.retirerRadar(m, j, Number(d.trSansradar)), 'Le radar est retiré');
   else if (d.trVoir) voirCase(Number(d.trVoir)); else if (d.trCalque != null) basculerCalque('trafic');
   else if (d.trAvenue != null) { choisirOutil(outil.mode === 'avenue' ? 'inspecter' : 'avenue'); majCote(); }
   else if (d.trPietonne != null) { choisirOutil(outil.mode === 'pietonne' ? 'inspecter' : 'pietonne'); majCote(); }
@@ -134,4 +149,4 @@ function toucher(ev) {
   else if (d.trSans && confirm('Retirer le parking relais ? Il n’est pas remboursé.')) agir(() => S.retirerRelais(m, j, Number(d.trSans)));
 }
 for (const s of ['#contenu', '#fiche']) $(s).addEventListener('click', toucher);
-export { ficheFeux, peindreTrafic, vuesRues, nomQuartier, pietonne, camionsVus, cyclable, elargir, ficheAvenue, ficheCyclable, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };
+export { ficheFeux, ficheRadar, peindreTrafic, vuesRues, nomQuartier, pietonne, camionsVus, cyclable, elargir, ficheAvenue, ficheCyclable, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };

@@ -21,7 +21,7 @@ jobs:
           - { nom: jeu, test: jeu }
           - { nom: tuto, test: tuto }
           - { nom: ui-bureau, test: ui, blocs: bureau }
-          - { nom: ui-militaire, test: ui, blocs: militaire }
+          - { nom: ui-militaire, test: ui, blocs: "militaire,heures" }
           - { nom: ui-ia, test: ui, blocs: "etapes,ia,merveilles,spectateur" }
           - { nom: ui-tablette, test: ui, blocs: "habitants,mer,annee,quotidien,hiver,prevoir,suite,soussol,banc,tablette" }
     runs-on: ubuntu-latest

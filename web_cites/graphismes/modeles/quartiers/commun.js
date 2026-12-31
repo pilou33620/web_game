@@ -119,7 +119,7 @@ export function createKit(THREE) {
     m.userData.e0 = m.emissiveIntensity;
     const vitre = opts.transparent || name === 'Mat_Lave';
     patchSurface(m, name === 'Mat_Feuillage' ? { foliage: true } // (sans vent : il monte avec la hauteur, et les buissons des toits glissaient)
-      : { snow: !vitre, rim: !vitre, tex: name === 'Mat_Solide' ? 'bati' : '' });
+      : { snow: !vitre, rim: !vitre, fenetre: name === 'Mat_Fenetre', tex: name === 'Mat_Solide' ? 'bati' : '' });
     return m;
   }
 

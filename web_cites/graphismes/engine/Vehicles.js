@@ -118,7 +118,8 @@ export class Vehicles {
       let r = rng() * tot; const a = this.charge ? roads.find(c => (r -= w(c)) < 0) || roads[0] : rng.pick(roads);
       const nbs = a.n.filter(x => voie(a, x) && !x.pieton);
       if (!nbs.length) continue;
-      this.cars.push({ a, b: rng.pick(nbs), t: rng(), rang: this.cars.length * 0.618 % 1, camion: !modele && this.variante('van', i).camion, speed: (0.7 + rng() * 0.5) * (modele ? 0.6 : 1), g: modele ? this.meshGeo(modele(i)) : this.voiture(this.variante('van', i)) }); // (attelages : plus lents)
+      const taxi = !modele && i % 12 === 5, nuit = !modele && i % 12 === 11, rang = this.cars.length * 0.618 % 1, geo = modele ? null : taxi || nuit ? (this.geos[taxi ? 'taxi' : 'benne'] ||= vehicleGeo(taxi ? 'taxi' : 'benne')) : this.variante('van', i); // (un taxi, dehors à toute heure, et un camion-poubelle, la nuit, pour douze voitures)
+      this.cars.push({ a, b: rng.pick(nbs), t: rng(), rang: taxi ? rang * 0.07 : rang, taxi, nuit, camion: !modele && !taxi && !nuit && geo.camion, speed: (0.7 + rng() * 0.5) * (modele ? 0.6 : nuit ? 0.55 : 1), g: modele ? this.meshGeo(modele(i)) : this.voiture(geo) }); // (attelages : plus lents)
     }
   }
 
@@ -207,15 +208,19 @@ export class Vehicles {
   /** Les secours vers l'accident de la voiture epave, dans la case but : l'ambulance de l'hôpital et le camion de la caserne les plus proches par les rues (rien si la ville n'en a pas).
    *  Ils viennent vite, restent quelques secondes près de l'épave, puis s'en vont (urgence : 'ambulance' ou 'pompiers') ; rentre : ils font demi-tour et reviennent
    *  à leur quartier (un sinistre : epave = { g: { position } }, le point où s'arrêter). */
-  secours(but, epave, { rentre = false } = {}) {
-    const de = new Map([[but, null]]), file = [but], out = [], voulus = { hopital: 'ambulance', securite: 'pompiers' };
+  secours(but, epave, { rentre = false, voulus = { hopital: 'ambulance', securite: 'pompiers' }, loin = 1 } = {}) {
+    const de = new Map([[but, null]]), file = [but], out = []; voulus = { ...voulus };
     for (let i = 0; i < file.length && i < 400; i++) {
       const c = file[i], d = c.building && CATALOG[c.building.type], q = d?.cat === 'quartiers' && c.building.variant <= 2 ? d.quartier : '';
-      if (voulus[q]) { const l = [c]; while (l.at(-1) !== but) l.push(de.get(l.at(-1))); const fin = !rentre && but.n.find(v => v && v !== l.at(-2) && this.passe(but, v, true)); if (l.length > 1 && (fin || rentre)) out.push([voulus[q], fin ? [...l, fin] : l]); delete voulus[q]; }
+      if (voulus[q]) { const l = [c]; while (l.at(-1) !== but) l.push(de.get(l.at(-1))); const fin = !rentre && but.n.find(v => v && v !== l.at(-2) && this.passe(but, v, true)); if (l.length > loin && (fin || rentre)) { const qui = voulus[q]; out.push([qui, fin ? [...l, fin] : l]); for (const x in voulus) if (voulus[x] === qui) delete voulus[x]; } else if (loin < 2) delete voulus[q]; }
       for (const v of c.n) if (v && !de.has(v) && this.passe(v, c, true)) { de.set(v, c); file.push(v); }
     }
     return out.map(([urgence, ligne]) => { const v = { a: ligne[0], b: ligne[1], ligne, dir: 1, k: 1, t: 0, speed: 1.7, urgence, but, epave, rentre, g: this.voiture(this.geos[urgence] ||= vehicleGeo(urgence)) }; this.cars.push(v); return v; });
   }
+  /** La dépanneuse vers l'épave de la rue but : elle part d'un quartier de la ville, un peu loin si possible, pour qu'on la voie venir (rien si aucun n'est relié). */
+  depanneuse(but, epave) { const voulus = Object.fromEntries(['industrie', 'commerce', 'transports', 'port', 'centre', 'residentiel'].map(q => [q, 'depanneuse'])); return this.secours(but, epave, { voulus, loin: 4 })[0] || this.secours(but, epave, { voulus })[0]; }
+  /** Une voiture (remise en route après un accident) dans la rue c, venue de a et allant vers b, à la distance d de son entrée. */
+  repartir(c, a, b, d) { const ch = this.chemin(c, a, b); this.cars.push({ a, b, c, p: a, n: b, ch, d, t: 0, sa: this.e.roads.traces, rang: 0, speed: 0.8, g: this.voiture(this.variante('van', c.i)) }); }
   /** Une évacuation : n voitures quittent la case de vers la case vers, par les rues, et y disparaissent (rien si aucune rue n'y mène). */
   fuir(de, vers, n = 4) {
     const vue = new Map([[vers, null]]), file = [vers]; for (let i = 0; i < file.length && i < 600 && !vue.has(de); i++) for (const v of file[i].n) if (v && !vue.has(v) && this.passe(v, file[i])) { vue.set(v, file[i]); file.push(v); }
@@ -232,11 +237,11 @@ export class Vehicles {
     if (d < 0.13 || (loin && d < 0.8) || (c.file && d < 0.6)) { c.fait = true; c.arret = 9; return 0; }
     return Math.min(c.speed, 0.25 + d * 1.6);
   }
-  /** Les gyrophares des secours, bleus, qui clignotent. */
+  /** Les gyrophares des secours, bleus (orange : la dépanneuse), qui clignotent. */
   gyrophares(t) {
     const l = this.cars.filter(c => c.urgence); if (!l.length && !this.gyros?.count) return;
     const G = this.gyros ||= (() => { const m = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0055, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), 16); m.frustumCulled = false; this.e.scene.add(m); return m; })(), M = new THREE.Matrix4(), C = new THREE.Color();
-    G.count = Math.min(16, l.length); l.slice(0, 16).forEach((c, i) => { const p = c.g.position; G.setMatrixAt(i, M.makeTranslation(p.x, p.y + 0.029, p.z)); G.setColorAt(i, C.setHex(Math.sin(t * 13 + i * 2) > 0 ? 0x4a8aff : 0x10204a).multiplyScalar(Math.sin(t * 13 + i * 2) > 0 ? 2.2 : 1)); });
+    G.count = Math.min(16, l.length); l.slice(0, 16).forEach((c, i) => { const p = c.g.position; G.setMatrixAt(i, c.urgence === 'depanneuse' ? M.makeTranslation(p.x + Math.sin(c.g.rotation.y) * 0.04, p.y + 0.047, p.z + Math.cos(c.g.rotation.y) * 0.04) : M.makeTranslation(p.x, p.y + 0.029, p.z)); G.setColorAt(i, C.setHex(Math.sin(t * 13 + i * 2) > 0 ? (c.urgence === 'depanneuse' ? 0xffa020 : 0x4a8aff) : c.urgence === 'depanneuse' ? 0x4a2a08 : 0x10204a).multiplyScalar(Math.sin(t * 13 + i * 2) > 0 ? 2.2 : 1)); });
     G.instanceMatrix.needsUpdate = true; if (G.instanceColor) G.instanceColor.needsUpdate = true;
   }
   /** La voiture accidentée : un vol court, puis l'épave fume au bord de la voie ; au bout de douze secondes (ou quand les secours sont repartis) elle est enlevée, et la voiture repart d'une autre route. */
@@ -294,11 +299,12 @@ export class Vehicles {
       const reste = ligne - (c.file ? F.indexOf(c) : F.length) * 0.075 - c.d; if (reste < 0.02) { if (!c.file) { c.file = N; F.push(c); } v = 0; } else if (reste < 0.15) v *= 0.45;
     }
     if (c.ch.halte) v = this.aQuai(c, v, dt);
+    const X = !c.urgence && this.e.accidents?.en.get(c.c); if (X) v = this.e.accidents.passer(X, c, v, dt); // (un accident dans la rue)
     if (!c.file && !c.urgence && this.colle(c)) v *= 0.15; // (au pas, jamais à l'arrêt : une boucle pleine ne se bloque pas)
     c.d += v * dt;
     while (c.d >= c.ch.L) { c.d -= c.ch.L; const p = c.c; c.c = c.n; c.p = p; c.n = this.suivante(c, charge); c.ch = this.chemin(c.c, c.p, c.n, c.bus); }
     const { P, s } = c.ch; let i = 1; while (i < s.length - 1 && s[i] < c.d) i++; const a = P[i - 1], b = P[i], l = s[i] - s[i - 1] || 1, u = (c.d - s[i - 1]) / l, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
-    c.g.position.set(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u + YAUTO, a[1] + (b[1] - a[1]) * u); c.g.rotation.set(-Math.atan2(b[2] - a[2], l), Math.atan2(dx, dz), 0, 'YXZ');
+    c.g.position.set(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u + YAUTO, a[1] + (b[1] - a[1]) * u); c.g.rotation.set(-Math.atan2(b[2] - a[2], l), Math.atan2(dx, dz), 0, 'YXZ'); { const Y = !c.urgence && this.e.accidents?.en.get(c.c); if (Y) this.e.accidents.eviter(Y, c); }
     this.inscrire(c, demiLargeurRoute() / 0.105, c.c, dt);
   }
   /** La voiture c est juste derrière une autre : même entrée de la case (au début) ou même sortie (à la fin), ou la première de la case d'après. */
@@ -316,7 +322,7 @@ export class Vehicles {
   }
   /** Écrit la voiture c dans ses lots, à l'échelle k ; un camion là où la règle l'interdit, une voiture hors des heures de pointe s'effacent (et reviennent) en une seconde. */
   inscrire(c, k, cell, dt) {
-    if (c.camion || c.rang != null) { const r = c.camion && this.camions?.get(cell.i), voulu = r === 2 || (r === 1 && this.jour) || (c.vu > 0 && c.file ? false : c.rang >= this.presence) ? 0 : 1; c.vu = c.vu == null ? voulu : Math.max(0, Math.min(1, c.vu + (voulu ? dt : -dt))); if (!c.vu) return; k *= c.vu; }
+    if (c.camion || c.rang != null) { const r = c.camion && this.camions?.get(cell.i), voulu = r === 2 || (r === 1 && this.jour) || (c.vu > 0 && c.file ? false : c.nuit ? !this.nuit : c.rang >= this.presence) ? 0 : 1; c.vu = c.vu == null ? voulu : Math.max(0, Math.min(1, c.vu + (voulu ? dt : -dt))); if (!c.vu) return; k *= c.vu; }
     c.g.scale.setScalar(k * (c.g.userData.base || 1)); c.g.updateMatrix(); const ls = c.g.userData.lots; for (let j = 0; j < ls.length; j++) ls[j].m.setMatrixAt(ls[j].n++, c.g.matrix); // (pas de for…of : son itérateur est alloué à chaque voiture)
   }
   /** La voiture c repart d'une autre route, au hasard (son accident est fini, ou sa rue est devenue piétonne). */
@@ -393,7 +399,7 @@ export class Vehicles {
     const avenues = this.e.roads?.style === 'avenues'; if (avenues) this.e.roads.passages?.update(dt, t, this.trains);
     // Camionnettes : de cellule en cellule sur le réseau routier
     const charge = (x) => this.charge?.get(x.i) || 0;
-    const h = this.e.ambiance?.hour ?? 12; this.jour = h > 6 && h < 21;
+    const h = this.e.ambiance?.hour ?? 12; this.jour = h > 6 && h < 21; this.nuit = h >= 22 || h < 6;
     for (const L of this.lots.values()) L.n = 0;
     if (avenues) { const P = this.parCase ||= new Map(); for (const A of P.values()) A.length = 0; for (const c of this.cars) if (c.ch && c.vu !== 0) { const A = P.get(c.c); if (A) A.push(c); else P.set(c.c, [c]); } } // (qui est où, pour garder ses distances)
     for (const c of this.cars) {
