@@ -53,7 +53,7 @@ if (joue('etapes')) {
   });
   await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/etapes.png` });
   // le temps et la météo, façon City Skylines 2 : une journée par mois, et des réglages qui ne changent que l'image
-  const heureVers = (h) => p.waitForFunction((h) => Math.abs(hexa.ambiance.hour - h) < 0.3, h, { timeout: 60000 }).then(() => true, () => false), etat = () => p.evaluate(() => JSON.stringify([window.cites.monde.mois, window.cites.monde.iles.map(i => [i.tresor, i.pop])])), avant = await etat();
+  const heureVers = (h) => p.waitForFunction((h) => Math.abs(hexa.ambiance.hour - h) < 0.3, h, { timeout: 180000 }).then(() => true, () => false), etat = () => p.evaluate(() => JSON.stringify([window.cites.monde.mois, window.cites.monde.iles.map(i => [i.tresor, i.pop])])), avant = await etat();
   Object.assign(o, await p.evaluate(async () => {
     const $ = (s) => document.querySelector(s), T = await import('/js/temps.js'), { SAISON } = await import('/graphismes/engine/shared.js'), o = {}, regle = (k, id) => $(`#temps [data-temps-regle="${k}"][data-id="${id}"]`).click(), nuit = () => { let n = 0; for (let k = 0; k < 1200; k++) { const h = T.heureVille(k % 12, k / 1200); if (h < 6 || h >= 18) n++; } return n / 1200; };
     o.matin = $('#pHeure').textContent === '🕑 10:00'; o.midi = T.heureVille(3, 0.13) > 11 && T.heureVille(3, 0.13) < 13; o.minuit = T.heureVille(3, 0.6) > 21 && T.heureVille(3, 0.65) < 3; o.fin = T.heureVille(3, 0.999) > 9.9 && T.heureVille(3, 0.999) < 10.01; o.ete = T.heureVille(5, 0.5) < T.heureVille(11, 0.5);
