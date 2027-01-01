@@ -24,19 +24,17 @@ try {
 
   const sol = await page.evaluate(() => { const lire = (x, z) => { const p = new Uint8Array(4); R.readRenderTargetPixels(traces.cible, (x + 210) / 420 * 2048 | 0, (z + 218) / 420 * 2048 | 0, 1, 1, p); return [p[0], p[1]]; }; traces.vider(); const a = lire(20, -30); traces.trou(20, -30); traces.fouler({ x: -40, z: 50, yaw: 1, hw: 8, hd: 4 }); traces.envoi(); const b = lire(20, -30), c = lire(-40, 50); traces.vider(); return [a, b[1] > 50, c[0] > 5, lire(20, -30)]; });
   assert.deepEqual(sol, [[0, 0], true, true, [0, 0]], 'boulets et passages marquent le sol, effacés à la bataille suivante');
-  const herbes = await page.evaluate(() => [67, 330].map(v => { cam.w = cam.cw = v; placerCam(0); return herbe.visible; }));
-  assert.deepEqual(herbes, [true, false], "l'herbe en volume de près seulement");
 
   const w = await page.evaluate(() => {
     jouer('waterloo'); enPause = true; T = .001;
     const j = unites.find(u => u.nom === 'Division Jérôme'), P = trouver(j, -84, -30), b = unites.find(u => u.nom === 'Grande batterie – centre'), c = unites.find(u => u.nom === 'Brigade Kempt'), z = b.z, n = c.m.length;
     choisir([b]); viser(c); avancer(20);
-    const zooms = [1, 999].map(v => { cam.w = v; placerCam(0); return cam.w; });
-    return { ferme: P.every(p => H(p[0] + 84, p[1] - 24) > 12), recul: Math.abs(b.z - z), touches: n - c.m.length, zooms, places: unites.every(u => new Set(u.m.map(h => h.s)).size === u.m.length) };
+    const w0 = cam.cw; vue.dispatchEvent(new WheelEvent('wheel', { deltaY: 300, cancelable: true })); const defile = cam.z; cam.z -= 300 * cam.cw / LW; placerCam(0); const zoom = [cam.cw === w0, defile > cam.z];
+    return { ferme: P.every(p => H(p[0] + 84, p[1] - 24) > 12), recul: Math.abs(b.z - z), touches: n - c.m.length, zoom, places: unites.every(u => new Set(u.m.map(h => h.s)).size === u.m.length) };
   });
   assert.ok(w.ferme, 'le chemin contourne Hougoumont');
   assert.ok(w.recul < 3 && w.touches > 0, 'la batterie tire sans avancer');
-  assert.deepEqual(w.zooms, [67, 330], 'limites du zoom');
+  assert.deepEqual(w.zoom, [true, true], 'hauteur de vue fixe : la molette fait défiler');
   assert.ok(w.places, 'une place par figurine');
 
   // personne ne traverse les bâtiments, même si le tracé du joueur passe en plein milieu

@@ -9,16 +9,17 @@ let B, unites, ordres, objs, T, fini, attract, rapide = 1, enPause, choisis, res
 const camp = s => unites.filter(u => u.s === s), monte = u => u.k === 'cav' || u.k === 'cui', vif = u => !u.parti && !u.fuite;
 
 // ---------- Unités et formations ----------
+const FILE = 1.5, RANG = 2.05; // écarts entre deux fantassins, côte à côte et l'un derrière l'autre
 function places(u, n) { // positions relatives (x, z, orientation) ; front vers -z
   const o = [], f = u.form, c = monte(u); u.gr = null; for (const h of u.m) h.e = null;
   if (u.dans) { u.hw = u.dans.L; u.hd = u.dans.l; return []; }
   if (u.fixe) { u.hw = 15; u.hd = 12; return u.pl0.slice(0, n); }
   if (u.k === 'art') { const g = u.canons.length; for (let i = 0; i < n; i++) o.push([(i % g - (g - 1) / 2) * 6 + [-1.9, 1.9, 0][i / g % 3 | 0], [0, .4, 2.8][i / g % 3 | 0], 0]); u.hw = g * 3; u.hd = 3; return o; }
   if (f === 'carre' && !c) { let i = 0, k = Math.max(4, Math.ceil(n / 8) + 1); for (let q = 0; i < n && q < 3; q++) { const m = k - q * 2, L = (k - 1) * .62 - q * 1.35; for (let s = 0; s < 4; s++) for (let j = 0; j < m && i < n; j++, i++) { const t = m > 1 ? (j / (m - 1) * 2 - 1) * L : 0; o.push([[t, -L], [L, t], [-t, L], [-L, -t]][s].concat(s * PI / 2)); } } while (i++ < n) o.push([rnd() * 4 - 2, rnd() * 4 - 2, 0]); u.hw = u.hd = k * .62 + .6; return o; }
-  const col = f === 'colonne', sx = c ? 1.95 : 1.22, rg = col ? (c ? 5 : 8) : u.larg ? files(u, n, u.larg) : Math.ceil(n / (c ? 4 : 5)), sz = c ? 4 : 1.75, R = Math.ceil(n / rg); u.gr = { rg, R, sx, sz };
-  for (let i = 0; i < n; i++) { const r = i / rg | 0, l = Math.min(rg, n - r * rg); o.push([(i % rg - (l - 1) / 2) * sx, (r - (R - 1) / 2) * sz, 0]); } u.hw = rg * sx / 2; u.hd = R * sz / 2; return o;
+  const col = f === 'colonne', sx = c ? 2.1 : FILE, rg = col ? (c ? 5 : 8) : u.larg ? files(u, n, u.larg) : Math.ceil(n / (c ? 4 : 5)), sz = c ? 4 : RANG, R = Math.ceil(n / rg); u.gr = { rg, R, sx, sz };
+  for (let i = 0; i < n; i++) { const r = i / rg | 0, l = Math.min(rg, n - r * rg); o.push([(i % rg - (l - 1) / 2) * sx, (r - (R - 1) / 2) * sz + .28 * Math.sin(i % rg * .55 + r * .4), 0]); } u.hw = rg * sx / 2; u.hd = R * sz / 2; return o;
 }
-const files = (u, n, larg) => borne(Math.round(larg / (monte(u) ? 1.95 : 1.22)), Math.ceil(n / 8), Math.ceil(n / 2)); // de 2 à 8 rangs
+const files = (u, n, larg) => borne(Math.round(larg / (monte(u) ? 2.1 : FILE)), Math.ceil(n / 8), Math.ceil(n / 2)); // de 2 à 8 rangs
 // Batterie de rempart : une pièce par embrasure, servie par trois hommes ; elle ne bouge pas
 function poster(u, n) {
   const E0 = []; for (const m of murs) for (const t of embrasures(m)) { const [x, z] = surRempart(m, t, 5.3); E0.push({ m, x, z, yaw: Math.atan2(m.nx, -m.nz), vise: 0 }); }
@@ -186,7 +187,7 @@ function carteCouts() { // le terrain : routes rapides, bois lents, maisons à c
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (dansBati(GX + i * MA, GZ + j * MA, 2)) sol0[j * NX + i] = 60; else if (bois(GX + i * MA, GZ + j * MA)) sol0[j * NX + i] = 1.9; for (const [x, z, n, k] of B.villages) if (k !== 'caserne') tampon_(sol0, x, z, k === 'v' ? 7 + n * 1.3 : 15, 7, true); }
 const qG = new Float32Array(NX * NZ), qD = new Int32Array(NX * NZ);
 function trouver(u, x, z, but) {
-  const C = sol0.slice(); for (const v of unites) if (v !== u && v !== but && vif(v)) { if (v.s !== u.s) tampon_(C, v.x, v.z, Math.min(v.hw, 16) + 15, 5); else if (!v.vit && !choisis.has(v)) tampon_(C, v.x, v.z, Math.min(v.hw, 16) + Math.min(u.hw, 13) * .8, 3); }
+  const C = sol0.slice(); for (const v of unites) if (v !== u && v !== but && vif(v)) { if (v.s !== u.s) tampon_(C, v.x, v.z, Math.min(v.hw, 16) + 15, 5); else if (!v.vit && !choisis.has(v)) tampon_(C, v.x, v.z, Math.min(v.hw, 20) + Math.min(u.hw, 16) * .8, 3); }
   for (const m of murs) { const v = debout(m, u) ? 500 : m.pv > 0 && !(m.porte && u.s === murs.G) ? 9 : 1.2; for (const c of m.cel) C[c] = v; }
   for (const m of murs) if (debout(m, u)) for (const c of m.cel) C[c] = 500;
   if (monte(u)) for (const p of pieux) if (p.s !== u.s) for (let a = -p.hw; a <= p.hw; a += 3) tampon_(C, p.x + a * Math.cos(p.yaw), p.z + a * Math.sin(p.yaw), 6, 30, true);
@@ -244,7 +245,7 @@ function voir(u) { u.g = 1e9; u.e = null; for (const v of unites) if (v.s !== u.
   u.ct = u.e; u.vue = u.e && u.g < Math.max(u.T.p, 20) + 5 ? vue_(u, u.e) : 1; if (u.vue < .3 && u.k !== 'art' && u.T.p) { let q = u.T.p; for (const v of unites) if (v.s !== u.s && v !== u.e && vif(v)) { const g = ecart(u, v); if (g < q && vue_(u, v) > .3) { q = g; u.ct = v; } } } } // ct : l'ennemi le plus proche qui ne soit pas masqué par une maison
 function bouger(u, dt) {
   if (u.dans) { if (u.dans.pv <= 0 || u.fuite || u.chemin || u.but) sortir(u); else { u.vit = 0; if (T - u.feu > 6) u.moral = Math.min(100, u.moral + dt * 1.6); return; } }
-  if (u.entrer && !u.fuite) { if (!libre(u.entrer)) u.entrer = null; else if (dansBati(u.x, u.z, 3, [u.entrer])) return entrer(u, u.entrer); }
+  if (u.entrer && !u.fuite) { if (!libre(u.entrer)) u.entrer = null; else if (dansBati(u.x, u.z, 3.5, [u.entrer])) return entrer(u, u.entrer); } // le chemin s'arrête à 1,5 du mur, à 1,6 près
   if (u.fixe) { u.vit = 0; if (T - u.feu > 6) u.moral = Math.min(100, u.moral + dt * 1.6); return; }
   const V = u.T.v * (u.form === 'colonne' ? 1.35 : 1) * (bois(u.x, u.z) ? .6 : surRoute[cel(u.x, u.z)] ? 1.2 : 1) * (u.course ? 1.4 : 1); let vx = 0, vz = 0, v = V, vise = null, loin = 30;
   if (u.fuite) { v = V * 1.7; const d = u.e && u.g < 70 ? u.e : null; vz = (u.s ? -1 : 1); vx = d ? borne((u.x - d.x) / 60, -.6, .6) : 0; u.moral += dt * (u.g > 55 ? 4.5 : .8); if (murs.length && u.s === murs.G && dedans(u)) { const dx = B.fort.x - u.x, dz = B.fort.z - murs.sens * 24 - u.z, q = H(dx, dz); vx = q > 6 ? dx / q : 0; vz = q > 6 ? dz / q : 0; u.moral += dt * 1.5; } vise = Math.atan2(vx, -vz);
@@ -405,7 +406,7 @@ function calque(dt) {
   if (attract) { marques = []; return; }
   for (const m of murs) if ((m.pv < m.pv0 || m.rep) && T - m.vu < 7) { const rep = m.pv <= 0; if (rep && !m.rep) continue; const [x, y] = ecran(m.x, m.z, 5); g2.fillStyle = '#0d1218d0'; g2.fillRect(x - 17, y - 3, 34, 7); g2.fillStyle = rep ? '#6ccbff' : '#f2d489'; g2.fillRect(x - 16, y - 2, 32 * (rep ? m.rep : m.pv / m.pv0), 5); }
   for (const u of camp(0)) if (!u.parti && (u.fuite || u.moral < 45)) jaugeMoral(u); // seuls les régiments ébranlés se signalent
-  g2.font = '900 14px "Nunito Sans",Avenir,sans-serif'; g2.textAlign = 'center'; for (const p of pertes) if (choisis.has(p.u) || L.some(u => u.but === p.u || u.e === p.u) || cam.cw < 80) { const [x, y] = ecran(p.x, p.z, 5), t = `−${p.n * 20}`; g2.globalAlpha = Math.min(1, p.t); g2.lineWidth = 4; g2.strokeStyle = '#0d1218'; g2.strokeText(t, x, y - 10 - (2.2 - p.t) * 12); g2.fillStyle = p.u.s ? '#fff3d0' : '#ff9a76'; g2.fillText(t, x, y - 10 - (2.2 - p.t) * 12); } g2.globalAlpha = 1; g2.textAlign = 'left';
+  g2.font = '900 14px "Nunito Sans",Avenir,sans-serif'; g2.textAlign = 'center'; for (const p of pertes) if (choisis.has(p.u) || L.some(u => u.but === p.u || u.e === p.u)) { const [x, y] = ecran(p.x, p.z, 5), t = `−${p.n * 20}`; g2.globalAlpha = Math.min(1, p.t); g2.lineWidth = 4; g2.strokeStyle = '#0d1218'; g2.strokeText(t, x, y - 10 - (2.2 - p.t) * 12); g2.fillStyle = p.u.s ? '#fff3d0' : '#ff9a76'; g2.fillText(t, x, y - 10 - (2.2 - p.t) * 12); } g2.globalAlpha = 1; g2.textAlign = 'left';
   for (const o of objs) borneObj(o);
   for (const l of marques) { l.t -= dt; if (l.u.parti) l.t = 0; ellipse(l.u, COUL(l.u.s)); } marques = marques.filter(l => l.t > 0);
 }
@@ -445,7 +446,7 @@ function surMur(L, m) { // toucher un mur : canon dessus, échelles ou haches ; 
 const groupe = u => choisis.has(u) ? actifs() : [u];
 vue.addEventListener('pointerdown', e => {
   if (!B || attract || fini) return; try { vue.setPointerCapture(e.pointerId); } catch { } doigts.set(e.pointerId, [e.clientX, e.clientY]); cam.souple = 0; vx = vz = 0; clearTimeout(geste?.long);
-  if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { zoom: 1, d: H(a[0] - b[0], a[1] - b[1]), w: cam.w, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; } if (doigts.size > 2) return;
+  if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { vue: 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; } if (doigts.size > 2) return;
   const dep = actifs().length && !cible && !visee && (e.button === 2 || empire && e.button === 0);
   const p = sol(e.clientX, e.clientY), u = e.button === 2 || cible || visee || regard ? null : sous(...p, 0, 12), g = geste = { u, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, p, P: u ? [[u.x, u.z]] : null, t: performance.now() };
   if (dep && !u) { g.front = 1; g.fin = p; } else if (e.shiftKey && !u && !regard) g.cadre = 1; else if (!cible && !visee) g.long = setTimeout(() => geste === g && tenir(g), LONG);
@@ -454,7 +455,7 @@ function tenir(g) { if (regard || g.bouge || g.tenu || g.cadre) return; g.tenu =
 function suivre(px, py) { const p = sol(px, py), d = geste.P.at(-1); if (H(p[0] - d[0], p[1] - d[1]) > cam.cw * .012) geste.P.push(p); geste.fin = p; geste.ennemi = sous(...p, 1); const u = geste.u, [a, c] = local(u, ...p); geste.annule = Math.abs(a) < u.hw + 2 && Math.abs(c) < u.hd + 3; }
 vue.addEventListener('pointermove', e => {
   if (!doigts.has(e.pointerId) || !geste) return; doigts.set(e.pointerId, [e.clientX, e.clientY]);
-  if (geste.zoom) { if (doigts.size < 2) return; const [a, b] = [...doigts.values()], d = H(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = sol(geste.mx, geste.my), q = sol(mx, my); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; cam.w = borne(geste.w * geste.d / d, ZOOM_PRES, ZOOM_LOIN); geste.mx = mx; geste.my = my; return; }
+  if (geste.vue) { if (doigts.size < 2) return; const [a, b] = [...doigts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = sol(geste.mx, geste.my), q = sol(mx, my); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; geste.mx = mx; geste.my = my; return; }
   geste.cx = e.clientX; geste.cy = e.clientY; if (geste.cadre) return;
   if (!geste.bouge && H(e.clientX - geste.x, e.clientY - geste.y) < 10) return; geste.bouge = 1; clearTimeout(geste.long);
   if (geste.front) { geste.fin = sol(e.clientX, e.clientY); return; }
@@ -462,11 +463,11 @@ vue.addEventListener('pointermove', e => {
   const p = sol(e.clientX, e.clientY), q = sol(geste.x, geste.y), t = performance.now(), dt = Math.max(8, t - geste.t) / 1000; cam.x += q[0] - p[0]; cam.z += q[1] - p[1]; vx = mix(vx, (q[0] - p[0]) / dt, .5); vz = mix(vz, (q[1] - p[1]) / dt, .5); geste.x = e.clientX; geste.y = e.clientY; geste.t = t;
 });
 function guider(dt) { // défilement au bord pendant le tracé, puis inertie de la caméra
-  if (geste?.trace) { const m = 46, { cx, cy } = geste, x = cx < m ? cx - m : cx > LW - m ? cx - LW + m : 0, y = cy < m + 30 ? cy - m - 30 : cy > LH - 90 ? Math.min(cy - LH + 90, m) : 0; if (x || y) { cam.x += x / m * cam.w * .55 * dt; cam.z += y / m * cam.w * .8 * dt; placerCam(0); suivre(cx, cy); } }
+  if (geste?.trace) { const m = 46, { cx, cy } = geste, x = cx < m ? cx - m : cx > LW - m ? cx - LW + m : 0, y = cy < m + 30 ? cy - m - 30 : cy > LH - 90 ? Math.min(cy - LH + 90, m) : 0; if (x || y) { cam.x += x / m * cam.cw * .55 * dt; cam.z += y / m * cam.cw * .8 * dt; placerCam(0); suivre(cx, cy); } }
   else if (!doigts.size && H(vx, vz) > 1) { cam.x += vx * dt; cam.z += vz * dt; const k = Math.exp(-dt * 5); vx *= k; vz *= k; }
 }
 const lacher = e => {
-  if (!doigts.delete(e.pointerId) || !geste) return; const g = geste; clearTimeout(g.long); if (g.zoom) { if (!doigts.size) geste = null; return; } geste = null; if (e.type === 'pointercancel') return; if (!cible && !visee && !g.front && performance.now() - g.t > LONG) tenir(g); // minuteur en retard si l'image rame
+  if (!doigts.delete(e.pointerId) || !geste) return; const g = geste; clearTimeout(g.long); if (g.vue) { if (!doigts.size) geste = null; return; } geste = null; if (e.type === 'pointercancel') return; if (!cible && !visee && !g.front && performance.now() - g.t > LONG) tenir(g); // minuteur en retard si l'image rame
   if (g.cadre) { const [x, X] = [g.x0, g.cx].sort((a, b) => a - b), [y, Y] = [g.y0, g.cy].sort((a, b) => a - b); if (X - x > 12 || Y - y > 12) choisir(camp(0).filter(u => { const p = ecran(u.x, u.z); return vif(u) && p[0] > x && p[0] < X && p[1] > y && p[1] < Y; })); return; }
   if (g.front && g.bouge) { if (H(g.fin[0] - g.p[0], g.fin[1] - g.p[1]) > 6) deployer(actifs(), g.p, g.fin); return; }
   if (g.trace) { if (!g.annule) { const L = groupe(g.u); if (!choisis.has(g.u)) choisir([g.u]); donner(L, lisser([...g.P, g.fin]), g.ennemi); } return; } if (g.bouge) { if (performance.now() - g.t > 60) vx = vz = 0; return; } if (g.tenu) return;
@@ -482,7 +483,7 @@ const lacher = e => {
 };
 vue.addEventListener('contextmenu', e => e.preventDefault());
 vue.addEventListener('pointerup', lacher); vue.addEventListener('pointercancel', lacher);
-vue.addEventListener('wheel', e => { e.preventDefault(); if (attract) return; cam.souple = 0; const p = sol(e.clientX, e.clientY); cam.w = borne(cam.w * Math.exp(e.deltaY * .0012), ZOOM_PRES, ZOOM_LOIN); placerCam(0); const q = sol(e.clientX, e.clientY); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; }, { passive: false });
+vue.addEventListener('wheel', e => { e.preventDefault(); if (attract) return; const k = cam.cw / Math.max(LW, 1); cam.souple = 0; cam.x += e.deltaX * k; cam.z += e.deltaY * k; }, { passive: false }); // la molette ou le pavé fait défiler
 addEventListener('keydown', e => { if (attract || fini || !B) return; if (e.key === ' ' && e.target === document.body) { e.preventDefault(); (T ? $('pause') : $('go')).click(); } if (e.key === 'Escape') { cible = false; choisir([]); } });
 function lisser(P) { for (let k = 0; k < 3; k++) P = P.map((p, i) => i && i < P.length - 1 ? [(P[i - 1][0] + p[0] * 2 + P[i + 1][0]) / 4, (P[i - 1][1] + p[1] * 2 + P[i + 1][1]) / 4] : p); return P; }
 // Le groupe garde son dispositif : chaque régiment suit le tracé, décalé de sa place par rapport au départ
@@ -506,14 +507,14 @@ function montrer(L, F) { ordres = ordres.filter(o => o.s || !o.L || !o.L.some(u 
 function front(L, A, Z) {
   const D = H(Z[0] - A[0], Z[1] - A[1]) || 1, tx = (Z[0] - A[0]) / D, tz = (Z[1] - A[1]) / D, yaw = Math.atan2(tz, tx), fx = Math.sin(yaw), fz = -Math.cos(yaw), F = []; let recul = 0;
   for (const G of [L.filter(u => u.k !== 'art' && !monte(u)), L.filter(u => u.k === 'art'), L.filter(monte)]) { if (!G.length) continue; G.sort((a, b) => (a.x - b.x) * tx + (a.z - b.z) * tz);
-    const art = G[0].k === 'art', sx = monte(G[0]) ? 1.95 : 1.22, mini = Math.max(...G.map(u => art ? u.canons.length * 6 : Math.ceil(u.m.length / 8) * sx)) + 3, par = borne(Math.floor((D + 3) / mini), 1, G.length);
-    for (let i = 0; i < G.length; i += par) { const R0 = G.slice(i, i + par), l = D / R0.length; let prof = 0; R0.forEach((u, j) => { const n = u.m.length, c = files(u, n, Math.max(mini - 3, l - 3)), hw = art ? u.hw : c * sx / 2, hd = art ? 3 : Math.ceil(n / c) * (monte(u) ? 4 : 1.75) / 2, t = l * (j + .5), r0 = recul + hd; prof = Math.max(prof, hd * 2); F.push({ u, yaw, hw, hd, larg: art ? 0 : c * sx, x: borne(A[0] + tx * t - fx * r0, -172, 172), z: borne(A[1] + tz * t - fz * r0, -195, 180) }); }); recul += prof + 7; } }
+    const art = G[0].k === 'art', sx = monte(G[0]) ? 2.1 : FILE, mini = Math.max(...G.map(u => art ? u.canons.length * 6 : Math.ceil(u.m.length / 8) * sx)) + 3, par = borne(Math.floor((D + 3) / mini), 1, G.length);
+    for (let i = 0; i < G.length; i += par) { const R0 = G.slice(i, i + par), l = D / R0.length; let prof = 0; R0.forEach((u, j) => { const n = u.m.length, c = files(u, n, Math.max(mini - 3, l - 3)), hw = art ? u.hw : c * sx / 2, hd = art ? 3 : Math.ceil(n / c) * (monte(u) ? 4 : RANG) / 2, t = l * (j + .5), r0 = recul + hd; prof = Math.max(prof, hd * 2); F.push({ u, yaw, hw, hd, larg: art ? 0 : c * sx, x: borne(A[0] + tx * t - fx * r0, -172, 172), z: borne(A[1] + tz * t - fz * r0, -195, 180) }); }); recul += prof + 7; } }
   return F;
 }
 function deployer(L, A, Z) { L = L.filter(u => !u.fixe); if (!L.length) return; const F = front(L, A, Z); for (const f of F) { const u = f.u; u.auto = false; if (u.k !== 'art') { u.form = 'ligne'; u.larg = f.larg; serrer(u); } route(u, f.x, f.z); u.face = f.yaw; } montrer(L, F); dire('Déploiement en ligne.'); }
 const ARMES = { inf: 'Infanterie', gre: 'Grenadiers', gar: 'Garde', chs: 'Chasseurs', cav: 'Cavalerie', cui: 'Cavalerie', art: 'Artillerie' }, arme = u => ARMES[u.k];
-function choisirCorps(c, centre = true, cle = u => u.corps) { const L = camp(0).filter(u => (!c || cle(u) === c) && vif(u)); choisir(L); if (L.length && centre && c) { const [x, z] = milieu(L); Object.assign(cam, { souple: 4, x, z: z - 8, w: Math.min(cam.w, 170) }); } }
-function aller(u) { Object.assign(cam, { souple: 4, x: u.x, z: u.z, w: Math.min(cam.w, 120) }); if (!u.s && vif(u)) choisir([u]); else etiq(u, 3); }
+function choisirCorps(c, centre = true, cle = u => u.corps) { const L = camp(0).filter(u => (!c || cle(u) === c) && vif(u)); choisir(L); if (L.length && centre && c) { const [x, z] = milieu(L); Object.assign(cam, { souple: 4, x, z: z - 8 }); } }
+function aller(u) { Object.assign(cam, { souple: 4, x: u.x, z: u.z }); if (!u.s && vif(u)) choisir([u]); else etiq(u, 3); }
 
 // ---------- Interface ----------
 const IC = { abri: '<path d="M2 10 12 2l10 8M5 9v8h14V9M10 17v-5h4v5"/>', ligne: '<path d="M2 6h20M2 11h20" stroke-dasharray="3 2.6" stroke-width="3" stroke-linecap="butt"/>', colonne: '<path d="M8 2h8M8 7h8M8 12h8M8 17h8" stroke-dasharray="3 2.5" stroke-width="3" stroke-linecap="butt"/>', carre: '<path d="M5 2h14v14H5z" stroke-width="3" stroke-dasharray="3 1.66"/>', charge: '<path d="M4 15 19 3M12 3h7v7"/>', mixte: '<circle cx="7" cy="9" r="4" fill="currentColor"/><path d="M15 5h.1M19 8h.1M15 12h.1M20 13h.1" stroke-width="3"/>', boulet: '<circle cx="12" cy="9" r="6" fill="currentColor"/>', mitraille: '<path d="M5 9h.1M10 5h.1M10 13h.1M15 9h.1M15 2h.1M15 16h.1M20 5h.1M20 13h.1" stroke-width="3.4"/>', pieux: '<path d="M3 16 8 3M9 16 14 3M15 16 20 3"/>', viser: '<circle cx="12" cy="9" r="6"/><path d="M12 1v5M12 12v5M4 9h5M15 9h5"/>', echelles: '<path d="M8 2v15M16 2v15M8 5h8M8 9.5h8M8 14h8"/>', reparer: '<path d="M3 15h18M3 9h18M3 3h18M8 3v6M15 9v6M3 3v12M21 3v12"/>', halte: '<path d="M6 4h12v11H6z" fill="currentColor"/>', deployer: '<path d="M3 15h18M3 15v-4M21 15v-4M12 11V3M8 6l4-4 4 4"/>', repli: '<path d="M12 2v13M6 9l6 6 6-6"/>', auto: '<path d="M12 2l3 5 6 1-4 4 1 5-6-2-6 2 1-5-4-4 6-1z"/>' };
@@ -561,7 +562,7 @@ function charger(id, demo) {
   if (charger.decor !== B) { construireDecor(B); charger.decor = B; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
   murs = []; echLibres = []; batir(); carteCouts(); U.uPv.value.fill(0); for (const b of batis) { b.pv = b.pv0; b.occ = null; b.feu = 0; } objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
   for (let i = 0; i < (B.automne ? 16 : 7); i++) FX.add((rnd() - .5) * 320, 9, -60 - rnd() * 130, 60 + rnd() * 40, 1.2, 60 + rnd() * 50, .74, .76, .74, .17, { vx: 1.2, vy: 0 }); // brume matinale
-  const [x, z, w] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, w: demo ? w : w * 1.25, cx: x, cz: z, cw: demo ? w : w * 1.25, souple: 1.1 }); cam.w = w; figurines(.02);
+  const [x, z] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, cx: x, cz: z }); figurines(.02);
   if (!demo) { dire(B.script[0][1], 2); script[0].fait = 1; $('sur1').textContent = B.sur; $('nom').textContent = B.nom; $('date').textContent = B.date; for (const s of [0, 1]) $('n' + s).textContent = B.camps[s]; $('m1').style.background = B.accent; majUI(); }
 }
 function jouer(id) { audio(); $('jeu').classList.toggle('regard', regard); charger(id, false); $('acc').classList.add('cache'); $('fin').classList.add('cache'); $('jeu').classList.remove('cache'); }
@@ -572,15 +573,14 @@ $('vit').onclick = () => { rapide = { 1: 2, 2: 4, 4: 1 }[rapide]; $('vit').textC
 const tirer = () => { BATAILLES.hasard = hasard(); if (regard) BATAILLES.hasard.qualite = [.8, 1]; /* mesuré : les Français gagnent une à deux fois sur trois */ jouer('hasard'); };
 $('choix').innerHTML = '<div id="mode" role="group" aria-label="Qui commande ?"><button data-r="" aria-pressed="true">Je commande</button><button data-r="1" aria-pressed="false">Les IA s’affrontent</button></div>' + Object.entries(BATAILLES).map(([k, b]) => `<button data-b="${k}"><b>${b.nom}</b><span>${b.date}. ${b.accroche}</span></button>`).join('') + '<button data-b="hasard"><b>Carte au hasard</b><span>Terrain, armées et mission inédits à chaque partie.</span></button>';
 $('choix').onclick = e => { const { b: k, r } = e.target.closest('button')?.dataset || {}; if (r != null) { regard = !!r; for (const o of $('mode').children) o.setAttribute('aria-pressed', o.dataset.r === r); } if (k) k === 'hasard' ? tirer() : jouer(k); };
-let t0 = 0, tui = 0, cadence = .016;
+let t0 = 0, tui = 0;
 function image(t) {
   const dt = Math.min(.05, (t - t0) / 1000 || .016); t0 = t; U.uT.value = t / 1000;
-  cadence = mix(cadence, dt, .03); if (herbe.visible && cadence > .036) { herbe.geometry.instanceCount = herbe.geometry.instanceCount * .8 | 0; cadence = .016; } // sous 28 images par seconde, l'herbe s'éclaircit
   const lent = geste?.trace || geste?.cadre || geste?.front && geste.bouge, n = attract || lent ? 1 : rapide, d = lent ? dt * .25 : dt; // le temps ralentit pendant qu'on donne un ordre
   if (!enPause) { for (let i = 0; i < n; i++) { pas(d); FX.pas(d); } figurines(d * n); } else figurines(dt);
   guider(dt);
-  if (attract) { cam.x = B.menu[0] + Math.sin(t / 9000) * 18; cam.w = B.menu[2] * (.8 + .18 * Math.cos(t / 11000)); }
-  placerCam(dt); const e = mix(.75, 2.1, liss(60, 260, cam.cw)), L = []; for (const u of unites) if (!u.parti && !u.fuite && u.d && u.k !== 'art') { const c = Math.cos(u.yaw), s = Math.sin(u.yaw); L.push(u.dans ? [u.d, u.x, u.z, 0, u.dans.h - 1] : [u.d, ...dehors(u.x + u.hd * .4 * s, u.z - u.hd * .4 * c, .5)]); } if (murs.length) L.push([objs[0].camp ? 'pr' : 'fr15', ...FORT.mat, 2]); majDrapeaux(L, e);
+  if (attract) { cam.x = B.menu[0] + Math.sin(t / 9000) * 18; }
+  placerCam(dt); const L = []; for (const u of unites) if (!u.parti && !u.fuite && u.d && u.k !== 'art') { const c = Math.cos(u.yaw), s = Math.sin(u.yaw); L.push(u.dans ? [u.d, u.x, u.z, 0, u.dans.h - 1] : [u.d, ...dehors(u.x + u.hd * .4 * s, u.z - u.hd * .4 * c, .5)]); } if (murs.length) L.push([objs[0].camp ? 'pr' : 'fr15', ...FORT.mat, 2]); majDrapeaux(L, 1.35);
   FX.envoi(vols); traces.envoi(); R.render(scene, cam3); calque(dt); soustitre(dt); if (t - tui > 250) { tui = t; majUI(); } requestAnimationFrame(image);
 }
 charger('auerstedt', true); requestAnimationFrame(image);

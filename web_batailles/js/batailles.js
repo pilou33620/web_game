@@ -2,7 +2,7 @@
 // Unité : [camp, type, nom, corps, x, z, figurines, rôle IA, formation, tenue]
 const TENUES = {
   fr:   { c: 0x4f82e6, d: 'fr15' }, frg: { c: 0x2c4690, d: 'fr15' }, frc: { c: 0x46598f, d: 'fr15' },
-  frg2: { c: 0x2c50b8, d: 'fr15' }, fch: { c: 0x2f7a58, d: 'fr15' }, g6: { c: 0x2c50b8, d: 'fr06' }, ch6: { c: 0x2f7a58, d: 'fr06' }, rif: { c: 0x3b6a3c, d: '' }, pch: { c: 0x5c7a48, d: 'pr' },
+  frg2: { c: 0x3a63d0, d: 'fr15' }, fch: { c: 0x2f7a58, d: 'fr15' }, g6: { c: 0x3a63d0, d: 'fr06' }, ch6: { c: 0x2f7a58, d: 'fr06' }, rif: { c: 0x3b6a3c, d: '' }, pch: { c: 0x5c7a48, d: 'pr' },
   frr:  { c: 0xc8382c, d: 'fr15' },
   f6:   { c: 0x456fd0, d: 'fr06' }, f6c: { c: 0x3a518c, d: 'fr06' },
   uk:   { c: 0xf0402f, d: 'uk' },   ukc: { c: 0xa83424, d: 'uk' },   nl: { c: 0x86abb8, d: '' },
@@ -46,7 +46,7 @@ const BATAILLES = {
     script: [[.2, 'Davout croyait tenir un flanc. Il a devant lui l’armée du Roi.'], [7, 'Touchez un régiment, puis le sol ou un ennemi.'], [20, 'Blücher lance sa cavalerie. Formez le carré !'], [52, 'Wartensleben menace votre gauche.'], [90, 'La division d’Orange entre en ligne.'], [110, 'Morand est prêt : appelez la réserve.']],
     qualite: [1.35, 1], rupture: [.42, .42], temps: 1, finTemps: 'Hassenhausen a tenu : l’armée prussienne se retire.', perdTemps: 'Hassenhausen est perdu, le IIIe corps recule sur Kösen.',
     texte: ['À un contre deux, Davout a brisé l’armée du Roi.', 'Le IIIe corps est rompu. La route de Kösen est ouverte.'],
-    menu: [5, -10, 250], depart: [5, 22, 185],
+    menu: [5, -10], depart: [5, 22],
   },
   waterloo: {
     nom: 'Waterloo', sur: 'La bataille de', date: '18 juin 1815', camps: ['Français', 'Alliés'], accroche: 'Percez la crête avant l’arrivée de Blücher.',
@@ -77,7 +77,7 @@ const BATAILLES = {
       [300, 'Ziethen rejoint la gauche de Wellington.', [[1, 'inf', 'Brigade Steinmetz', 'Ziethen', 158, -40, 90, 'att:0', 'colonne', 'p15'], [1, 'inf', 'Brigade Pirch', 'Ziethen', 160, -64, 90, 'att:8', 'colonne', 'p15']]]],
     qualite: [1, 1.5], rupture: [.42, .2], temps: 0, finTemps: '', perdTemps: 'La nuit tombe. Blücher et Wellington ont fait leur jonction.',
     texte: ['La ligne de Wellington est rompue. La route de Bruxelles est ouverte.', 'L’armée se débande. Seule la Garde recule en carré.'],
-    menu: [0, -10, 260], depart: [8, 2, 200],
+    menu: [0, -10], depart: [8, 2],
   },
   fort: {
     nom: 'Défense du fort', sur: 'Tenez bon', date: 'Campagne de France, 1814', camps: ['Garnison', 'Assiégeants'], accroche: 'Tenez la cour jusqu’à 17 h, vague après vague.', fort: { x: 0, z: 62, s: 52 },
@@ -103,7 +103,7 @@ const BATAILLES = {
       [245, 'La garde ennemie donne l’assaut final !', [[1, 'gar', 'Garde', '4e vague', -16, -184, 90, 'att:0', 'colonne', 'pr'], [1, 'gar', 'Garde', '4e vague', 18, -186, 90, 'att:2', 'colonne', 'pr']]]],
     qualite: [1.15, 1], rupture: [.2, .25], temps: 1, finTemps: 'Le drapeau flotte toujours sur le fort. L’ennemi lève le siège.', perdTemps: 'La cour est prise. Le fort capitule.',
     texte: ['Les assiégeants sont brisés au pied des murs.', 'La garnison est anéantie. Le fort capitule.'],
-    menu: [0, 20, 230], depart: [0, 22, 190],
+    menu: [0, 20], depart: [0, 22],
   },
   assaut: {
     nom: 'Assaut du fort', sur: 'Prenez', date: 'Campagne de France, 1814', camps: ['Français', 'Garnison'], accroche: 'Ouvrez une brèche ou dressez les échelles, puis prenez la cour.', fort: { x: 0, z: -62, s: 52, camp: 1 },
@@ -128,7 +128,7 @@ const BATAILLES = {
       [220, 'Une colonne de secours approche par le nord !', [[1, 'inf', 'Secours', 'Secours', -20, -196, 90, 'res', 'colonne', 'pr', -14, -94], [1, 'cav', 'Secours', 'Secours', 24, -196, 44, 'cav', 'ligne', 'prc', 16, -150]]]],
     qualite: [1.1, 1], rupture: [.28, .25], temps: 0, finTemps: '', perdTemps: 'La nuit vient et le fort tient toujours. Il faut lever le siège.',
     texte: ['Le drapeau tricolore flotte sur le fort.', 'Vos colonnes sont brisées au pied des murs.'],
-    menu: [0, -10, 230], depart: [0, 10, 200],
+    menu: [0, -10], depart: [0, 10],
   },
 };
 
@@ -175,6 +175,6 @@ function hasard(graine = 1 + Math.random() * 1e9 | 0) {
     script: [[.2, tient ? `Prenez ${but} avant 17 heures.` : `Tenez ${but} jusqu’à 17 heures.`], [7, 'Touchez un régiment, puis le sol ou un ennemi.'], [n(70, 130), `Des renforts ennemis arrivent par ${arrivee[1]} !`, secours]],
     qualite: [1, 1], rupture: [.2, .2], temps: 1, finTemps: `Le jour baisse et ${but} est à nous.`, perdTemps: `Le jour baisse et ${but} est aux mains de l’ennemi.`,
     texte: ['L’armée ennemie est rompue et se retire.', 'L’armée se débande. Il faut battre en retraite.'],
-    menu: [0, -10, 250], depart: [0, 12, 200],
+    menu: [0, -10], depart: [0, 12],
   };
 }
