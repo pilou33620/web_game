@@ -29,12 +29,12 @@ try {
     jouer('waterloo'); enPause = true; T = .001;
     const j = unites.find(u => u.nom === 'Division Jérôme'), P = trouver(j, -84, -30), b = unites.find(u => u.nom === 'Grande batterie – centre'), c = unites.find(u => u.nom === 'Brigade Kempt'), z = b.z, n = c.m.length;
     choisir([b]); viser(c); avancer(20);
-    const w0 = cam.cw; vue.dispatchEvent(new WheelEvent('wheel', { deltaY: 300, cancelable: true })); const defile = cam.z; cam.z -= 300 * cam.cw / LW; placerCam(0); const zoom = [cam.cw === w0, defile > cam.z];
+    const roue = d => { vue.dispatchEvent(new WheelEvent('wheel', { deltaY: d, cancelable: true })); return cam.base / cam.cw; }, zoom = [roue(-9999), roue(9999)];
     return { ferme: P.every(p => H(p[0] + 84, p[1] - 24) > 12), recul: Math.abs(b.z - z), touches: n - c.m.length, zoom, places: unites.every(u => new Set(u.m.map(h => h.s)).size === u.m.length) };
   });
   assert.ok(w.ferme, 'le chemin contourne Hougoumont');
   assert.ok(w.recul < 3 && w.touches > 0, 'la batterie tire sans avancer');
-  assert.deepEqual(w.zoom, [true, true], 'hauteur de vue fixe : la molette fait défiler');
+  assert.deepEqual(w.zoom.map(v => +v.toFixed(2)), [1.6, 1], 'petit zoom : de la vue de base à 1,6 fois plus près');
   assert.ok(w.places, 'une place par figurine');
 
   // personne ne traverse les bâtiments, même si le tracé du joueur passe en plein milieu

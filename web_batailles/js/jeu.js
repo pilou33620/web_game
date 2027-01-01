@@ -446,7 +446,7 @@ function surMur(L, m) { // toucher un mur : canon dessus, échelles ou haches ; 
 const groupe = u => choisis.has(u) ? actifs() : [u];
 vue.addEventListener('pointerdown', e => {
   if (!B || attract || fini) return; try { vue.setPointerCapture(e.pointerId); } catch { } doigts.set(e.pointerId, [e.clientX, e.clientY]); cam.souple = 0; vx = vz = 0; clearTimeout(geste?.long);
-  if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { vue: 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; } if (doigts.size > 2) return;
+  if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { vue: 1, d: H(a[0] - b[0], a[1] - b[1]), w: cam.cw, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; } if (doigts.size > 2) return;
   const dep = actifs().length && !cible && !visee && (e.button === 2 || empire && e.button === 0);
   const p = sol(e.clientX, e.clientY), u = e.button === 2 || cible || visee || regard ? null : sous(...p, 0, 12), g = geste = { u, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, p, P: u ? [[u.x, u.z]] : null, t: performance.now() };
   if (dep && !u) { g.front = 1; g.fin = p; } else if (e.shiftKey && !u && !regard) g.cadre = 1; else if (!cible && !visee) g.long = setTimeout(() => geste === g && tenir(g), LONG);
@@ -455,7 +455,7 @@ function tenir(g) { if (regard || g.bouge || g.tenu || g.cadre) return; g.tenu =
 function suivre(px, py) { const p = sol(px, py), d = geste.P.at(-1); if (H(p[0] - d[0], p[1] - d[1]) > cam.cw * .012) geste.P.push(p); geste.fin = p; geste.ennemi = sous(...p, 1); const u = geste.u, [a, c] = local(u, ...p); geste.annule = Math.abs(a) < u.hw + 2 && Math.abs(c) < u.hd + 3; }
 vue.addEventListener('pointermove', e => {
   if (!doigts.has(e.pointerId) || !geste) return; doigts.set(e.pointerId, [e.clientX, e.clientY]);
-  if (geste.vue) { if (doigts.size < 2) return; const [a, b] = [...doigts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = sol(geste.mx, geste.my), q = sol(mx, my); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; geste.mx = mx; geste.my = my; return; }
+  if (geste.vue) { if (doigts.size < 2) return; const [a, b] = [...doigts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = sol(geste.mx, geste.my), q = sol(mx, my); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; zoomer(geste.w * geste.d / Math.max(1, H(a[0] - b[0], a[1] - b[1]))); geste.mx = mx; geste.my = my; return; }
   geste.cx = e.clientX; geste.cy = e.clientY; if (geste.cadre) return;
   if (!geste.bouge && H(e.clientX - geste.x, e.clientY - geste.y) < 10) return; geste.bouge = 1; clearTimeout(geste.long);
   if (geste.front) { geste.fin = sol(e.clientX, e.clientY); return; }
@@ -483,7 +483,7 @@ const lacher = e => {
 };
 vue.addEventListener('contextmenu', e => e.preventDefault());
 vue.addEventListener('pointerup', lacher); vue.addEventListener('pointercancel', lacher);
-vue.addEventListener('wheel', e => { e.preventDefault(); if (attract) return; const k = cam.cw / Math.max(LW, 1); cam.souple = 0; cam.x += e.deltaX * k; cam.z += e.deltaY * k; }, { passive: false }); // la molette ou le pavé fait défiler
+vue.addEventListener('wheel', e => { e.preventDefault(); if (attract) return; cam.souple = 0; const p = sol(e.clientX, e.clientY); zoomer(cam.cw * Math.exp(e.deltaY * .0012)); placerCam(0); const q = sol(e.clientX, e.clientY); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; }, { passive: false });
 addEventListener('keydown', e => { if (attract || fini || !B) return; if (e.key === ' ' && e.target === document.body) { e.preventDefault(); (T ? $('pause') : $('go')).click(); } if (e.key === 'Escape') { cible = false; choisir([]); } });
 function lisser(P) { for (let k = 0; k < 3; k++) P = P.map((p, i) => i && i < P.length - 1 ? [(P[i - 1][0] + p[0] * 2 + P[i + 1][0]) / 4, (P[i - 1][1] + p[1] * 2 + P[i + 1][1]) / 4] : p); return P; }
 // Le groupe garde son dispositif : chaque régiment suit le tracé, décalé de sa place par rapport au départ
@@ -562,7 +562,7 @@ function charger(id, demo) {
   if (charger.decor !== B) { construireDecor(B); charger.decor = B; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
   murs = []; echLibres = []; batir(); carteCouts(); U.uPv.value.fill(0); for (const b of batis) { b.pv = b.pv0; b.occ = null; b.feu = 0; } objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
   for (let i = 0; i < (B.automne ? 16 : 7); i++) FX.add((rnd() - .5) * 320, 9, -60 - rnd() * 130, 60 + rnd() * 40, 1.2, 60 + rnd() * 50, .74, .76, .74, .17, { vx: 1.2, vy: 0 }); // brume matinale
-  const [x, z] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, cx: x, cz: z }); figurines(.02);
+  const [x, z] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, cx: x, cz: z, cw: cam.base }); figurines(.02);
   if (!demo) { dire(B.script[0][1], 2); script[0].fait = 1; $('sur1').textContent = B.sur; $('nom').textContent = B.nom; $('date').textContent = B.date; for (const s of [0, 1]) $('n' + s).textContent = B.camps[s]; $('m1').style.background = B.accent; majUI(); }
 }
 function jouer(id) { audio(); $('jeu').classList.toggle('regard', regard); charger(id, false); $('acc').classList.add('cache'); $('fin').classList.add('cache'); $('jeu').classList.remove('cache'); }

@@ -23,7 +23,7 @@ La partie n'est pas sauvegardée.
 ## Fichiers
 
 - `js/batailles.js` : les données (relief, routes, villages, unités, vagues, difficulté). Une bataille de plus = une entrée de `BATAILLES`. `hasard(graine)` fabrique une carte ; même graine, même carte.
-- `js/rendu.js` : terrain peint (champs fondus et grain d'herbe ; la carte `uM` donne routes et rivière au shader), brume et nuages (`fini`), traces du combat (`traces` : herbe foulée, trous de boulets), arbres, figurines instanciées, ombres projetées, fumée, caméra à hauteur fixe (`cam.cw`, réglé par `taille`).
+- `js/rendu.js` : terrain peint (champs fondus et grain d'herbe ; la carte `uM` donne routes et rivière au shader), brume et nuages (`fini`), traces du combat (`traces` : herbe foulée, trous de boulets), arbres, figurines instanciées, ombres projetées, fumée, caméra (`cam.base`, largeur de vue selon l'écran ; `ZOOM`, rapprochement permis).
 - `js/fort.js` : le fort (relief, sol peint, maçonnerie, brèches, bâtiments) et les maisons, églises et ponts des villages (`chaumiere`, `eglise`).
 - `js/jeu.js` : simulation, recherche de chemin (A*), bâtiments (`batis` : contournement, visibilité par `obstacle`, usure par `frapperBati`, feu par `incendie`, garnison par `occuper` et `sortir`), projectiles (`voler`), collisions entre hommes et corps à corps (`ranger`, `ecarter`, `adversaire`, `baionnette` pour l'IA), IA, siège, gestes et interface.
 

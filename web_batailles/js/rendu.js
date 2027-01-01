@@ -308,9 +308,10 @@ const FX = (() => {
 })();
 
 // ---------- Caméra ----------
-const cam = { x: 0, z: 0, cx: 0, cz: 0, cw: 0, souple: 0 }; // cw : largeur de terrain visible, fixée par la forme de l'écran (voir taille)
+const ZOOM = 1.6, cam = { x: 0, z: 0, cx: 0, cz: 0, base: 1, cw: 1, souple: 0 }; // cw : largeur de terrain visible ; base : la plus large, selon la forme de l'écran ; on s'approche au plus de ZOOM
+const zoomer = w => { cam.cw = borne(w, cam.base / ZOOM, cam.base); };
 let LW = 1, LH = 1;
-function taille() { LW = innerWidth; LH = innerHeight; R.setSize(LW, LH, false); const k = Math.min(devicePixelRatio, 2); sur.width = LW * k; sur.height = LH * k; g2.setTransform(k, 0, 0, k, 0, 0); cam3.aspect = LW / LH; cam.cw = mix(135, 190, liss(.6, 1.3, cam3.aspect)); }
+function taille() { LW = innerWidth; LH = innerHeight; R.setSize(LW, LH, false); const k = Math.min(devicePixelRatio, 2); sur.width = LW * k; sur.height = LH * k; g2.setTransform(k, 0, 0, k, 0, 0); cam3.aspect = LW / LH; const b = mix(135, 190, liss(.6, 1.3, cam3.aspect)); cam.cw *= b / cam.base; cam.base = b; }
 addEventListener('resize', taille); taille();
 function placerCam(dt) {
   cam.x = borne(cam.x, -170, 170); cam.z = borne(cam.z, -190, 190);
