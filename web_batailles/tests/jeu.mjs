@@ -19,7 +19,7 @@ page.setDefaultTimeout(120000); page.on('pageerror', e => erreurs.push(e.stack |
 try {
   await page.goto(`http://127.0.0.1:${serveur.address().port}/`);
   await page.waitForSelector('#choix button');
-  assert.equal(await page.locator('#choix button').count(), 4, 'quatre parties au menu');
+  assert.equal(await page.locator('#choix [data-b]').count(), 5, 'cinq parties au menu');
   await page.evaluate(() => { image = () => {}; window.avancer = t => { const f = T + t; while (T < f && !fini) { pas(.05); FX.pas(.05); figurines(.05); } }; });
 
   const w = await page.evaluate(() => {
@@ -51,6 +51,15 @@ try {
   });
   assert.ok(!f.traverse, 'on sort du fort par une porte'); assert.ok(f.bouge < .01 && f.touches > 0, 'les canons du rempart tirent sans bouger');
   assert.ok(f.breches > 0, 'le siège ouvre une brèche'); assert.ok(f.fini, 'le siège se termine');
+
+  // cartes au hasard : même graine même carte, tout est sur le terrain ; puis deux IA jouent jusqu'au bout sans le joueur
+  const h = await page.evaluate(() => {
+    const faux = []; for (let g = 1; g <= 200; g++) { const b = hasard(g), t = [...b.unites, ...b.reserve[2], ...b.script[2][2]]; if (JSON.stringify(b) !== JSON.stringify(hasard(g)) || t.some(u => !TENUES[u[9]] || Math.abs(u[4]) > 172 || u[5] < -195 || u[5] > 180) || b.unites.some(u => b.villages.some(v => H(v[0] - u[4], v[1] - u[5]) < 14)) || !Number.isFinite(b.relief(0, 0))) faux.push(g); }
+    $('mode').lastChild.click(); document.querySelector('[data-b=hasard]').click(); BATAILLES.hasard = hasard(3); jouer('hasard'); enPause = true; T = .001; choisir(camp(0)); const choisies = choisis.size, avant = camp(0).map(u => [u.x, u.z]); avancer(60);
+    const bouge = camp(0).some((u, i) => avant[i] && H(u.x - avant[i][0], u.z - avant[i][1]) > 10); avancer(300); return { faux, choisies, bouge, fini, reserve: pouv.reserve, apres: ($('mode').firstChild.click(), regard) };
+  });
+  assert.deepEqual(h.faux, [], 'cartes au hasard valides'); assert.equal(h.choisies, 0, 'le spectateur ne commande pas');
+  assert.equal(h.apres, false, 'on reprend le commandement au menu'); assert.ok(h.bouge && h.fini && !h.reserve, "l'IA mène les Français jusqu'au bout, renforts compris");
 
   // sans adversaire : réparer une brèche, rejouer sur un mur neuf, puis prendre le fort aux échelles et par la porte
   const m = await page.evaluate(() => {

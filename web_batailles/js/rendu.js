@@ -31,6 +31,8 @@ vec3 fini(vec3 c,vec3 w){ float n=texture2D(uN,w.xz/460.+uT*.0012).r; c*=mix(.66
 
 function distEnceinte(P, x, z) { let d = 1e9, dedans = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ax, az] = P[j], [bx, bz] = P[i], ux = bx - ax, uz = bz - az, t = borne(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1); d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t)); if (az > z !== bz > z && x < (bx - ax) * (z - az) / (bz - az) + ax) dedans = !dedans; } return dedans ? d : -d; }
 // ---------- Terrain ----------
+// Le sol peint ondule (voir le shader du terrain) : où apparaît vraiment un point peint en (x, z)
+function ondule(x, z) { const d = bruit.image.data, n = (u, v) => d[((v * 256 & 255) * 256 + (u * 256 & 255)) * 4] / 255 - .5; return [x - 16 * n(x / 240, z / 240), z - 16 * n(z / 240 + .3, x / 240 + .3)]; }
 const PAL = { ete: ['#3f5b31', '#4b6a35', '#35532f', '#5a7038', '#a8803e', '#b98c46', '#8f6f3e', '#6f5f37', '#476332', '#7d6a3b'], automne: ['#3c4b28', '#4a5a2c', '#56622f', '#6b6531', '#8d7038', '#a17e3f', '#5d5a31', '#34452a', '#77683a', '#465229'] };
 function courbe(P, n = 14) { // Catmull-Rom
   const o = []; for (let i = 0; i < P.length - 1; i++) { const a = P[i - 1] || P[i], b = P[i], c = P[i + 1], d = P[i + 2] || c;
@@ -38,7 +40,7 @@ function courbe(P, n = 14) { // Catmull-Rom
   o.push(P[P.length - 1]); return o;
 }
 function peindre(B) {
-  const S = 2048, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), k = S / E[2], r = alea(B.automne ? 31 : 12), pal = B.automne ? PAL.automne : PAL.ete;
+  const S = 2048, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), k = S / E[2], r = alea(B.graine || (B.automne ? 31 : 12)), pal = B.automne ? PAL.automne : PAL.ete;
   g.scale(k, k); g.translate(-E[0], -E[1]); g.fillStyle = pal[0]; g.fillRect(E[0], E[1], E[2], E[3]);
   const L = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)], ds = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   (function coupe(a, b, c2, d, n) {
@@ -157,7 +159,7 @@ const TR = { inf: new Troupe('inf', 7000, '1.25'), cav: new Troupe('cav', 1100, 
 let decor = [];
 function construireDecor(B) {
   for (const m of decor) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } decor = [terrain(B)];
-  const r = alea(99), A = [], g = new Geo, V = B.automne ? [0x6c7a2e, 0x8b8a33, 0xa99a3c, 0xc9742a, 0xc2512a, 0xb78c35, 0x5c6b2c] : [0x9aa337, 0xb5b23c, 0x7f9236, 0xc4b845, 0x6b8434, 0xa9ab3a];
+  const r = alea(B.graine || 99), A = [], g = new Geo, V = B.automne ? [0x6c7a2e, 0x8b8a33, 0xa99a3c, 0xc9742a, 0xc2512a, 0xb78c35, 0x5c6b2c] : [0x9aa337, 0xb5b23c, 0x7f9236, 0xc4b845, 0x6b8434, 0xa9ab3a];
   const arbre = (x, z, s) => A.push([x, z, r() * 6.3, s, V[r() * V.length | 0]]);
   const libre = (x, z) => !(B.fort && Math.max(Math.abs(x - B.fort.x), Math.abs(z - B.fort.z)) < B.fort.s + 36) && B.villages.every(v => Math.hypot(v[0] - x, v[1] - z) > 11);
   for (const [x, z, q, n] of B.bois) for (let i = 0; i < n; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * q, X = x + Math.cos(a) * d * 1.25, Z = z + Math.sin(a) * d * .8; if (libre(X, Z)) arbre(X, Z, .75 + r() * .55); }
@@ -180,6 +182,7 @@ function construireDecor(B) {
     for (let i = 0; i < n; i++) arbre(x + (r() - .5) * 44, z + (r() - .5) * 36 + 4, .45 + r() * .35);
   }
   if (B.pont) { g.org = B.pont; g.boite(0, 4, 0, 8, 1.4, 30, '#b9a888'); for (const s of [-1, 1]) g.boite(s * 4, 5.2, 0, .8, 1.6, 30, '#a39272'); }
+  if (B.riviere) { const eau = courbe(B.riviere.slice(1), 30), secs = A.filter(a => eau.every(p => Math.hypot(p[0] - a[0], p[1] - a[1]) > B.riviere[0] / 2 + 7)); A.length = 0; A.push(...secs); } // pas d'arbre dans l'eau
   const ga = GEO.arbre().fin(new T3.InstancedBufferGeometry), ia = new Float32Array(A.length * 4), ic = new Float32Array(A.length * 3); A.forEach((a, i) => { ia.set(a.slice(0, 4), i * 4); const c = new T3.Color(a[4]).multiplyScalar(1.08); ic.set([c.r, c.g, c.b], i * 3); });
   ga.setAttribute('iA', new T3.InstancedBufferAttribute(ia, 4)); ga.setAttribute('iC', new T3.InstancedBufferAttribute(ic, 3)); ga.instanceCount = A.length;
   decor.push(...paire(ga, V_ARBRE), ...paire(g.fin(), V_BATI)); scene.add(...decor);

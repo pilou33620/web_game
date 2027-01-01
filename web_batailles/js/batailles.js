@@ -131,3 +131,50 @@ const BATAILLES = {
     menu: [0, -10, 230], depart: [0, 10, 200],
   },
 };
+
+// ---------- Carte au hasard ----------
+const ADVERSAIRES = [
+  { camp: 'Prussiens', date: 'Campagne de Prusse, 1806', automne: true, accent: '#ffd98a', lieux: ['Altenau', 'Rehdorf', 'Grünfeld', 'Lindenau', 'Steinau', 'Waldau', 'Kirchau'],
+    tenues: [{ inf: 'f6', art: 'f6', cav: 'f6c', cui: 'f6c', chs: 'ch6', gre: 'g6', gar: 'g6' }, { inf: 'pr', art: 'pr', cav: 'prc', cui: 'prc', chs: 'pch', gre: 'pr' }] },
+  { camp: 'Prussiens', date: 'Campagne de Saxe, 1813', automne: false, accent: '#ffd98a', lieux: ['Altenau', 'Rehdorf', 'Grünfeld', 'Lindenau', 'Steinau', 'Waldau', 'Kirchau'],
+    tenues: [{ inf: 'fr', art: 'fr', cav: 'frc', cui: 'frc', chs: 'fch', gre: 'frg2', gar: 'frg' }, { inf: 'p15', art: 'p15', cav: 'prc', cui: 'prc', chs: 'pch', gre: 'p15' }] },
+  { camp: 'Anglais', date: 'Campagne de Belgique, 1815', automne: false, accent: '#ffb694', lieux: ['Montreval', 'Saint-Aubert', 'Grandpré', 'Bellecourt', 'Fontenelle', 'Marchais', 'Hautebise'],
+    tenues: [{ inf: 'fr', art: 'fr', cav: 'frc', cui: 'frc', chs: 'fch', gre: 'frg2', gar: 'frg' }, { inf: 'uk', art: 'uk', cav: 'ukc', cui: 'ukc', chs: 'rif', gre: 'uk' }] },
+];
+// Une bataille inédite : un camp tient le village du centre, l'autre l'attaque. Même graine, même carte.
+function hasard(graine = 1 + Math.random() * 1e9 | 0) {
+  const r = alea(graine), e = (a, b) => a + r() * (b - a), n = (a, b) => Math.floor(e(a, b + 1)), pris = L => L.splice(n(0, L.length - 1), 1)[0];
+  const A = ADVERSAIRES[n(0, 2)], lieux = [...A.lieux], tient = n(0, 1), vers = tient ? -1 : 1;
+  // villages : centre, ouest, est, arrière nord, arrière sud
+  const V = [[e(-28, 28), vers * e(6, 18), 8, 'v'], ...[-1, 1].map(s => { const k = ['v', 'v', 'ferme', 'hougoumont'][n(0, 3)]; return [s * e(74, 108), e(-20, 20), k === 'v' ? n(4, 6) : 0, k]; }), [e(-50, 50), e(-136, -120), 6, 'v'], [e(-50, 50), e(120, 136), 5, 'v']];
+  const xn = V[3][0] + e(-25, 25), xs = V[4][0] + e(-25, 25), devant = ([x, z, , k]) => [x, z + (k === 'v' ? 0 : 20)]; // la route longe les fermes
+  const routes = [[5, [xs + e(-40, 40), 330], [xs, 220], [xs, 176], devant(V[4]), devant(V[0]), devant(V[3]), [xn, -192], [xn, -236], [xn + e(-40, 40), -420]], [3.5, [-340, e(-60, 60)], devant(V[1]), devant(V[0]), devant(V[2]), [340, e(-60, 60)]]];
+  // rivière derrière l'un des deux camps, hors du champ de bataille
+  const eau = r() < .65 ? r() < .5 ? 198 : -214 : 0, ph = e(0, 6), lit = x => eau + 10 * Math.sin(x / 50 + ph);
+  const ondes = [1, 2, 3].map(() => { const a = e(0, 6.3), l = e(40, 95); return [Math.cos(a) / l, Math.sin(a) / l, e(0, 6.3), e(1.5, 4)]; }), buttes = [1, 2, 3].map(() => [e(-140, 140), e(-130, 130), e(26, 48), e(4, 9)]);
+  const relief = (x, z) => ondes.reduce((h, [a, b, p, k]) => h + k * Math.sin(x * a + z * b + p), 0) + buttes.reduce((h, [X, Z, q, k]) => h + k * Math.exp(-((x - X) ** 2 + (z - Z) ** 2) / q / q), 0) - (eau ? 7 * Math.exp(-(((z - lit(x)) / 18) ** 2)) : 0);
+  const unites = [], poster = (s, k, nom, corps, x, z, role, ...but) => [s, k, nom, corps, x, z, k === 'art' ? n(4, 5) : k === 'cav' || k === 'cui' ? n(42, 50) : k === 'chs' ? n(72, 84) : n(86, 100), role, 'ligne', A.tenues[s][k], ...but];
+  for (const s of [0, 1]) {
+    const S = s ? -1 : 1, att = s !== tient, L = n(4, 5) + (att ? 1 : 0), z = att ? 58 : 42, bord = L * 17, x = i => V[0][0] * .5 + (i - (L - 1) / 2) * 34, role = () => att ? 'att:' + n(6, 40) : 'hold';
+    for (let i = 0; i < L; i++) unites.push(poster(s, 'inf', `${i + 1}${i ? 'e' : 'er'} régiment`, '1re ligne', x(i), S * (z + e(-3, 3)), role()));
+    unites.push(poster(s, 'chs', 'Chasseurs à pied', 'Élite', (r() < .5 ? -1 : 1) * (bord + 20), S * z, role()), poster(s, 'gre', 'Grenadiers', 'Élite', e(-12, 12), S * (z + 32), 'res'));
+    for (const k of [-1, 1]) unites.push(poster(s, 'inf', 'Réserve', '2e ligne', k * 46, S * (z + 32), 'res'), poster(s, 'art', 'Batterie', 'Artillerie', k * e(24, 52), S * (z + 16), 'art'), poster(s, r() < .4 ? 'cui' : 'cav', 'Cavalerie', 'Cavalerie', k * (bord + 22), S * (z + 30), 'cav'));
+  }
+  const cote = n(0, 2), arrivee = [[-158, 'l’ouest'], [158, 'l’est'], [xn, 'le nord']][cote], secours = ['inf', 'inf', 'cav'].map((k, i) => { const u = poster(1, k, 'Renfort', 'Renfort', cote < 2 ? arrivee[0] : borne(xn + (i - 1) * 32, -150, 150), cote < 2 ? -70 - i * 26 : -184, k === 'cav' ? 'cav' : 'att:0'); u[8] = 'colonne'; return u; });
+  const garde = ['gar', 'inf', 'inf'].map((k, i) => { const x = borne(xs + (i - 1) * 32, -150, 150); return poster(0, k, k === 'gar' ? 'Garde' : 'Renfort', 'Renfort', x, 174, 'att:0', x * .6, 104); });
+  // bois et haies : ni sur les troupes, ni sur les villages, ni sur les routes
+  const bois = [], chemins = routes.flatMap(([, ...P]) => courbe(P, 12)), loin = (L, x, z, d) => L.every(p => Math.hypot(p[0] - x, p[1] - z) > d);
+  for (let i = 0; i < 400 && bois.length < 22; i++) { const x = e(-260, 260), z = e(-270, 230), q = Math.abs(x) < 160 && Math.abs(z) < 150 ? e(8, 20) : e(20, 40); if (loin(V, x, z, q * 1.25 + 18) && loin(chemins, x, z, q * 1.1) && loin(unites.map(u => [u[4], u[5]]), x, z, q * 1.25 + 12) && loin(bois, x, z, q * 1.4) && !(eau && Math.abs(z - lit(x)) < q + 10)) bois.push([x, z, q, Math.min(90, q * q / 11 + 6 | 0)]); }
+  const haies = [1, 2, 3, 4].map(() => { const x = e(-130, 130), z = e(-32, 32); return [x, z, x + e(-30, 30), z + e(-12, 12)]; }).filter(([x, z, X, Z]) => loin(V, (x + X) / 2, (z + Z) / 2, 34));
+  const noms = V.map(() => pris(lieux)), but = noms[0];
+  return {
+    graine, nom: but, sur: 'Carte au hasard', date: A.date, camps: ['Français', A.camp], h0: 600, h1: 1020, duree: 330, automne: A.automne, accent: A.accent, relief, routes, bois, haies, villages: V,
+    ...(eau && { riviere: [13, ...[-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7].map(i => [i * 50, lit(i * 50)])], pont: eau > 0 ? ondule(xs, lit(xs)) : ondule(xn, lit(xn)) }),
+    objectifs: V.map(([x, z], i) => [noms[i], x, z, i ? 15 : 17, [tient, tient, 1 - tient, 1, 0][i]]), unites,
+    reserve: ['Renfort', 'Des renforts arrivent par la route du sud.', garde],
+    script: [[.2, tient ? `Prenez ${but} avant 17 heures.` : `Tenez ${but} jusqu’à 17 heures.`], [7, 'Touchez un régiment, puis le sol ou un ennemi.'], [n(70, 130), `Des renforts ennemis arrivent par ${arrivee[1]} !`, secours]],
+    qualite: [1, 1], rupture: [.2, .2], temps: 1, finTemps: `Le jour baisse et ${but} est à nous.`, perdTemps: `Le jour baisse et ${but} est aux mains de l’ennemi.`,
+    texte: ['L’armée ennemie est rompue et se retire.', 'L’armée se débande. Il faut battre en retraite.'],
+    menu: [0, -10, 250], depart: [0, 12, 200],
+  };
+}

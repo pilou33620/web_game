@@ -1,7 +1,10 @@
 # Batailles en marche
 
 Jeu de gestion de bataille napoléonienne en temps réel, en 3D vue du ciel (Three.js r149 embarqué, aucun serveur ni compilation).
-Quatre parties : **Auerstedt 1806**, **Waterloo 1815**, la **défense d'un fort** (lieu inventé, 4 vagues d'assaut) et l'**assaut** de ce fort.
+Quatre parties historiques ou écrites : **Auerstedt 1806**, **Waterloo 1815**, la **défense d'un fort** (lieu inventé, 4 vagues d'assaut) et l'**assaut** de ce fort.
+Plus une **carte au hasard** : terrain, villages, armées et mission tirés au sort à chaque partie.
+
+Au menu, « Les IA s'affrontent » confie les deux camps à l'IA, sur toutes les parties : on regarde, avec la vue, la vitesse et la pause.
 
 ## Jouer
 
@@ -19,7 +22,7 @@ La partie n'est pas sauvegardée.
 
 ## Fichiers
 
-- `js/batailles.js` : les données (relief, routes, villages, unités, vagues, difficulté). Une bataille de plus = une entrée de `BATAILLES`.
+- `js/batailles.js` : les données (relief, routes, villages, unités, vagues, difficulté). Une bataille de plus = une entrée de `BATAILLES`. `hasard(graine)` fabrique une carte ; même graine, même carte.
 - `js/rendu.js` : terrain peint, figurines instanciées, ombres projetées, fumée, caméra (`ZOOM_PRES`, `ZOOM_LOIN`).
 - `js/fort.js` : le fort (relief, sol peint, maçonnerie, brèches, bâtiments).
 - `js/jeu.js` : simulation, recherche de chemin (A*), IA, siège, gestes et interface.

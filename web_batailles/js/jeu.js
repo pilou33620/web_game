@@ -5,7 +5,7 @@ const TYPES = { // vitesse, mêlée, portée, cadence, moral (division des perte
   gre: { v: 4.5, m: 1.6, p: 25, c: 3.2, r: 1.35, t: 'gre', a: 11, px: 2, gren: 1 }, chs: { v: 5.8, m: .85, p: 38, c: 2.8, r: 1, t: 'chs', a: 26, px: 2 }, // a : distance d'arrêt, px : rangées de pieux
   cav: { v: 11, m: 1.5, p: 0, c: 0, r: 1, t: 'cav' }, cui: { v: 10, m: 2.2, p: 0, c: 0, r: 1.25, t: 'cav' }, art: { v: 3.4, m: .35, p: 135, c: 5.5, r: 1, t: 'inf', a: 128 },
 };
-let B, unites, ordres, objs, T, fini, attract, rapide = 1, enPause, choisis, reserves, murs, blesses, pertes, salves, pieux, pouv, cible, script, mourants, stats, minuteur = {};
+let B, unites, ordres, objs, T, fini, attract, rapide = 1, enPause, choisis, reserves, murs, blesses, pertes, salves, pieux, pouv, cible, script, mourants, stats, minuteur = {}, regard = false; // regard : les deux camps sont menés par l'IA, le joueur ne fait que regarder
 const camp = s => unites.filter(u => u.s === s), monte = u => u.k === 'cav' || u.k === 'cui', vif = u => !u.parti && !u.fuite;
 
 // ---------- Unités et formations ----------
@@ -145,17 +145,17 @@ function deroute(u) { if (u.fixe) { u.moral = 20; return; } // les canonniers du
 
 // ---------- Pas de simulation ----------
 function pas(dt) {
-  T += dt; for (const u of unites) { if (u.parti) continue; if ((u.ia -= dt) < 0) { u.ia = .35 + rnd() * .15; voir(u); reviser(u); if (!u.fuite) { if (u.s || attract || u.auto) ia(u); } } if (u.chantier) chantier(u, dt); if (u.serre && T > u.serre && !u.fuite) serrer(u);
+  T += dt; for (const u of unites) { if (u.parti) continue; if ((u.ia -= dt) < 0) { u.ia = .35 + rnd() * .15; voir(u); reviser(u); if (!u.fuite) { if (u.s || attract || regard || u.auto) ia(u); } } if (u.chantier) chantier(u, dt); if (u.serre && T > u.serre && !u.fuite) serrer(u);
     if (!u.fuite && u.moral < 42 && T - u.feu < 5 && u.k !== 'art' && rnd() < dt * .5) { const h = u.m.pop(); if (h) { blesses.push({ h, P: TR[u.T.t], s: u.s, v: monte(u) ? 7 : 3.4 }); stats[1 - u.s].pertes++; noter(u, 1); u.serre ||= T + 7; u.bouge = 1; if (!u.m.length) { u.parti = true; choisis.delete(u); continue; } } } // un régiment ébranlé s'effiloche
     if (u.assaut) assaillir(u, dt); if (u.repare) maconner(u, dt); bouger(u, dt); if (!u.parti && !u.fuite) combattre(u, dt); }
   if (murs.length) rempart(dt);
   for (const o of objs) { let n = [0, 0]; for (const u of unites) if (vif(u) && H(u.x - o.x, u.z - o.z) < o.r + 4) n[u.s] += u.m.length; const e = 1 - o.camp;
     if (n[e] > n[1 - e] * 1.6 && n[e] > 15) { if (B.fort && !o.p) dire(e ? 'L’ennemi est dans la cour !' : 'Nos hommes sont dans la cour !', 2, { s: 1, x: o.x, z: o.z, hw: 12, hd: 9, yaw: 0 }); if ((o.p += dt / (B.fort ? 15 : 7)) >= 1) { o.camp = e; o.p = 0; for (const u of camp(1 - e)) u.moral -= 4; dire(e ? `${o.n} est perdu.` : `${o.n} est à nous !`, 2, { s: 1, x: o.x, z: o.z, hw: 8, hd: 6, yaw: 0 }); } } else o.p = Math.max(0, o.p - dt / 5); }
   const dus = salves.filter(x => x.t <= T); if (dus.length) { salves = salves.filter(x => x.t > T); for (const x of dus) x.f(); }
-  for (const e of script) if (!e.fait && T >= e[0]) { e.fait = 1; if (!attract) dire(e[1], 2); (e[2] || []).forEach(creer); }
+  for (const e of script) if (!e.fait && T >= e[0]) { e.fait = 1; if (!regard || e[2]) dire(e[1], 2); (e[2] || []).forEach(creer); }
   if (pouv.tirs.length && T > pouv.tirs[0].t) { const c = pouv.tirs.shift(), x0 = c.x + (rnd() - .5) * 60, z0 = c.z + 110; bruitage('canon', .5); FX.boulet(x0, z0, c.x, c.z, () => { eclat(c.x, c.z, 1, 5); if (murs.G) for (const m of murs) if (H(m.x - c.x, m.z - c.z) < 9) frapper(m, 1.6); }); }
   for (const p of pertes) p.t -= dt; pertes = pertes.filter(p => p.t > 0);
-  bilan();
+  if (regard) general(); bilan();
 }
 function voir(u) { u.g = 1e9; u.e = null; for (const v of unites) if (v.s !== u.s && vif(v)) { const g = ecart(u, v) + (murs.length && separes(u, v) ? 12 : 0); if (g < u.g) { u.g = g; u.e = v; } } u.sep = !!u.e && separes(u, u.e); if (u.sep) u.g = Math.max(1.7, u.g - 12); }
 function bouger(u, dt) {
@@ -222,6 +222,15 @@ function bilan() {
 }
 
 // ---------- IA ----------
+// Spectateur : l'IA française use aussi des renforts, du ralliement et de la grande batterie
+function general() {
+  if (pouv.reserve && (T > B.duree * .4 || stats.moral && stats.moral[0] < .7)) renforcer();
+  if (pouv.ralli && camp(0).filter(u => vif(u) && u.moral < 45).length > 2) rallier();
+  if (pouv.canon && T > 40 * (4 - pouv.canon)) { const v = camp(1).filter(u => vif(u) && !u.vit).sort((a, b) => b.m.length - a.m.length)[0]; if (v) bombarder(v.x, v.z); }
+}
+const bombarder = (x, z) => { for (let i = 0; i < 16; i++) pouv.tirs.push({ t: T + .5 + i * .32, x: x + (rnd() - .5) * 30, z: z + (rnd() - .5) * 20 }); pouv.tirs.sort((a, b) => a.t - b.t); pouv.canon--; dire('La grande batterie ouvre le feu.', 2); };
+const rallier = () => { pouv.ralli--; for (const u of camp(0)) if (!u.parti) u.moral = Math.min(100, u.moral + 35); dire('« Soldats, l’Empereur vous regarde ! »', 2); };
+const renforcer = () => { pouv.reserve = 0; const L = reserves[2].map(creer); dire(reserves[1], 2, L[0]); };
 function ia(u) {
   if (u.but && !vif(u.but)) u.but = null; const loin = H(u.x - u.hx, u.z - u.hz), cv = unites.find(v => v.s !== u.s && vif(v) && monte(v) && (v.but === u || v.vit > 9) && ecart(u, v) < 42);
   if (!monte(u) && u.k !== 'art') { if (u.px && !u.derriere && !u.but && !u.vit && u.g > 25 && u.form !== 'carre' && unites.some(v => v.s !== u.s && vif(v) && monte(v) && ecart(u, v) < 95)) { u.yaw = cap(u, u.e); planter(u); return; }
@@ -297,7 +306,7 @@ let empire = false; try { empire = localStorage.getItem('batailles.empire') === 
 let geste = null, vx = 0, vz = 0; const doigts = new Map(), LONG = 340;
 const sous = (x, z, s, px = 20) => { let b = null, q = 1e9; for (const u of unites) if (u.s === s && !u.parti && (s || !u.fuite)) { const [a, c] = local(u, x, z), m = cam.cw / LW * px, d = Math.max(Math.abs(a) - u.hw, Math.abs(c) - u.hd); if (d < m && d + H(a, c) * .05 < q) { q = d + H(a, c) * .05; b = u; } } return b; };
 const milieu = L => [L.reduce((a, u) => a + u.x, 0) / L.length, L.reduce((a, u) => a + u.z, 0) / L.length], actifs = () => [...choisis].filter(vif);
-const choisir = L => { visee = false; choisis.clear(); for (const u of L) choisis.add(u); majUI(); };
+const choisir = L => { visee = false; choisis.clear(); if (!regard) for (const u of L) choisis.add(u); majUI(); };
 let visee = false;
 function viser(v) { visee = false; const L = actifs().filter(u => u.k === 'art'), loin = L.filter(u => !u.fixe && ecart(u, v) > arret(u)), vain = L.every(u => u.fixe && !u.postes.some(p => H(v.x - p.x, v.z - p.z) < portee_(u) && ecartAngle(Math.atan2(v.x - p.x, -(v.z - p.z)), p.yaw) < .95)); for (const u of L) { u.auto = false; route(u, v.x, v.z, v); } etiq(v, 3); dire(vain ? 'Ces canons ne peuvent pas l’atteindre.' : loin.length ? 'Cible hors de portée, la batterie avance.' : 'Feu !', 2); majUI(); }
 const sousMur = (x, z, px = 15) => { let b = null, q = cam.cw / LW * px; for (const m of murs) { const ux = m.x2 - m.x1, uz = m.z2 - m.z1, t = borne(((x - m.x1) * ux + (z - m.z1) * uz) / (ux * ux + uz * uz), 0, 1), d = H(x - m.x1 - ux * t, z - m.z1 - uz * t); if (d < q) { q = d; b = m; } } return b; };
@@ -314,10 +323,10 @@ vue.addEventListener('pointerdown', e => {
   if (!B || attract || fini) return; try { vue.setPointerCapture(e.pointerId); } catch { } doigts.set(e.pointerId, [e.clientX, e.clientY]); cam.souple = 0; vx = vz = 0; clearTimeout(geste?.long);
   if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { zoom: 1, d: H(a[0] - b[0], a[1] - b[1]), w: cam.w, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; } if (doigts.size > 2) return;
   const dep = actifs().length && !cible && !visee && (e.button === 2 || empire && e.button === 0);
-  const p = sol(e.clientX, e.clientY), u = e.button === 2 || cible || visee ? null : sous(...p, 0, 12), g = geste = { u, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, p, P: u ? [[u.x, u.z]] : null, t: performance.now() };
-  if (dep && !u) { g.front = 1; g.fin = p; } else if (e.shiftKey && !u) g.cadre = 1; else if (!cible && !visee) g.long = setTimeout(() => geste === g && tenir(g), LONG);
+  const p = sol(e.clientX, e.clientY), u = e.button === 2 || cible || visee || regard ? null : sous(...p, 0, 12), g = geste = { u, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, p, P: u ? [[u.x, u.z]] : null, t: performance.now() };
+  if (dep && !u) { g.front = 1; g.fin = p; } else if (e.shiftKey && !u && !regard) g.cadre = 1; else if (!cible && !visee) g.long = setTimeout(() => geste === g && tenir(g), LONG);
 });
-function tenir(g) { if (g.bouge || g.tenu || g.cadre) return; g.tenu = 1; if (g.u) { choisis.has(g.u) ? choisis.delete(g.u) : choisis.add(g.u); majUI(); } else g.cadre = 1; navigator.vibrate?.(12); }
+function tenir(g) { if (regard || g.bouge || g.tenu || g.cadre) return; g.tenu = 1; if (g.u) { choisis.has(g.u) ? choisis.delete(g.u) : choisis.add(g.u); majUI(); } else g.cadre = 1; navigator.vibrate?.(12); }
 function suivre(px, py) { const p = sol(px, py), d = geste.P.at(-1); if (H(p[0] - d[0], p[1] - d[1]) > cam.cw * .012) geste.P.push(p); geste.fin = p; geste.ennemi = sous(...p, 1); const u = geste.u, [a, c] = local(u, ...p); geste.annule = Math.abs(a) < u.hw + 2 && Math.abs(c) < u.hd + 3; }
 vue.addEventListener('pointermove', e => {
   if (!doigts.has(e.pointerId) || !geste) return; doigts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -337,7 +346,7 @@ const lacher = e => {
   if (g.cadre) { const [x, X] = [g.x0, g.cx].sort((a, b) => a - b), [y, Y] = [g.y0, g.cy].sort((a, b) => a - b); if (X - x > 12 || Y - y > 12) choisir(camp(0).filter(u => { const p = ecran(u.x, u.z); return vif(u) && p[0] > x && p[0] < X && p[1] > y && p[1] < Y; })); return; }
   if (g.front && g.bouge) { if (H(g.fin[0] - g.p[0], g.fin[1] - g.p[1]) > 6) deployer(actifs(), g.p, g.fin); return; }
   if (g.trace) { if (!g.annule) { const L = groupe(g.u); if (!choisis.has(g.u)) choisir([g.u]); donner(L, lisser([...g.P, g.fin]), g.ennemi); } return; } if (g.bouge) { if (performance.now() - g.t > 60) vx = vz = 0; return; } if (g.tenu) return;
-  if (cible) { const [x, z] = g.p; for (let i = 0; i < 16; i++) pouv.tirs.push({ t: T + .5 + i * .32, x: x + (rnd() - .5) * 30, z: z + (rnd() - .5) * 20 }); pouv.tirs.sort((a, b) => a.t - b.t); pouv.canon--; cible = false; dire('La grande batterie ouvre le feu.', 2); majUI(); return; }
+  if (cible) { bombarder(...g.p); cible = false; majUI(); return; }
   const net = murs.length && murs.G && actifs().length && sousMur(...g.p, 9); if (net && !cible && surMur(actifs(), net)) return; // mur touché en plein : il passe avant la troupe juste derrière
   if (visee) { const v = sous(...g.p, 1, 34); if (v) viser(v); else if (!(murs.length && sousMur(...g.p, 26) && surMur(actifs(), sousMur(...g.p, 26)))) dire('Touchez une troupe ou un mur ennemi.', 2); return; }
   const L = actifs(), v = sous(...g.p, 1), u = g.u || (L.length ? null : sous(...g.p, 0, 24));
@@ -392,7 +401,7 @@ $('ordres').onclick = e => { const k = e.target.closest('button')?.dataset.o, L 
   if (k === 'auto') { u.auto = au; if (au) { ordre(u, null); u.hx = u.x; u.hz = u.z; u.des = T; if (u.role === 'res') u.role = 'att'; } continue; } u.auto = false;
   if (k === 'pieux') { planter(u); continue; } if (k === 'halte') ordre(u, null); else if (k === 'repli') repli(u); else if (k === 'charge') { const b = u.but || camp(1).filter(vif).reduce((m, v) => !m || ecart(u, v) < ecart(u, m) ? v : m, null); if (b && u.k !== 'art') { route(u, b.x, b.z, b, true); fleche(courbe([[u.x, u.z], ...u.chemin], 6), 0, 3); } } else { if (k === 'carre') ordre(u, null); if (k === 'ligne' && u.larg) { u.larg = 0; serrer(u); } former(u, k); } }
   if (k === 'charge') dire('À la baïonnette ! En avant !'); if (au) dire('Le général prend l’initiative.', 1); majUI(); };
-$('droite').onclick = e => { const k = e.target.closest('button')?.dataset.a; if (!k) return; if (k === 'canon') { cible = !cible; if (cible) dire('Touchez la zone à bombarder.', 2); } if (k === 'ralli') { pouv.ralli--; for (const u of camp(0)) if (!u.parti) u.moral = Math.min(100, u.moral + 35); dire('« Soldats, l’Empereur vous regarde ! »', 2); } if (k === 'reserve') { pouv.reserve = 0; const L = reserves[2].map(creer); dire(reserves[1], 2, L[0]); } majUI(); };
+$('droite').onclick = e => { const k = e.target.closest('button')?.dataset.a; if (!k) return; if (k === 'canon') { cible = !cible; if (cible) dire('Touchez la zone à bombarder.', 2); } if (k === 'ralli') rallier(); if (k === 'reserve') renforcer(); majUI(); };
 $('corps').onclick = e => { const b = e.target.closest('button'); if (b) choisirCorps(b.dataset.c, true, arme); };
 $('fermer').onclick = () => choisir([]); $('dit').onclick = () => { if (ditU) aller(ditU); };
 function majUI() {
@@ -421,19 +430,20 @@ function bruitage(k, v) { if (!AC || muet || attract) return; const t = AC.curre
 // ---------- Déroulé ----------
 function charger(id, demo) {
   B = BATAILLES[id]; B.id = id; attract = demo; for (const k in TR) TR[k].vide(); FX.vide(); unites = []; ordres = []; marques = []; mourants = []; file = []; ditT = 0; choisis = new Set; T = 0; fini = false; cible = false; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }]; salves = []; blesses = []; pertes = []; pieux = []; visee = false; B.gren = 0; pouv = { canon: 3, ralli: 2, reserve: 1, tirs: [] }; reserves = B.reserve;
-  if (charger.decor !== id) { construireDecor(B); charger.decor = id; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
+  if (charger.decor !== B) { construireDecor(B); charger.decor = B; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
   murs = []; echLibres = []; carteCouts(); batir(); objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
   for (let i = 0; i < (B.automne ? 16 : 7); i++) FX.add((rnd() - .5) * 320, 9, -60 - rnd() * 130, 60 + rnd() * 40, 1.2, 60 + rnd() * 50, .74, .76, .74, .17, { vx: 1.2, vy: 0 }); // brume matinale
   const [x, z, w] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, w: demo ? w : w * 1.25, cx: x, cz: z, cw: demo ? w : w * 1.25, souple: 1.1 }); cam.w = w; figurines(.02);
   if (!demo) { dire(B.script[0][1], 2); script[0].fait = 1; $('sur1').textContent = B.sur; $('nom').textContent = B.nom; $('date').textContent = B.date; for (const s of [0, 1]) $('n' + s).textContent = B.camps[s]; $('m1').style.background = B.accent; majUI(); }
 }
-function jouer(id) { audio(); charger(id, false); $('acc').classList.add('cache'); $('fin').classList.add('cache'); $('jeu').classList.remove('cache'); }
+function jouer(id) { audio(); $('jeu').classList.toggle('regard', regard); charger(id, false); $('acc').classList.add('cache'); $('fin').classList.add('cache'); $('jeu').classList.remove('cache'); }
 function menu() { $('jeu').classList.add('cache'); $('fin').classList.add('cache'); $('acc').classList.remove('cache'); charger(B?.id || 'auerstedt', true); }
-function fin(ok, txt) { fini = true; geste = null; choisis.clear(); if (attract) { setTimeout(() => attract && charger(B.id, true), 4000); return; } setTimeout(() => { const k = (s) => (stats[1 - s].pertes * 20).toLocaleString('fr'); $('fin').innerHTML = `<small>${B.nom}</small><h2>${ok ? 'Victoire' : 'Défaite'}</h2><div class="filet"><i></i></div><p>${txt || B.texte[ok ? 0 : 1]}</p><table><tr><th></th><th>Pertes</th></tr><tr><th>${B.camps[0]}</th><td>${k(0)}</td></tr><tr><th>${B.camps[1]}</th><td>${k(1)}</td></tr></table><button id="re">Rejouer</button><button id="me">Choisir une autre bataille</button>`; $('fin').classList.remove('cache'); $('jeu').classList.add('cache'); $('re').onclick = () => jouer(B.id); $('me').onclick = menu; }, 3200); }
+function fin(ok, txt) { fini = true; geste = null; choisis.clear(); if (attract) { setTimeout(() => attract && charger(B.id, true), 4000); return; } setTimeout(() => { const k = (s) => (stats[1 - s].pertes * 20).toLocaleString('fr'); $('fin').innerHTML = `<small>${B.nom}</small><h2>${regard ? 'Victoire : ' + B.camps[ok ? 0 : 1] : ok ? 'Victoire' : 'Défaite'}</h2><div class="filet"><i></i></div><p>${txt || B.texte[ok ? 0 : 1]}</p><table><tr><th></th><th>Pertes</th></tr><tr><th>${B.camps[0]}</th><td>${k(0)}</td></tr><tr><th>${B.camps[1]}</th><td>${k(1)}</td></tr></table><button id="re">Rejouer</button>${B.graine ? '<button id="ne">Nouvelle carte</button>' : ''}<button id="me">Choisir une autre bataille</button>`; $('fin').classList.remove('cache'); $('jeu').classList.add('cache'); $('re').onclick = () => jouer(B.id); if (B.graine) $('ne').onclick = tirer; $('me').onclick = menu; }, 3200); }
 $('go').onclick = () => { audio(); enPause = false; T = .001; majUI(); }; $('pause').onclick = () => { enPause = !enPause; if (!enPause && !T) T = .001; majUI(); };
 $('vit').onclick = () => { rapide = { 1: 2, 2: 4, 4: 1 }[rapide]; $('vit').textContent = '×' + rapide; }; $('menu').onclick = menu; $('son').onclick = () => { muet = !muet; $('son').textContent = muet ? 'Remettre le son' : 'Couper le son'; }; $('baide').onclick = () => $('aide').classList.remove('cache'); $('faide').onclick = () => $('aide').classList.add('cache');
-$('choix').innerHTML = Object.entries(BATAILLES).map(([k, b]) => `<button data-b="${k}"><b>${b.nom}</b><span>${b.date}. ${b.accroche}</span></button>`).join('');
-$('choix').onclick = e => { const k = e.target.closest('button')?.dataset.b; if (k) jouer(k); };
+const tirer = () => { BATAILLES.hasard = hasard(); if (regard) BATAILLES.hasard.qualite = [.8, 1]; /* mesuré : les Français gagnent une à deux fois sur trois */ jouer('hasard'); };
+$('choix').innerHTML = '<div id="mode" role="group" aria-label="Qui commande ?"><button data-r="" aria-pressed="true">Je commande</button><button data-r="1" aria-pressed="false">Les IA s’affrontent</button></div>' + Object.entries(BATAILLES).map(([k, b]) => `<button data-b="${k}"><b>${b.nom}</b><span>${b.date}. ${b.accroche}</span></button>`).join('') + '<button data-b="hasard"><b>Carte au hasard</b><span>Terrain, armées et mission inédits à chaque partie.</span></button>';
+$('choix').onclick = e => { const { b: k, r } = e.target.closest('button')?.dataset || {}; if (r != null) { regard = !!r; for (const o of $('mode').children) o.setAttribute('aria-pressed', o.dataset.r === r); } if (k) k === 'hasard' ? tirer() : jouer(k); };
 let t0 = 0, tui = 0;
 function image(t) {
   const dt = Math.min(.05, (t - t0) / 1000 || .016); t0 = t; U.uT.value = t / 1000;
