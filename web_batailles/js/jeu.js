@@ -456,7 +456,7 @@ function suivre(px, py) { const p = sol(px, py), d = geste.P.at(-1); if (H(p[0] 
 vue.addEventListener('pointermove', e => {
   if (!doigts.has(e.pointerId) || !geste) return; doigts.set(e.pointerId, [e.clientX, e.clientY]);
   if (geste.vue) { if (doigts.size < 2) return; const [a, b] = [...doigts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = sol(geste.mx, geste.my), an = Math.atan2(b[1] - a[1], b[0] - a[0]), da = Math.atan2(Math.sin(an - geste.a), Math.cos(an - geste.a));
-    zoomer(geste.w * geste.d / Math.max(1, H(a[0] - b[0], a[1] - b[1]))); if (geste.tourne || Math.abs(da) > .15) { if (geste.tourne) virer(cam.a + da); geste.tourne = 1; geste.a = an; } // un pincement un peu de travers ne tourne pas la vue
+    zoomer(geste.w * geste.d / Math.max(1, H(a[0] - b[0], a[1] - b[1]))); if (geste.tourne || Math.abs(da) > .15) { if (geste.tourne) { versI = null; virer(cam.a + da); } geste.tourne = 1; geste.a = an; } // un pincement un peu de travers ne tourne pas la vue
     placerCam(0); const q = sol(mx, my); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; placerCam(0); geste.mx = mx; geste.my = my; return; }
   geste.cx = e.clientX; geste.cy = e.clientY; if (geste.cadre) return;
   if (!geste.bouge && H(e.clientX - geste.x, e.clientY - geste.y) < 10) return; geste.bouge = 1; clearTimeout(geste.long);
@@ -464,15 +464,16 @@ vue.addEventListener('pointermove', e => {
   if (geste.u && !geste.u.fixe) { geste.trace = 1; if (geste.tenu) choisis.add(geste.u); suivre(e.clientX, e.clientY); return; }
   const p = sol(e.clientX, e.clientY), q = sol(geste.x, geste.y), t = performance.now(), dt = Math.max(8, t - geste.t) / 1000; cam.x += q[0] - p[0]; cam.z += q[1] - p[1]; vx = mix(vx, (q[0] - p[0]) / dt, .5); vz = mix(vz, (q[1] - p[1]) / dt, .5); geste.x = e.clientX; geste.y = e.clientY; geste.t = t;
 });
-const virer = a => { cam.a = Math.atan2(Math.sin(a), Math.cos(a)); $('rose').style.transform = `rotate(${cam.a}rad)`; };
-// Boussole : la couronne tourne la vue (un toucher remet le nord en haut), la boule du centre la déplace
-let manche = null; { const C = $('cap'), ou = e => { const r = C.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; }, rond = (x, y) => { $('boule').style.transform = `translate(${x}px,${y}px)`; };
-  const fin_ = e => { if (!manche) return; if (e.type === 'pointerup' && !manche.bouge && !manche.boule) manche = { nord: 1 }; else manche = null; rond(0, 0); };
-  C.onpointerdown = e => { try { C.setPointerCapture(e.pointerId); } catch { } const [x, y] = ou(e); cam.souple = 0; vx = vz = 0; manche = { boule: H(x, y) < 25, a: Math.atan2(y, x), x: 0, y: 0 }; };
-  C.onpointermove = e => { if (!manche || manche.nord) return; const [x, y] = ou(e); if (manche.boule) { const k = Math.min(1, 24 / (H(x, y) || 1)); manche.x = x * k / 24; manche.y = y * k / 24; rond(x * k, y * k); return; } const a = Math.atan2(y, x), d = Math.atan2(Math.sin(a - manche.a), Math.cos(a - manche.a)); if (!manche.bouge && Math.abs(d) < .06) return; manche.bouge = 1; manche.a = a; virer(cam.a + d); };
-  C.onpointerup = C.onpointercancel = fin_; C.onkeydown = e => { const k = { ArrowLeft: -.2, ArrowRight: .2 }[e.key]; if (k) virer(cam.a + k); else if (e.key === 'Home') manche = { nord: 1 }; }; }
-function guider(dt) { // boussole, défilement au bord pendant le tracé, puis inertie de la caméra
-  if (manche?.nord) { virer(cam.a * Math.exp(-dt * 9)); if (Math.abs(cam.a) < .01) { virer(0); manche = null; } } else if (manche?.boule) glisser(manche.x * cam.cw * .8 * dt, manche.y * cam.cw * .8 * dt);
+const virer = (a, i = cam.i) => { cam.a = Math.atan2(Math.sin(a), Math.cos(a)); cam.i = borne(i, .7, 1.5); const s = Math.sin(cam.i); $('sol').setAttribute('ry', 22 * s); $('rose').setAttribute('transform', `scale(1 ${s}) rotate(${cam.a * 180 / PI})`); };
+// Bulle d'orientation, la même que celle du moteur 3D (CameraRig.bulle) : glisser pour tourner et incliner ; un toucher met le nord en haut, vu de haut, un autre rend l'inclinaison normale
+let bulle = null, versI = null; { const C = $('cap');
+  C.onpointerdown = e => { e.preventDefault(); try { C.setPointerCapture(e.pointerId); } catch { } versI = null; bulle = { x: e.clientX, y: e.clientY, m: 0 }; };
+  C.onpointermove = e => { if (!bulle) return; const x = e.clientX - bulle.x, y = e.clientY - bulle.y; bulle = { x: e.clientX, y: e.clientY, m: bulle.m + Math.abs(x) + Math.abs(y) }; virer(cam.a - x * .015, cam.i + y * .01); };
+  const nord = () => versI = cam.i > 1.15 ? PENTE : 1.5;
+  C.onpointerup = C.onpointercancel = e => { if (bulle && bulle.m < 6 && e.type === 'pointerup') nord(); bulle = null; };
+  C.onkeydown = e => { const k = { ArrowLeft: [.2, 0], ArrowRight: [-.2, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[e.key]; if (k) { versI = null; virer(cam.a + k[0], cam.i + k[1]); } else if (e.key === 'Enter') nord(); }; }
+function guider(dt) { // bulle, défilement au bord pendant le tracé, puis inertie de la caméra
+  if (versI) { const k = Math.exp(-dt * 9); virer(cam.a * k, mix(versI, cam.i, k)); if (H(cam.a, cam.i - versI) < .01) { virer(0, versI); versI = null; } }
   if (geste?.trace) { const m = 46, { cx, cy } = geste, x = cx < m ? cx - m : cx > LW - m ? cx - LW + m : 0, y = cy < m + 30 ? cy - m - 30 : cy > LH - 90 ? Math.min(cy - LH + 90, m) : 0; if (x || y) { glisser(x / m * cam.cw * .55 * dt, y / m * cam.cw * .8 * dt); placerCam(0); suivre(cx, cy); } }
   else if (!doigts.size && H(vx, vz) > 1) { cam.x += vx * dt; cam.z += vz * dt; const k = Math.exp(-dt * 5); vx *= k; vz *= k; }
 }
@@ -523,7 +524,7 @@ function front(L, A, Z) {
 }
 function deployer(L, A, Z) { L = L.filter(u => !u.fixe); if (!L.length) return; const F = front(L, A, Z); for (const f of F) { const u = f.u; u.auto = false; if (u.k !== 'art') { u.form = 'ligne'; u.larg = f.larg; serrer(u); } route(u, f.x, f.z); u.face = f.yaw; } montrer(L, F); dire('Déploiement en ligne.'); }
 const ARMES = { inf: 'Infanterie', gre: 'Grenadiers', gar: 'Garde', chs: 'Chasseurs', cav: 'Cavalerie', cui: 'Cavalerie', art: 'Artillerie' }, arme = u => ARMES[u.k];
-function choisirCorps(c, centre = true, cle = u => u.corps) { const L = camp(0).filter(u => (!c || cle(u) === c) && vif(u)); choisir(L); if (L.length && centre && c) { const [x, z] = milieu(L); Object.assign(cam, { souple: 4, x, z: z - 8 }); } }
+function choisirCorps(c, centre = true, cle = u => u.corps) { const L = camp(0).filter(u => (!c || cle(u) === c) && vif(u)); choisir(L); if (L.length && centre && c) { const [x, z] = milieu(L); Object.assign(cam, { souple: 4, x, z }); glisser(0, -8); } }
 function aller(u) { Object.assign(cam, { souple: 4, x: u.x, z: u.z }); if (!u.s && vif(u)) choisir([u]); else etiq(u, 3); }
 
 // ---------- Interface ----------
@@ -572,7 +573,7 @@ function charger(id, demo) {
   if (charger.decor !== B) { construireDecor(B); charger.decor = B; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
   murs = []; echLibres = []; batir(); carteCouts(); U.uPv.value.fill(0); for (const b of batis) { b.pv = b.pv0; b.occ = null; b.feu = 0; } objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
   for (let i = 0; i < (B.automne ? 16 : 7); i++) FX.add((rnd() - .5) * 320, 9, -60 - rnd() * 130, 60 + rnd() * 40, 1.2, 60 + rnd() * 50, .74, .76, .74, .17, { vx: 1.2, vy: 0 }); // brume matinale
-  const [x, z] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, cx: x, cz: z, cw: cam.base }); virer(0); manche = null; figurines(.02);
+  const [x, z] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, cx: x, cz: z, cw: cam.base }); virer(0, PENTE); versI = null; figurines(.02);
   if (!demo) { dire(B.script[0][1], 2); script[0].fait = 1; $('sur1').textContent = B.sur; $('nom').textContent = B.nom; $('date').textContent = B.date; for (const s of [0, 1]) $('n' + s).textContent = B.camps[s]; $('m1').style.background = B.accent; majUI(); }
 }
 function jouer(id) { audio(); $('jeu').classList.toggle('regard', regard); charger(id, false); $('acc').classList.add('cache'); $('fin').classList.add('cache'); $('jeu').classList.remove('cache'); }

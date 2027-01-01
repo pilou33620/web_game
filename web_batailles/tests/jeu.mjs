@@ -71,14 +71,18 @@ try {
   assert.ok(o.milieu < 2 && o.pres > 12, `le boulet survole une maison à mi-chemin, frappe celle qui couvre la cible (${o.milieu}, ${o.pres})`); assert.ok(o.flanc > o.face * 1.5, `de flanc, le boulet prend la file (${o.face}, ${o.flanc})`);
   assert.deepEqual([o.bouton, o.feu, o.cendre, o.sorti], [[true, 'Sortir'], [true, true], true, true], "bouton S'abriter, garnison chassée par le feu, maison brûlée, sortie");
 
-  // rotation de la vue : la couronne suit le doigt, le nord passe à droite, la boule déplace vers le haut de l'écran
+  // bulle d'orientation : glisser tourne et incline, la visée suit ; toucher : nord en haut et vue de haut, puis inclinaison normale
   const v = await page.evaluate(() => {
-    cam.x = cam.z = 0; cam.souple = 0; virer(0); const C = $('cap'), b = C.getBoundingClientRect(), ev = (t, x, y) => C.dispatchEvent(new PointerEvent(t, { clientX: b.left + 48 + x, clientY: b.top + 48 + y, pointerId: 9 })), r = {};
-    ev('pointerdown', 0, -40); for (let i = 1; i <= 9; i++) ev('pointermove', 40 * Math.sin(i * PI / 18), -40 * Math.cos(i * PI / 18)); ev('pointerup', 40, 0); placerCam(0); r.a = cam.a; const n = ecran(0, -30), q = sol(...ecran(20, -10, 0)); r.nord = n[0] - LW / 2 > 40; r.vise = H(q[0] - 20, q[1] + 10) < 1;
-    ev('pointerdown', 0, 0); ev('pointermove', 0, -30); guider(.5); ev('pointerup', 0, -30); r.boule = cam.x < -20 && Math.abs(cam.z) < 1 && !manche;
-    ev('pointerdown', 0, -40); ev('pointerup', 0, -40); for (let i = 0; i < 60; i++) guider(.05); r.retour = cam.a === 0 && !manche; return r;
+    cam.x = cam.z = 0; cam.souple = 0; virer(0, PENTE); const C = $('cap'), ev = (t, x, y) => C.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, pointerId: 9 })), r = {}, attendre = () => { for (let i = 0; i < 60; i++) guider(.05); };
+    ev('pointerdown', 200, 200); ev('pointermove', 200 - Math.PI / .03, 180); ev('pointerup', 95, 180); placerCam(0); r.a = cam.a; r.i = cam.i - PENTE; const n = ecran(0, -30), q = sol(...ecran(20, -10, 0)); r.nord = n[0] - LW / 2 > 40; r.vise = H(q[0] - 20, q[1] + 10) < 1;
+    ev('pointerdown', 200, 200); ev('pointerup', 200, 200); attendre(); r.haut = cam.a === 0 && cam.i === 1.5; ev('pointerdown', 200, 200); ev('pointerup', 200, 200); attendre(); r.normal = cam.a === 0 && cam.i === PENTE; return r;
   });
-  assert.ok(Math.abs(v.a - Math.PI / 2) < .01, `un quart de tour (${v.a})`); assert.deepEqual([v.nord, v.vise, v.boule, v.retour], [true, true, true, true], 'boussole : nord, visée, boule, retour');
+  assert.ok(Math.abs(v.a - Math.PI / 2) < .01 && Math.abs(v.i + .2) < .01, `un quart de tour et un peu plus couché (${v.a}, ${v.i})`); assert.deepEqual([v.nord, v.vise, v.haut, v.normal], [true, true, true, true], 'bulle : nord, visée, vue de haut, retour');
+
+  // menu : tous les choix restent atteignables, même sur un téléphone couché
+  await page.setViewportSize({ width: 874, height: 402 });
+  const atteints = await page.evaluate(() => { const A = $('acc'), c = A.className; A.className = ''; const r = [...$('choix').querySelectorAll('button')].map(b => { b.scrollIntoView({ block: 'nearest' }); const q = b.getBoundingClientRect(); return q.top >= 0 && q.bottom <= innerHeight; }); A.scrollTop = 0; A.className = c; return r; });
+  await page.setViewportSize({ width: 402, height: 758 }); assert.ok(atteints.length > 5 && atteints.every(Boolean), `choix du menu hors de l'écran : ${atteints}`);
 
   // collisions et corps à corps : pas deux hommes au même endroit, on contourne les amis, la baïonnette se croise d'homme à homme
   const d = await page.evaluate(() => {

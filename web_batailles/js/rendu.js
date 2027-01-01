@@ -308,7 +308,7 @@ const FX = (() => {
 })();
 
 // ---------- Caméra ----------
-const ZOOM = 2, cam = { a: 0, x: 0, z: 0, cx: 0, cz: 0, base: 1, cw: 1, souple: 0 }; // cw : largeur de terrain visible ; base : la plus large, selon la forme de l'écran ; on s'approche au plus de ZOOM ; a : rotation, 0 le nord en haut
+const ZOOM = 2, PENTE = Math.PI / 3, cam = { a: 0, i: PENTE, x: 0, z: 0, cx: 0, cz: 0, base: 1, cw: 1, souple: 0 }; // cw : largeur de terrain visible ; base : la plus large, selon la forme de l'écran ; on s'approche au plus de ZOOM ; a : rotation, 0 le nord en haut ; i : inclinaison, PENTE au départ
 const zoomer = w => { cam.cw = borne(w, cam.base / ZOOM, cam.base); };
 const glisser = (px, py) => { const c = Math.cos(cam.a), s = Math.sin(cam.a); cam.x += px * c + py * s; cam.z += py * c - px * s; }; // déplacement donné à l'écran : vers la droite, vers le bas
 let LW = 1, LH = 1;
@@ -317,7 +317,7 @@ addEventListener('resize', taille); taille();
 function placerCam(dt) {
   cam.x = borne(cam.x, -170, 170); cam.z = borne(cam.z, -190, 190 - 60 * Math.max(0, -Math.cos(cam.a))); // vers le sud, le terrain s'arrête plus tôt
   const k = cam.souple ? 1 - Math.exp(-dt * cam.souple) : 1; cam.cx = mix(cam.cx, cam.x, k); cam.cz = mix(cam.cz, cam.z, k);
-  const a = Math.min(cam3.aspect, 1.15), d = cam.cw / (2 * Math.tan(19 * Math.PI / 180) * a), inc = Math.PI / 3, y = haut(cam.cx, cam.cz);
+  const a = Math.min(cam3.aspect, 1.15), d = cam.cw / (2 * Math.tan(19 * Math.PI / 180) * a), inc = cam.i, y = haut(cam.cx, cam.cz);
   cam3.position.set(cam.cx + d * Math.cos(inc) * Math.sin(cam.a), y + d * Math.sin(inc), cam.cz + d * Math.cos(inc) * Math.cos(cam.a)); U.uA.value = cam.a; cam3.lookAt(cam.cx, y, cam.cz); cam3.near = d * .08; cam3.far = d * 9; cam3.updateProjectionMatrix(); cam3.updateMatrixWorld(); U.uD.value = d; U.uC.value.copy(cam3.position);
 }
 const _v = new T3.Vector3();
