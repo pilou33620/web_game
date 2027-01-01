@@ -250,10 +250,10 @@ const NOMS = { fil: 'Usine au fil de l’eau', barrage: 'Barrage', tac: 'Turbine
 /** Tous les quartiers qui reçoivent des annexes. */
 export const SERVICES = Object.keys(NOMS);
 export const AVEC_ANNEXES = new Set([...SERVICES, ...Object.keys(PLACES)]);
-for (const id of SERVICES) inscrire(id, NOMS[id], id === 'offshore' ? 'reserve' : 'energie');
+for (const id of SERVICES) if (!CATALOG[`moderne_q_${id}`]) inscrire(id, NOMS[id], id === 'offshore' ? 'reserve' : 'energie'); // (le barrage y est déjà, tourné vers son fleuve)
 Object.assign(CATALOG.moderne_q_offshore, { traverse: false, liens: false });
 for (const id of AVEC_ANNEXES) { // (toutes les annexes sur tous : c'est le jeu qui dit lesquelles vont où)
-  const base = `moderne_q_${id}`, L = SPECIALITES[id] = Object.keys(ANNEXES).map((s) => ({ base: id, id: s, nom: ANNEXES[s][0] })), noter = (...S) => { const t = base + S.map((s) => '~' + s.id).join(''); CATALOG[t] = { ...CATALOG[base], name: [CATALOG[base].name, ...S.map((s) => s.nom)].join(' · '), specialites: S.map((s) => s.id) }; MODELS[t] = MODELS[base]; };
+  const base = `moderne_q_${id}`, L = SPECIALITES[id] = Object.assign(Object.keys(ANNEXES).map((s) => ({ base: id, id: s, nom: ANNEXES[s][0] })), { dessinSeul: true }), noter = (...S) => { const t = base + S.map((s) => '~' + s.id).join(''); CATALOG[t] = { ...CATALOG[base], name: [CATALOG[base].name, ...S.map((s) => s.nom)].join(' · '), specialites: S.map((s) => s.id) }; MODELS[t] = MODELS[base]; };
   L.forEach((s, i) => { noter(s); for (const u of L.slice(i + 1)) noter(s, u); });
 }
 

@@ -5,7 +5,7 @@ import { SPECIALITES as PAR_BASE } from '../engine/Specialites.js';
 /** Ajoute une spécialité (règles et dessin) : la fonction specialite(base, id, def) du moteur, avant de créer le moteur (Buildings). */
 export { specialite as nouvelleSpecialite } from '../engine/Quartiers.js';
 
-/** Les spécialités d'un quartier de base. */
-export const specialitesDe = (base) => PAR_BASE[base] || [];
+/** Les spécialités d'un quartier de base (sans les annexes de modeles/services.js : un dessin seul, sans prix ni effet). */
+export const specialitesDe = (base) => PAR_BASE[base]?.dessinSeul ? [] : PAR_BASE[base] || [];
 /** Une spécialité par sa base et son identifiant. */
 export const specialite = (base, id) => specialitesDe(base).find(s => s.id === id);
