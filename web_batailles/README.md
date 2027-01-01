@@ -1,0 +1,25 @@
+# Batailles en marche
+
+Jeu de gestion de bataille napoléonienne en temps réel, en 3D vue du ciel (Three.js r149 embarqué, aucun serveur ni compilation).
+Trois parties : **Auerstedt 1806**, **Waterloo 1815** et la **défense d'un fort** (lieu inventé, 4 vagues d'assaut).
+
+## Jouer
+
+Ouvrir `index.html` par le launcher de web_game. Une connexion ne sert qu'aux polices Google (sinon polices du système).
+
+- **Toucher** un régiment, puis le sol (meilleur chemin, deux fois pour courir) ou un ennemi (attaquer).
+- **Glisser** un régiment : tracer son trajet à la main, le temps ralentit.
+- **Déployer** : tirer une ligne au sol, elle devient le front (clic droit glissé à la souris).
+- **Appui long** : encadrer plusieurs régiments, ou en ajouter un. **Double toucher** : tout son groupe.
+- Ligne, colonne, carré, pieux (grenadiers et chasseurs), charge, halte, repli, auto ; boulet ou mitraille pour les batteries.
+- L'aide complète est dans le jeu : pause, puis « Commandes ».
+
+La partie n'est pas sauvegardée.
+
+## Fichiers
+
+- `js/batailles.js` : les données (relief, routes, villages, unités, vagues, difficulté). Une bataille de plus = une entrée de `BATAILLES`.
+- `js/rendu.js` : terrain peint, figurines instanciées, ombres projetées, murailles, fumée, caméra (`ZOOM_PRES`, `ZOOM_LOIN`).
+- `js/jeu.js` : simulation, recherche de chemin (A*), IA, siège, gestes et interface.
+
+Test : `npm install --no-save --no-package-lock playwright && npx playwright install chromium`, puis `node tests/jeu.mjs`

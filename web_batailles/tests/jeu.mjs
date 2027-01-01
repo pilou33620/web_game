@@ -1,0 +1,56 @@
+// node tests/jeu.mjs : joue les règles essentielles dans Chromium, sans dessiner (les défauts d'affichage ne sont pas vus).
+// CHROMIUM=/chemin/vers/chrome pour utiliser un navigateur déjà installé.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const racine = fileURLToPath(new URL('..', import.meta.url)), TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript' };
+const serveur = createServer(async (q, r) => {
+  const f = new URL(q.url, 'http://x').pathname.replace(/\/$/, '/index.html');
+  try { const d = await readFile(join(racine, f)); r.writeHead(200, { 'Content-Type': TYPE[extname(f)] || 'application/octet-stream' }); r.end(d); } catch { r.writeHead(404); r.end(); }
+}).listen(0, '127.0.0.1');
+await new Promise(r => serveur.once('listening', r));
+const nav = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await nav.newPage({ viewport: { width: 402, height: 758 } }), erreurs = [];
+page.setDefaultTimeout(120000); page.on('pageerror', e => erreurs.push(e.stack || String(e)));
+try {
+  await page.goto(`http://127.0.0.1:${serveur.address().port}/`);
+  await page.waitForSelector('#choix button');
+  assert.equal(await page.locator('#choix button').count(), 3, 'trois parties au menu');
+  await page.evaluate(() => { image = () => {}; window.avancer = t => { const f = T + t; while (T < f && !fini) { pas(.05); FX.pas(.05); figurines(.05); } }; });
+
+  const w = await page.evaluate(() => {
+    jouer('waterloo'); enPause = true; T = .001;
+    const j = unites.find(u => u.nom === 'Division Jérôme'), P = trouver(j, -84, -30), b = unites.find(u => u.nom === 'Grande batterie – centre'), c = unites.find(u => u.nom === 'Brigade Kempt'), z = b.z, n = c.m.length;
+    choisir([b]); viser(c); avancer(20);
+    const zooms = [1, 999].map(v => { cam.w = v; placerCam(0); return cam.w; });
+    return { ferme: P.every(p => H(p[0] + 84, p[1] - 24) > 12), recul: Math.abs(b.z - z), touches: n - c.m.length, zooms, places: unites.every(u => new Set(u.m.map(h => h.s)).size === u.m.length) };
+  });
+  assert.ok(w.ferme, 'le chemin contourne Hougoumont');
+  assert.ok(w.recul < 3 && w.touches > 0, 'la batterie tire sans avancer');
+  assert.deepEqual(w.zooms, [67, 330], 'limites du zoom');
+  assert.ok(w.places, 'une place par figurine');
+
+  // une charge de cuirassiers sur des chasseurs : sans défense, derrière des pieux, en carré
+  const charge = mode => page.evaluate(mode => {
+    charger('waterloo', false); T = .001; enPause = true; unites = []; script = []; objs = []; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }];
+    const a = creer([0, 'chs', '', '', 0, 60, 84, 'hold', 'ligne', 'fch']), c = creer([1, 'cui', '', '', 0, -20, 48, 'hold', 'ligne', 'ukc']); c.des = 1e9;
+    for (let i = 0; i < 4; i++) { creer([1, 'inf', '', '', -150 + i * 30, -190, 96, 'hold', 'ligne', 'uk']); creer([0, 'inf', '', '', -150 + i * 30, 180, 96, 'hold', 'ligne', 'fr']); }
+    if (mode === 'pieux') planter(a); if (mode === 'carre') former(a, 'carre'); avancer(8); ordre(c, null, a, true); avancer(11); return 84 - a.m.length;
+  }, mode);
+  const nu = await charge('rien'), pieux = await charge('pieux'), carre = await charge('carre');
+  assert.ok(pieux < nu / 2 && carre < nu / 2, `pieux et carré protègent (${nu}, ${pieux}, ${carre})`);
+
+  const f = await page.evaluate(() => {
+    jouer('fort'); enPause = true; T = .001; const l = unites.find(u => !u.s && u.k === 'cav'), P = trouver(l, -60, -40), b = unites.find(u => !u.s && u.k === 'art'), z = b.z;
+    const traverse = P.some((p, i) => i && coupe(...P[i - 1], ...p, 0)); choisir([b]); viser(unites.find(u => u.s && u.k === 'art')); avancer(12); const bouge = Math.abs(b.z - z); avancer(330);
+    return { traverse, bouge, breches: murs.filter(m => m.pv <= 0).length, fini };
+  });
+  assert.ok(!f.traverse, 'on sort du fort par une porte'); assert.ok(f.bouge < 2, 'les canons restent sur le bastion');
+  assert.ok(f.breches > 0, 'le siège ouvre une brèche'); assert.ok(f.fini, 'le siège se termine');
+  assert.deepEqual(erreurs, []);
+  console.log('ok');
+} finally { await nav.close(); serveur.close(); }
