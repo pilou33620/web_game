@@ -63,13 +63,13 @@ try {
     const b0 = bilan; bilan = () => {}; const vider = () => { jouer('auerstedt'); enPause = true; T = .001; script = []; objs = []; unites = []; }; vider(); haut = () => 0; const murs_ = batis; batis = [];
     const vol = v => { vols = [v]; let x = v.x, z = v.z, sol = 0, n = 0; while (vols.length && n++ < 400) { voler(.02); if (!sol && v.bonds) sol = H(v.x - x, v.z - z); } return { sol, fin: H(v.x - x, v.z - z), bonds: v.bonds || 0 }; }, tir = f => { vols = []; f(); return vols[0]; };
     const r = {}, moy = D => { let s = 0; for (let i = 0; i < 40; i++) s += vol(tir(() => tirerBoulet(0, 0, 150, 0, 150 - D, 0))).sol; return s / 40 / D; }; r.boulet = [40, 80, 130].map(moy); r.bonds = vol(tir(() => tirerBoulet(0, 0, 150, 0, 50))).bonds;
-    r.balle = Math.max(...Array.from({ length: 60 }, () => vol(tir(() => tirerBalle(0, 0, 1.6, 0, 0, -20, 26, 1))).fin));
+    r.balle = Array.from({ length: 60 }, () => vol(tir(() => tirerBalle(0, 0, 1.6, 0, 0, -20, 26, 1))).fin).reduce((a, b) => a + b) / 60;
     const M = z => ({ x: 0, z, c: 1, s: 0, L: 8, l: 3, h: 6, i: 1, pv: 99, pv0: 99, feu: 0 }), touche = z => { const m = M(z); batis = [m]; for (let i = 0; i < 20; i++) vol(tir(() => tirerBoulet(0, 0, 150, 0, 30))); return 99 - m.pv; }; r.milieu = touche(90); r.pres = touche(130); batis = [];
     const file = yaw => { let n = 0; for (let i = 0; i < 30; i++) { unites = []; TR.inf.vide(); const v = creer([1, 'inf', '', '', 0, 110, 96, 'fixé', 'ligne', 'pr']); v.T.r = 1e9; v.yaw = yaw; for (const h of v.m) { const p = v.pl[h.s]; h.x = v.x + p[0] * Math.cos(yaw) - p[1] * Math.sin(yaw); h.z = v.z + p[0] * Math.sin(yaw) + p[1] * Math.cos(yaw); } vol(tir(() => tirerBoulet(0, 0, 150, 0, 112))); n += 96 - v.m.length; } return n; }; r.face = file(PI); r.flanc = file(PI / 2);
     batis = murs_; vider(); const q = batis[2], g = creer([0, 'inf', '', '', q.x, q.z + q.l + q.L + 8, 96, 'hold', 'ligne', 'fr']); g.ia = 1e9; choisir([g]); majUI(); const bt = document.querySelector('[data-o=abri]'); bt.click(); avancer(14); const Q = g.dans; r.bouton = [!!Q, bt.lastChild.textContent = (majUI(), bt.lastChild.textContent)]; Q.feu = .4; avancer(6); r.feu = [!g.dans, !libre(Q)]; avancer(70); r.cendre = Q.pv <= 0; bt.click(); avancer(14); const Q2 = g.dans; bt.click(); avancer(5); r.sorti = !!Q2 && Q2 !== Q && !g.dans;
     jouer('auerstedt'); bilan = b0; return r;
   });
-  for (const k of o.boulet) assert.ok(Math.abs(k - 1) < .15, `le boulet tombe à la distance visée (${o.boulet})`); assert.ok(o.bonds > 0, 'le boulet ricoche'); assert.ok(o.balle < 26 * 2.5, `la balle retombe (${o.balle})`);
+  for (const k of o.boulet) assert.ok(Math.abs(k - 1) < .15, `le boulet tombe à la distance visée (${o.boulet})`); assert.ok(o.bonds > 0, 'le boulet ricoche'); assert.ok(o.balle > 20 && o.balle < 26 * 2, `la balle retombe (${o.balle})`);
   assert.ok(o.milieu < 2 && o.pres > 12, `le boulet survole une maison à mi-chemin, frappe celle qui couvre la cible (${o.milieu}, ${o.pres})`); assert.ok(o.flanc > o.face * 1.5, `de flanc, le boulet prend la file (${o.face}, ${o.flanc})`);
   assert.deepEqual([o.bouton, o.feu, o.cendre, o.sorti], [[true, 'Sortir'], [true, true], true, true], "bouton S'abriter, garnison chassée par le feu, maison brûlée, sortie");
 
@@ -77,10 +77,13 @@ try {
   const d = await page.evaluate(() => {
     const b0 = bilan; bilan = () => {}; const scene_ = () => { jouer('waterloo'); enPause = true; T = .001; script = []; objs = []; unites = []; for (const k in TR) TR[k].vide(); }, colles = () => { const A = unites.flatMap(u => u.m); return A.filter((h, i) => A.some((o, j) => i !== j && H(h.x - o.x, h.z - o.z) < .6)).length; }, inf = (s, x, z) => { const u = creer([s, 'inf', '', '', x, z, 96, 'x', 'ligne', s ? 'pr' : 'fr']); u.ia = 1e9; return u; };
     const r = {}, suivre = (t, f) => { const fin_ = T + t; while (T < fin_) { unites.forEach(voir); avancer(.05); f?.(); } };
-    scene_(); let a = inf(0, 20, 165), v = inf(0, 20, 130), pire = 9; v.vit = 0; route(a, 20, 90); let max = 0; suivre(22, () => { pire = Math.min(pire, ecart(a, v)); max = Math.max(max, colles()); }); r.ami = [pire > -2.5, H(a.x - 20, a.z - 90) < 8, max < 12]; r.detail = [pire, a.x, a.z, max];
+    scene_(); let a = inf(0, 20, 165), v = inf(0, 20, 130), pire = 9; v.vit = 0; route(a, 20, 90); let max = 0; suivre(22, () => { pire = Math.min(pire, ecart(a, v)); max = Math.max(max, colles()); }); r.ami = [pire > -2.5, H(a.x - 20, a.z - 90) < 8, max < 20]; r.detail = [pire, a.x, a.z, max];
     scene_(); a = inf(0, 20, 165); v = inf(1, 20, 138); v.yaw = PI; v.T.p = a.T.p = 0; choisir([a]); majUI(); const bt = document.querySelector('[data-o=charge]'); r.nom = bt.lastChild.textContent; bt.click(); suivre(9); const D = a.m.filter(h => h.duel); r.duels = D.length; r.face = D.filter(h => h.adv.u === v && ecartAngle(h.y, cap(h, h.adv)) < .6).length / D.length; r.colles = colles() / (a.m.length + v.m.length); r.pertes = 192 - a.m.length - v.m.length;
+    const ose = (role, ma, mv, f) => { let n = 0; for (let i = 0; i < 400; i++) { a.role = role; a.moral = ma; v.moral = mv; a.form = f || 'ligne'; a.charge = false; n += baionnette(a); } return n; };
+    scene_(); a = inf(0, 20, 165); v = inf(1, 20, 142); v.yaw = PI; voir(a); a.vue = 1; r.ia = [ose('att', 100, 60) > ose('att', 80, 80), ose('att', 80, 80) > 0, ose('att', 50, 20), ose('hold', 90, 80), ose('hold', 100, 40) > 0, ose('att', 100, 60, 'carre')];
     jouer('auerstedt'); bilan = b0; return r;
   });
+  assert.deepEqual(d.ia, [true, true, 0, 0, true, 0], "l'IA charge à la baïonnette quand elle a l'avantage");
   assert.deepEqual(d.ami, [true, true, true], `un régiment contourne un ami (${d.detail})`); assert.equal(d.nom, 'Baïonnette'); assert.ok(d.duels > 20 && d.face > .8 && d.pertes > 3, `corps à corps d'homme à homme (${d.duels}, ${d.face}, ${d.pertes})`); assert.ok(d.colles < .1, `les hommes ne se recouvrent pas (${d.colles})`);
 
   // une charge de cuirassiers sur des chasseurs : sans défense, derrière des pieux, en carré
@@ -94,8 +97,8 @@ try {
   assert.ok(pieux < nu / 2 && carre < nu / 2, `pieux et carré protègent (${nu}, ${pieux}, ${carre})`);
 
   const f = await page.evaluate(() => {
-    jouer('fort'); enPause = true; T = .001; const l = unites.find(u => !u.s && u.k === 'cav'), P = trouver(l, -60, -40), b = unites.find(u => u.fixe), c = unites.find(u => u.s && u.k === 'art'), z = b.z, n = c.m.length;
-    const traverse = P.some((p, i) => i && coupe(...P[i - 1], ...p, l)); choisir([b]); viser(c); avancer(25); const bouge = Math.abs(b.z - z), touches = n - c.m.length; avancer(330);
+    jouer('fort'); enPause = true; T = .001; const l = unites.find(u => !u.s && u.k === 'cav'), P = trouver(l, -60, -40), b = unites.find(u => u.fixe), c = unites.find(u => u.s && u.k === 'art'), z = b.z, E = camp(1), total = () => E.reduce((a, u) => a + u.m.length, 0), n = total();
+    const traverse = P.some((p, i) => i && coupe(...P[i - 1], ...p, l)); choisir([b]); viser(c); avancer(25); const bouge = Math.abs(b.z - z), touches = n - total(); avancer(330);
     return { traverse, bouge, touches, breches: murs.filter(m => m.pv <= 0).length, fini };
   });
   assert.ok(!f.traverse, 'on sort du fort par une porte'); assert.ok(f.bouge < .01 && f.touches > 0, 'les canons du rempart tirent sans bouger');

@@ -321,16 +321,22 @@ const rallier = () => { pouv.ralli--; for (const u of camp(0)) if (!u.parti) u.m
 const renforcer = () => { pouv.reserve = 0; const L = reserves[2].map(creer); dire(reserves[1], 2, L[0]); };
 function ia(u) {
   if (u.dans || u.entrer) return;
-  if (u.but && !vif(u.but)) u.but = null; const loin = H(u.x - u.hx, u.z - u.hz), cv = unites.find(v => v.s !== u.s && vif(v) && monte(v) && (v.but === u || v.vit > 9) && ecart(u, v) < 42);
+  if (u.but && !vif(u.but)) { u.but = null; u.charge = false; } const loin = H(u.x - u.hx, u.z - u.hz), cv = unites.find(v => v.s !== u.s && vif(v) && monte(v) && (v.but === u || v.vit > 9) && ecart(u, v) < 42);
   if (!monte(u) && u.k !== 'art') { if (u.px && !u.derriere && !u.but && !u.vit && u.g > 25 && u.form !== 'carre' && unites.some(v => v.s !== u.s && vif(v) && monte(v) && ecart(u, v) < 95)) { u.yaw = cap(u, u.e); planter(u); return; }
     if (cv && !(u.derriere && ecartAngle(cap(u, cv), u.yaw) < .9) && u.form !== 'carre' && u.g > 4 && rnd() < .35) { ordre(u, null); former(u, 'carre'); return; } if (u.form === 'carre') { if (!unites.some(v => v.s !== u.s && vif(v) && monte(v) && ecart(u, v) < 48)) former(u, 'ligne'); return; } if (u.form === 'colonne' && u.g < 60) former(u, 'ligne'); }
   if (murs.length && (u.s === murs.G ? garnison(u) : siege(u))) return; if (u.recul || u.k === 'art') return;
   if (monte(u)) { if (u.but) return; if (loin > 75 && u.g > 12) { route(u, u.hx, u.hz); u.recul = u.g < 30 ? 1 : 0; return; } if (u.moral < 60 || T < u.des || T < 14) return; let b = null, q = 75; for (const v of unites) if (v.s !== u.s && vif(v)) { const g = ecart(u, v) + (murs.length && separes(u, v) ? 40 : 0) + (v.form === 'carre' || v.dans ? 70 : 0) + (pieux.length && entrePieux(u, v) ? 60 : 0) - (v.moral < 60 ? 20 : 0) - (v.k === 'art' ? 15 : 0) + (v.g < 20 ? -10 : 12); if (g < q) { q = g; b = v; } } if (b && rnd() < .2) { lancer(u, b, true); u.des = T + 25; } return; }
-  if (u.role === 'att') { if (T < u.des) return; if (!u.but && !(u.g < 18 && !u.sep)) { let b = null, q = 1e9; for (const v of unites) if (v.s !== u.s && vif(v)) { const g = Math.abs(v.z - u.z) + Math.abs(v.x - u.x) * 1.6; if (g < q) { q = g; b = v; } } if (b) lancer(u, b, (murs.length > 0 || b.dans) && rnd() < .6); } else if (u.e && u.g < 18 && !u.charge && u.e.moral < 58 && rnd() < .12) { u.but = u.e; u.charge = true; } return; }
+  if (u.role === 'att') { if (T < u.des) return; if (!u.but && !(u.g < 18 && !u.sep)) { let b = null, q = 1e9; for (const v of unites) if (v.s !== u.s && vif(v)) { const g = Math.abs(v.z - u.z) + Math.abs(v.x - u.x) * 1.6; if (g < q) { q = g; b = v; } } if (b) lancer(u, b, (murs.length > 0 || b.dans) && rnd() < .6); } else baionnette(u); return; }
   if (u.role === 'res') { const o = objs.find(o => o.camp !== o.camp0 && o.camp !== u.s && H(o.x - u.x, o.z - u.z) < 130), p = unites.find(v => v.s === u.s && v.role === 'hold' && (v.fuite || v.parti) && !v.releve); if (o && rnd() < .05 || p && rnd() < .08) { if (p) { p.releve = 1; u.role = 'hold'; u.hx = p.hx; u.hz = p.hz; route(u, p.hx, p.hz); fleche([[u.x, u.z], [p.hx, p.hz]], u.s); } else { u.role = 'att'; u.des = T; } } else if (stats.moral && stats.moral[u.s] < .45) { u.role = 'att'; u.des = T + rnd() * 20; } return; }
+  if (u.role === 'hold' && baionnette(u)) return;
   if (u.g > 18 && u.g < 120 && u.role === 'hold' && rnd() < .15) { const b = batis.filter(b => libre(b) && H(b.x - u.hx, b.z - u.hz) < 24 && !unites.some(v => v.entrer === b)).sort((a, b) => b.L * b.l - a.L * a.l)[0]; if (b) return occuper(u, b); } // l'ennemi approche : on se retranche
   if (loin > 18 && u.g > 30 && !u.chemin && !u.but) route(u, u.hx, u.hz);
 }
+// Après quelques salves, l'infanterie de l'IA aborde à la baïonnette, d'autant plus volontiers qu'elle a l'avantage ; qui tient un poste ne sort que sur un ennemi ébranlé
+function baionnette(u) {
+  const e = u.e; if (!aPied(u) || u.k === 'chs' || u.charge || !e || u.sep || u.g > 20 || u.g < 1.65 || e.dans || u.moral < 60 || u.form === 'carre' || u.derriere || u.vue < .3 || pieux.length && entrePieux(u, e)) return false;
+  const a = (u.moral - e.moral) / 100 + Math.log(u.m.length * u.T.m / (e.m.length * e.T.m)) * .6; if (u.role === 'hold' ? a < .4 || rnd() > .1 : rnd() > .025 + Math.max(0, a) * .2) return false;
+  ordre(u, null, e, true); if (u.s && !u.auto) dire('L’ennemi charge à la baïonnette !', 1, u); return true; }
 function lancer(u, b, ch) { route(u, b.x, b.z, b, ch); fleche(courbe([[u.x, u.z], ...u.chemin], 8), u.s); if (ch && u.s && monte(u) && !attract) dire('Charge de cavalerie ennemie !', 1, b); }
 
 // ---------- Chaque homme tient sa place : collisions et corps à corps ----------
