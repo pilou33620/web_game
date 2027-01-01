@@ -446,7 +446,7 @@ function surMur(L, m) { // toucher un mur : canon dessus, échelles ou haches ; 
 const groupe = u => choisis.has(u) ? actifs() : [u];
 vue.addEventListener('pointerdown', e => {
   if (!B || attract || fini) return; try { vue.setPointerCapture(e.pointerId); } catch { } doigts.set(e.pointerId, [e.clientX, e.clientY]); cam.souple = 0; vx = vz = 0; clearTimeout(geste?.long);
-  if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { vue: 1, d: H(a[0] - b[0], a[1] - b[1]), w: cam.cw, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; } if (doigts.size > 2) return;
+  if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { vue: 1, a: Math.atan2(b[1] - a[1], b[0] - a[0]), d: H(a[0] - b[0], a[1] - b[1]), w: cam.cw, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; } if (doigts.size > 2) return;
   const dep = actifs().length && !cible && !visee && (e.button === 2 || empire && e.button === 0);
   const p = sol(e.clientX, e.clientY), u = e.button === 2 || cible || visee || regard ? null : sous(...p, 0, 12), g = geste = { u, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, p, P: u ? [[u.x, u.z]] : null, t: performance.now() };
   if (dep && !u) { g.front = 1; g.fin = p; } else if (e.shiftKey && !u && !regard) g.cadre = 1; else if (!cible && !visee) g.long = setTimeout(() => geste === g && tenir(g), LONG);
@@ -455,15 +455,25 @@ function tenir(g) { if (regard || g.bouge || g.tenu || g.cadre) return; g.tenu =
 function suivre(px, py) { const p = sol(px, py), d = geste.P.at(-1); if (H(p[0] - d[0], p[1] - d[1]) > cam.cw * .012) geste.P.push(p); geste.fin = p; geste.ennemi = sous(...p, 1); const u = geste.u, [a, c] = local(u, ...p); geste.annule = Math.abs(a) < u.hw + 2 && Math.abs(c) < u.hd + 3; }
 vue.addEventListener('pointermove', e => {
   if (!doigts.has(e.pointerId) || !geste) return; doigts.set(e.pointerId, [e.clientX, e.clientY]);
-  if (geste.vue) { if (doigts.size < 2) return; const [a, b] = [...doigts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = sol(geste.mx, geste.my), q = sol(mx, my); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; zoomer(geste.w * geste.d / Math.max(1, H(a[0] - b[0], a[1] - b[1]))); geste.mx = mx; geste.my = my; return; }
+  if (geste.vue) { if (doigts.size < 2) return; const [a, b] = [...doigts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = sol(geste.mx, geste.my), an = Math.atan2(b[1] - a[1], b[0] - a[0]), da = Math.atan2(Math.sin(an - geste.a), Math.cos(an - geste.a));
+    zoomer(geste.w * geste.d / Math.max(1, H(a[0] - b[0], a[1] - b[1]))); if (geste.tourne || Math.abs(da) > .15) { if (geste.tourne) virer(cam.a + da); geste.tourne = 1; geste.a = an; } // un pincement un peu de travers ne tourne pas la vue
+    placerCam(0); const q = sol(mx, my); cam.x += p[0] - q[0]; cam.z += p[1] - q[1]; placerCam(0); geste.mx = mx; geste.my = my; return; }
   geste.cx = e.clientX; geste.cy = e.clientY; if (geste.cadre) return;
   if (!geste.bouge && H(e.clientX - geste.x, e.clientY - geste.y) < 10) return; geste.bouge = 1; clearTimeout(geste.long);
   if (geste.front) { geste.fin = sol(e.clientX, e.clientY); return; }
   if (geste.u && !geste.u.fixe) { geste.trace = 1; if (geste.tenu) choisis.add(geste.u); suivre(e.clientX, e.clientY); return; }
   const p = sol(e.clientX, e.clientY), q = sol(geste.x, geste.y), t = performance.now(), dt = Math.max(8, t - geste.t) / 1000; cam.x += q[0] - p[0]; cam.z += q[1] - p[1]; vx = mix(vx, (q[0] - p[0]) / dt, .5); vz = mix(vz, (q[1] - p[1]) / dt, .5); geste.x = e.clientX; geste.y = e.clientY; geste.t = t;
 });
-function guider(dt) { // défilement au bord pendant le tracé, puis inertie de la caméra
-  if (geste?.trace) { const m = 46, { cx, cy } = geste, x = cx < m ? cx - m : cx > LW - m ? cx - LW + m : 0, y = cy < m + 30 ? cy - m - 30 : cy > LH - 90 ? Math.min(cy - LH + 90, m) : 0; if (x || y) { cam.x += x / m * cam.cw * .55 * dt; cam.z += y / m * cam.cw * .8 * dt; placerCam(0); suivre(cx, cy); } }
+const virer = a => { cam.a = Math.atan2(Math.sin(a), Math.cos(a)); $('rose').style.transform = `rotate(${cam.a}rad)`; };
+// Boussole : la couronne tourne la vue (un toucher remet le nord en haut), la boule du centre la déplace
+let manche = null; { const C = $('cap'), ou = e => { const r = C.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; }, rond = (x, y) => { $('boule').style.transform = `translate(${x}px,${y}px)`; };
+  const fin_ = e => { if (!manche) return; if (e.type === 'pointerup' && !manche.bouge && !manche.boule) manche = { nord: 1 }; else manche = null; rond(0, 0); };
+  C.onpointerdown = e => { try { C.setPointerCapture(e.pointerId); } catch { } const [x, y] = ou(e); cam.souple = 0; vx = vz = 0; manche = { boule: H(x, y) < 25, a: Math.atan2(y, x), x: 0, y: 0 }; };
+  C.onpointermove = e => { if (!manche || manche.nord) return; const [x, y] = ou(e); if (manche.boule) { const k = Math.min(1, 24 / (H(x, y) || 1)); manche.x = x * k / 24; manche.y = y * k / 24; rond(x * k, y * k); return; } const a = Math.atan2(y, x), d = Math.atan2(Math.sin(a - manche.a), Math.cos(a - manche.a)); if (!manche.bouge && Math.abs(d) < .06) return; manche.bouge = 1; manche.a = a; virer(cam.a + d); };
+  C.onpointerup = C.onpointercancel = fin_; C.onkeydown = e => { const k = { ArrowLeft: -.2, ArrowRight: .2 }[e.key]; if (k) virer(cam.a + k); else if (e.key === 'Home') manche = { nord: 1 }; }; }
+function guider(dt) { // boussole, défilement au bord pendant le tracé, puis inertie de la caméra
+  if (manche?.nord) { virer(cam.a * Math.exp(-dt * 9)); if (Math.abs(cam.a) < .01) { virer(0); manche = null; } } else if (manche?.boule) glisser(manche.x * cam.cw * .8 * dt, manche.y * cam.cw * .8 * dt);
+  if (geste?.trace) { const m = 46, { cx, cy } = geste, x = cx < m ? cx - m : cx > LW - m ? cx - LW + m : 0, y = cy < m + 30 ? cy - m - 30 : cy > LH - 90 ? Math.min(cy - LH + 90, m) : 0; if (x || y) { glisser(x / m * cam.cw * .55 * dt, y / m * cam.cw * .8 * dt); placerCam(0); suivre(cx, cy); } }
   else if (!doigts.size && H(vx, vz) > 1) { cam.x += vx * dt; cam.z += vz * dt; const k = Math.exp(-dt * 5); vx *= k; vz *= k; }
 }
 const lacher = e => {
@@ -562,7 +572,7 @@ function charger(id, demo) {
   if (charger.decor !== B) { construireDecor(B); charger.decor = B; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
   murs = []; echLibres = []; batir(); carteCouts(); U.uPv.value.fill(0); for (const b of batis) { b.pv = b.pv0; b.occ = null; b.feu = 0; } objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
   for (let i = 0; i < (B.automne ? 16 : 7); i++) FX.add((rnd() - .5) * 320, 9, -60 - rnd() * 130, 60 + rnd() * 40, 1.2, 60 + rnd() * 50, .74, .76, .74, .17, { vx: 1.2, vy: 0 }); // brume matinale
-  const [x, z] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, cx: x, cz: z, cw: cam.base }); figurines(.02);
+  const [x, z] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, cx: x, cz: z, cw: cam.base }); virer(0); manche = null; figurines(.02);
   if (!demo) { dire(B.script[0][1], 2); script[0].fait = 1; $('sur1').textContent = B.sur; $('nom').textContent = B.nom; $('date').textContent = B.date; for (const s of [0, 1]) $('n' + s).textContent = B.camps[s]; $('m1').style.background = B.accent; majUI(); }
 }
 function jouer(id) { audio(); $('jeu').classList.toggle('regard', regard); charger(id, false); $('acc').classList.add('cache'); $('fin').classList.add('cache'); $('jeu').classList.remove('cache'); }

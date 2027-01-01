@@ -21,7 +21,7 @@ const bruit = (() => {
   for (let i = 0; i < N * N; i++) { const v = borne((f[i] - .25) * 2, 0, 1) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
   const t = new T3.DataTexture(d, N, N); t.wrapS = t.wrapT = T3.RepeatWrapping; t.magFilter = T3.LinearFilter; t.minFilter = T3.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 })();
-const U = { uH: { value: null }, uN: { value: bruit }, uT: { value: 0 }, uE: { value: new T3.Vector4(...E) }, uL: { value: new T3.Vector3(-.70, .55, .30).normalize() }, uD: { value: 300 }, uFog: { value: new T3.Color(0xbcb29b) }, uC: { value: new T3.Vector3() }, uSol: { value: null }, uM: { value: null }, uG: { value: null }, uSolF: { value: null }, uTr: { value: null }, uPv: { value: new Float32Array(64) }, uFe: { value: null }, uF: { value: new T3.Vector3(0, 0, 0) } };
+const U = { uH: { value: null }, uN: { value: bruit }, uT: { value: 0 }, uE: { value: new T3.Vector4(...E) }, uL: { value: new T3.Vector3(-.70, .55, .30).normalize() }, uD: { value: 300 }, uA: { value: 0 }, uFog: { value: new T3.Color(0xbcb29b) }, uC: { value: new T3.Vector3() }, uSol: { value: null }, uM: { value: null }, uG: { value: null }, uSolF: { value: null }, uTr: { value: null }, uPv: { value: new Float32Array(64) }, uFe: { value: null }, uF: { value: new T3.Vector3(0, 0, 0) } };
 const COMMUN = `precision highp float; uniform sampler2D uH,uN; uniform float uT,uD; uniform vec4 uE; uniform vec3 uL,uFog,uC;
 float H(vec2 p){return texture2D(uH,(p-uE.xy)/uE.zw).r;}`;
 const FRAG = COMMUN + `
@@ -263,13 +263,13 @@ const DRAP = {}; (() => {
   for (const k in D) {
     const g = new T3.InstancedBufferGeometry().copy(new T3.PlaneGeometry(1, 1, 8, 2)); g.instanceCount = 0; const a = new T3.InstancedBufferAttribute(new Float32Array(60 * 4), 4); g.setAttribute('iA', a);
     const mk = (pole) => { const gg = pole ? new T3.InstancedBufferGeometry().copy(new T3.PlaneGeometry(1, 1)) : g; gg.setAttribute('iA', a); const m = new T3.Mesh(gg, new T3.ShaderMaterial({ uniforms: { ...U, uF: { value: toile(D[k]) } }, side: T3.DoubleSide, defines: pole ? { POLE: 1 } : {},
-      vertexShader: COMMUN + `attribute vec4 iA;varying vec2 u;varying vec3 w;varying float o;void main(){u=uv;float s=iA.w,x=position.x+.5,y=position.y+.5,h=H(iA.xy)+iA.z;
+      vertexShader: COMMUN + `uniform float uA;attribute vec4 iA;varying vec2 u;varying vec3 w;varying float o;void main(){u=uv;float s=iA.w,x=position.x+.5,y=position.y+.5,h=H(iA.xy)+iA.z;
 #ifdef POLE
  vec3 q=vec3((x-.5)*.13*s,y*(3.+2.9*s),0.);o=1.;
 #else
  float v=sin(x*5.5+y*1.5-uT*4.+iA.x)*(.25+x);vec3 q=vec3((x*3.1+y*.3)*s,3.+.9*s+(y*1.9-x*.7+v*.22)*s,v*.5*s);o=.84+.34*v;
 #endif
- float pen=smoothstep(60.,260.,uD)*1.25; q.z-=(q.y-2.)*pen; w=vec3(iA.x+q.x,h+q.y,iA.y+q.z);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+ float pen=smoothstep(60.,260.,uD)*1.25; q.z-=(q.y-2.)*pen; q.xz=vec2(q.x*cos(uA)+q.z*sin(uA),q.z*cos(uA)-q.x*sin(uA)); w=vec3(iA.x+q.x,h+q.y,iA.y+q.z);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
       fragmentShader: FRAG + `uniform sampler2D uF;varying vec2 u;varying vec3 w;varying float o;void main(){
 #ifdef POLE
  vec3 c=vec3(.25,.17,.1);
@@ -308,16 +308,17 @@ const FX = (() => {
 })();
 
 // ---------- Caméra ----------
-const ZOOM = 1.6, cam = { x: 0, z: 0, cx: 0, cz: 0, base: 1, cw: 1, souple: 0 }; // cw : largeur de terrain visible ; base : la plus large, selon la forme de l'écran ; on s'approche au plus de ZOOM
+const ZOOM = 2, cam = { a: 0, x: 0, z: 0, cx: 0, cz: 0, base: 1, cw: 1, souple: 0 }; // cw : largeur de terrain visible ; base : la plus large, selon la forme de l'écran ; on s'approche au plus de ZOOM ; a : rotation, 0 le nord en haut
 const zoomer = w => { cam.cw = borne(w, cam.base / ZOOM, cam.base); };
+const glisser = (px, py) => { const c = Math.cos(cam.a), s = Math.sin(cam.a); cam.x += px * c + py * s; cam.z += py * c - px * s; }; // déplacement donné à l'écran : vers la droite, vers le bas
 let LW = 1, LH = 1;
 function taille() { LW = innerWidth; LH = innerHeight; R.setSize(LW, LH, false); const k = Math.min(devicePixelRatio, 2); sur.width = LW * k; sur.height = LH * k; g2.setTransform(k, 0, 0, k, 0, 0); cam3.aspect = LW / LH; const b = mix(135, 190, liss(.6, 1.3, cam3.aspect)); cam.cw *= b / cam.base; cam.base = b; }
 addEventListener('resize', taille); taille();
 function placerCam(dt) {
-  cam.x = borne(cam.x, -170, 170); cam.z = borne(cam.z, -190, 190);
+  cam.x = borne(cam.x, -170, 170); cam.z = borne(cam.z, -190, 190 - 60 * Math.max(0, -Math.cos(cam.a))); // vers le sud, le terrain s'arrête plus tôt
   const k = cam.souple ? 1 - Math.exp(-dt * cam.souple) : 1; cam.cx = mix(cam.cx, cam.x, k); cam.cz = mix(cam.cz, cam.z, k);
   const a = Math.min(cam3.aspect, 1.15), d = cam.cw / (2 * Math.tan(19 * Math.PI / 180) * a), inc = Math.PI / 3, y = haut(cam.cx, cam.cz);
-  cam3.position.set(cam.cx, y + d * Math.sin(inc), cam.cz + d * Math.cos(inc)); cam3.lookAt(cam.cx, y, cam.cz); cam3.near = d * .08; cam3.far = d * 9; cam3.updateProjectionMatrix(); cam3.updateMatrixWorld(); U.uD.value = d; U.uC.value.copy(cam3.position);
+  cam3.position.set(cam.cx + d * Math.cos(inc) * Math.sin(cam.a), y + d * Math.sin(inc), cam.cz + d * Math.cos(inc) * Math.cos(cam.a)); U.uA.value = cam.a; cam3.lookAt(cam.cx, y, cam.cz); cam3.near = d * .08; cam3.far = d * 9; cam3.updateProjectionMatrix(); cam3.updateMatrixWorld(); U.uD.value = d; U.uC.value.copy(cam3.position);
 }
 const _v = new T3.Vector3();
 function ecran(x, z, h = 1.5) { _v.set(x, haut(x, z) + h, z).project(cam3); return [(_v.x + 1) / 2 * LW, (1 - _v.y) / 2 * LH, _v.z < 1]; }

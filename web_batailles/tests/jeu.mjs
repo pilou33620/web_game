@@ -34,7 +34,7 @@ try {
   });
   assert.ok(w.ferme, 'le chemin contourne Hougoumont');
   assert.ok(w.recul < 3 && w.touches > 0, 'la batterie tire sans avancer');
-  assert.deepEqual(w.zoom.map(v => +v.toFixed(2)), [1.6, 1], 'petit zoom : de la vue de base à 1,6 fois plus près');
+  assert.deepEqual(w.zoom.map(v => +v.toFixed(2)), [2, 1], 'petit zoom : de la vue de base à 2 fois plus près');
   assert.ok(w.places, 'une place par figurine');
 
   // personne ne traverse les bâtiments, même si le tracé du joueur passe en plein milieu
@@ -70,6 +70,15 @@ try {
   for (const k of o.boulet) assert.ok(Math.abs(k - 1) < .15, `le boulet tombe à la distance visée (${o.boulet})`); assert.ok(o.bonds > 0, 'le boulet ricoche'); assert.ok(o.balle > 20 && o.balle < 26 * 2, `la balle retombe (${o.balle})`);
   assert.ok(o.milieu < 2 && o.pres > 12, `le boulet survole une maison à mi-chemin, frappe celle qui couvre la cible (${o.milieu}, ${o.pres})`); assert.ok(o.flanc > o.face * 1.5, `de flanc, le boulet prend la file (${o.face}, ${o.flanc})`);
   assert.deepEqual([o.bouton, o.feu, o.cendre, o.sorti], [[true, 'Sortir'], [true, true], true, true], "bouton S'abriter, garnison chassée par le feu, maison brûlée, sortie");
+
+  // rotation de la vue : la couronne suit le doigt, le nord passe à droite, la boule déplace vers le haut de l'écran
+  const v = await page.evaluate(() => {
+    cam.x = cam.z = 0; cam.souple = 0; virer(0); const C = $('cap'), b = C.getBoundingClientRect(), ev = (t, x, y) => C.dispatchEvent(new PointerEvent(t, { clientX: b.left + 48 + x, clientY: b.top + 48 + y, pointerId: 9 })), r = {};
+    ev('pointerdown', 0, -40); for (let i = 1; i <= 9; i++) ev('pointermove', 40 * Math.sin(i * PI / 18), -40 * Math.cos(i * PI / 18)); ev('pointerup', 40, 0); placerCam(0); r.a = cam.a; const n = ecran(0, -30), q = sol(...ecran(20, -10, 0)); r.nord = n[0] - LW / 2 > 40; r.vise = H(q[0] - 20, q[1] + 10) < 1;
+    ev('pointerdown', 0, 0); ev('pointermove', 0, -30); guider(.5); ev('pointerup', 0, -30); r.boule = cam.x < -20 && Math.abs(cam.z) < 1 && !manche;
+    ev('pointerdown', 0, -40); ev('pointerup', 0, -40); for (let i = 0; i < 60; i++) guider(.05); r.retour = cam.a === 0 && !manche; return r;
+  });
+  assert.ok(Math.abs(v.a - Math.PI / 2) < .01, `un quart de tour (${v.a})`); assert.deepEqual([v.nord, v.vise, v.boule, v.retour], [true, true, true, true], 'boussole : nord, visée, boule, retour');
 
   // collisions et corps à corps : pas deux hommes au même endroit, on contourne les amis, la baïonnette se croise d'homme à homme
   const d = await page.evaluate(() => {
