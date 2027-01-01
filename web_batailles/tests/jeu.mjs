@@ -39,6 +39,14 @@ try {
   assert.deepEqual(w.zooms, [67, 330], 'limites du zoom');
   assert.ok(w.places, 'une place par figurine');
 
+  // personne ne traverse les bâtiments, même si le tracé du joueur passe en plein milieu
+  const t = await page.evaluate(() => {
+    jouer('auerstedt'); enPause = true; T = .001; script = []; for (const u of camp(1)) u.parti = true; const b0 = bilan; bilan = () => {}; const [x, z] = B.villages[0], L = camp(0).filter(vif), r = {};
+    const essai = (u, ...P) => { u.x = P[0][0]; u.z = P[0][1]; serrer(u); figurines(9); ordre(u, P); u.trace = true; const f = P.at(-1); let dans = 0; for (let i = 0; i < 300 && (u.chemin || i < 20); i++) { avancer(.25); dans += !!dansBati(u.x, u.z, .5) + u.m.filter(h => dansBati(h.x, h.z, .2)).length; } avancer(8); const o = [dans, H(u.x - f[0], u.z - f[1]) < 4, u.m.every(h => H(h.x - u.x, h.z - u.z) < u.hw + u.hd + 16), new Set(u.m.map(h => `${h.x.toFixed(1)} ${h.z.toFixed(1)}`)).size > u.m.length * (u.canons.length ? .5 : .9)]; u.x = 170; u.z = 170; return o; };
+    for (const k of ['inf', 'art', 'cui']) { const u = L.find(u => u.k === k) || L.find(u => u.k === 'cav'); r[k] = essai(u, [x, z + 50], [x, z - 50]); } const m = batis[2]; r.maison = essai(L.find(u => u.k === 'inf'), [m.x, m.z + 30], [m.x, m.z + m.l + m.L + 3]); bilan = b0; return r;
+  });
+  for (const k in t) assert.deepEqual(t[k], [0, true, true, true], `bâtiments contournés, arrivée, rangs gardés, pas d'empilement : ${k}`);
+
   // une charge de cuirassiers sur des chasseurs : sans défense, derrière des pieux, en carré
   const charge = mode => page.evaluate(mode => {
     charger('waterloo', false); T = .001; enPause = true; unites = []; script = []; objs = []; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }];

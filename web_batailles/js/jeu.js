@@ -10,11 +10,11 @@ const camp = s => unites.filter(u => u.s === s), monte = u => u.k === 'cav' || u
 
 // ---------- Unités et formations ----------
 function places(u, n) { // positions relatives (x, z, orientation) ; front vers -z
-  const o = [], f = u.form, c = monte(u);
+  const o = [], f = u.form, c = monte(u); u.gr = null; for (const h of u.m) h.e = null;
   if (u.fixe) { u.hw = 15; u.hd = 12; return u.pl0.slice(0, n); }
   if (u.k === 'art') { const g = u.canons.length; for (let i = 0; i < n; i++) o.push([(i % g - (g - 1) / 2) * 6 + [-1.9, 1.9, 0][i / g % 3 | 0], [0, .4, 2.8][i / g % 3 | 0], 0]); u.hw = g * 3; u.hd = 3; return o; }
   if (f === 'carre' && !c) { let i = 0, k = Math.max(4, Math.ceil(n / 8) + 1); for (let q = 0; i < n && q < 3; q++) { const m = k - q * 2, L = (k - 1) * .62 - q * 1.35; for (let s = 0; s < 4; s++) for (let j = 0; j < m && i < n; j++, i++) { const t = m > 1 ? (j / (m - 1) * 2 - 1) * L : 0; o.push([[t, -L], [L, t], [-t, L], [-L, -t]][s].concat(s * PI / 2)); } } while (i++ < n) o.push([rnd() * 4 - 2, rnd() * 4 - 2, 0]); u.hw = u.hd = k * .62 + .6; return o; }
-  const col = f === 'colonne', sx = c ? 1.95 : 1.22, rg = col ? (c ? 5 : 8) : u.larg ? files(u, n, u.larg) : Math.ceil(n / (c ? 4 : 5)), sz = c ? 4 : 1.75, R = Math.ceil(n / rg);
+  const col = f === 'colonne', sx = c ? 1.95 : 1.22, rg = col ? (c ? 5 : 8) : u.larg ? files(u, n, u.larg) : Math.ceil(n / (c ? 4 : 5)), sz = c ? 4 : 1.75, R = Math.ceil(n / rg); u.gr = { rg, R, sx, sz };
   for (let i = 0; i < n; i++) { const r = i / rg | 0, l = Math.min(rg, n - r * rg); o.push([(i % rg - (l - 1) / 2) * sx, (r - (R - 1) / 2) * sz, 0]); } u.hw = rg * sx / 2; u.hd = R * sz / 2; return o;
 }
 const files = (u, n, larg) => borne(Math.round(larg / (monte(u) ? 1.95 : 1.22)), Math.ceil(n / 8), Math.ceil(n / 2)); // de 2 à 8 rangs
@@ -35,6 +35,7 @@ function creer([s, k, nom, corps, x, z, n, role, form, tenue, vx, vz]) {
   if (u.role === 'fixe') n = poster(u, n); else if (k === 'art') { for (let i = 0; i < n; i++) u.canons.push(TR.can.neuf(0x77703a)); n *= 5; }
   const pl = places(u, n), P = TR[u.T.t]; u.n0 = n; u.pl = pl;
   for (let i = 0; i < n; i++) u.m.push({ s: i, i: P.neuf(t.c), x: x + pl[i][0], z: z + (s ? -1 : 1) * pl[i][1], y: u.yaw, ph: rnd() * 6, r: rnd(), q: rnd() * 6.3, a: 0, pas: 0 });
+  const L = batisPres(x, z, u.hw + u.hd + 12); if (L.length) for (const h of u.m) { const p = poste(u, h, L), q = s ? -1 : 1; [h.x, h.z] = dehors(x + q * p[0], z + q * p[1], .5, L); }
   unites.push(u); stats[s].n0 += n; if (murs.length && s === murs.G && u.role === 'hold' && Math.abs(z - murs.zf) < 16) u.face = s ? PI : 0; if (vx != null) route(u, vx, vz); return u;
 }
 const former = (u, f) => { if (u.form !== f && !(monte(u) && f === 'carre') && u.k !== 'art') { u.form = f; serrer(u); } };
@@ -47,6 +48,27 @@ const ecartAngle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b
 const bois = (x, z) => B.bois.some(b => H((x - b[0]) / 1.25, (z - b[1]) / .8) < b[2] * .8), abri = u => murs.length && u.s === murs.G && distEnceinte(murs.P, u.x, u.z) > -2 ? distEnceinte(murs.P, u.x, u.z) < 14 ? .36 : .6 : objs.some(o => o.camp === u.s && H(o.x - u.x, o.z - u.z) < o.r) ? .5 : bois(u.x, u.z) ? .65 : 1;
 
 const MITR = 56, portee_ = u => u.mun === 'mitraille' ? MITR : u.T.p, arret = u => u.mun === 'mitraille' ? 46 : u.T.a; // portée et distance d'arrêt selon la munition
+// ---------- Bâtiments : on les contourne ----------
+const batisPres = (x, z, d) => batis.filter(b => H(b.x - x, b.z - z) < d + b.L + b.l);
+function dehors(x, z, m, L = batis) { // le point libre le plus proche, hors des murs
+  for (let k = 0, b; k < 4 && (b = dansBati(x, z, m, L)); k++) { const u = (x - b.x) * b.c + (z - b.z) * b.s, v = (z - b.z) * b.c - (x - b.x) * b.s, e = m + .02, S = [[b.L + e, v], [-b.L - e, v], [u, b.l + e], [u, -b.l - e]].map(([p, q]) => [b.x + p * b.c - q * b.s, b.z + p * b.s + q * b.c, H(p - u, q - v)]);
+    [x, z] = S.reduce((a, c) => c[2] + (dansBati(c[0], c[1], m, L) ? 99 : 0) < a[2] + (dansBati(a[0], a[1], m, L) ? 99 : 0) ? c : a); } return [x, z]; }
+function heurte(b, m, x, z, X, Z) { // part du trajet parcourue avant le mur, ou 2
+  let a = 0, e = 1; for (const [p, d, l] of [[(x - b.x) * b.c + (z - b.z) * b.s, (X - x) * b.c + (Z - z) * b.s, b.L + m], [(z - b.z) * b.c - (x - b.x) * b.s, (Z - z) * b.c - (X - x) * b.s, b.l + m]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(p) >= l) return 2; continue; } const t = (-l - p) / d, v = (l - p) / d; a = Math.max(a, Math.min(t, v)); e = Math.min(e, Math.max(t, v)); } return a < e ? a : 2; }
+function contourner(x, z, X, Z, m, L) { // prochain point à viser : le but, ou l'angle du mur qui barre le plus court chemin
+  let b = null, q = 2; for (const o of L) { const t = heurte(o, m - .1, x, z, X, Z); if (t < q) { q = t; b = o; } } if (!b) return [X, Z];
+  const A = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, k]) => { const u = i * (b.L + m + .25), v = k * (b.l + m + .25); return [b.x + u * b.c - v * b.s, b.z + u * b.s + v * b.c]; }), bouche = A.map(a => dansBati(...a, m * .6, L) ? 60 : 0);
+  const voie = (x, z, n) => { if (heurte(b, m - .1, x, z, X, Z) > 1) return [H(X - x, Z - z), [X, Z]]; let r = [1e9, [X, Z]]; A.forEach((a, i) => { const d = H(a[0] - x, a[1] - z); if (d < .05 || heurte(b, m - .1, x, z, ...a) < 1) return; const t = d + bouche[i] + (n ? voie(...a, n - 1)[0] : H(X - a[0], Z - a[1])); if (t < r[0]) r = [t, a]; }); return r; }; return voie(x, z, 2)[1]; }
+function avancer_(o, X, Z, pas, m, L) { if (L.length) { [X, Z] = contourner(o.x, o.z, ...dehors(X, Z, m, L), m, L); } const d = H(X - o.x, Z - o.z), k = d > pas ? pas / d : 1; o.x += (X - o.x) * k; o.z += (Z - o.z) * k; if (L.length) [o.x, o.z] = dehors(o.x, o.z, m, L); return d; }
+// Place dans le rang. Si une maison l'occupe, l'homme en prend une libre au bord du régiment et la garde tant que dure l'obstacle.
+function poste(u, h, L) {
+  const p = u.pl[h.s] || [0, 0, 0]; if (!L.length || !u.gr) { h.e = null; return p; } const c = Math.cos(u.yaw), s = Math.sin(u.yaw), pris = ([a, b]) => dansBati(u.x + a * c - b * s, u.z + a * s + b * c, .5, L);
+  if (!pris(p)) { h.e = null; return p; } if (h.e && !pris(h.e)) return h.e;
+  const { rg, R, sx, sz } = u.gr, deja = new Set(u.m.map(o => o.e && o !== h ? o.e[3] : -1)); let b = null, q = 1e9;
+  for (let r = -1; r < R + 4; r++) for (let i = -6; i < rg + 6; i++) { if (r >= 0 && r < R && i >= 0 && i < rg) continue; const e = [(i - (rg - 1) / 2) * sx, (r - (R - 1) / 2) * sz, 0, (r + 1) * 99 + i + 6], d = H(e[0] - p[0], e[1] - p[1]) + (r < 0 ? 9 : 0); if (d < q && !deja.has(e[3]) && !pris(e)) { q = d; b = e; } }
+  return h.e = b || p; }
+const ecartPiece = (u, i) => (i - (u.canons.length - 1) / 2) * 6, piece = (u, i) => dehors(u.x + ecartPiece(u, i) * Math.cos(u.yaw), u.z + ecartPiece(u, i) * Math.sin(u.yaw), 1.8); // emplacement d'un canon
+
 // ---------- Murailles ----------
 function onglet(P, i) { const n = P.length, N = (a, b) => { const L = H(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; }, p = N(P[(i + n - 1) % n], P[i]), q = N(P[i], P[(i + 1) % n]), k = 1 + p[0] * q[0] + p[1] * q[1]; return [(p[0] + q[0]) / k, (p[1] + q[1]) / k]; } // direction intérieure d'un angle
 // murs.G : camp de la garnison ; murs.sens : côté d'où vient l'assaut ; murs.zf : ligne du rempart attaqué
@@ -101,7 +123,7 @@ let sol0, surRoute; const cel = (x, z) => borne(Math.round((z - GZ) / MA), 0, NZ
 function tampon_(C, x, z, q, v, max) { const i0 = Math.ceil((x - q - GX) / MA), i1 = Math.floor((x + q - GX) / MA), j0 = Math.ceil((z - q - GZ) / MA), j1 = Math.floor((z + q - GZ) / MA); for (let j = Math.max(0, j0); j <= Math.min(NZ - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NX - 1, i1); i++) if (H(GX + i * MA - x, GZ + j * MA - z) <= q) { const k = j * NX + i; C[k] = max ? Math.max(C[k], v) : C[k] + v; } }
 function carteCouts() { // le terrain : routes rapides, bois lents, maisons à contourner
   sol0 = new Float32Array(NX * NZ).fill(1); surRoute = new Uint8Array(NX * NZ); for (const [, ...P] of B.routes) for (const p of courbe(P, 30)) if (Math.abs(p[0]) < 178 && p[1] > -204 && p[1] < 188) { sol0[cel(...p)] = .8; surRoute[cel(...p)] = 1; }
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (bois(GX + i * MA, GZ + j * MA)) sol0[j * NX + i] = 1.9; for (const [x, z, n, k] of B.villages) if (k === 'caserne') for (const [X, Z] of CASERNES) { tampon_(sol0, x + X, z + Z - 4, 5, 5, true); tampon_(sol0, x + X, z + Z + 4, 5, 5, true); } else tampon_(sol0, x, z, k === 'v' ? 7 + n * 1.3 : 15, 7, true); }
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (dansBati(GX + i * MA, GZ + j * MA, 2)) sol0[j * NX + i] = 60; else if (bois(GX + i * MA, GZ + j * MA)) sol0[j * NX + i] = 1.9; for (const [x, z, n, k] of B.villages) if (k !== 'caserne') tampon_(sol0, x, z, k === 'v' ? 7 + n * 1.3 : 15, 7, true); }
 const qG = new Float32Array(NX * NZ), qD = new Int32Array(NX * NZ);
 function trouver(u, x, z, but) {
   const C = sol0.slice(); for (const v of unites) if (v !== u && v !== but && vif(v)) { if (v.s !== u.s) tampon_(C, v.x, v.z, Math.min(v.hw, 16) + 15, 5); else if (!v.vit && !choisis.has(v)) tampon_(C, v.x, v.z, Math.min(v.hw, 13), 1.5); }
@@ -123,7 +145,7 @@ function ordre(u, P, but = null, charge = false) { if (u.fixe) { u.but = but; re
 // ---------- Pieux ----------
 function planter(u) { if (!u.px || u.chantier || !vif(u) || u.g < 1.6) return; ordre(u, null); if (u.form !== 'ligne') former(u, 'ligne'); u.px--; const d = u.hd + 4.5, p = { s: u.s, x: u.x + Math.sin(u.yaw) * d, z: u.z - Math.cos(u.yaw) * d, yaw: u.yaw, hw: u.hw + 1.5, n: Math.ceil((u.hw + 1.5) * 2 / 1.5), i: 0, t: 0, vus: new Set }; pieux.push(p); u.chantier = p; u.derriere = true; }
 function chantier(u, dt) { const p = u.chantier; if (u.vit || u.fuite || u.g < 1.6) { u.chantier = null; return; } p.t += dt / 7; const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-  while (p.i < Math.min(1, p.t) * p.n) { const a = -p.hw + (p.i + .5) * 2 * p.hw / p.n, b = p.i % 2 * .9, x = p.x + a * c - b * s, z = p.z + a * s + b * c; TR.pieu.pose(TR.pieu.neuf(0x9a7448), x, z, p.yaw + rnd() * .3 - .15, 0, 0, 0, 0); FX.poudre(x, z); p.i++; } if (p.t >= 1) { u.chantier = null; if (!u.s) dire('Les pieux sont plantés.', 1, u); } }
+  while (p.i < Math.min(1, p.t) * p.n) { const a = -p.hw + (p.i + .5) * 2 * p.hw / p.n, b = p.i % 2 * .9, x = p.x + a * c - b * s, z = p.z + a * s + b * c; p.i++; if (dansBati(x, z, .3)) continue; TR.pieu.pose(TR.pieu.neuf(0x9a7448), x, z, p.yaw + rnd() * .3 - .15, 0, 0, 0, 0); FX.poudre(x, z); } if (p.t >= 1) { u.chantier = null; if (!u.s) dire('Les pieux sont plantés.', 1, u); } }
 const pret = p => p.i >= p.n * .6;
 const entrePieux = (u, e) => pieux.some(p => { if (p.s !== e.s || !pret(p)) return false; const [a, b] = local(p, u.x, u.z), [c, d] = local(p, e.x, e.z); return b < 0 && d > 0 && Math.abs(a + (c - a) * b / (b - d)) < p.hw; });
 function franchir(u) { let f = 1; for (const p of pieux) if (p.s !== u.s && pret(p)) { const [a, b] = local(p, u.x, u.z); if (Math.abs(b) > u.hd + 2 || Math.abs(a) > p.hw + u.hw * .5) continue; if (!monte(u)) { f = .55; continue; } f = .2;
@@ -160,7 +182,7 @@ function pas(dt) {
 function voir(u) { u.g = 1e9; u.e = null; for (const v of unites) if (v.s !== u.s && vif(v)) { const g = ecart(u, v) + (murs.length && separes(u, v) ? 12 : 0); if (g < u.g) { u.g = g; u.e = v; } } u.sep = !!u.e && separes(u, u.e); if (u.sep) u.g = Math.max(1.7, u.g - 12); }
 function bouger(u, dt) {
   if (u.fixe) { u.vit = 0; if (T - u.feu > 6) u.moral = Math.min(100, u.moral + dt * 1.6); return; }
-  const V = u.T.v * (u.form === 'colonne' ? 1.35 : 1) * (bois(u.x, u.z) ? .6 : surRoute[cel(u.x, u.z)] ? 1.2 : 1) * (u.course ? 1.4 : 1); let vx = 0, vz = 0, v = V, vise = null;
+  const V = u.T.v * (u.form === 'colonne' ? 1.35 : 1) * (bois(u.x, u.z) ? .6 : surRoute[cel(u.x, u.z)] ? 1.2 : 1) * (u.course ? 1.4 : 1); let vx = 0, vz = 0, v = V, vise = null, loin = 30;
   if (u.fuite) { v = V * 1.7; const d = u.e && u.g < 70 ? u.e : null; vz = (u.s ? -1 : 1); vx = d ? borne((u.x - d.x) / 60, -.6, .6) : 0; u.moral += dt * (u.g > 55 ? 4.5 : .8); if (murs.length && u.s === murs.G && dedans(u)) { const dx = B.fort.x - u.x, dz = B.fort.z - murs.sens * 24 - u.z, q = H(dx, dz); vx = q > 6 ? dx / q : 0; vz = q > 6 ? dz / q : 0; u.moral += dt * 1.5; } vise = Math.atan2(vx, -vz);
     if (u.moral > 52 && (u.g > 45 || murs.length && u.s === murs.G && u.sep) && u.m.length > u.n0 * .3) { u.fuite = false; serrer(u); u.hx = u.x; u.hz = u.z; if (!u.s) dire('Un régiment se rallie.', 0, u); }
     if (Math.abs(u.z) > 215) { u.parti = true; for (const h of u.m) TR[u.T.t].pose(h.i, 9e4, 9e4, 0, 0, 0, 0, 0); return; }
@@ -171,7 +193,8 @@ function bouger(u, dt) {
     if (u.but && !(murs.length && !parDessus && u.chemin?.length && separes(u, u.but)) && (!u.chemin?.length || ecart(u, u.but) < Math.max(26, arret(u) || 0))) { u.chemin = null; c = [u.but.x, u.but.z]; const g = ecart(u, u.but); if (!monte(u) && !u.charge && g < arret(u) || g < .6) { c = null; vise = cap(u, u.but); } }
     if (c && contact && !u.recul) { c = null; vise = cap(u, u.e); } // engagé : on ne traverse pas l'ennemi
     else if (c && u.e && !u.charge && !monte(u) && u.k !== 'art' && !u.recul && !u.sep && u.g < 13 && ecartAngle(cap(u, u.e), Math.atan2(c[0] - u.x, -(c[1] - u.z))) < 1.1) { c = null; vise = cap(u, u.e); }
-    if (c) { const dx = c[0] - u.x, dz = c[1] - u.z, d = H(dx, dz); if (d < 1.6 && u.chemin) { u.chemin.shift(); if (!u.chemin.length) { u.chemin = null; u.recul = 0; u.course = false; if (!u.but) { u.hx = u.x; u.hz = u.z; } } } else { vx = dx / d; vz = dz / d; if (u.but && (u.charge || monte(u)) && ecart(u, u.but) < 45) { v *= monte(u) ? 1.55 : 1.4; u.elan = 3.5; } const a = Math.atan2(vx, -vz); vise = u.recul || u.k === 'art' || d < 14 && ecartAngle(a, u.yaw) > 1 && !u.but ? u.yaw : a; } }
+    if (c && batis.length) c = dehors(...c, 1.5);
+    if (c) { const dx = c[0] - u.x, dz = c[1] - u.z, d = H(dx, dz); if (d < 1.6 && u.chemin) { u.chemin.shift(); if (!u.chemin.length) { u.chemin = null; u.recul = 0; u.course = false; if (!u.but) { u.hx = u.x; u.hz = u.z; } } } else { vx = dx / d; vz = dz / d; loin = d; if (u.but && (u.charge || monte(u)) && ecart(u, u.but) < 45) { v *= monte(u) ? 1.55 : 1.4; u.elan = 3.5; } const a = Math.atan2(vx, -vz); vise = u.recul || u.k === 'art' || d < 14 && ecartAngle(a, u.yaw) > 1 && !u.but ? u.yaw : a; } }
     else if (vise == null && u.mur && u.mur.pv > 0) vise = cap(u, u.mur);
     else if (vise == null && u.face != null && !(u.e && !u.sep && u.g < 22 && ecartAngle(cap(u, u.e), u.face) > 1)) vise = u.face; // front déployé : on garde l'orientation voulue
     else if (vise == null && u.e && u.g < 75 && u.form !== 'carre' && !u.derriere) vise = cap(u, u.e);
@@ -184,8 +207,10 @@ function bouger(u, dt) {
     if (!u.fuite && coupe(u.x, u.z, u.x + vx * 2, u.z + vz * 2, u)) { vx = vz = 0; u.chemin = null; u.rev = Math.min(u.rev, T + 1); }
     else if (!monte(u) && u.k !== 'art' && !u.fuite) { const pres = murs.some(m => (m.pv <= 0 || m.porte && u.s === murs.G) && H(m.x - u.x, m.z - u.z) < 20) && u.chemin?.length; if (pres && u.form === 'ligne') { u.goulot = true; former(u, 'colonne'); } else if (!pres && u.goulot) { u.goulot = false; former(u, 'ligne'); } } }
   else if (u.goulot) { u.goulot = false; if (u.form === 'colonne') former(u, 'ligne'); } if (!u.vit && u.grimpe && !u.chemin) u.grimpe = false;
+  if (vx || vz) { const L = batisPres(u.x, u.z, 30); if (L.length) { const [X, Z] = contourner(u.x, u.z, u.x + vx * loin, u.z + vz * loin, 1.2, L), d = H(X - u.x, Z - u.z) || 1; vx = (X - u.x) / d; vz = (Z - u.z) / d; } }
   u.vit = vx || vz ? v : 0; if (u.vit) { u.x = borne(u.x + vx * v * dt, -175, 175); u.z += vz * v * dt; if (!u.fuite) u.z = borne(u.z, -200, 184); u.bouge = 1; }
   else if (!u.fuite) for (const w of unites) if (w !== u && w.s === u.s && vif(w) && !w.vit && Math.abs(w.x - u.x) < 50 && Math.abs(w.z - u.z) < 30) { const g = ecart(u, w); if (g < -1.5) { const d = H(u.x - w.x, u.z - w.z) || 1; u.x += (u.x - w.x + .01) / d * dt * 2; u.z += (u.z - w.z) / d * dt * 2; u.bouge = 1; } }
+  if (batis.length) [u.x, u.z] = dehors(u.x, u.z, 1.2);
 }
 function combattre(u, dt) {
   const e = u.e; if (!e || !vif(e)) return; const sf = u.form, ef = e.form; u.tir -= dt;
@@ -199,11 +224,11 @@ function combattre(u, dt) {
   if (u.T.gren && (u.lance -= dt) < 0 && u.g < 14 && !u.vit) { u.lance = 7 + rnd() * 2; for (let i = 0; i < 4; i++) { const h = u.m[rnd() * u.m.length | 0], c = e.m[rnd() * e.m.length | 0]; if (h && c) FX.boulet(h.x, h.z, c.x, c.z, () => eclat(c.x, c.z, e.s, 2.5), true); } if (!u.s && !B.gren) { B.gren = 1; dire('Grenades !', 1, u); } }
   if (!u.T.p || u.tir > 0) return;
   if (u.fixe) return tirRempart(u);
-  if (u.k === 'art' && u.mur && u.mur.pv > 0 && !u.vit && ecartAngle(cap(u, u.mur), u.yaw) < .35 && H(u.mur.x - u.x, u.mur.z - u.z) < u.T.p) { const m = u.mur; u.tir = u.T.c * (.85 + rnd() * .3); const nb = Math.ceil(u.canons.length * u.m.length / u.n0), c = Math.cos(u.yaw), s = Math.sin(u.yaw);
-    for (let i = 0; i < nb; i++) salves.push({ t: T + i * .17 + rnd() * .09, f() { if (!vif(u)) return; const X = (i - (u.canons.length - 1) / 2) * 6, x = u.x + X * c, z = u.z + X * s, t = .15 + rnd() * .7, tx = mix(m.x1, m.x2, t), tz = mix(m.z1, m.z2, t), d = H(tx - x, tz - z); FX.canon(x, z, (tx - x) / d, (tz - z) / d); bruitage('canon', .35); FX.boulet(x, z, tx, tz, () => { if (m.pv > 0) { FX.impact(tx, tz); frapper(m, 1.15); if (rnd() < .3) eclat(tx - m.nx * 5, tz - m.nz * 5, murs.G, 3, -m.nx, -m.nz, true); } else eclat(tx - m.nx * 8, tz - m.nz * 8, murs.G, 3, -m.nx, -m.nz); }); } }); return; }
+  if (u.k === 'art' && u.mur && u.mur.pv > 0 && !u.vit && ecartAngle(cap(u, u.mur), u.yaw) < .35 && H(u.mur.x - u.x, u.mur.z - u.z) < u.T.p) { const m = u.mur; u.tir = u.T.c * (.85 + rnd() * .3); const nb = Math.ceil(u.canons.length * u.m.length / u.n0);
+    for (let i = 0; i < nb; i++) salves.push({ t: T + i * .17 + rnd() * .09, f() { if (!vif(u)) return; const [x, z] = piece(u, i), t = .15 + rnd() * .7, tx = mix(m.x1, m.x2, t), tz = mix(m.z1, m.z2, t), d = H(tx - x, tz - z); FX.canon(x, z, (tx - x) / d, (tz - z) / d); bruitage('canon', .35); FX.boulet(x, z, tx, tz, () => { if (m.pv > 0) { FX.impact(tx, tz); frapper(m, 1.15); if (rnd() < .3) eclat(tx - m.nx * 5, tz - m.nz * 5, murs.G, 3, -m.nx, -m.nz, true); } else eclat(tx - m.nx * 8, tz - m.nz * 8, murs.G, 3, -m.nx, -m.nz); }); } }); return; }
   if (u.k === 'art') { if (u.vit) return; const Pt = portee_(u); let b = null, q = 1e9; for (const v of unites) if (v.s !== u.s && vif(v)) { const g = ecart(u, v); if (g < Pt && ecartAngle(cap(u, v), u.yaw) < 1.3) { const w = g - v.m.length * .2 - (v.form === 'ligne' ? 0 : 25) + rnd() * 40 - (g < 40 ? 200 : 0); if (w < q) { q = w; b = v; } } } if (u.but && ecart(u, u.but) < Pt) { b = u.but; if (ecartAngle(cap(u, b), u.yaw) > .3) return; } if (!b) return; // la batterie pivote avant de tirer sur sa cible
-    u.tir = u.T.c * (.85 + rnd() * .3); const nb = Math.ceil(u.canons.length * u.m.length / u.n0), c = Math.cos(u.yaw), s = Math.sin(u.yaw), mit = u.mun !== 'boulet' && ecart(u, b) < (u.mun ? MITR : 42);
-    for (let i = 0; i < nb; i++) salves.push({ t: T + i * .17 + rnd() * .09, f() { if (!vif(u) || !vif(b)) return; const X = (i - (u.canons.length - 1) / 2) * 6, x = u.x + X * c, z = u.z + X * s, tx = b.x + (rnd() - .5) * b.hw * 2, tz = b.z + (rnd() - .5) * 9, d = H(tx - x, tz - z), dx = (tx - x) / d, dz = (tz - z) / d; bruitage('canon', .35);
+    u.tir = u.T.c * (.85 + rnd() * .3); const nb = Math.ceil(u.canons.length * u.m.length / u.n0), mit = u.mun !== 'boulet' && ecart(u, b) < (u.mun ? MITR : 42);
+    for (let i = 0; i < nb; i++) salves.push({ t: T + i * .17 + rnd() * .09, f() { if (!vif(u) || !vif(b)) return; const [x, z] = piece(u, i), tx = b.x + (rnd() - .5) * b.hw * 2, tz = b.z + (rnd() - .5) * 9, d = H(tx - x, tz - z), dx = (tx - x) / d, dz = (tz - z) / d; bruitage('canon', .35);
       if (mit) { FX.mitraille(x, z, dx, dz, d); bruitage('feu', .2); salves.push({ t: T + d / 95, f() { faucher(u, b, x, z, tx, tz, dx, dz); } }); }
       else { FX.canon(x, z, dx, dz); FX.boulet(x, z, tx, tz, () => { eclat(tx, tz, b.s, 3, dx, dz); const L = 11 + rnd() * 9; FX.boulet(tx, tz, tx + dx * L, tz + dz * L, () => { FX.poudre(tx + dx * L, tz + dz * L); eclat(tx + dx * L, tz + dz * L, b.s, 1.5, dx, dz, true); }, true); }); } } }); return; }
   if (u.g > u.T.p || u.vit > 0 || ecartAngle(cap(u, e), u.yaw) > (u.derriere || u.face != null ? 1.1 : .7) && sf !== 'carre') return;
@@ -248,17 +273,19 @@ function figurines(dt) {
   for (const u of unites) { if (u.parti) continue; const P = TR[u.T.t], cv = monte(u), mel = !u.fuite && u.g < 1.65 && !u.sep && u.e, c = Math.cos(u.yaw), s = Math.sin(u.yaw), arme = u.fuite ? 0 : u.chantier ? 0 : cv ? (u.elan > 0 || mel ? 1 : 0) : mel || u.g < u.T.p && !u.vit && u.k !== 'art' ? 1 : 0;
     if (!u.bouge && !mel && !u.actif && u.arme0 === arme) continue; u.bouge = 0; u.arme0 = arme; let act = false; const vmax = (u.vit || u.T.v) * 1.5 + 1;
     const tenue = u.form === 'carre' || mel && (u.e.form === 'carre' || pieux.length && entrePieux(u, u.e)) ? .15 : 1; // carré et pieux gardent l'ennemi dehors
+    const L = batisPres(u.x, u.z, u.hw + u.hd + 20);
     let ex = 0, ez = 0; if (mel) { const d = H(u.e.x - u.x, u.e.z - u.z) || 1; ex = (u.e.x - u.x) / d; ez = (u.e.z - u.z) / d; }
-    for (let i = 0; i < u.m.length; i++) { const h = u.m[i], p = u.pl[h.s] || [0, 0, 0]; let a = p[0], b = p[1];
+    for (let i = 0; i < u.m.length; i++) { const h = u.m[i], p = poste(u, h, u.fuite ? [] : L); let a = p[0], b = p[1];
       if (u.fuite) { a = a * 1.5 + Math.cos(h.q) * h.r * 13; b = b * 1.9 + Math.sin(h.q) * h.r * 15; } else if (cv && u.vit > 12) { a += Math.cos(h.q) * .8; b += Math.sin(h.q) * 2.2; }
       let X = u.x + a * c - b * s, Z = u.z + a * s + b * c; if (mel) { const k = h.r * (cv ? 8 : 4.5) * tenue + Math.sin(T * 2.3 + h.q) * .9; X += ex * k + Math.cos(h.q + T) * .7; Z += ez * k + Math.sin(h.q + T * 1.3) * .7; }
-      const dx = X - h.x, dz = Z - h.z, d = H(dx, dz), v = Math.min(d / Math.max(dt, .001) * .35, vmax * (.8 + h.r * .4)), m = Math.min(d, v * dt); if (d > .001) { h.x += dx / d * m; h.z += dz / d * m; }
+      if (L.length) [X, Z] = contourner(h.x, h.z, ...dehors(X, Z, .5, L), .5, L);
+      const dx = X - h.x, dz = Z - h.z, d = H(dx, dz), v = Math.min(d / Math.max(dt, .001) * .35, vmax * (.8 + h.r * .4)), m = Math.min(d, v * dt); if (d > .001) { h.x += dx / d * m; h.z += dz / d * m; if (L.length) [h.x, h.z] = dehors(h.x, h.z, .5, L); }
       const marche = d > .12 ? 1 : 0, y = d > 2.5 && !mel ? Math.atan2(dx, -dz) : u.yaw + p[2]; h.y += borne(Math.atan2(Math.sin(y - h.y), Math.cos(y - h.y)), -6 * dt, 6 * dt); h.pas += (marche - h.pas) * Math.min(1, dt * 7); h.ph += dt * (cv ? 9 : 8) * (.4 + Math.min(1.4, v / 7)); h.a += (arme - h.a) * Math.min(1, dt * (3 + h.r * 5));
       if (marche || h.pas > .02 || Math.abs(arme - h.a) > .02 || ecartAngle(y, h.y) > .03) act = true; P.pose(h.i, h.x, h.z, h.y, h.ph, h.pas, 0, h.a); }
-    u.actif = act; if (u.fixe) u.canons.forEach((k, i) => { const p = u.postes[i], mort = p.m.pv <= 0 || p.m.gab; TR.canf.pose(k, p.x - Math.sin(p.yaw) * (p.recul || 0) * 1.3, p.z + Math.cos(p.yaw) * (p.recul || 0) * 1.3, p.yaw + p.vise, 0, 0, mort ? .8 : 0, 0); if (p.recul > 0) { p.recul = Math.max(0, p.recul - dt * .8); u.bouge = 1; } }); else if (!u.fuite) u.canons.forEach((k, i) => { const X = (i - (u.canons.length - 1) / 2) * 6; TR.can.pose(k, u.x + X * c, u.z + X * s, u.yaw, 0, 0, 0, 0); });
+    u.actif = act; if (u.fixe) u.canons.forEach((k, i) => { const p = u.postes[i], mort = p.m.pv <= 0 || p.m.gab; TR.canf.pose(k, p.x - Math.sin(p.yaw) * (p.recul || 0) * 1.3, p.z + Math.cos(p.yaw) * (p.recul || 0) * 1.3, p.yaw + p.vise, 0, 0, mort ? .8 : 0, 0); if (p.recul > 0) { p.recul = Math.max(0, p.recul - dt * .8); u.bouge = 1; } }); else if (!u.fuite) u.canons.forEach((k, i) => { const X = ecartPiece(u, i), x = u.x + X * c, z = u.z + X * s, o = (u.pieces ||= [])[i] ||= { x, z }; if (avancer_(o, x, z, 15 * dt, 1.8, L) > .1) u.actif = true; TR.can.pose(k, o.x, o.z, u.yaw, 0, 0, 0, 0); });
     if (cv && u.vit > 8 && rnd() < dt * 7) FX.poudre(u.x + (rnd() - .5) * u.hw * 2, u.z + (rnd() - .5) * 4); }
-  for (let i = mourants.length; i--;) { const d = mourants[i], h = d.h; d.t += dt * 2.6; const f = borne(d.t, 0, 1), y = Math.atan2(d.dz, d.dx), g = f * f; if (f && f < 1) { h.x += d.dx * d.rec * dt * 3; h.z += d.dz * d.rec * dt * 3; } d.P.pose(h.i, h.x, h.z, h.y + Math.atan2(Math.sin(y - h.y), Math.cos(y - h.y)) * f * (d.rec > 1 ? 1 : .4) + (h.r - .5) * f, h.ph, 0, d.rec > 1 || h.r > .3 ? g : -g, .6); if (f === 1) { mourants[i] = mourants[mourants.length - 1]; mourants.pop(); } }
-  for (let i = blesses.length; i--;) { const b = blesses[i], h = b.h; h.z += (b.s ? -1 : 1) * b.v * dt; h.x += Math.sin(h.q) * b.v * .35 * dt; h.ph += dt * (b.v > 5 ? 11 : 5); h.y += borne(Math.atan2(Math.sin((b.s ? 0 : PI) - h.y), Math.cos((b.s ? 0 : PI) - h.y)), -3 * dt, 3 * dt); const fini_ = Math.abs(h.z) > 212; b.P.pose(h.i, fini_ ? 9e4 : h.x, h.z, h.y, h.ph, b.v < 3 ? .55 : 1, 0, 0); if (fini_) blesses.splice(i, 1); } // blessés et traînards regagnent l'arrière
+  for (let i = mourants.length; i--;) { const d = mourants[i], h = d.h; d.t += dt * 2.6; const f = borne(d.t, 0, 1), y = Math.atan2(d.dz, d.dx), g = f * f; if (f && f < 1) { h.x += d.dx * d.rec * dt * 3; h.z += d.dz * d.rec * dt * 3; [h.x, h.z] = dehors(h.x, h.z, .5); } d.P.pose(h.i, h.x, h.z, h.y + Math.atan2(Math.sin(y - h.y), Math.cos(y - h.y)) * f * (d.rec > 1 ? 1 : .4) + (h.r - .5) * f, h.ph, 0, d.rec > 1 || h.r > .3 ? g : -g, .6); if (f === 1) { mourants[i] = mourants[mourants.length - 1]; mourants.pop(); } }
+  for (let i = blesses.length; i--;) { const b = blesses[i], h = b.h; avancer_(h, h.x + Math.sin(h.q) * 7, h.z + (b.s ? -20 : 20), b.v * dt, .5, batisPres(h.x, h.z, 22)); h.ph += dt * (b.v > 5 ? 11 : 5); h.y += borne(Math.atan2(Math.sin((b.s ? 0 : PI) - h.y), Math.cos((b.s ? 0 : PI) - h.y)), -3 * dt, 3 * dt); const fini_ = Math.abs(h.z) > 212; b.P.pose(h.i, fini_ ? 9e4 : h.x, h.z, h.y, h.ph, b.v < 3 ? .55 : 1, 0, 0); if (fini_) blesses.splice(i, 1); } // blessés et traînards regagnent l'arrière
   for (const k in TR) TR[k].envoi();
 }
 
@@ -431,7 +458,7 @@ function bruitage(k, v) { if (!AC || muet || attract) return; const t = AC.curre
 function charger(id, demo) {
   B = BATAILLES[id]; B.id = id; attract = demo; for (const k in TR) TR[k].vide(); FX.vide(); traces.vider(); unites = []; ordres = []; marques = []; mourants = []; file = []; ditT = 0; choisis = new Set; T = 0; fini = false; cible = false; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }]; salves = []; blesses = []; pertes = []; pieux = []; visee = false; B.gren = 0; pouv = { canon: 3, ralli: 2, reserve: 1, tirs: [] }; reserves = B.reserve;
   if (charger.decor !== B) { construireDecor(B); charger.decor = B; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
-  murs = []; echLibres = []; carteCouts(); batir(); objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
+  murs = []; echLibres = []; batir(); carteCouts(); objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
   for (let i = 0; i < (B.automne ? 16 : 7); i++) FX.add((rnd() - .5) * 320, 9, -60 - rnd() * 130, 60 + rnd() * 40, 1.2, 60 + rnd() * 50, .74, .76, .74, .17, { vx: 1.2, vy: 0 }); // brume matinale
   const [x, z, w] = demo ? B.menu : B.depart; Object.assign(cam, { x, z, w: demo ? w : w * 1.25, cx: x, cz: z, cw: demo ? w : w * 1.25, souple: 1.1 }); cam.w = w; figurines(.02);
   if (!demo) { dire(B.script[0][1], 2); script[0].fait = 1; $('sur1').textContent = B.sur; $('nom').textContent = B.nom; $('date').textContent = B.date; for (const s of [0, 1]) $('n' + s).textContent = B.camps[s]; $('m1').style.background = B.accent; majUI(); }
@@ -452,7 +479,7 @@ function image(t) {
   if (!enPause) { for (let i = 0; i < n; i++) { pas(d); FX.pas(d); } figurines(d * n); } else figurines(dt);
   guider(dt);
   if (attract) { cam.x = B.menu[0] + Math.sin(t / 9000) * 18; cam.w = B.menu[2] * (.8 + .18 * Math.cos(t / 11000)); }
-  placerCam(dt); const e = mix(.75, 2.1, liss(60, 260, cam.cw)), L = []; for (const u of unites) if (!u.parti && !u.fuite && u.d && u.k !== 'art') { const c = Math.cos(u.yaw), s = Math.sin(u.yaw); L.push([u.d, u.x + u.hd * .4 * s, u.z - u.hd * .4 * c]); } if (murs.length) L.push([objs[0].camp ? 'pr' : 'fr15', ...FORT.mat, 2]); majDrapeaux(L, e);
+  placerCam(dt); const e = mix(.75, 2.1, liss(60, 260, cam.cw)), L = []; for (const u of unites) if (!u.parti && !u.fuite && u.d && u.k !== 'art') { const c = Math.cos(u.yaw), s = Math.sin(u.yaw); L.push([u.d, ...dehors(u.x + u.hd * .4 * s, u.z - u.hd * .4 * c, .5)]); } if (murs.length) L.push([objs[0].camp ? 'pr' : 'fr15', ...FORT.mat, 2]); majDrapeaux(L, e);
   FX.envoi(); traces.envoi(); R.render(scene, cam3); calque(dt); soustitre(dt); if (t - tui > 250) { tui = t; majUI(); } requestAnimationFrame(image);
 }
 charger('auerstedt', true); requestAnimationFrame(image);

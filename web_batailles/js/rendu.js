@@ -257,7 +257,7 @@ const TAPIS = 150, LOIN_HERBE = [95, 150], herbe = (() => {
 // ---------- Décor ----------
 let decor = [];
 function construireDecor(B) {
-  for (const m of decor) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } decor = [terrain(B)]; U.uV.value.w = B.automne ? .65 : 1; // blé sur pied l'été, chaume haut l'automne
+  for (const m of decor) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } batis = []; decor = [terrain(B)]; U.uV.value.w = B.automne ? .65 : 1; // blé sur pied l'été, chaume haut l'automne
  
   const r = alea(B.graine || 99), A = [], V = B.automne ? [0x6c7a2e, 0x8b8a33, 0xa99a3c, 0xc9742a, 0xc2512a, 0xb78c35, 0x5c6b2c] : [0x75883a, 0x86923c, 0x64803a, 0x95963e, 0x557536, 0x7d8a3a];
   const arbre = (x, z, s) => A.push([x, z, r() * 6.3, s, V[r() * V.length | 0]]);
@@ -269,13 +269,14 @@ function construireDecor(B) {
   const M = new Macon, TO = ['tuile', 'tuile2', 'tuile3', 'ardoise', 'tuile'], MU = ['#e3d5b8', '#d8c6a2', '#e9dcc4', '#cdb894'];
   const maison = (x, z, a, w, d, h, t = TO[r() * TO.length | 0], ox = x, oz = z) => { M.g.org = [ox, oz]; chaumiere(M, x, z, a, w, d, h, t, MU[r() * MU.length | 0], r); };
   const mur = (ox, oz, x, z, w, d, m) => { M.g.org = [ox, oz]; const T = repere(ox + x, oz + z, 1, 0); M.bloc(T, 0, -.7, 0, w, 2.9, d, m); M.bloc(T, 0, 2.2, 0, w + .3, .3, d + .3, 'tuile2'); };
-  for (const [x, z, n, k] of B.villages) {
+  const voies = B.routes.flatMap(([l, ...P]) => courbe(P, 30).map(p => [...ondule(...p), l / 2 + .6])), gene = (x, z, a, w, d) => { const c = Math.cos(a), s = Math.sin(a); for (let i = -3; i <= 3; i++) for (let j = -2; j <= 2; j++) { const u = i / 3 * (w / 2 + 2), v = j / 2 * (d / 2 + 1.5), X = x + u * c - v * s, Z = z + u * s + v * c; if (dansBati(X, Z) || voies.some(p => Math.hypot(p[0] - X, p[1] - Z) < p[2])) return true; } return false; }; // ni sur une autre maison, ni sur la route
+  for (const [x, z, n, k] of B.villages) { const n0 = batis.length;
     if (k == 'hougoumont') { const t = 'tuile'; maison(x - 9, z, Math.PI / 2, 21, 5, 4.4, t, x, z); maison(x + 5, z - 1, Math.PI / 2, 17, 5, 4.4, t, x, z); maison(x - 2, z - 9.5, 0, 18, 5, 4.6, t, x, z); maison(x - 2, z + 9, 0, 17, 5, 4, 'tuile2', x, z); maison(x - 2.5, z, 0, 6, 4, 4.5, 'ardoise', x, z);
-      mur(x, z, 17, -11, 20, .9, 'brique'); mur(x, z, 17, 10, 20, .9, 'brique'); mur(x, z, 27, -.5, .9, 21, 'brique'); for (let i = 0; i < 14; i++) arbre(x + 11 + i % 5 * 3.4, z - 7 + (i / 5 | 0) * 5.5, .3); continue; }
+      mur(x, z, 17, -11, 20, .9, 'brique'); mur(x, z, 17, 10, 20, .9, 'brique'); mur(x, z, 27, -.5, .9, 21, 'brique'); for (let i = 0; i < 14; i++) arbre(x + 11 + i % 5 * 3.4, z - 7 + (i / 5 | 0) * 5.5, .3); batis.length = n0; emprise(x + 8, z, 0, 40, 24.5); continue; } // domaine clos : un seul bloc, cour et verger compris
     if (k == 'caserne') { for (const [X, Z] of [[-17.5, -19], [-17.5, -11], [17.5, -11], [-17.5, 15], [17.5, 29], [-10, 30]]) arbre(x + X, z + Z, .62 + r() * .2); continue; }
-    if (k == 'ferme') { const t = 'tuile2'; maison(x - 6, z, Math.PI / 2, 18, 4.5, 4, t, x, z); maison(x + 6, z, Math.PI / 2, 18, 4.5, 4, 'ardoise', x, z); maison(x, z - 8, 0, 13, 4.5, 4.2, t, x, z); mur(x, z, 0, 9.5, 12, .8, 'pierre2'); for (let i = 0; i < 12; i++) arbre(x - 6 + i % 4 * 4, z + 14 + (i / 4 | 0) * 4, .3); continue; }
-    for (let i = 0; i < n; i++) { const a = i * 2.4 + r(), d = i ? 6 + Math.sqrt(i) * 4.6 : 0; maison(x + Math.cos(a) * d * 1.15 + 6, z + Math.sin(a) * d * .85, r() * .5 - .25 + (i % 3 == 0 ? 1.57 : 0), 6 + r() * 3.5, 4 + r() * 1.2, 2.8 + r()); }
+    if (k == 'ferme') { const t = 'tuile2'; maison(x - 6, z, Math.PI / 2, 18, 4.5, 4, t, x, z); maison(x + 6, z, Math.PI / 2, 18, 4.5, 4, 'ardoise', x, z); maison(x, z - 8, 0, 13, 4.5, 4.2, t, x, z); mur(x, z, 0, 9.5, 12, .8, 'pierre2'); for (let i = 0; i < 12; i++) arbre(x - 6 + i % 4 * 4, z + 14 + (i / 4 | 0) * 4, .3); batis.length = n0; emprise(x, z - .2, 0, 17.2, 20.8); continue; }
     if (n > 5) eglise(M, x - 7, z - 3);
+    for (let i = 0; i < n; i++) { const t = i * 2.4 + r(), a = r() * .5 - .25 + (i % 3 == 0 ? 1.57 : 0), w = 6 + r() * 3.5, l = 4 + r() * 1.2; let d = i ? 6 + Math.sqrt(i) * 4.6 : 0, X, Z, e = 0; do { X = x + Math.cos(t + e * .7) * d * 1.15 + 6; Z = z + Math.sin(t + e * .7) * d * .85; d += .8; } while (gene(X, Z, a, w, l) && e++ < 24); if (e < 25) maison(X, Z, a, w, l, 2.8 + r()); }
     for (let i = 0; i < n; i++) arbre(x + (r() - .5) * 44, z + (r() - .5) * 36 + 4, .45 + r() * .35);
   }
   if (B.pont) { M.g.org = B.pont; const T = repere(...B.pont, 1, 0); M.bloc(T, 0, 3.3, 0, 8, 1.4, 30, 'pierre2', 'gravier'); for (const s of [-1, 1]) { M.bloc(T, s * 4, 3.1, 0, .8, 2.7, 30, 'pierre'); M.bloc(T, s * 4, 5.8, 0, 1.05, .25, 30.2, 'pierre2'); for (const k of [-1, 1]) M.bloc(T, s * 4, 3, k * 14.6, 1.4, 3.6, 1.4, 'pierre'); } for (const k of [-4.6, 4.6]) { M.bloc(T, 0, -2, k, 9.4, 5.4, 1.8, 'pierre2'); M.bloc(T, 0, 2.6, k, 8.6, .8, 3.4, 'pierre2'); } for (const k of [-12, 12]) M.bloc(T, 0, -2, k, 8.4, 5.4, 5, 'pierre2'); }
