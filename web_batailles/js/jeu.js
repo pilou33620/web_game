@@ -336,7 +336,7 @@ function ia(u) {
 function baionnette(u) {
   const e = u.e; if (!aPied(u) || u.k === 'chs' || u.charge || !e || u.sep || u.g > 20 || u.g < 1.65 || e.dans || u.moral < 60 || u.form === 'carre' || u.derriere || u.vue < .3 || pieux.length && entrePieux(u, e)) return false;
   const a = (u.moral - e.moral) / 100 + Math.log(u.m.length * u.T.m / (e.m.length * e.T.m)) * .6; if (u.role === 'hold' ? a < .4 || rnd() > .1 : rnd() > .025 + Math.max(0, a) * .2) return false;
-  ordre(u, null, e, true); if (u.s && !u.auto) dire('L’ennemi charge à la baïonnette !', 1, u); return true; }
+  ordre(u, null, e, true); if (u.s && !u.auto && !(T < pouv.alerte)) { pouv.alerte = T + 20; dire('L’ennemi charge à la baïonnette !', 1, u); } return true; }
 function lancer(u, b, ch) { route(u, b.x, b.z, b, ch); fleche(courbe([[u.x, u.z], ...u.chemin], 8), u.s); if (ch && u.s && monte(u) && !attract) dire('Charge de cavalerie ennemie !', 1, b); }
 
 // ---------- Chaque homme tient sa place : collisions et corps à corps ----------
