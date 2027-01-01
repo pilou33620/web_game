@@ -53,7 +53,7 @@ const LISIERE = { champs: [0.64, 0.735], ville: [0.64, 0.752], anneau: [0.744, 0
 const doux = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Le sol du terrain, transparent : l'opacité des sommets, déchiquetée par un bruit, dit où l'herbe gagne sur le pavé. */
 function matLisiere() {
-  const m = surfaceMaterial({ snow: true, roughness: 0.92, soil: true }), f = m.onBeforeCompile, cle = m.customProgramCacheKey; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetUnits = -1; // (pas de facteur : en gros pixels, l'herbe passait devant les accès)
+  const m = surfaceMaterial({ snow: true, roughness: 0.92, soil: true }), f = m.onBeforeCompile, cle = m.customProgramCacheKey; m.transparent = true; m.blending = THREE.CustomBlending; m.blendEquationAlpha = THREE.ReverseSubtractEquation; m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.polygonOffset = true; m.polygonOffsetUnits = -1; // (pas de facteur : en gros pixels, l'herbe passait devant les accès ; l'alpha, ôté à celui de l'image : pas d'arêtes sur sa pente, voir NormalesPass)
  
   m.onBeforeCompile = (sh) => { f(sh); sh.fragmentShader = sh.fragmentShader.replace('float upF =', 'diffuseColor.a = smoothstep(-0.13, 0.13, mix(-0.14, 1.14, diffuseColor.a) - vnoise(vWP.xz * 8.0) * 0.5 - vnoise(vWP.xz * 21.0) * 0.3 - vnoise(vWP.xz * 58.0) * 0.2);\nfloat upF ='); };
   m.customProgramCacheKey = () => cle() + '-lisiere'; return m;
@@ -80,12 +80,12 @@ function lireSol(tris, moteur, ville) { // (ville : ses maisons vont jusqu'au bo
 
 export function creerRaccords(e, monde) {
   const W = demiLargeurRoute(), K = BORDURE_ROUTE, neuf = (nom, mat) => { const o = new THREE.Mesh(new THREE.BufferGeometry(), mat); o.name = nom; o.receiveShadow = true; o.frustumCulled = false; monde.add(o); return o; };
-  const mesh = neuf('raccords', surfaceMaterial({ snow: true, roughness: 0.9 })), sols = neuf('sols', e.buildings.bodyMat), lisiere = neuf('lisiere', matLisiere()), lus = new WeakMap(), places = new Map(), seules = []; // (seules : les rues qui n'aboutissent ni à une autre ni à un parking, pour l'essai)
+  const mesh = neuf('raccords', surfaceMaterial({ snow: true, roughness: 0.9, flaques: true })), sols = neuf('sols', e.buildings.bodyMat), lisiere = neuf('lisiere', matLisiere()), lus = new WeakMap(), places = new Map(), seules = []; // (seules : les rues qui n'aboutissent ni à une autre ni à un parking, pour l'essai)
   const pre = new THREE.Color(0x83b03e), PRE = [pre.r, pre.g, pre.b]; // (autour des champs : de l'herbe, pas la terre des labours)
   const cols = [TROTTOIR, CHAUSSEE, TIRETS, CHEMIN].map(h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }), [, , , TERRE] = cols, teintes = new Map();
   /** Le bord, la chaussée et les tirets des accès d'une époque : ceux des routes au moderne, la rue du quartier avant (sans tirets). */
   const rueDeLEpoque = (ep) => { if (ep === 'moderne') return cols; if (!teintes.has(ep)) { const R = rueDe(ep), c = [R.b ?? R.c, R.c, R.c].map(h => { const k = new THREE.Color(h); return [k.r, k.g, k.b]; }); teintes.set(ep, c); } return teintes.get(ep); };
-  mesh.material.polygonOffset = true; mesh.material.polygonOffsetUnits = -4; lisiere.userData.ao = true; lisiere.renderOrder = -3; // (l'ombre de contact la voit : sinon elle dessine la dalle dessous ; sous les berges des rivières)
+  mesh.material.polygonOffset = true; mesh.material.polygonOffsetUnits = -4; lisiere.renderOrder = -3; // (elle écrit sa profondeur : l'ombre de contact et les arêtes dessineraient sinon la dalle dessous ; sous les berges des rivières)
   e.on('frame', () => { mesh.visible = sols.visible = lisiere.visible = !(e.rig?.dist > 150); });
   /** Le sol d'un quartier posé : lu une fois par type (null : pas encore assemblé). */
   function solDe(it, t) {

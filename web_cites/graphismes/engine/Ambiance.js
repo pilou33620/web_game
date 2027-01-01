@@ -6,22 +6,24 @@
 import * as THREE from '../three/three.module.js';
 import { U, CHALEUR, FINESSE, SAISON } from './shared.js';
 import { clamp, lerp, smoothstep } from './noise.js';
+import { Ombres } from './Ombres.js';
 
 const K = (h, o) => ({ h, ...o });
 // exp : exposition pour le tonemapping ACES (Engine) ; sat : saturation (ACES ternit un peu verts et ocres)
+// La nuit : bleu profond, peu saturé ; la mer plus sombre et plus grise que le ciel, pour que les lumières de la ville portent seules la couleur.
 export const KEYS = [
-  K(0,  { zen: 0x100c3a, hor: 0x3a2c8c, fog: 0x3a2f8a, sun: 0x8c9cff, sunI: 0.95, hs: 0x7a70e8, hg: 0x2a1e5c, hi: 1.5, deep: 0x141c66, shal: 0x2d58a8, night: 1, bloom: 0.85, tint: 0x9088ff, sat: 1.34, exp: 0.86 }),
+  K(0,  { zen: 0x0a1536, hor: 0x3a5080, fog: 0x2c4068, sun: 0x8ea4f0, sunI: 1.15, hs: 0x6878b8, hg: 0x2e3850, hi: 1.9, deep: 0x08142c, shal: 0x183250, night: 1, bloom: 0.85, tint: 0x9fb0ec, sat: 1.02, exp: 0.98 }),
   K(5,  { zen: 0x5d62b4, hor: 0xd59cc2, fog: 0xd3a2c6, sun: 0xff9e86, sunI: 1.3, hs: 0xd6a8d8, hg: 0x553a66, hi: 1.1, deep: 0x34509e, shal: 0x6fc8d2, night: 0.5, bloom: 0.55, tint: 0xffb0d0, sat: 1.16, exp: 0.72 }),
   K(7,  { zen: 0x9fb2e6, hor: 0xf8c6d8, fog: 0xf6c0d6, sun: 0xffd2b4, sunI: 2.4, hs: 0xf8c8e4, hg: 0x7a5a70, hi: 1.2, deep: 0x2f62b0, shal: 0x7fd8d2, night: 0.04, bloom: 0.5, tint: 0xe4dcff, sat: 1.13, exp: 0.72, haze: 0.28 }),
   K(10, { zen: 0x3f8eea, hor: 0xa8ccf4, fog: 0x9cc6f2, sun: 0xffecc8, sunI: 3.0, hs: 0xc6c8ff, hg: 0xb0a8a0, hi: 1.9, deep: 0x1d60b8, shal: 0x5cd8d0, night: 0, bloom: 0.3, tint: 0xe2ecff, sat: 1.16, exp: 0.72, haze: 0.4 }),
   K(13, { zen: 0x2f80ea, hor: 0xbcdcf8, fog: 0xd8e8f6, sun: 0xfff2d2, sunI: 3.0, hs: 0xccccff, hg: 0xb8b0a6, hi: 2.0, deep: 0x1a5fb6, shal: 0x58dccf, night: 0, bloom: 0.28, tint: 0xffffff, sat: 1.12, exp: 0.72 }),
   K(17, { zen: 0x8fa8d8, hor: 0xffd88c, fog: 0xffd488, sun: 0xffb040, sunI: 3.3, hs: 0xd0b0ff, hg: 0xa08878, hi: 1.6, deep: 0x5458c4, shal: 0x86b8d8, night: 0, bloom: 0.5, tint: 0xffd488, sat: 1.28, exp: 0.72, haze: 0.3 }),
   K(19, { zen: 0x6a6ab8, hor: 0xf5a98a, fog: 0xe8a890, sun: 0xff8a5a, sunI: 1.8, hs: 0xe8a8b8, hg: 0x5a3a58, hi: 1.05, deep: 0x3a64a8, shal: 0x6cc4cc, night: 0.3, bloom: 0.6, tint: 0xffb8a0, sat: 1.2, exp: 0.72 }),
-  K(21, { zen: 0x2c2c86, hor: 0x7466c8, fog: 0x7060c8, sun: 0xb07aff, sunI: 0.9, hs: 0x9080f0, hg: 0x2c2458, hi: 1.3, deep: 0x1e2a82, shal: 0x3a6ab8, night: 0.85, bloom: 0.75, tint: 0xa090ff, sat: 1.31, exp: 0.81 }),
+  K(21, { zen: 0x1a2860, hor: 0x7a74a4, fog: 0x5c6296, sun: 0xa08ee0, sunI: 1.05, hs: 0x7c84c8, hg: 0x343656, hi: 1.55, deep: 0x101e40, shal: 0x264a6c, night: 0.85, bloom: 0.75, tint: 0xa4a6ea, sat: 1.08, exp: 0.9 }),
 ];
 /** L'étalonnage de l'image finie (PostFX.js), par heure : le ton des ombres, celui des lumières (1 : inchangé), sa force. Matin froid, midi neutre, soir doré, nuit bleue. */
-const TONS = { 0: [[0.78, 0.88, 1.24], [0.9, 1, 1.12], 0.5], 5: [[0.8, 0.86, 1.24], [0.98, 0.98, 1.05], 0.55], 7: [[0.76, 0.92, 1.24], [0.86, 1.02, 1.12], 0.7], 10: [[0.82, 0.87, 1.18], [1, 1.02, 0.98], 0.45],
-  13: [[0.84, 0.82, 1.2], [1.05, 1.02, 0.92], 0.35], 17: [[0.98, 0.8, 1.04], [1.2, 1.05, 0.7], 0.65], 19: [[0.94, 0.76, 1.14], [1.18, 0.96, 0.78], 0.65], 21: [[0.8, 0.82, 1.24], [0.98, 0.97, 1.08], 0.5] };
+const TONS = { 0: [[0.84, 0.92, 1.14], [0.95, 1, 1.06], 0.5], 5: [[0.8, 0.86, 1.24], [0.98, 0.98, 1.05], 0.55], 7: [[0.76, 0.92, 1.24], [0.86, 1.02, 1.12], 0.7], 10: [[0.82, 0.87, 1.18], [1, 1.02, 0.98], 0.45],
+  13: [[0.84, 0.82, 1.2], [1.05, 1.02, 0.92], 0.35], 17: [[0.98, 0.8, 1.04], [1.2, 1.05, 0.7], 0.65], 19: [[0.94, 0.76, 1.14], [1.18, 0.96, 0.78], 0.65], 21: [[0.84, 0.89, 1.16], [0.98, 0.99, 1.05], 0.5] };
 for (const k of KEYS) { const [a, b, f] = TONS[k.h]; k.omb = new THREE.Vector3(...a); k.clair = new THREE.Vector3(...b); k.ton = f; }
 /** Et par saison (hiver, printemps, été, automne) : un filtre léger sur toute l'image, et la saturation. */
 const SAISONS = [[0.9, 0.985, 1.08, 0.82], [0.995, 1.03, 0.975, 1.09], [1.03, 1.01, 0.945, 1.04], [1.075, 0.995, 0.86, 1.02]].map(a => new THREE.Vector4(...a)), NEUTRE = new THREE.Vector4(1, 1, 1, 1);
@@ -39,13 +41,16 @@ export const PRESETS = [
 ];
 
 const _c = new THREE.Color(), _blanc = new THREE.Color(1, 1, 1), _c2 = new THREE.Color(), _ca = new THREE.Color(), _cb = new THREE.Color();
-const _gris = new THREE.Color(), _jour = new THREE.Vector3(), _zero = new THREE.Vector3(); // (objets de travail : rien d'alloué à chaque image)
+const _gris = new THREE.Color(), _jour = new THREE.Vector3(), _zero = new THREE.Vector3(), _ox = new THREE.Vector3(), _oy = new THREE.Vector3(); // (objets de travail : rien d'alloué à chaque image)
 const C = (...a) => new THREE.Color(...a), COUVERT = C(0.8, 0.86, 1), OCRE = C(1, 0.8, 0.55), CANICULE = C(1, 0.9, 0.72), CHAUD = C(0xf4e2c0), FROID = C(0.82, 0.9, 1);
 const LUNE = { zen: C(0x24427e), hor: C(0x6f93c8), fog: C(0x6d8fc4), sun: C(0xc8dcff), hs: C(0xa9c0f2), hg: C(0x4c5874), deep: C(0x1f4a8c), shal: C(0x4d9ac4), tint: C(0xd4e0ff) };
 const AURORE_HS = C(0.25, 1, 0.6), AURORE_HG = C(0.6, 0.35, 1), AURORE = C(0.6, 1, 0.85), AURORE_EAU = C(0.3, 1, 0.65);
-// ombre recalculée si le soleil a tourné de plus de 0,2°, sinon au moins toutes les OMBRE_N images : ce qui bouge (voitures, bateaux) garde
-// son ombre à quelques images près, invisible ; et une moyenne sur 5 images (tests/eau.mjs) compte toujours autant d'appels de dessin
+// ombre recalculée au moins toutes les OMBRE_N images : ce qui bouge (voitures, bateaux) garde son ombre à quelques images près, invisible ;
+// son décor fixe (Ombres.js), seulement s'il a changé, si le soleil a tourné de plus de 0,2° ou si le cadre a bougé
 const OMBRE_N = 5, COS_OMBRE = Math.cos(0.2 * Math.PI / 180);
+/** Le cadre de l'ombre, d'après la demi-largeur voulue (selon le zoom) : refait à AISE fois cette largeur quand elle en sort (trop petit, ou plus de LACHE
+ *  fois trop grand), recentré quand le point visé s'éloigne du centre de BORD fois sa taille. Entre deux, la caméra bouge sans rien redessiner. */
+const AISE = 1.15, LACHE = 1.3, BORD = 0.12, OMBRE_MAX = 70;
 const MOON = new THREE.Vector3(-0.45, 0.75, -0.35).normalize(); // la lune (et la lumière de la nuit)
 const COLOR_KEYS = ['zen', 'hor', 'fog', 'sun', 'hs', 'hg', 'deep', 'shal', 'tint'];
 const NUM_KEYS = ['sunI', 'hi', 'night', 'bloom', 'sat', 'exp', 'haze', 'ton']; // haze : voile d'air (lointains noyés dans la couleur de la brume)
@@ -69,7 +74,7 @@ export class Ambiance {
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0002;
     this.sun.shadow.normalBias = 0.02;
-    this.sun.shadow.radius = (engine.q?.taps ?? 16) >= 16 ? 3.5 : 2; // (en texels, sur le cadre resserré : voir update ; 5 échantillons sur un grand rayon font du grain)
+    this.flou = (engine.q?.taps ?? 16) >= 16 ? 3.5 : 2; // (en texels du cadre voulu : voir cadrer ; 5 échantillons sur un grand rayon font du grain)
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.2);
     scene.add(this.hemi);
@@ -157,7 +162,8 @@ export class Ambiance {
           gl_FragColor = vec4(c, 1.0); }`,
     })));
     this.envRT = null; this.envSig = new Float32Array(15); this.envV = new Float32Array(15); this.envT = 0;
-    this.ombre = { n: 0, x: NaN, z: NaN, half: 0, dir: new THREE.Vector3() }; // (le dernier calcul de l'ombre)
+    this.ombre = { n: 0, x: 0, z: 0, half: 0, dir: new THREE.Vector3() }; // (le cadre de l'ombre, et le soleil de son dernier calcul)
+    this.ombres = new Ombres(engine, this.sun);
     this.flash = 0;
     this.update(0);
   }
@@ -206,6 +212,25 @@ export class Ambiance {
     const n = this.clairDeLune * this.s.night, s = this.s; if (!n) return; // (une nuit claire et bleutée, où l'on voit la ville pour jouer)
     for (const k in LUNE) s[k].lerp(LUNE[k], n * 0.75);
     s.sunI *= 1 + 0.9 * n; s.hi *= 1 + 0.55 * n; s.exp *= 1 + 0.12 * n; s.sat = lerp(s.sat, 1.12, n);
+  }
+
+  /** Place le cadre de l'ombre autour du point visé T (voir AISE), et demande son calcul si besoin. */
+  cadrer(T, dist) {
+    const o = this.ombre, { shadow } = this.sun, sc = shadow.camera, voulu = clamp(dist * 1.05, 5, OMBRE_MAX); // (serré : les ombres des petits bâtiments restent nettes de près)
+    const dx = T.x - o.x, dz = T.z - o.z, l = Math.hypot(dx, dz) / (o.half || 1), taille = voulu > o.half || voulu * LACHE < o.half, tourne = this.sunDir.dot(o.dir) < COS_OMBRE;
+    shadow.radius = this.flou * voulu / (taille ? Math.min(voulu * AISE, OMBRE_MAX) : o.half); // (la pénombre garde sa largeur d'un cadre à l'autre)
+    const neuf = taille || tourne || l > BORD;
+    if (neuf) {
+      if (taille) { o.half = Math.min(voulu * AISE, OMBRE_MAX); sc.left = sc.bottom = -o.half; sc.right = sc.top = o.half; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix(); }
+      if (tourne) o.dir.copy(this.sunDir);
+      if (taille || l > BORD) { const k = l < BORD * 2 ? 0.8 : 0; o.x = T.x + dx * k; o.z = T.z + dz * k; } // (la vue glisse : le cadre la devance, et tient deux fois plus longtemps)
+      // accroché à la grille de texels dans le plan de l'ombre : recentré, il redonne les mêmes ombres au texel près, sans sautiller
+      const t = 2 * o.half / shadow.mapSize.x, P = this.sun.target.position.set(o.x, 0, o.z), X = _ox.set(o.dir.z, 0, -o.dir.x).normalize(), Y = _oy.crossVectors(o.dir, X);
+      const u = P.dot(X), v = P.dot(Y); P.addScaledVector(X, Math.round(u / t) * t - u).addScaledVector(Y, Math.round(v / t) * t - v);
+      this.sun.position.copy(P).addScaledVector(o.dir, 120); this.sun.target.updateMatrixWorld(); this.ombres.carte = null;
+    }
+    const sm = this.e.renderer.shadowMap;
+    if (neuf || !shadow.map || ++o.n >= OMBRE_N) { sm.needsUpdate = true; o.n = 0; }
   }
 
   update(dt) {
@@ -266,22 +291,7 @@ export class Ambiance {
     this.hemi.intensity = this.hemiI * (ibl ? lerp(0.25, 0.6, s.night) : 1);
     this.majEnv(ibl, overcast);
 
-    // Ombres qui suivent la caméra (cadre accroché à la grille de texels pour éviter le scintillement)
-    const tgt = rig ? rig.target : _zero;
-    const half = clamp((rig ? rig.dist : 40) * 1.05, 5, 70); // (serré : les ombres des petits bâtiments restent nettes de près)
-    const sc = this.sun.shadow.camera;
-    if (sc.right !== half) { sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix(); }
-    const texel = (2 * half) / this.sun.shadow.mapSize.x;
-    const tx = Math.round(tgt.x / texel) * texel, tz = Math.round(tgt.z / texel) * texel;
-    this.sun.target.position.set(tx, 0, tz);
-    this.sun.position.set(tx + this.sunDir.x * 120, this.sunDir.y * 120, tz + this.sunDir.z * 120);
-    this.sun.target.updateMatrixWorld();
-    // l'ombre n'est recalculée que si besoin (voir OMBRE_N), ou si son cadre a bougé d'un texel ou changé de taille
-    const sm = e.renderer.shadowMap, o = this.ombre;
-    sm.autoUpdate = false;
-    if (!this.sun.shadow.map || ++o.n >= OMBRE_N || tx !== o.x || tz !== o.z || half !== o.half || this.sunDir.dot(o.dir) < COS_OMBRE) {
-      sm.needsUpdate = true; o.n = 0; o.x = tx; o.z = tz; o.half = half; o.dir.copy(this.sunDir);
-    }
+    this.cadrer(rig ? rig.target : _zero, rig ? rig.dist : 40);
 
     // Ciel + brouillard
     this.skyU.uZen.value.copy(s.zen); this.skyU.uHor.value.copy(s.hor);

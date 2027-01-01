@@ -12,9 +12,9 @@ import { abrite } from './Terrain.js';
 
 const SECTEUR = 32; // côté d'un secteur de végétation (unités du monde) ; 16 : 1,5 fois plus d'appels de dessin pour 12 % de triangles en moins
 const BLANC = new THREE.Color(1, 1, 1);
-// Distance caméra ↔ bord d'un secteur (× scale) au-delà de laquelle les petites plantes sans ombre ne sont plus dessinées (quelques
-// pixels, des centaines de milliers de triangles) et les espèces qui ont une forme simple (lo) passent à celle-ci.
-const LOIN_HERBE = 70, LOIN_ARBRE = 45;
+// Distance caméra ↔ boîte d'un secteur (× scale) au-delà de laquelle les espèces qui ont une forme simple (lo) passent à celle-ci ; à partir de
+// laquelle les petites plantes sans ombre s'éclaircissent, une à une (un secteur qui s'efface d'un coup se voyait) ; à laquelle il n'en reste aucune.
+const LOIN = 26, HERBE_RARE = 55, LOIN_HERBE = 85;
 
 const PALETTE = {
   temperate: [0x8fb63c, 0xa4c23f, 0x7aa63e, 0xc4cc48, 0xd6d250, 0xb4c644, 0x9cbc40, 0x6c9c3a],
@@ -40,11 +40,11 @@ const PALETTE = {
   tulip: [0x8a4fd6, 0x9d62e6, 0x7440c0, 0xb07cf0],
 };
 
-/** Grosse touffe d'herbe stylisée : brins courbes, pied sombre, pointes claires (couleurs par sommet). */
-function grassClump(blades = 6, h = 0.24, bend = 0.09, w = 0.05, seed = 1, spread = 0) {
+/** Grosse touffe d'herbe stylisée : brins courbes, pied sombre, pointes claires (couleurs par sommet). simple : les mêmes brins, d'un seul triangle. */
+function grassClump(simple, blades = 6, h = 0.24, bend = 0.09, w = 0.05, seed = 1, spread = 0) {
   const rng = makeRng('touffe' + seed);
   const pos = [], nor = [], colr = [];
-  const ts = [0, 0.4, 0.75, 1], ws = [1, 0.85, 0.55, 0];
+  const [ts, ws] = simple ? [[0, 1], [1.45, 0]] : [[0, 0.4, 0.75, 1], [1, 0.85, 0.55, 0]], N = ts.length - 1;
   for (let b = 0; b < blades; b++) {
     const a = b / blades * Math.PI * 2 + rng() * 0.6, hh = h * (0.7 + rng() * 0.5), bb = bend * (0.6 + rng() * 0.8);
     const dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx;
@@ -54,9 +54,9 @@ function grassClump(blades = 6, h = 0.24, bend = 0.09, w = 0.05, seed = 1, sprea
     const shade = (i) => 0.72 + ts[i] * 0.5;
     const n = [dx * 0.35, 0.94, dz * 0.35];
     const push = (v, i) => { pos.push(...v); nor.push(...n); const k = shade(i); colr.push(k, k, k * 0.92); };
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < N; i++) {
       const a0 = vtx(i, -1), a1 = vtx(i, 1), b0 = vtx(i + 1, -1), b1 = vtx(i + 1, 1);
-      if (i < 2) { push(a0, i); push(a1, i); push(b1, i + 1); push(a0, i); push(b1, i + 1); push(b0, i + 1); }
+      if (i < N - 1) { push(a0, i); push(a1, i); push(b1, i + 1); push(a0, i); push(b1, i + 1); push(b0, i + 1); }
       else { push(a0, i); push(a1, i); push(b0, i + 1); }
     }
   }
@@ -74,17 +74,31 @@ function lisse(g, cy) {
   return g;
 }
 
+/** Des boules [rayon, x, y, z, finesse] qui se mêlent, sans leurs triangles enfouis dans une autre (ils ne se voient jamais). */
+function boules(L) {
+  const g = new Geo(), DEDANS = [0.79, 0.93, 0.96]; // (le rayon de la plus grande sphère que contient l'icosaèdre, selon sa finesse)
+  L.forEach(([r, x, y, z, d], i) => {
+    const p = new THREE.IcosahedronGeometry(r, d).translate(x, y, z).attributes.position.array, l = [];
+    for (let t = 0; t < p.length; t += 9) if (!L.some(([R, X, Y, Z, D], j) => j !== i && [0, 3, 6].every((k) => Math.hypot(p[t + k] - X, p[t + k + 1] - Y, p[t + k + 2] - Z) < R * DEDANS[D]))) l.push(...p.subarray(t, t + 9));
+    g.tris(new Float32Array(l), 0xffffff, {});
+  });
+  return g.build();
+}
+
 function kinds() {
-  const trunk = (h, r = 0.03) => new Geo().cyl(r * 0.7, r, h, 5, 0x7a5236).build();
-  const K = {};
-  K.round = { crown: lisse(new Geo().ball(0.19, 0xffffff, { y: 0.35 }, 2).ball(0.13, 0xffffff, { x: 0.11, y: 0.3, z: 0.04 }, 1).ball(0.12, 0xffffff, { x: -0.09, y: 0.31, z: -0.08 }, 1).ball(0.12, 0xffffff, { x: -0.02, y: 0.46, z: 0.07 }, 1).build(), 0.3), trunk: trunk(0.24), sway: 0.05, shadow: true,
-    lo: lisse(new Geo().ball(0.21, 0xffffff, { y: 0.37 }, 1).build(), 0.37) }; // (de loin : une boule, 80 triangles au lieu de 420)
+  // (les tiges sont ouvertes aux deux bouts : ils sont dans le sol et dans le feuillage)
+  const tige = (g, rt, rb, h, c, t = {}, seg = 5) => g.add(new THREE.CylinderGeometry(rt, rb, h, seg, 1, true).translate(0, h / 2, 0), c, t), trunk = (h, r = 0.03, seg = 5) => tige(new Geo(), r * 0.7, r, h, 0x7a5236, {}, seg).build();
+  const K = {}, touffe = (...a) => ({ crown: grassClump(false, ...a), lo: grassClump(true, ...a) });
+  const rond = (d, k) => lisse(boules([[0.19, 0, 0.35, 0, Math.max(1, d)], [0.13 * k, 0.11, 0.3, 0.04, d && 1], [0.12 * k, -0.09, 0.31, -0.08, d && 1], [0.12 * k, -0.02, 0.46, 0.07, d && 1]]), 0.3);
+  K.round = { crown: rond(2, 1), trunk: trunk(0.24), sway: 0.05, shadow: true, lo: rond(0, 1.08), trunkLo: trunk(0.24, 0.03, 3) };
   K.cypress = { crown: lisse(new Geo().ball(0.12, 0xffffff, { y: 0.4, sy: 2.7 }, 1).build(), 0.4), trunk: trunk(0.1), sway: 0.05, shadow: true };
-  K.pine = { crown: new Geo().cone(0.16, 0.32, 8, 0xffffff, { y: 0.1 }).cone(0.135, 0.3, 8, 0xffffff, { y: 0.3 }).cone(0.105, 0.28, 8, 0xffffff, { y: 0.5 }).cone(0.07, 0.26, 8, 0xffffff, { y: 0.68 }).build(), trunk: trunk(0.14), sway: 0.03, shadow: true };
+  K.pine = { crown: new Geo().cone(0.16, 0.32, 8, 0xffffff, { y: 0.1 }).cone(0.135, 0.3, 8, 0xffffff, { y: 0.3 }).cone(0.105, 0.28, 8, 0xffffff, { y: 0.5 }).cone(0.07, 0.26, 8, 0xffffff, { y: 0.68 }).build(), trunk: trunk(0.14), sway: 0.03, shadow: true, trunkLo: trunk(0.14, 0.03, 3) };
+  const pl = new Geo().cone(0.165, 0.32, 6, 0xffffff, { y: 0.1 }); for (const [r, h, y] of [[0.14, 0.3, 0.3], [0.11, 0.28, 0.5], [0.073, 0.26, 0.68]]) pl.add(new THREE.ConeGeometry(r, h, 6, 1, true).translate(0, h / 2, 0), 0xffffff, { y });
+  K.pine.lo = pl.build(); // (le cône du bas garde son fond : c'est lui qui fait l'ombre)
   // Palmier : tronc courbé + palmes retombantes
-  const pt = new Geo();
-  for (let k = 0; k < 4; k++) pt.cyl(0.018, 0.024, 0.15, 5, k % 2 ? 0x8a6a44 : 0x7a5a3a, { y: k * 0.14, x: k * k * 0.008, rz: -k * 0.08 });
-  const pf = new Geo();
+  const pt = new Geo(), ptLo = new Geo();
+  for (let k = 0; k < 4; k++) for (const [g, seg] of [[pt, 5], [ptLo, 3]]) tige(g, 0.018, 0.024, 0.15, k % 2 ? 0x8a6a44 : 0x7a5a3a, { y: k * 0.14, x: k * k * 0.008, rz: -k * 0.08 }, seg);
+  const pf = new Geo(), pfLo = new Geo();
   for (let k = 0; k < 13; k++) { // palmes fines en arc : montent puis retombent, sur deux couronnes
     const a = k / 13 * Math.PI * 2 + (k % 2) * 0.2, L = k % 2 ? 0.3 : 0.38, lift = k % 2 ? 0.1 : 0.04, ca = Math.cos(a), sa = Math.sin(a);
     const pt3 = (t) => [ca * L * t, lift * Math.sin(t * Math.PI) * 1.6 - 0.2 * t * t, sa * L * t], ws = [0.012, 0.042, 0.036, 0.02, 0];
@@ -96,26 +110,29 @@ function kinds() {
       tris.push(p, a0, b0, p, b0, q, p, q, b1, p, b1, a1); // pliée le long de la nervure
     }
     pf.add(fromTrisV(tris), 0xffffff);
+    const o = pt3(0), m = pt3(0.4), b = pt3(1), a0 = [m[0] - sa * 0.046, m[1] - 0.02, m[2] + ca * 0.046], a1 = [m[0] + sa * 0.046, m[1] - 0.02, m[2] - ca * 0.046];
+    pfLo.add(fromTrisV([o, a0, m, m, a0, b, o, m, a1, m, b, a1]), 0xffffff); // (de loin : un losange plié, courbé en son milieu)
   }
   pf.ball(0.035, 0x7a5a3a, {});
-  const palmes = pf.build();
-  K.palm = { crown: shift(palmes.clone(), 0.12, 0.6, 0), trunk: pt.build(), sway: 0.09, shadow: true, double: true };
-  K.fanpalm = { crown: shift(palmes, 0, 0.13, 0), sway: 0.07, shadow: true, double: true }; // palmier nain : la touffe de palmes au ras du sol
-  K.pampa = { crown: grassClump(14, 0.5, 0.13, 0.05, 2), sway: 0.18, swayBase: 0.0, double: true }; // hautes herbes blondes
-  K.fern = { crown: grassClump(9, 0.17, 0.2, 0.15, 3), sway: 0.08, swayBase: 0.0, double: true };   // fougère : larges feuilles retombantes
-  K.bush = { crown: lisse(new Geo().ball(0.12, 0xffffff, { y: 0.07, sy: 0.8 }, 1).build(), 0.04), sway: 0.03, shadow: true };
+  const palmes = pf.build(), palmesLo = pfLo.build();
+  K.palm = { crown: shift(palmes.clone(), 0.12, 0.6, 0), trunk: pt.build(), sway: 0.09, shadow: true, double: true, lo: shift(palmesLo.clone(), 0.12, 0.6, 0), trunkLo: ptLo.build() };
+  K.fanpalm = { crown: shift(palmes, 0, 0.13, 0), sway: 0.07, shadow: true, double: true, lo: shift(palmesLo, 0, 0.13, 0) }; // palmier nain : la touffe de palmes au ras du sol
+  K.pampa = { ...touffe(14, 0.5, 0.13, 0.05, 2), sway: 0.18, swayBase: 0.0, double: true }; // hautes herbes blondes
+  K.fern = { ...touffe(9, 0.17, 0.2, 0.15, 3), sway: 0.08, swayBase: 0.0, double: true };   // fougère : larges feuilles retombantes
+  K.bush = { crown: lisse(new Geo().ball(0.12, 0xffffff, { y: 0.07, sy: 0.8 }, 1).build(), 0.04), sway: 0.03, shadow: true, lo: lisse(new Geo().ball(0.128, 0xffffff, { y: 0.07, sy: 0.8 }).build(), 0.04) };
   K.rock = { crown: new Geo().add(new THREE.DodecahedronGeometry(0.12), 0xffffff, { y: 0.03, sy: 0.7 }).build(), shadow: true };
-  K.tuft = { crown: grassClump(7, 0.24, 0.085, 0.085), sway: 0.22, swayBase: 0.0, double: true };
-  K.lawn = { crown: grassClump(34, 0.2, 0.07, 0.075, 4, 0.3), sway: 0.2, swayBase: 0.0, double: true }; // massif d'herbe : un tapis de brins
+  K.tuft = { ...touffe(7, 0.24, 0.085, 0.085), sway: 0.22, swayBase: 0.0, double: true };
+  K.lawn = { ...touffe(34, 0.2, 0.07, 0.075, 4, 0.3), sway: 0.2, swayBase: 0.0, double: true }; // massif d'herbe : un tapis de brins
   // Blé : touffe d'épis dorés serrés (couleurs par sommet, teinte d'instance dorée)
-  const wh = new Geo();
+  const wh = new Geo(), whLo = new Geo();
   for (let q = 0; q < 9; q++) {
     const a = q * 2.4, r = q ? 0.025 + (q % 3) * 0.018 : 0, x = Math.cos(a) * r, z = Math.sin(a) * r, hh = 0.17 + (q % 4) * 0.02;
-    wh.cyl(0.003, 0.004, hh, 3, 0xd8b04c, { x, z });
-    wh.add(new THREE.IcosahedronGeometry(0.024, 0), 0xffffff, { x: x * 1.15, y: hh + 0.012, z: z * 1.15, sy: 2.0, sx: 0.85 });
+    const epi = { x: x * 1.15, y: hh + 0.012, z: z * 1.15, sy: 2.0, sx: 0.85 };
+    tige(wh, 0.003, 0.004, hh, 0xd8b04c, { x, z }, 3);
+    wh.add(new THREE.IcosahedronGeometry(0.024, 0), 0xffffff, epi); whLo.add(new THREE.OctahedronGeometry(0.027, 0), 0xffffff, epi);
   }
-  wh.add(new THREE.IcosahedronGeometry(0.06, 0), 0xf0c454, { y: 0.06, sy: 1.2 });
-  K.wheat = { crown: wh.build(), sway: 0.1, swayBase: 0.05 };
+  for (const g of [wh, whLo]) g.add(new THREE.IcosahedronGeometry(0.06, 0), 0xf0c454, { y: 0.06, sy: 1.2 });
+  K.wheat = { crown: wh.build(), sway: 0.1, swayBase: 0.05, lo: whLo.build() };
   // Corail ramifié (sous l'eau, sur les récifs)
   const co = new Geo();
   for (let k = 0; k < 5; k++) { const a = k * 1.3; co.cyl(0.012, 0.022, 0.16 + (k % 2) * 0.06, 5, 0xffffff, { x: Math.cos(a) * 0.04, z: Math.sin(a) * 0.04, rz: Math.cos(a) * 0.5, rx: -Math.sin(a) * 0.5 }); co.ball(0.03, 0xffffff, { x: Math.cos(a) * 0.1, y: 0.17 + (k % 2) * 0.05, z: Math.sin(a) * 0.1 }); }
@@ -247,15 +264,15 @@ export class Vegetation {
     this.rebuild();
   }
 
-  /** Selon la distance de chaque secteur à la caméra : petites plantes cachées, arbres en forme simple (voir LOIN_HERBE). */
+  /** Selon la distance de chaque secteur à la caméra : formes simples, petites plantes clairsemées puis cachées (voir LOIN). */
   update() {
     const cam = this.e.camera?.position; if (!cam) return;
     for (const cle in this.secteurs) {
-      const { crown, k } = this.secteurs[cle], b = crown.boundingSphere;
-      if (!b || !(k.herbe || k.lo)) continue;
-      const d = cam.distanceTo(b.center) - b.radius;
-      if (k.herbe) crown.visible = d < LOIN_HERBE * this.scale;
-      else crown.geometry = d < LOIN_ARBRE * this.scale ? k.crown : k.lo;
+      const { crown, trunk, k, n } = this.secteurs[cle]; if (!n || !(k.herbe || k.lo)) continue;
+      const d = crown.boundingBox.distanceToPoint(cam) / this.scale, pres = d < LOIN;
+      if (k.herbe) crown.visible = (crown.count = Math.ceil(n * (1 - THREE.MathUtils.smoothstep(d, HERBE_RARE, LOIN_HERBE)))) > 0;
+      if (k.lo) crown.geometry = pres ? k.crown : k.lo;
+      if (trunk && k.trunkLo) trunk.geometry = pres ? k.trunk : k.trunkLo;
     }
   }
 
@@ -294,6 +311,7 @@ export class Vegetation {
           this.group.add(crown);
           ms = this.secteurs[cle] = { crown, trunk, cap, k };
         }
+        list.sort((a, b) => a.ry - b.ry); ms.n = list.length; // (mélangées, toujours dans le même ordre : ce que update retire au loin est pris partout)
         list.forEach((it, i) => {
           const c = it.cell;
           const y = (kind === 'lily' || kind === 'lilyf' || kind === 'ice' || kind === 'floe') ? 0.005 : (c.h < 0 && (kind === 'reed' || kind === 'cattail' || kind === 'pitcher') && (c.biome === 'marsh' || c.abri)) ? -0.04 : c.h;
@@ -309,12 +327,14 @@ export class Vegetation {
           col.setHex(hex); this.e.pollution?.salir(kind, c.i, col); // (feuillage jauni par la pollution du sol, voir Pollution.js)
           ms.crown.setColorAt(i, col);
         });
-        for (const o of [ms.crown, ms.trunk]) if (o) { o.count = list.length; o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); o.boundingSphere.radius += 0.6; } // (marge : le balancement au vent)
+        ms.crown.geometry = k.crown; // (les bornes sont celles de la vraie forme)
+        for (const o of [ms.crown, ms.trunk]) if (o) { o.count = list.length; o.instanceMatrix.needsUpdate = true; o.computeBoundingBox(); o.computeBoundingSphere(); o.boundingSphere.radius += 0.6; } // (marge : le balancement au vent)
         if (ms.crown.instanceColor) ms.crown.instanceColor.needsUpdate = true;
         premier ||= ms;
       }
       this.meshes[kind] = premier;
     }
-    for (const cle of Object.keys(this.secteurs)) if (!vus.has(cle)) { const ms = this.secteurs[cle]; ms.crown.count = 0; if (ms.trunk) ms.trunk.count = 0; }
+    for (const cle of Object.keys(this.secteurs)) if (!vus.has(cle)) { const ms = this.secteurs[cle]; ms.n = ms.crown.count = 0; if (ms.trunk) ms.trunk.count = 0; }
+    this.update();
   }
 }

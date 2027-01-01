@@ -28,11 +28,11 @@ export const hall = (T, w, h, d, { mur = BLANC, bande = 0x3b74b8, toit = 0xc8ced
   for (const x of [-w * 0.3, w * 0.05]) { T.box(0.036, 0.036, 0.004, 0x5c6872, { x, y: 0.006, z: d / 2 + 0.003 }); for (let k = 0; k < 4; k++) T.box(0.034, 0.0015, 0.0052, 0x7c8892, { x, y: 0.012 + k * 0.008, z: d / 2 + 0.003 }); }
 };
 /** Le poste de transformation d'une centrale, et le pylône d'où part la ligne. */
-const poste = (v, X, x, z, ry = 0) => v.lieu('Poste', () => reduire(v.b, x, z, 0.72, () => X.substationYard(v.b, x, z, 0.27, 0.2, Y, ry)), x, z, ry, 1, 0.205, 0.155);
+export const poste = (v, X, x, z, ry = 0) => v.lieu('Poste', () => reduire(v.b, x, z, 0.72, () => X.substationYard(v.b, x, z, 0.27, 0.2, Y, ry)), x, z, ry, 1, 0.205, 0.155);
 /** Rapetisse, autour de (x, y, z), les pièces que pose `fn`. */
 export const reduire = (b, x, z, k, fn, y = Y) => { const avant = Object.fromEntries(Object.entries(b.buckets).map(([m, L]) => [m, L.length])); fn(); for (const [m, L] of Object.entries(b.buckets)) for (const g of L.slice(avant[m] || 0)) g.translate(-x, -y, -z).scale(k, k, k).translate(x, y, z); };
 /** Une éolienne : mât effilé, nacelle, rotor qui tourne ; regarde vers l'angle a. */
-function eolienne(v, x, z, h, l, a = 0.5) {
+export function eolienne(v, x, z, h, l, a = 0.5) {
   const T = v.T(x, z, a); T.cyl(0.036, 0.042, 0.008, 16, BETON); T.cyl(0.011, 0.021, h, 16, BLANC, { y: 0.008 }); T.box(0.008, 0.016, 0.004, 0x6a747e, { y: 0.01, z: 0.02 }); T.box(0.026, 0.026, 0.074, BLANC, { y: h + 0.002, z: -0.008 }); T.box(0.0265, 0.006, 0.05, 0xc8ced4, { y: h + 0.008, z: -0.016 }); T.ball(0.0045, 0xff4a3a, { y: h + 0.032, z: -0.03, detail: 0 }, 'neonRed');
   v.tournant('rotor', (R) => { R.cone(0.0135, 0.026, 14, BLANC, { z: 0.012, y: -0.013, rx: PI / 2 }); R.cyl(0.0135, 0.0135, 0.014, 14, BLANC, { y: -0.007, rx: PI / 2 }); for (let i = 0; i < 3; i++) { const k = i / 3 * PI * 2, c = Math.cos(k), s = Math.sin(k); for (const [u, w0, w1] of [[0.02, 0.012, 0.017], [0.3, 0.017, 0.012], [0.62, 0.012, 0.006]]) { const L = u === 0.02 ? 0.28 : 0.34; R.box((w0 + w1) / 2, l * L, 0.005, BLANC, { x: -s * l * (u + L / 2), y: c * l * (u + L / 2) - l * L / 2, rz: k }); } R.box(0.0075, l * 0.05, 0.0056, ROUGE, { x: -s * l * 0.86, y: c * l * 0.86 - l * 0.025, rz: k }); } }, x + Math.sin(a) * 0.035, Y + h + 0.015, z + Math.cos(a) * 0.035, a);
 }
@@ -119,9 +119,9 @@ const DESSINS = {
 };
 const SOLS = { solaire: PRE, eolien: HERBE, thermique: 0xc4c0b8, geothermie: 0xa8a878, nucleaire: 0xb8c49a, fusion: 0xa4c078 };
 /** Les constructeurs d'une famille de dessins : dessins[id](v, niveau, pièces) ; v.fumee(x, y, z, type, rythme) pose une fumée. */
-export function faire(cat, dessins, sols, out = {}) {
+export function faire(cat, dessins, sols, out = {}, plan = { rue: true }) { // (plan : voir villes_plan.js, centre)
   const { centre } = createPlan(cat.kit, cat.makeLocal);
-  for (const id in dessins) for (let n = 1; n <= 3; n++) out[`${id}_n${n}`] = Object.assign((seed = 1, opts = {}) => { const F = [], g = centre(id, (v) => { v.fumee = (x, y, z, type, rate) => F.push({ x, y: y - 0.004, z, type, rate }); v.kit = cat.kit; dessins[id](v, n, cat.pieces); }, seed, opts, { rue: true, sol: sols[id] ?? 0xc4c0b8 }); g.userData.fumees = F; return g; }, { refait: true, anneau: true });
+  for (const id in dessins) for (let n = 1; n <= 3; n++) out[`${id}_n${n}`] = Object.assign((seed = 1, opts = {}) => { const F = [], g = centre(id, (v) => { v.fumee = (x, y, z, type, rate) => F.push({ x, y: y - 0.004, z, type, rate }); v.kit = cat.kit; dessins[id](v, n, cat.pieces, opts); }, seed, opts, { ...plan, sol: sols[id] ?? 0xc4c0b8 }); g.userData.fumees = F; return g; }, { refait: true, anneau: !!plan.rue });
   return out;
 }
 export const creerCentrales = (cat) => faire(cat, DESSINS, SOLS);

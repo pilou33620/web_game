@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Hexa Engine — noyau universel.
 //  Rendu Three.js, boucle de jeu, événements, systèmes branchables (plugins),
-//  qualité réglable avec baisse automatique si le jeu rame.
+//  qualité réglable, et résolution qui baisse seule si le jeu rame (réglage auto, classe Cadence).
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
 import { U } from './shared.js';
@@ -11,16 +11,17 @@ import { PostFX } from './PostFX.js';
 // edges : arêtes en espace écran (une passe normales + profondeur de plus) ; taa : l'image mêlée aux précédentes, contre le scintillement
 // (lit la même passe normales + profondeur) ; ibl : éclairage d'environnement (ciel cuit en PMREM) ;
 // taps : échantillons du filtrage des ombres (5 : celui de three.js) ; ssaa : suréchantillonnage (rendu à ssaa × la résolution, réduit
-// à l'écran) ; textures : 0 (couleurs unies), 1024 ou 2048 ; details (des bâtiments), eau, ciel : 0, 1 ou 2 ; fpsMax : 0 (libre), 30 ou 60.
+// à l'écran) ; textures : 0 (couleurs unies), 1024 ou 2048 ; details (des bâtiments), eau, ciel : 0, 1 ou 2 ; fpsMax : 0 (libre), 30 ou 60 ;
+// auto : la résolution baisse, jusqu'à 0,6 fois, quand les images par seconde ne suivent pas (Cadence).
 export const QUALITY = {
-  ultra2k: { name: 'Ultra 2K', dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1.5, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, taa: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
-  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, taa: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0 },
-  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 0.85, edges: true, taa: true, ibl: true, taps: 16, textures: 1024, details: 1, eau: 1, ciel: 1, fpsMax: 0 },
-  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: false, rays: true, dof: true, grass: 0.6, edges: false, taa: false, ibl: true, taps: 16, textures: 1024, details: 0, eau: 1, ciel: 1, fpsMax: 0 },
-  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, ssaa: 1, bloom: false, ao: false, rays: false, dof: false, grass: 0.4, edges: false, taa: false, ibl: false, taps: 5, textures: 0, details: 0, eau: 0, ciel: 0, fpsMax: 0 },
+  ultra2k: { name: 'Ultra 2K', dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1.5, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, taa: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0, auto: true },
+  ultra:   { name: 'Ultra',   dpr: 2.0, shadow: 4096, msaa: 4, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 1, edges: true, taa: true, ibl: true, taps: 16, textures: 2048, details: 2, eau: 2, ciel: 2, fpsMax: 0, auto: true },
+  haute:   { name: 'Haute',   dpr: 1.5, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: true, rays: true, dof: true, grass: 0.85, edges: true, taa: true, ibl: true, taps: 16, textures: 1024, details: 1, eau: 1, ciel: 1, fpsMax: 0, auto: true },
+  moyenne: { name: 'Moyenne', dpr: 1.15, shadow: 2048, msaa: 2, ssaa: 1, bloom: true, ao: false, rays: true, dof: true, grass: 0.6, edges: false, taa: false, ibl: true, taps: 16, textures: 1024, details: 0, eau: 1, ciel: 1, fpsMax: 0, auto: true },
+  basse:   { name: 'Basse',   dpr: 0.85, shadow: 1024, msaa: 0, ssaa: 1, bloom: false, ao: false, rays: false, dof: false, grass: 0.4, edges: false, taa: false, ibl: false, taps: 5, textures: 0, details: 0, eau: 0, ciel: 0, fpsMax: 0, auto: true },
 };
 /** Les réglages qui changent en cours de partie (setReglages) ; les autres ne valent qu'au chargement (new Engine). */
-export const EN_DIRECT = ['dpr', 'ssaa', 'fpsMax', 'shadow', 'msaa', 'bloom', 'ao', 'rays', 'dof', 'edges', 'taa'];
+export const EN_DIRECT = ['dpr', 'ssaa', 'fpsMax', 'shadow', 'msaa', 'bloom', 'ao', 'rays', 'dof', 'edges', 'taa', 'auto'];
 
 /** Ombres : n échantillons de Vogel au lieu des 5 de three.js (bords doux sans grain). Modifie le morceau de shader commun à tous les matériaux.
  *  shortcut: vaut pour les programmes compilés ensuite ; un changement de qualité en cours de partie garde le réglage du chargement. */
@@ -46,6 +47,36 @@ function plafonner(q) {
   q = { ...q }; if (q.textures > 1024) q.textures = 1024; if (q.shadow > 2048) q.shadow = 2048;
   return q;
 }
+
+/** La résolution qui s'adapte : mesurer() reçoit la durée de chaque image et dit quand l'échelle du rendu change. Par paliers, chacun réalloue les
+ *  cibles de rendu : elle baisse après 4 s sous les trois quarts de la cible, remonte après 15 s pleines, et le double d'attente à chaque remontée ratée.
+ *  Une baisse qui n'accélère rien est annulée (c'est le processeur qui peine, ou l'écran qui plafonne) et n'est retentée qu'une minute plus tard. */
+export class Cadence {
+  static PALIERS = [1, 0.8, 0.6];
+  constructor() { this.k = 0; this.attente = 5000; this.patience = 15000; this.vider(); } // (attente : ms ignorées, d'abord celles du chargement)
+  get echelle() { return Cadence.PALIERS[this.k]; }
+  vider() { this.L = []; this.duree = this.lent = this.plein = 0; }
+  aller(k, essai, attente = 500) { this.k = k; this.essai = essai; this.attente = attente; this.vider(); return true; }
+  /** ms : depuis l'image précédente ; cible : les i/s voulues. Vrai : l'échelle a changé. */
+  mesurer(ms, cible) {
+    if (ms > 250) { this.L = []; this.duree = this.lent = 0; return false; } // (onglet caché, chargement, rendu logiciel : la résolution n'y est pour rien)
+    if (this.attente > 0) { this.attente -= ms; return false; }
+    this.L.push(ms); if ((this.duree += ms) < 2000) return false;
+    const L = this.L.sort((a, b) => a - b), n = Math.ceil(L.length * 0.9), ips = 1000 * n / L.slice(0, n).reduce((a, b) => a + b, 0), k = this.k, essai = this.essai; // (sans le dixième le plus lent : un pic isolé ne compte pas)
+    this.L = []; this.duree = 0; this.essai = null;
+    if (essai === 'bas' && ips < this.avant * 1.08) return this.aller(k - 1, null, 60000);
+    if (ips < cible * 0.75) {
+      this.plein = 0;
+      if (essai === 'haut') { this.patience = Math.min(this.patience * 2, 240000); return this.aller(k + 1, null); }
+      if (++this.lent < 2 || k === Cadence.PALIERS.length - 1) return false;
+      this.avant = ips; return this.aller(k + 1, 'bas');
+    }
+    this.lent = 0; this.plein = ips >= cible * 0.93 ? this.plein + 2000 : 0;
+    return k > 0 && this.plein >= this.patience && this.aller(k - 1, 'haut');
+  }
+}
+/** Un navigateur piloté (tests, captures, film) : la résolution n'y change jamais seule. */
+const PILOTE = typeof navigator !== 'undefined' && !!navigator.webdriver;
 
 export class Engine {
   /** container : l'élément qui reçoit le canevas ; ou, avec canvas (un canevas déjà dans la page), son parent, et la taille
@@ -76,7 +107,7 @@ export class Engine {
     this.rig = new CameraRig(this);
     this.clock = new THREE.Timer();
     this.qualityId = quality;
-    this.q = plafonner({ ...QUALITY[quality], ...reglages });
+    this.q = plafonner({ ...QUALITY[quality], ...reglages }); this.cadence = new Cadence();
     ombres(this.q.taps);
     this._resize();
     this.post = new PostFX(this, this.q);
@@ -93,7 +124,7 @@ export class Engine {
 
   setQuality(id) {
     this.qualityId = id;
-    this.q = plafonner({ ...QUALITY[id] });
+    this.q = plafonner({ ...QUALITY[id] }); this.cadence = new Cadence();
     this._resize();
     this.ambiance?.setShadowSize(this.q.shadow);
     this.post.q = this.q;
@@ -104,10 +135,10 @@ export class Engine {
   /** Change en cours de partie les réglages de EN_DIRECT (les autres clés sont ignorées : rechargement nécessaire). */
   setReglages(r) {
     r = plafonner(r); const a = this.q, d = EN_DIRECT.filter(k => k in r && r[k] !== a[k]); if (!d.length) return;
-    this.q = { ...a }; for (const k of d) this.q[k] = r[k];
+    this.q = { ...a }; for (const k of d) this.q[k] = r[k]; this.cadence = new Cadence();
     if (d.includes('shadow')) this.ambiance?.setShadowSize(this.q.shadow);
     this.post.q = this.q;
-    if (d.some(k => !['dpr', 'ssaa', 'fpsMax', 'shadow'].includes(k))) this.post.build();
+    if (d.some(k => !['dpr', 'ssaa', 'fpsMax', 'shadow', 'auto'].includes(k))) this.post.build();
     this._resize();
     this.emit('reglages', d);
   }
@@ -119,6 +150,7 @@ export class Engine {
     // borné par la plus grande texture que permet la carte graphique
     let pr = Math.min(window.devicePixelRatio || 1, this.q.dpr) * (this.q.ssaa || 1);
     pr = Math.min(pr, Math.sqrt((IOS ? PIXELS_IOS : PIXELS_MAX) / (w * h)));
+    pr *= this.cadence.echelle;
     this.renderer.setPixelRatio(Math.min(pr, this.renderer.capabilities.maxTextureSize / Math.max(w, h, 1)));
     this.renderer.setSize(w, h, false);
     if (this.sizeEl === this.container) { this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%'; }
@@ -148,22 +180,28 @@ export class Engine {
     return null;
   }
 
-  /** Compile d'avance les programmes WebGL de la scène (en parallèle, sans figer la page, si KHR_parallel_shader_compile existe), puis rend
-   *  une image pour ceux des ombres et du post-traitement : à attendre une fois la scène posée, avant start() (sinon la 1re image les compile tous). */
+  /** Compile les programmes WebGL de la scène telle qu'elle est, en parallèle, sans figer la page, si KHR_parallel_shader_compile existe. */
+  compiler() {
+    const r = this.renderer, c = r.getRenderTarget(); r.setRenderTarget(this.post.composer.readBuffer); // (ils dépendent de la cible : pour l'écran, three.js en ferait d'autres, qui ne servent pas)
+    const pret = r.compileAsync(this.scene, this.camera); r.setRenderTarget(c); return pret;
+  }
+  /** Monte la scène (un tour des systèmes), la compile, puis rend une image pour les programmes des ombres et du post-traitement. Appelé par
+   *  start() : sinon la 1re image les compile tous, la page figée. */
   async precompiler() {
-    await this.renderer.compileAsync(this.scene, this.camera);
-    this.post.render(0, this.time);
+    this.rig.update(1 / 60); for (const s of this.systems) s.update?.(1 / 60, this.time, 1 / 60);
+    await this.compiler(); this.post.render(0, this.time);
   }
 
   start() {
-    this.clock.reset();
-    let acc = 0, frames = 0, dernier = 0;
+    let acc = 0, frames = 0, dernier = 0, avant = 0;
     const loop = (t) => {
       requestAnimationFrame(loop);
       // limite d'images/s : une image quand son intervalle est écoulé (à 1 ms près : les rafraîchissements de l'écran ne tombent pas pile)
       const iv = this.q.fpsMax ? 1000 / this.q.fpsMax : 0;
       if (iv && t - dernier < iv - 1) return;
       dernier = iv ? Math.max(dernier + iv, t - iv) : t;
+      if (this.q.auto && !PILOTE && avant && this.cadence.mesurer(t - avant, this.q.fpsMax || 60)) this._resize(); // (avant le rendu : redimensionné, le canevas est vide)
+      avant = t;
       this.clock.update(); const dt = Math.min(this.clock.getDelta(), 0.1);
       const sdt = dt * this.timeScale;
       this.time += sdt;
@@ -172,10 +210,11 @@ export class Engine {
       for (const s of this.systems) s.update?.(sdt, this.time, dt);
       this.post.render(dt, this.time);
       this.emit('frame', dt);
-      // Mesure des images par seconde (affichée ; la qualité ne change que sur demande)
+      // Mesure des images par seconde (affichée)
       acc += dt; frames++;
       if (acc > 1) { this.fps = frames / acc; acc = 0; frames = 0; }
     };
-    requestAnimationFrame(loop);
+    const lancer = () => { this.clock.reset(); requestAnimationFrame(loop); };
+    requestAnimationFrame(() => this.precompiler().catch((x) => console.error('[Engine] compilation anticipée :', x)).then(lancer)); // (après le code de la page qui suit start)
   }
 }

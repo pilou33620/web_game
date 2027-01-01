@@ -750,7 +750,7 @@ async function testerPerformances() {
   for (const [n, id] of PRESETS.entries()) {
     if (performance.now() - debut > 25000) break;
     afficher(id); $('#bancBarre').value = n / PRESETS.length;
-    e.setReglages({ ...QUALITY[id], fpsMax: 0 });
+    e.setReglages({ ...QUALITY[id], fpsMax: 0, auto: false }); // (la résolution ne s'adapte pas pendant la mesure)
     await attendre(600); couts = []; await attendre(1000);
     const c = couts.sort((a, b) => a - b)[couts.length >> 1] ?? 1e9; couts = null; // (aucune image en 1 s : bien trop lent)
     const n0 = images, d0 = performance.now(); await attendre(1400);
@@ -767,7 +767,7 @@ async function testerPerformances() {
   window.banc = { choix, ips };
 }
 
-try { await e.precompiler?.(); } catch { /* sans précompilation : la 1re image compilera les programmes */ } // (pendant l'écran de chargement : compilés en parallèle quand le navigateur le permet)
+await new Promise((f) => { const fin = e.on('frame', () => { fin(); f(); }); }); // (l'écran de chargement reste jusqu'à la 1re image : le moteur compile d'abord tous ses programmes)
 $('#chargement').remove();
 { let n = 0; e.on('frame', () => { if (++n === 10) try { localStorage.removeItem(CLE_DEMARRAGE); } catch { /* */ } }); } // (10 images dessinées : les cibles de rendu sont allouées, ce préréglage tient)
 if (introEnCours) { const i = e.q.fpsMax; e.q.fpsMax = 10; introFinie.then(() => { e.q.fpsMax = i; }); } // (derrière le film : peu d'images, il garde la machine pour lui)

@@ -81,6 +81,7 @@ export class Terrain {
       uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
       uShoreTex: { value: null }, uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflK: { value: 0 }, // niveaux d'eau 1 et 2
     };
+    this.miroir = 0; // hauteur du plan de la réflexion
     this.refletVue = new THREE.Matrix4(); // projection × vue de la caméra au dernier rendu du reflet
     this.eau = 0; // niveau de l'eau (engine.q.eau) : 0 comme avant, 1 vaguelettes + ciel reflété + liseré d'écume, 2 + vrais reflets
   }
@@ -120,7 +121,7 @@ export class Terrain {
   /** Couleur du dessus d'une cellule (avec variation douce). */
   topColor(c, rng) {
     const b = BIOMES[c.biome] || BIOMES.grass;
-    let hex = b.top;
+    let hex = c.teinte ?? b.top; // (teinte : la couleur du sol choisie par le jeu, une pinède sombre)
     if (b.alt) hex = b.alt[Math.floor(rng() * b.alt.length)];
     _c.setHex(hex);
     const v = 0.93 + rng() * 0.12;
@@ -331,7 +332,7 @@ export class Terrain {
     const size = this.grid.extent * 2 + 900;
     const geo = new THREE.PlaneGeometry(size, size, 1, 1);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0, transparent: true, depthWrite: false });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0, transparent: true }); // (elle écrit sa profondeur : l'occlusion et les arêtes dessineraient sinon les marches du fond)
     mat.defines.EAU = this.eau;
     const wu = this.waterUniforms;
     mat.onBeforeCompile = (sh) => {
@@ -439,7 +440,6 @@ export class Terrain {
     this.water = new THREE.Mesh(geo, mat);
     this.water.receiveShadow = true;
     this.water.renderOrder = 2;
-    this.water.userData.ao = true;
     this.water.name = 'water';
     this.group.add(this.water);
 
@@ -457,7 +457,7 @@ export class Terrain {
 
   /** Niveau de l'eau (engine.q.eau) : recompile le shader de la mer ; au niveau 2, la réflexion plane est rendue à chaque image où la caméra
    *  bouge, sinon une image sur deux (ce qui bouge dans la scène s'y reflète à mi-cadence, brouillé par les vaguelettes : invisible). */
-  update() {
+  update(_, __, dt = 1) {
     const n = this.engine.q.eau ?? 0;
     if (n !== this.eau) {
       this.eau = n;
@@ -468,7 +468,9 @@ export class Terrain {
     // de haut et de loin (vue d'archipel), le reflet de la ville ne se voit plus : il s'efface et n'est plus rendu (ciel du niveau 1)
     const k = this.waterUniforms.uReflK.value = n >= 2 ? 1 - smoothstep(90, 150, this.engine.rig.dist) : 0;
     if (k > 0 && this.water) {
-      const cam = this.engine.camera; cam.updateMatrixWorld();
+      const { camera: cam, rig, rivers } = this.engine; cam.updateMatrixWorld();
+      // le miroir glisse à la hauteur du fleuve visé (quelques centièmes au-dessus de la mer : elle s'en contente), pour que rivières et fleuves reflètent leur ville
+      const but = Math.min(cam.position.y - 0.3, rivers?.hauteur(rig.target.x, rig.target.z, rig.dist) ?? this.water.position.y); this.miroir += (but - this.miroir) * Math.min(1, dt * 4);
       const vue = _m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       if (this.refletSaute || !this.reflet || !vue.equals(this.refletVue)) { this.refletSaute = false; this.refletVue.copy(vue); this.renderReflet(); }
       else this.refletSaute = true; // (caméra immobile : le reflet de l'image précédente vaut encore)
@@ -486,16 +488,17 @@ export class Terrain {
     }
     const R = this.reflet, rt = R.getRenderTarget();
     if (rt.width !== W || rt.height !== H) rt.setSize(W, H);
-    R.position.y = w.position.y; R.updateMatrixWorld();
+    R.position.y = this.miroir; R.updateMatrixWorld();
     e.camera.updateMatrixWorld();
     // ni l'eau, ni la pluie (des traits qui brouillent), ni les petites plantes sans ombre (herbes, fleurs), ni les arbres loin du point visé
     // (quelques pixels troublés par les vagues) : la végétation faisait 90 % des appels de dessin du reflet
     const T = e.rig.target, loin = Math.max(30, e.rig.dist * 2.5);
     const veg = e.vegetation?.group.children.filter(o => !o.castShadow || !o.boundingSphere || Math.hypot(o.boundingSphere.center.x - T.x, o.boundingSphere.center.z - T.z) - o.boundingSphere.radius > loin) || [];
     const caches = [w, ...['rain', 'snow', 'hail', 'dust'].map(k => e.weather?.[k]?.mesh), ...veg].filter(m => m?.visible);
+    const riv = e.rivers?.waterMat; if (riv) riv.visible = false; // (les rivières lisent cette texture : elles ne peuvent pas s'y dessiner)
     for (const m of caches) m.visible = false;
     R.onBeforeRender(r, e.scene, e.camera);
-    for (const m of caches) m.visible = true;
+    for (const m of caches) m.visible = true; if (riv) riv.visible = true;
     // la matrice du Reflector va du plan local à la texture : on la ramène au monde (le shader de la mer a la position monde)
     this.waterUniforms.uReflMat.value.copy(R.material.uniforms.textureMatrix.value).multiply(_m4.copy(R.matrixWorld).invert());
     this.reflets = (this.reflets || 0) + 1;

@@ -16,7 +16,7 @@ const ETAPES = { 4: 0.05, 1: 0.36, 2: 0.7, 6: 1 }; // (par it.variant + 1 : la h
 /** o : ce que villes_plan.js pose dessous ; base : la hauteur où commence le bâti (un rocher) ; engin : le type du moteur dont elle suit les règles de pose. */
 const TERRE = [[[-1.3, -1.3], [1.3, -1.3], [1.3, 0.14], [-1.3, 0.14]]];
 const JEU = {
-  louvre: { o: { rue: true } }, observatoire: { o: { rue: true } }, iter: { o: { rue: true } },
+  louvre: { o: { rue: true } }, observatoire: { o: { rue: true } }, iter: { o: { rue: true } }, citadelle: { o: { rue: true } },
   pontdugard: { o: { nu: true }, def: { nu: true, traverse: false, liens: false } },
   millau: { o: { nu: true }, def: { nu: true, pont: true, traverse: false, liens: false } },
   phare: { o: { cote: true, terre: TERRE }, base: 0.14, def: { rule: 'coast', quai: 0, traverse: false, liens: false } },

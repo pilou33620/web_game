@@ -192,8 +192,4 @@ e.on('frame', dt => { for (const f of apres) f(dt, horloge.t); });
 queueMicrotask(() => e.start());
 
 /** Compile les shaders de la scène telle qu'elle est (pendant le chargement) : rend une promesse. */
-export function prechauffer() {
-  camera.updateMatrixWorld();
-  if (!renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.compile(e.scene, camera); return Promise.resolve(e.scene); }
-  return renderer.compileAsync(e.scene, camera);
-}
+export const prechauffer = () => moteur.compiler();

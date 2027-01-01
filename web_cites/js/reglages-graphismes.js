@@ -1,6 +1,7 @@
 // Les graphismes de cet appareil (préréglage, surcharges, garde-fou du démarrage), le menu Graphismes et le test des performances.
 // (Découpé de jeu.js : l'état de la partie (m, j…) y reste ; il est lu ici par ses exports, jamais réaffecté.)
 import { QUALITY, EN_DIRECT } from '../graphismes/engine/Engine.js';
+import { Diagnostic } from '../graphismes/engine/Diagnostic.js';
 import { $ } from './commun.js';
 import { e } from './jeu.js';
 
@@ -32,6 +33,7 @@ try {
 const PRESETS = ['basse', 'moyenne', 'haute', 'ultra', 'ultra2k'], OUI_NON = [[false, 'Non'], [true, 'Oui']], NIV = (a, b, c) => [[0, a], [1, b], [2, c]];
 const OPTIONS = [ // clé, nom, explication, coût, choix [valeur, texte]
   ['dpr', 'Résolution du rendu', 'Pixels calculés par pixel de l’écran (jamais plus que l’écran n’en a).', 'élevé', [[0.85, '×0,85'], [1.15, '×1,15'], [1.5, '×1,5'], [2, '×2']]],
+  ['auto', 'Résolution qui s’adapte', 'Baisse un peu la netteté quand le jeu rame, et la remonte ensuite.', 'économise', OUI_NON],
   ['ssaa', 'Suréchantillonnage', 'Calcule l’image plus grande puis la réduit : des bords très lisses.', 'élevé', [[1, 'Non'], [1.5, '×1,5'], [2, '×2']]],
   ['msaa', 'Anticrénelage', 'Lisse le bord des objets.', 'moyen', [[0, 'Non'], [2, '×2'], [4, '×4']]],
   ['taa', 'Image stable', 'Câbles, clôtures et fenêtres ne scintillent plus quand la vue bouge.', 'faible', OUI_NON],
@@ -59,6 +61,7 @@ function majGraphismes() {
   const attente = Object.keys(v).filter(k => k !== 'name' && v[k] !== e.q[k]);
   $('#gRecharger').hidden = !attente.length;
   $('#gCompteur').checked = !!G.compteur; $('#pFps').hidden = !G.compteur;
+  $('#gMesures').checked = !!mesures?.ouvert;
   $('#mGraphInfo').textContent = nomGraphismes();
 }
 $('#gPresets').onclick = (ev) => {
@@ -72,6 +75,8 @@ $('#gOptions').onclick = (ev) => {
   G = { ...G, reglages: r }; enregistrerGraphismes(); e.setReglages({ [k]: x }); majGraphismes();
 };
 $('#gCompteur').onchange = (ev) => { G = { ...G, compteur: ev.target.checked }; enregistrerGraphismes(); majGraphismes(); };
+let mesures; // (le panneau des mesures : sans touche, I est celle d'« inspecter »)
+$('#gMesures').onchange = (ev) => (mesures ||= new Diagnostic(e, null)).basculer(ev.target.checked);
 $('#mGraphismes').onclick = $('#aGraphismes').onclick = () => { majGraphismes(); $('#graphismes').classList.add('on'); };
 $('#gFermer').onclick = () => $('#graphismes').classList.remove('on');
 $('#gRechargerMaintenant').onclick = () => location.reload(); // (la partie en cours est sauvegardée à la fermeture de la page)

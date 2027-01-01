@@ -17,6 +17,7 @@ export { Vehicles } from './Vehicles.js';
 export { Labels } from './Labels.js';
 export { BuildTool, MODES } from './BuildTool.js';
 export { PostFX } from './PostFX.js';
+export { Diagnostic } from './Diagnostic.js';
 export { populateDemo, poserQuartiers, PLAN_VILLE, elaguer } from './Populate.js';
 export { U, patchSurface, surfaceMaterial, NOISE_GLSL, ATMOS_PARS, atmosGLSL } from './shared.js';
 export { FogOfWar } from './FogOfWar.js';

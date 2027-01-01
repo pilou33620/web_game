@@ -4,6 +4,7 @@
 //   neige / grêle, sol mouillé + flaques, ombres de nuages, sécheresse, givre,
 //   textures de sol procédurales (herbe, sable, terre craquelée, roche, neige, boue),
 //   feuillage « peint » (mouchetures + reflets chauds), brouillard de vallée,
+//   lumière des lampes la nuit, flaques qui reflètent le ciel sous la pluie,
 //   brouillard de guerre (zones inexplorées délavées) et balancement au vent.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
@@ -80,7 +81,7 @@ export function lotRapide(m) {
     m._multiDrawCount = v;
   };
   m._updateDrawParameters = function (cam, geo, mat) {
-    if (this._visibilityChanged) vis++;
+    if (this._visibilityChanged) this.vis = ++vis; // (this.vis : lu par Ombres.js)
     M.multiplyMatrices(cam.userData.fixe || cam.projectionMatrix, cam.matrixWorldInverse); // (fixe : la projection sans le décalage de l'anticrénelage dans le temps, PostFX.js)
     const ind = this._indirectTexture, ver = this._matricesTexture.version, w = mat.wireframe, E = cam.projectionMatrix.elements, ortho = cam.isOrthographicCamera, nor = !!mat.isMeshNormalMaterial;
     const memo = memos[+nor], f = FINESSE.k * 2 / (ortho ? E[0] * FINESSE.ombre : E[5] * FINESSE.h); let c = memo.get(cam);
@@ -131,10 +132,14 @@ export const U = {
   uTime: { value: 0 },
   uWind: { value: 0.4 },
   uSnow: { value: 0 },          // 0 → 1 : couverture neigeuse (ou de grêle)
-  uWet: { value: 0 },           // 0 → 1 : sol mouillé, flaques
+  uWet: { value: 0 },           // 0 → 1 : sol mouillé
+  uFlaque: { value: new THREE.Vector2() }, // les flaques (0 → 1 ; 0 : rien à calculer, toujours en Basse), la pluie qui y tombe
+  uLumTex: { value: blankFow }, // la carte de lumière des lampes (Lights.js) : leur couleur, et leur hauteur pondérée par leur clarté
+  uLum: { value: new THREE.Vector4(0, 0, 1, 0) }, // son centre (x, z), sa demi-taille, sa force (0 : le jour, et en Basse, rien à calculer)
   uVeille: { value: 0 },        // les fenêtres éteintes la nuit : 0 aucune → 1 toutes (l'heure : Ambiance)
   uNight: { value: 0 },         // 0 jour → 1 nuit
   uCreux: { value: new THREE.Vector2(0.9, 0.35) }, // l'ombrage gardé dans les modèles (ombrage.js) : sur la lumière du ciel, sur celle du soleil
+  uFeuillage: { value: 1 },     // l'alpha écrit là où aucune arête ne doit être tracée (négatif pendant la passe principale, PostFX.js) : ce que le vent balance, et les facettes que l'ombrage arrondit ou aplanit (boules, pentes douces du sol)
   uCloudShadow: { value: 0.2 }, // force des ombres de nuages
   uCloudOff: { value: new THREE.Vector2() }, // décalage des ombres (vent)
   uDry: { value: 0 },           // 0 → 1 : sécheresse (canicule)
@@ -209,6 +214,42 @@ export function atmosGLSL(wp, fogK = 1, fowK = 1, washK = 0.42) {
     }
   }`;
 }
+
+/** La part de la carte de lumière au point p (monde) : 1 au milieu, 0 au-delà du bord, où les halos au sol la remplacent (Lights.js). */
+export const LUM_BORD = `uniform vec4 uLum;
+  float lumBord(vec2 p){ vec2 b = abs(p - uLum.xy) / uLum.z; return 1.0 - smoothstep(0.8, 1.0, max(b.x, b.y)); }`;
+/** La lumière des lampes sur une surface de normale n : lue un peu devant et un peu derrière elle, la différence dit de quel côté est la lampe ; elle s'éteint
+ *  au-dessus et loin au-dessous de la lampe. Une lecture par pixel pour le sol, deux pour le reste. */
+const LUM_GLSL = `${LUM_BORD}
+  uniform sampler2D uLumTex;
+  const vec3 LUMA = vec3(0.3, 0.59, 0.11);
+  vec4 lampes(vec2 p){ return textureLod(uLumTex, (p - uLum.xy) / uLum.z * 0.5 + 0.5, 0.0) * lumBord(p); }
+  vec3 eclairement(vec3 p, vec3 n){
+    vec4 a = lampes(p.xz + n.xz * 0.06), b = abs(n.y) > 0.97 ? a : lampes(p.xz - n.xz * 0.06); vec3 c = (a.rgb + b.rgb) * 0.5;
+    float l = dot(c, LUMA); if (l < 1e-4) return vec3(0.0);
+    float h = (a.a + b.a) * 0.5 / l - p.y, e = h < 0.0 ? h : max(h - 0.2, 0.0); // (h : la lampe est plus haut que le point)
+    float face = (1.0 - abs(n.y)) * 0.35 + dot(a.rgb - b.rgb, LUMA) / l * 0.8 + n.y * clamp(h * 8.0, -1.0, 1.0);
+    return c * clamp(face, 0.0, 1.3) * exp(-e * e * 12.0) * uLum.w;
+  }`;
+
+/** Les flaques d'un sol dur (jamais l'herbe) : des creux du bruit, de plus en plus larges quand il pleut ; flK : 1 dans la flaque, flN : sa surface, ridée par les gouttes. */
+const FLAQUES_SOL = (sol) => `float flK = 0.0; vec3 flN = vec3(0.0, 1.0, 0.0);
+        if (uFlaque.x > 0.0 && vWN.y > 0.97${sol}) {
+          float px = texPx(), t = mix(0.85, 0.55, uFlaque.x), v = max(diffuseColor.r, diffuseColor.b), n = vnoise(vWP.xz * 14.0 + 31.0) * 0.65 + vnoise(vWP.xz * 33.0) * 0.35;
+          flK = mix(0.3 * uFlaque.x, smoothstep(t, t + 0.05, n), texVis(0.06, px)) * (1.0 - smoothstep(0.02, 0.2, (diffuseColor.g - v) / max(diffuseColor.g, 1e-3))) * (1.0 - uSnow);
+          if (flK > 0.0 && uFlaque.y > 0.0) { float vis = texVis(0.013, px) * uFlaque.y; // ronds de gouttes : un par case à la fois, qui s'élargit et s'efface
+            if (vis > 0.0) for (int k = 0; k < 2; k++) { vec2 q = vWP.xz / 0.07 + float(k) * vec2(0.37, 0.71), i = floor(q); float h = h21(i + float(k) * 17.0), a = uTime * (1.1 + h * 0.5) + h * 9.0, g = h21(i + floor(a)); vec2 d = fract(q) - 0.3 - 0.4 * vec2(g, fract(g * 57.0)); float l = length(d), w = (l - fract(a) * 0.3) * 30.0;
+              flN.xz += d / max(l, 1e-3) * sin(w * 2.0) * exp(-w * w) * (1.0 - fract(a)) * 0.35 * vis; } }
+          diffuseColor.rgb *= 1.0 - flK * 0.45;
+        }`;
+/** Ce que la flaque reflète : le ciel (horizon ou zénith selon l'angle) et, la nuit, la lueur des lampes étirée vers le regard ; ni soleil ni lune.
+ *  shortcut: les murs ne s'y reflètent pas (le ciel à leur place), à reprendre si un reflet à l'écran (SSR) arrive un jour. */
+const FLAQUES_REFLET = `if (flK > 0.0) {
+          vec3 vue = normalize(vWP - cameraPosition), r = reflect(vue, normalize(flN)); r.y = max(r.y, 0.04);
+          vec3 c = mix(uSkyHor, uSkyZen, pow(smoothstep(0.0, 0.5, r.y), 0.7));
+          if (uLum.w > 0.0) { vec2 d = r.xz / r.y * 0.05; vec3 s = (lampes(vWP.xz + d).rgb + lampes(vWP.xz + d * 2.5).rgb + lampes(vWP.xz + d * 5.0).rgb) * 0.33; c += s * (0.4 + 2.0 * dot(s, LUMA)) * uLum.w; } // (plus vive sous la lampe même)
+          outgoingLight = mix(outgoingLight, c, flK * (0.2 + 0.7 * pow(1.0 - clamp(-vue.y, 0.0, 1.0), 2.5)));
+        }`;
 
 /** Motifs procéduraux sans UV (coordonnées monde) : texPx, la taille d'un pixel en unités monde ; texVis(sz, px), la visibilité d'un motif
  *  de taille sz, nulle quand il tombe sous quelques pixels (sinon il scintille). */
@@ -318,11 +359,12 @@ const SOIL_GLSL = `{
  * Ajoute les effets à un MeshStandardMaterial.
  * sway : amplitude du balancement (active aussi le feuillage « peint ») ; swayBase : hauteur locale de départ ;
  * feuilles : les feuilles mortes de l'automne s'y posent (le sol et les quartiers les ont toujours) ;
+ * flaques : un sol dur, où l'eau de pluie s'amasse (les routes et le sol des quartiers en ont toujours) ;
  * soil : textures de sol (géométrie avec attribut aSoil) ; tex : motifs procéduraux 'bati' (bâtiments) ou 'route' (bitume).
  */
 /** Une fenêtre est-elle allumée (1) ou éteinte ? Chacune, à sa place p dans le monde, s'éteint à son heure (uVeille). */
 export const FENETRES = `float allumee(vec3 p, float veille) { vec3 q = fract(floor(p * vec3(14.0, 22.0, 14.0) + 0.5) * 0.1031); q += dot(q, q.zyx + 31.32); float h = fract((q.x + q.y) * q.z); return 1.0 - 0.93 * smoothstep(h - 0.02, h + 0.02, veille * 1.04 - 0.02); }\n`;
-export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, swayBase = 0.05, soil = false, foliage = sway > 0, rim = false, tex = '', feuilles = false } = {}) {
+export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, swayBase = 0.05, soil = false, foliage = sway > 0, rim = false, tex = '', feuilles = false, flaques = !!tex || feuilles } = {}) {
   const choix = TEX_CHOIX[soil ? 'soil' : tex]; // textures procédurales (Textures.js) : lues seulement si engine.q.textures > 0
   if (choix) TEX.mats.add(mat);
   mat.userData.vent = sway > 0;
@@ -357,7 +399,8 @@ export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, sway
           wp4 = instanceMatrix * wp4;
         #endif
         vWP = (modelMatrix * wp4).xyz;`);
-    sh.fragmentShader = `uniform vec2 uCreux;\nuniform float uSnow, uWet, uCloudShadow, uDry, uFrost, uTime, uNight, uFeuilles;
+    sh.fragmentShader = `uniform vec2 uCreux;\nuniform float uSnow, uWet, uCloudShadow, uDry, uFrost, uTime, uNight, uFeuilles, uFeuillage;
+      ${flaques ? 'uniform vec2 uFlaque; uniform vec3 uSkyHor, uSkyZen;' : ''}
       uniform vec2 uCloudOff; uniform vec3 uSunDir;
       varying vec3 vWN; varying vec3 vWP;
       ${soil ? 'varying float vSoil;' : ''}
@@ -365,7 +408,8 @@ export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, sway
       ${fenetre ? 'uniform float uVeille;\n' + FENETRES : ''}
       ${ATMOS_PARS}
       ${NOISE_GLSL}
-      ${soil || tex || feuilles ? TEX_PARS : ''}
+      ${soil || tex || feuilles || flaques ? TEX_PARS : ''}
+      ${LUM_GLSL}
       ${tx ? TX_PARS : ''}
       ` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -388,6 +432,7 @@ export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, sway
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snowM); }
         if (uFrost > 0.0) { frostM = uFrost * (0.35 + 0.65 * upF) * (0.6 + 0.4 * vnoise(vWP.xz * 6.0 + 3.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.9, 1.0), frostM * 0.55); }` : ''}
+        ${flaques ? FLAQUES_SOL(tex === 'bati' ? ' && vLY < 0.045' : '') : ''}
         diffuseColor.rgb *= 1.0 - uWet * 0.2; // (mouillé : plus sombre, jamais plus lisse : le soleil et la lune y faisaient de grandes taches blanches)
         diffuseColor.rgb *= 1.0 - cloudShade(vWP.xz, uCloudOff, uCloudShadow) * 0.42;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -401,16 +446,24 @@ export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, sway
         ${soil ? 'totalEmissiveRadiance += soilGlow;' : ''}
         ${rim ? `float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * rimF * 0.22 * (1.0 - uNight * 0.6);` : ''}`)
-      .replace('#include <aomap_fragment>', `#ifdef USE_COLOR_ALPHA
+      .replace('#include <aomap_fragment>', `if (uLum.w > 0.0) reflectedLight.indirectDiffuse += mix(vec3(dot(diffuseColor.rgb, LUMA)), diffuseColor.rgb, 0.5) * eclairement(vWP, vWN); // (à demi grisé : sous une lampe orangée, l'herbe n'est pas vert vif)
+        ${flaques ? 'reflectedLight.directSpecular *= 1.0 - flK;' : ''}
+        #ifdef USE_COLOR_ALPHA
         reflectedLight.indirectDiffuse *= mix(1.0, clamp(vColor.a, 0.0, 1.0), uCreux.x); reflectedLight.indirectSpecular *= mix(1.0, clamp(vColor.a, 0.0, 1.0), uCreux.x); reflectedLight.directDiffuse *= mix(1.0, clamp(vColor.a, 0.0, 1.0), uCreux.y); // (ombrage.js)
         #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${tx ? TEX_RUGO : ''}
         ${soil || tex ? 'roughnessFactor *= 0.9 + 0.2 * vnoise(vWP.xz * 40.0);' : ''}
         ${snow ? 'roughnessFactor = mix(roughnessFactor, 0.6, frostM * 0.6);' : ''}`)
-      .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP'));
+      .replace('#include <opaque_fragment>', `${flaques ? FLAQUES_REFLET : ''}
+        #include <opaque_fragment>`)
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + atmosGLSL('vWP') + `
+#ifdef OPAQUE
+${sway > 0 ? '' : 'if (abs(dot(normalize(cross(dFdx(vWP), dFdy(vWP))), vWN)) < 0.97) '}gl_FragColor.a = uFeuillage;
+#endif
+`);
   };
-  mat.customProgramCacheKey = () => `surf16-${fenetre}-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}-${feuilles}${choix && TEX.size > 0 ? '-tx' : ''}`;
+  mat.customProgramCacheKey = () => `surf17-${fenetre}-${snow}-${sway}-${swayBase}-${soil}-${foliage}-${rim}-${tex}-${feuilles}-${flaques}${choix && TEX.size > 0 ? '-tx' : ''}`;
   return mat;
 }
 

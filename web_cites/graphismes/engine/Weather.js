@@ -31,11 +31,15 @@ const KEYS = ['cloud', 'fog', 'rain', 'snow', 'storm', 'hail', 'dust', 'heat', '
 function fallMaterial(kind) {
   const isPts = kind !== 'line';
   return new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(1, 1, 1) }, uOpacity: { value: 0 }, uScale: { value: 500 }, uSize: { value: 0.07 } }]),
-    vertexShader: `uniform float uScale, uSize; varying float vA;
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(1, 1, 1) }, uOpacity: { value: 0 }, uScale: { value: 500 }, uSize: { value: 0.07 }, uTrait: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) } }]),
+    vertexShader: `uniform float uScale, uSize; uniform vec3 uTrait; uniform vec2 uRes; varying float vA; attribute vec3 pied;
       #include <fog_pars_vertex>
-      void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; vA = ${isPts ? '1.0' : 'float(1 - gl_VertexID % 2)'}; // (un trait s'efface vers le haut)
-        ${isPts ? 'gl_PointSize = clamp(uSize * uScale / -mvPosition.z, 1.5, 14.0);' : ''}
+      void main(){ ${isPts ? `vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; vA = 1.0;
+        gl_PointSize = clamp(uSize * uScale / -mvPosition.z, 1.5, 14.0);`
+      // un trait : un ruban face à l'écran (une ligne de WebGL n'a qu'un pixel de large, un demi sur un écran fin), qui s'efface vers le haut
+      : `vec4 mvPosition = modelViewMatrix * vec4(pied + uTrait * position.y, 1.0), a = projectionMatrix * modelViewMatrix * vec4(pied, 1.0), b = projectionMatrix * modelViewMatrix * vec4(pied + uTrait, 1.0);
+        vec2 d = (b.xy / b.w - a.xy / a.w) * uRes; vA = 1.0 - position.y; gl_Position = projectionMatrix * mvPosition;
+        gl_Position.xy += vec2(-d.y, d.x) / max(length(d), 1e-3) * position.x * clamp(uSize * uScale / gl_Position.w, uRes.y / 420.0, uRes.y / 300.0) * gl_Position.w * 2.0 / uRes;`}
         #include <fog_vertex>
       }`,
     fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying float vA;
@@ -46,7 +50,7 @@ function fallMaterial(kind) {
         gl_FragColor = vec4(uColor, a);
         #include <fog_fragment>
       }`,
-    transparent: true, depthWrite: false, fog: true,
+    transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
   });
 }
 
@@ -55,16 +59,17 @@ class Fall {
   constructor(scene, n, kind, size = 0.07) {
     this.n = n; this.kind = kind;
     this.seed = Float32Array.from({ length: n * 3 }, Math.random);
-    this.pos = new Float32Array(n * (kind === 'line' ? 6 : 3));
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.pos = new Float32Array(n * 3); const line = kind === 'line';
+    const g = line ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry(); this.at = new (line ? THREE.InstancedBufferAttribute : THREE.BufferAttribute)(this.pos, 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute(line ? 'pied' : 'position', this.at);
+    if (line) { g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); }
     this.mat = fallMaterial(kind); this.mat.uniforms.uSize.value = size;
-    this.mesh = kind === 'line' ? new THREE.LineSegments(g, this.mat) : new THREE.Points(g, this.mat);
+    this.mesh = line ? new THREE.Mesh(g, this.mat) : new THREE.Points(g, this.mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 9;
     scene.add(this.mesh);
   }
   set visible(v) { this.mesh.visible = v; }
   get visible() { return this.mesh.visible; }
-  done() { this.mesh.geometry.attributes.position.needsUpdate = true; }
+  done() { this.at.needsUpdate = true; }
 }
 
 const wrap = (v, L) => ((v % L) + L) % L;
@@ -79,10 +84,10 @@ export class Weather {
     this.s = { ...W0, wind: 0.4, windDir: 0.6, rainbow: 0, aurora: 0, level: 0, ice: 0 };
     this.nextChange = 60; this.nextBolt = 3; this.rainFor = 0; this.rainbowT = 0;
     const sc = engine.scene;
-    this.rain = new Fall(sc, 2800, 'line');
+    this.rain = new Fall(sc, 4200, 'line', 0.005);
     this.snow = new Fall(sc, 2800, 'pts', 0.07);
     this.hail = new Fall(sc, 1600, 'pts', 0.055);
-    this.dust = new Fall(sc, 1800, 'line');
+    this.dust = new Fall(sc, 1800, 'line', 0);
     // Éclair
     this.boltMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), this.boltMat); this.bolt.renderOrder = 8; this.bolt.userData.noAO = true;
@@ -195,6 +200,7 @@ export class Weather {
     else U.uSnow.value = Math.max(0, U.uSnow.value - dt * melt);
     const wetting = Math.max(s.rain, s.hail * 0.6);
     U.uWet.value = clamp(U.uWet.value + (wetting > 0.3 ? dt * 0.2 * wetting : -dt * (0.04 + s.heat * 0.08)), 0, 1);
+    U.uFlaque.value.set(e.qualityId === 'basse' ? 0 : U.uWet.value, s.rain);
     U.uDry.value = s.heat > 0.5 ? Math.min(CHALEUR, U.uDry.value + dt * 0.03) : Math.max(0, U.uDry.value - dt * (0.015 + s.rain * 0.06));
     const frostT = Math.max(s.frost, s.snow * 0.45);
     U.uFrost.value += (frostT - U.uFrost.value) * (1 - Math.exp(-dt * 0.12));
@@ -240,16 +246,15 @@ export class Weather {
     const rainAmt = s.rain;
     this.rain.visible = rainAmt > 0.02;
     if (this.rain.visible) {
-      const R = this.rain, sp = 16, slant = 1 + s.leaves * 1.5;
+      const R = this.rain, sp = 16, slant = 1 + s.leaves * 1.5, L = 0.12 + rig.dist * 0.026, loin = THREE.MathUtils.smoothstep(rig.dist, 6, 20), mu = R.mat.uniforms;
       for (let i = 0; i < R.n; i++) {
         const sx = R.seed[i * 3], sz = R.seed[i * 3 + 2];
         const y = wrap(R.seed[i * 3 + 1] * H - t * sp * (0.9 + sx * 0.2), H);
         const x = cx + wrap(sx * L2 + (H - y) * wx * slant / sp, L2) - B, z = cz + wrap(sz * L2 + (H - y) * wz * slant / sp, L2) - B;
-        const L = 0.34;
-        R.pos.set([x, y, z, x - wx * slant / sp * L, y + L, z - wz * slant / sp * L], i * 6);
+        R.pos[i * 3] = x; R.pos[i * 3 + 1] = y; R.pos[i * 3 + 2] = z;
       }
       R.done();
-      R.mat.uniforms.uOpacity.value = rainAmt * 0.42; R.mat.uniforms.uColor.value.copy(lit);
+      mu.uTrait.value.set(-wx * slant / sp * L, L, -wz * slant / sp * L); e.renderer.getDrawingBufferSize(mu.uRes.value); mu.uScale.value = scale; mu.uOpacity.value = rainAmt * (e.q.taa ? 0.8 : 0.42) * (1 + loin * 0.25); /* (l'anticrénelage dans le temps n'en garde qu'un tiers) */ mu.uColor.value.copy(lit).multiplyScalar(1.25 + loin * 0.5); // (loin : plus vifs, sinon ils se perdent dans le gris)
       if (P) { const n = Math.round(rainAmt * 38 * Math.min(1, B / 25)); for (let i = 0; i < n; i++) { const x = cx + (Math.random() * 2 - 1) * B * 0.8, z = cz + (Math.random() * 2 - 1) * B * 0.8; P.emit('splash', x, this.groundY(x, z) + 0.02, z); } }
     }
     // Neige (et blizzard : flocons presque horizontaux)
@@ -289,9 +294,9 @@ export class Weather {
         const along = wrap(sx * L2 + t * sp * (0.7 + sy * 0.6), L2) - B;
         const side = sz * L2 - B;
         const x = cx + dx * along - dz * side, z = cz + dz * along + dx * side, y = 0.2 + sy * sy * H * 0.45;
-        D.pos.set([x, y, z, x - dx * 0.9, y + 0.02, z - dz * 0.9], i * 6);
+        D.pos[i * 3] = x; D.pos[i * 3 + 1] = y; D.pos[i * 3 + 2] = z;
       }
-      D.done();
+      D.done(); D.mat.uniforms.uTrait.value.set(-dx * 0.9, 0.02, -dz * 0.9); e.renderer.getDrawingBufferSize(D.mat.uniforms.uRes.value);
       D.mat.uniforms.uOpacity.value = s.dust * 0.4; D.mat.uniforms.uColor.value.setHex(0xe8c08a).multiplyScalar(0.55 + (1 - night) * 0.5);
       for (let q = 0; q < 2; q++) if (P && Math.random() < s.dust * 54 * dt) { const x = cx + (Math.random() * 2 - 1) * B, z = cz + (Math.random() * 2 - 1) * B; P.emit('dust', x, this.groundY(x, z) + 0.3, z); }
     }

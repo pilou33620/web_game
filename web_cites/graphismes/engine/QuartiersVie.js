@@ -135,8 +135,8 @@ export class QuartiersVie {
   }
   /** Joue un événement (EVENEMENTS) sur la case donnée, ou sur le premier quartier qui convient, dans `delai` secondes, pendant `duree`. Rend vrai s'il a lieu.
    *  Une seule chose à la fois dans un quartier : une fête remplace la précédente, le marché du matin attend, le même événement se prolonge. */
-  evenement(type, cell, { delai = 0, duree = DUREES[type], rate = false } = {}) { // (rate : la fusée explose peu après le décollage)
-    const id = EVENEMENTS[type]; if (!id) return false;
+  evenement(type, cell, { delai = 0, duree = DUREES[type], rate = false, ou: id = EVENEMENTS[type] } = {}) { // (rate : la fusée explose peu après le décollage ; ou : un autre quartier que le sien, pour un jeu sans quartier du gouvernement)
+    if (!EVENEMENTS[type]) return false;
     const it = cell?.building && CATALOG[cell.building.type]?.quartier === id ? cell.building : this.quartiers(id).find(x => x.variant <= 2);
     if (!it) return false;
     if (type === 'lancement') { it.envol = this.e.time; it.rate = rate; return true; }

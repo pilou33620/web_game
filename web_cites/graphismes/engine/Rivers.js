@@ -10,7 +10,7 @@
 //  d'équerre (archipel/fleuves.js) ; traverser() y prolonge la même eau, le même lit et les mêmes berges sur le tracé du modèle de la ville.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from '../three/three.module.js';
-import { U, NOISE_GLSL, ATMOS_PARS, atmosGLSL, surfaceMaterial, EAU_GLSL, SAISON, saisonne } from './shared.js';
+import { U, NOISE_GLSL, ATMOS_PARS, atmosGLSL, surfaceMaterial, EAU_GLSL, SAISON, saisonne, parSecteurs } from './shared.js';
 import { Geo } from './models.js';
 import { makeRng } from './noise.js';
 
@@ -24,6 +24,7 @@ const EAU = new THREE.Color(0x3f8c94), HIVER = new THREE.Color(0xa9d3e4), GEL = 
 const c3 = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, FOND = c3(0x5c6b52), GREVE = c3(0xd6c79a), HUMIDE = c3(0x9c8a62), TERRE = c3(0x93914f), DUNE = c3(0xcdb48c);
 const doux = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 const MARCHE = 0.06, PENTE = 0.1, R3 = Math.sqrt(3) / 2; // (Terrain : une marche plus petite est une pente douce ; sur quelle longueur l'eau la descend)
+const RIVE = 16, RIVE_RARE = 22, RIVE_LOIN = 40; // (les galets et roseaux : côté d'un secteur ; distance de la caméra où ils se clairsèment, et où il n'en reste aucun)
 const LEVEE = 0.014; // (de combien l'eau est relevée au bord d'une ville qu'elle traverse : villes_plan.js y mène la sienne)
 /** Le lit et la berge en travers d'un cours, d'une rive à l'autre : [écart au milieu, hauteur au-dessus du sol, couleur, opacité, part de l'eau (1 : suit le niveau de l'eau, 0 : celui du sol)]. */
 function profil(o, g, sable) {
@@ -51,14 +52,14 @@ export class Rivers {
     this.e = engine;
     this.group = new THREE.Group(); this.group.name = 'rivieres';
     engine.scene.add(this.group);
-    this.u = { uIceR: { value: 0 } };
+    this.u = { uIceR: { value: 0 }, uBoueR: { value: 0 } };
     this.bankMat = surfaceMaterial({ snow: true, roughness: 0.95 }); // (sable dans les sommets ; la couleur du matériau, un jeu la règle : crue, vues)
     this.bankMat.transparent = true; this.bankMat.depthWrite = false; // (la berge s'efface dans l'herbe)
     this.bankMat.polygonOffset = true; this.bankMat.polygonOffsetFactor = -1; this.bankMat.polygonOffsetUnits = -1;
     const m = this.waterMat = new THREE.MeshStandardMaterial({ color: EAU, roughness: 0.75, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.eau = m.defines.EAU = 0; // niveau de l'eau (engine.q.eau) : 1 et 2, vaguelettes, ciel reflété et reflet du soleil, comme la mer
+    this.eau = m.defines.EAU = 0; // niveau de l'eau (engine.q.eau) : 1 et 2, vaguelettes, ciel reflété et reflet du soleil, comme la mer ; 2, la ville reflétée (Terrain.renderReflet)
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U, this.u, { uSunCol: this.e.terrain?.waterUniforms.uSunCol ?? { value: new THREE.Color(0) } });
+      const w = this.e.terrain?.waterUniforms; Object.assign(sh.uniforms, U, this.u, { uSunCol: w?.uSunCol ?? { value: new THREE.Color(0) } }, w && { uReflTex: w.uReflTex, uReflMat: w.uReflMat, uReflK: w.uReflK });
       sh.vertexShader = 'attribute vec2 aFlow;\nattribute vec3 aVif;\nvarying vec2 vFlow;\nvarying vec3 vVif;\nvarying vec3 vWPr;\n' + sh.vertexShader
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vFlow = aFlow; vVif = aVif;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n vWPr = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -66,6 +67,7 @@ export class Rivers {
         #if EAU >= 1
           ${EAU_GLSL}
           uniform vec3 uSunDir, uSunCol; uniform vec2 uCloudOff; uniform float uCloudShadow;
+          uniform sampler2D uReflTex; uniform mat4 uReflMat; uniform float uReflK, uBoueR;
         #endif\n` + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           float run = uTime * (1.0 - uIceR), sauvage = step(0.001, vVif.y), demi = mix(0.12, vVif.y, sauvage), vif = vVif.x * (1.0 - uIceR), pxe = length(fwidth(vWPr.xz));
@@ -94,7 +96,14 @@ export class Rivers {
           #if EAU >= 1
             float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
             vec3 nW = (vec4(normal, 0.0) * viewMatrix).xyz;
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, cielReflet(reflect(normalize(vWPr - cameraPosition), nW), vWPr.xz, uCloudOff, uCloudShadow), (0.08 + 0.92 * fres) * 0.7 * (1.0 - uIceR));
+            vec3 refl = cielReflet(reflect(normalize(vWPr - cameraPosition), nW), vWPr.xz, uCloudOff, uCloudShadow); float rk = (0.08 + 0.92 * fres) * 0.7;
+            #if EAU >= 2
+              // le miroir est à la hauteur du fleuve visé : lu au point même de l'eau, un reflet part toujours du pied de ce qu'il reflète, même d'une case un peu plus haute ou plus basse
+              vec4 rp = uReflMat * vec4(vWPr, 1.0); float part = uReflK * (1.0 - uBoueR);
+              refl = mix(refl, texture2D(uReflTex, rp.xy / rp.w + nW.xz * vec2(0.04, 0.1)).rgb, part); // (étiré en hauteur : des traînées, la nuit)
+              rk = mix(rk, 0.4 + 0.6 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0), part);
+            #endif
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, refl, rk * (1.0 - uIceR));
             vec3 Lv = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
             gl_FragColor.rgb += uSunCol * pow(max(dot(reflect(-normalize(vViewPosition), normal), Lv), 0.0), 140.0) * (0.12 + 0.5 * smoothstep(0.5, 0.9, vnoise(vWPr.xz * 7.0 + uTime * 0.9))) * (1.0 - uIceR); // (des paillettes : une tache pleine blanchissait l'eau et la rive)
           #endif`)
@@ -164,7 +173,7 @@ export class Rivers {
         W.n0 = B.n0 = null;
       });
     }
-    for (const m of this.maillages(W, B)) this.group.add(m); this.decorSale = true;
+    for (const m of this.maillages(W, B)) this.group.add(parSecteurs(m)); this.decorSale = true;
   }
   /** Le lit (dessous) et l'eau (après la mer, où l'embouchure se fond). */
   maillages(W, B) {
@@ -251,8 +260,13 @@ export class Rivers {
       }
     }
     this.decor = new THREE.Group(); this.decor.name = 'rives'; const c = new THREE.Color(), saison = SAISON.v;
-    for (const [genre, l] of Object.entries(L)) { if (!l.length) continue; const M = new THREE.InstancedMesh(F[genre], this.decorMat, l.length); M.receiveShadow = true; M.frustumCulled = false; M.userData.noAO = true;
-      l.forEach(([x, y, z, a, t, col, h], i) => { let k = 1; if (typeof col === 'string') { [col, k] = saisonne(col, { color: col === 'reed' ? 0x86a848 : 0x7fae45, dx: h, dz: x % 1, s: 1 }, saison); } m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(UP, a), new THREE.Vector3(t, t * k * (genre === 'galet' ? 1 : 0.85 + h * 0.35), t)); M.setMatrixAt(i, m); M.setColorAt(i, c.set(col).multiplyScalar(0.88 + h * 0.24)); }); this.decor.add(M); }
+    for (const [genre, tous] of Object.entries(L)) {
+      const S = {}; for (const o of tous) (S[Math.floor(o[0] / RIVE) + ',' + Math.floor(o[2] / RIVE)] ||= []).push(o);
+      for (const l of Object.values(S)) { const M = new THREE.InstancedMesh(F[genre], this.decorMat, l.length); M.receiveShadow = true; M.userData.noAO = true;
+        l.sort((a, b) => a[3] - b[3]); // (mélangés : ce que update retire au loin est pris partout)
+        l.forEach(([x, y, z, a, t, col, h], i) => { let k = 1; if (typeof col === 'string') { [col, k] = saisonne(col, { color: col === 'reed' ? 0x86a848 : 0x7fae45, dx: h, dz: x % 1, s: 1 }, saison); } m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(UP, a), new THREE.Vector3(t, t * k * (genre === 'galet' ? 1 : 0.85 + h * 0.35), t)); M.setMatrixAt(i, m); M.setColorAt(i, c.set(col).multiplyScalar(0.88 + h * 0.24)); });
+        M.computeBoundingBox(); M.computeBoundingSphere(); this.decor.add(M); }
+    }
     this.group.add(this.decor);
   }
 
@@ -260,6 +274,7 @@ export class Rivers {
     const n = this.e.q.eau ?? 0;
     if (n !== this.eau) { this.eau = this.waterMat.defines.EAU = n; this.waterMat.needsUpdate = true; }
     const pres = !(this.e.rig?.dist > 26); if (pres && this.semis?.length && (this.decorSale || this.saison !== SAISON.v)) this.semer(); if (this.decor) this.decor.visible = pres;
+    if (this.decor && pres) for (const M of this.decor.children) M.visible = (M.count = Math.ceil(M.instanceMatrix.count * (1 - doux(RIVE_RARE, RIVE_LOIN, M.boundingBox.distanceToPoint(this.e.camera.position))))) > 0;
   }
 
   /** Les points du tracé des rivières, par case ([x, z]). */
@@ -269,8 +284,11 @@ export class Rivers {
    *  sur les berges est celle du moteur. */
   setTint({ flood = 0, dirty = 0, ice = 0, winter = 0 } = {}) {
     this.waterMat.color.copy(EAU).lerp(HIVER, Math.max(ice, winter)).lerp(GEL, ice * 0.6).lerp(CRUE, flood * 0.7).lerp(SALE, dirty * 0.65);
-    this.u.uIceR.value = Math.min(1, ice * 1.2);
+    this.u.uIceR.value = Math.min(1, ice * 1.2); this.u.uBoueR.value = Math.max(flood, dirty) * 0.8;
   }
+
+  /** La hauteur de l'eau du fleuve le plus proche de (x, z), à moins de r (sinon rien) : celle du miroir de la réflexion plane. */
+  hauteur(x, z, r) { let y; for (const l of this.lits.values()) { const o = l[l.length >> 1]; if (!o) continue; const d = Math.hypot(o[0] - x, o[1] - z); if (d < r) { r = d; y = o[2]; } } return y; }
 }
 
 /** Un bouquet de roseaux haut de 1 : des feuilles fines qui s'écartent, deux massettes. */

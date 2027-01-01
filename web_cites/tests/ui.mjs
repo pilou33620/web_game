@@ -1026,6 +1026,8 @@ const graph = await p.evaluate(() => {
   r.perso = G().reglages.bloom === false && G().reglages.fpsMax === 30 && !hexa.q.bloom && hexa.q.fpsMax === 30 && /Personnalisé/.test($('#gPresets .on').textContent);
   $('#gCompteur').click(); r.compteur = G().compteur === true && !$('#pFps').hidden;
   $('#gPresets [data-preset="haute"]').click(); r.retour = G().preset === 'haute' && G().reglages.fpsMax === 30 && hexa.q.bloom && hexa.q.dpr === 1.5 && $('#gRecharger').hidden;
+  $('#gOptions [data-k="auto"][data-v="false"]').click(); r.nette = G().reglages.auto === false && hexa.q.auto === false; $('#gOptions [data-k="auto"][data-v="true"]').click();
+  const pre = document.querySelectorAll('pre').length; $('#gMesures').click(); r.mesures = document.querySelectorAll('pre').length === pre + 1; $('#gMesures').click(); r.mesuresFermees = document.querySelectorAll('pre').length === pre;
   $('#gOptions [data-k="fpsMax"][data-v="0"]').click(); r.libre = !('fpsMax' in G().reglages) && hexa.q.fpsMax === 0;
   return r;
 });

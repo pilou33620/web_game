@@ -127,10 +127,10 @@ export class Vehicles {
   }
 
   /** Les bus : un par trajet (les cases de sa ligne, de quartier en quartier par les routes), en aller-retour ; remplace les précédents.
-   *  regles[i], si donné : { cle (pour le retrouver), n bus, v (vitesse, 1 : normale) } de la ligne i. */
+   *  regles[i], si donné : { cle (pour le retrouver), n bus, v (vitesse, 1 : normale), debut (où il part sur sa ligne, de 0 à 1), modele (un autre véhicule : 'benne'…) } de la ligne i. */
   setBus(lignes, regles = []) {
     this.cars = this.cars.filter(c => !c.ligne || void c.g.userData.lots.forEach(L => L.k--));
-    lignes.forEach((l, i) => { const { cle, n = 1, v = 1 } = regles[i] || {}; for (let j = 0; j < n && l.length > 1; j++) { const cells = j % 2 ? [...l].reverse() : l; this.cars.push({ a: cells[0], b: cells[1], k: 1, dir: 1, ligne: cells, bus: true, cle, t: Math.random(), speed: 0.55 * v, g: this.voiture(this.variante('bus', this.cars.length)) }); } }); // (deux bus : un de chaque bout)
+    lignes.forEach((l, i) => { const { cle, n = 1, v = 1, debut = 0, modele } = regles[i] || {}, k = 1 + Math.floor(debut * Math.max(0, l.length - 2)); for (let j = 0; j < n && l.length > 1; j++) { const cells = j % 2 ? [...l].reverse() : l; this.cars.push({ a: cells[k - 1], b: cells[k], k, dir: 1, ligne: cells, bus: !modele, cle, t: Math.random(), speed: 0.55 * v, g: this.voiture(modele ? this.modele(modele) : this.variante('bus', this.cars.length)) }); } }); // (deux bus : un de chaque bout)
     this.e.emit?.('bus'); // (les quartiers où ils passent : une rue de plus, src/modeles/raccords.js)
   }
 

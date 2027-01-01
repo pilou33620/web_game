@@ -120,6 +120,7 @@ export function createPlan(kit, makeLocal) {
    * sol : la teinte du pavé. terre : pour une ville côtière, les polygones convexes de son sol (le reste est la mer ; opts.mer false : celle du jeu).
    * champs : une ferme : de l'herbe jusqu'au bord, ni rue ni place des fêtes.
    * stades : { coeur: [x, z], lieux: [noms de l'étape 1, …, de l'étape 7] } ; opts.etape (1 à 7 ; 7 : la ville entière) : le bourg grandit autour de son cœur, l'herbe recule.
+   * opts.annexes(v) : dessinées avant le reste.
    * nu : ni dalle ni rue, le sol du jeu (une merveille sur sa rivière).
    * rue : une rue en anneau autour de l'îlot, ouverte sur les six côtés ; cote : la case tournée, un côté plat vers la mer (+z).
    */
@@ -266,6 +267,7 @@ export function createPlan(kit, makeLocal) {
         t.cyl(r - 0.004, r - 0.004, 0.003, 24, 0xe9e2d2); t.cyl(r * 0.62, r * 0.62, 0.0038, 24, 0xd8cdb6); t.cyl(r * 0.56, r * 0.56, 0.0046, 24, 0xefe9da); return;
       }
     }
+    opts.annexes?.(v); // (les spécialités d'un quartier des réseaux, sur les places que son dessin laisse libres : services.js)
     dessin(v);
     for (const { q, rang, quai, haut } of quais) { // les quais s'arrêtent au bord de la ville (au-delà, les berges de la campagne) et là où une autre eau arrive
       const [x, z] = [0, 1].map((k) => q.reduce((t, p) => t + p[k], 0) / 4); if (!eaux.some((o) => o.rang !== rang && dansPoly(x, z, o.q))) prisme(b, couper(q, 0.752), PIED, haut, quai);
