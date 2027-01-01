@@ -444,9 +444,10 @@ $('vit').onclick = () => { rapide = { 1: 2, 2: 4, 4: 1 }[rapide]; $('vit').textC
 const tirer = () => { BATAILLES.hasard = hasard(); if (regard) BATAILLES.hasard.qualite = [.8, 1]; /* mesuré : les Français gagnent une à deux fois sur trois */ jouer('hasard'); };
 $('choix').innerHTML = '<div id="mode" role="group" aria-label="Qui commande ?"><button data-r="" aria-pressed="true">Je commande</button><button data-r="1" aria-pressed="false">Les IA s’affrontent</button></div>' + Object.entries(BATAILLES).map(([k, b]) => `<button data-b="${k}"><b>${b.nom}</b><span>${b.date}. ${b.accroche}</span></button>`).join('') + '<button data-b="hasard"><b>Carte au hasard</b><span>Terrain, armées et mission inédits à chaque partie.</span></button>';
 $('choix').onclick = e => { const { b: k, r } = e.target.closest('button')?.dataset || {}; if (r != null) { regard = !!r; for (const o of $('mode').children) o.setAttribute('aria-pressed', o.dataset.r === r); } if (k) k === 'hasard' ? tirer() : jouer(k); };
-let t0 = 0, tui = 0;
+let t0 = 0, tui = 0, cadence = .016;
 function image(t) {
   const dt = Math.min(.05, (t - t0) / 1000 || .016); t0 = t; U.uT.value = t / 1000;
+  cadence = mix(cadence, dt, .03); if (herbe.visible && cadence > .036) { herbe.geometry.instanceCount = herbe.geometry.instanceCount * .8 | 0; cadence = .016; } // sous 28 images par seconde, l'herbe s'éclaircit
   const lent = geste?.trace || geste?.cadre || geste?.front && geste.bouge, n = attract || lent ? 1 : rapide, d = lent ? dt * .25 : dt; // le temps ralentit pendant qu'on donne un ordre
   if (!enPause) { for (let i = 0; i < n; i++) { pas(d); FX.pas(d); } figurines(d * n); } else figurines(dt);
   guider(dt);

@@ -21,7 +21,7 @@ const bruit = (() => {
   for (let i = 0; i < N * N; i++) { const v = borne((f[i] - .25) * 2, 0, 1) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
   const t = new T3.DataTexture(d, N, N); t.wrapS = t.wrapT = T3.RepeatWrapping; t.magFilter = T3.LinearFilter; t.minFilter = T3.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 })();
-const U = { uH: { value: null }, uN: { value: bruit }, uT: { value: 0 }, uE: { value: new T3.Vector4(...E) }, uL: { value: new T3.Vector3(-.70, .55, .30).normalize() }, uD: { value: 300 }, uFog: { value: new T3.Color(0x59605a) }, uC: { value: new T3.Vector3() }, uSol: { value: null }, uM: { value: null }, uG: { value: null }, uSolF: { value: null }, uF: { value: new T3.Vector3(0, 0, 0) } };
+const U = { uH: { value: null }, uN: { value: bruit }, uT: { value: 0 }, uE: { value: new T3.Vector4(...E) }, uL: { value: new T3.Vector3(-.70, .55, .30).normalize() }, uD: { value: 300 }, uFog: { value: new T3.Color(0x59605a) }, uC: { value: new T3.Vector3() }, uSol: { value: null }, uM: { value: null }, uG: { value: null }, uSolF: { value: null }, uV: { value: new T3.Vector4(0, 0, 0, 1) }, uF: { value: new T3.Vector3(0, 0, 0) } };
 const COMMUN = `precision highp float; uniform sampler2D uH,uN; uniform float uT,uD; uniform vec4 uE; uniform vec3 uL,uFog,uC;
 float H(vec2 p){return texture2D(uH,(p-uE.xy)/uE.zw).r;}`;
 const FRAG = COMMUN + `
@@ -77,7 +77,7 @@ function peindre(B) {
   const profil = (P, w, canal) => { voies.globalCompositeOperation = 'lighter'; const n = 15; voies.strokeStyle = canal ? '#001100' : '#110000'; for (let i = 0; i < n; i++) { voies.lineWidth = 2 * w * (1 - i / n); voies.beginPath(); for (const p of P) voies.lineTo(...p); voies.stroke(); } }; // 1 dans l'axe, ½ au bord, 0 à une largeur
   if (B.riviere) { const P = courbe(B.riviere.slice(1)), w = B.riviere[0]; trait(P, w + 12, '#2f3c1f', .35); trait(P, w + 6, '#6b5c36', .5); trait(P, w + 2, '#1d2c33', 1); trait(P, w - 2, '#2b4654', 1); profil(P, w, 1); }
   for (const [w, ...P0] of B.routes) { const P = courbe(P0); profil(P, w, 0); trait(P, w + 3.4, '#33301a', .30); trait(P, w + 1, '#6d5233', .8); trait(P, w, '#a57f54', .95); trait(P, w * .55, '#bd9768', .55); trait(P.map(p => [p[0] - w * .2, p[1]]), .45, '#6d5233', .5); trait(P.map(p => [p[0] + w * .2, p[1]]), .45, '#6d5233', .5); }
-  for (const [x, z, q] of B.villages) { const G = g.createRadialGradient(x, z, 2, x, z, 14 + q * 2); G.addColorStop(0, 'rgba(120,92,58,.75)'); G.addColorStop(1, 'rgba(120,92,58,0)'); g.globalAlpha = 1; g.fillStyle = G; g.fillRect(x - 40, z - 40, 80, 80); champs.fillStyle = '#00ff00'; champs.beginPath(); champs.arc(x, z, 8 + q, 0, 7); champs.fill(); }
+  for (const [x, z, q, sorte] of B.villages) { const G = g.createRadialGradient(x, z, 2, x, z, 14 + q * 2); G.addColorStop(0, 'rgba(120,92,58,.75)'); G.addColorStop(1, 'rgba(120,92,58,0)'); g.globalAlpha = 1; g.fillStyle = G; g.fillRect(x - 40, z - 40, 80, 80); champs.fillStyle = '#00ff00'; champs.beginPath(); champs.arc(x, z, sorte === 'v' ? 8 + q : 13, 0, 7); champs.fill(); }
   for (const [x, z, q] of B.bois) { const G = g.createRadialGradient(x, z, 2, x, z, q * 1.5); G.addColorStop(0, 'rgba(22,32,14,.6)'); G.addColorStop(1, 'rgba(22,32,14,0)'); g.fillStyle = G; g.fillRect(x - 2 * q, z - 2 * q, 4 * q, 4 * q); }
   const M = champs.getImageData(0, 0, S, S), V = voies.getImageData(0, 0, S, S).data; for (let i = 0; i < V.length; i += 4) { M.data[i + 2] = V[i]; M.data[i + 3] = V[i + 1]; }
   U.uM.value?.dispose(); const m = U.uM.value = new T3.DataTexture(new Uint8Array(M.data.buffer), S, S); m.magFilter = m.minFilter = T3.LinearFilter; m.needsUpdate = true; champs.canvas.width = voies.canvas.width = 0; // Safari garde sinon leur mémoire
@@ -93,11 +93,13 @@ function terrain(B) {
   const m = new T3.Mesh(g, new T3.ShaderMaterial({ uniforms: U, vertexShader: COMMUN + `varying vec3 w;void main(){w=vec3(position.x,texture2D(uH,(position.xz-uE.xy)/uE.zw).g,position.z);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
     extensions: { derivatives: true }, fragmentShader: FRAG + `uniform sampler2D uSol,uSolF,uM,uG;uniform vec3 uF;varying vec3 w;float V(vec2 p){return texture2D(uH,(p-uE.xy)/uE.zw).g;}
     float rangs(float x,float pas,float px){return sin(x*6.2832/pas)*(1.-smoothstep(.22,.5,px/pas));} // s'efface avant de moirer
+    vec3 G(vec2 p){return texture2D(uG,p/15.).rgb*.6+texture2D(uG,vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8)/43.).rgb*.4;}
+    float epais(float m){return m<.5?.25:m<1.5?.55:m<2.5?1.:0.;} // hauteur apparente d'une parcelle
     void main(){
      float n1=texture2D(uN,w.xz/37.).r,sec=texture2D(uN,w.zx/150.+.4).r; vec2 p=w.xz+(vec2(texture2D(uN,w.xz/240.).r,texture2D(uN,w.zx/240.+.3).r)-.5)*16.,uv=(p-uE.xy)/uE.zw,dv=fwidth(w.xz); float px=max(dv.x,dv.y);
-     vec3 c=texture2D(uSol,uv).rgb,t=texture2D(uG,w.xz/15.).rgb*.6+texture2D(uG,vec2(w.x*.8-w.z*.6,w.x*.6+w.z*.8)/43.).rgb*.4; float fo=0.;
+     vec3 c=texture2D(uSol,uv).rgb,t=G(w.xz),b3=t-G(w.xz-uL.xz*.22); float fo=0.; // b3 : pente des brins et des mottes face au soleil
      if(uF.z>0.){vec2 q=(w.xz-uF.xy)/uF.z; if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.){vec4 f=texture2D(uSolF,q); c=mix(c,f.rgb,f.a); fo=f.a;}}
-     float e=uF.z>0.?1.:2.; vec3 n=normalize(vec3(V(w.xz-vec2(e,0.))-V(w.xz+vec2(e,0.)),2.*e,V(w.xz-vec2(0.,e))-V(w.xz+vec2(0.,e)))*vec3(1.9,1.,1.9));
+     float e=uF.z>0.?1.:2.; vec3 n=normalize(vec3(V(w.xz-vec2(e,0.))-V(w.xz+vec2(e,0.)),2.*e,V(w.xz-vec2(0.,e))-V(w.xz+vec2(0.,e)))*vec3(2.5,1.,2.5));
      vec2 bord=uv+(t.rb-.5)*1.6/uE.zw; vec4 m=texture2D(uM,(floor(bord*2048.)+.5)/2048.),v=texture2D(uM,uv); float mat=m.g*4.05,a=m.r*3.1416; vec2 dir=vec2(-sin(a),cos(a)); float x=dot(w.xz,dir)+(n1-.5)*1.2;
      vec3 d; vec2 pente=vec2(0.); // matière de la parcelle
      if(mat<.5){ d=c*(.50+1.0*t.r); d=mix(d,d*vec3(1.30,1.08,.72),smoothstep(.42,.66,sec)*.8); }
@@ -105,7 +107,8 @@ function terrain(B) {
      else if(mat<2.5){ float s=rangs(x,1.1,px)*.6+rangs(x,7.7,px)*.5; d=c*(.52+1.0*t.b)*(1.+.16*s); }
      else if(mat<3.5){ d=c*(.55+.9*t.g); pente=dir*rangs(x,1.7,px)*.55; }
      else d=mix(c,vec3(.47,.37,.24),.6)*(.62+.76*t.g);
-     d*=.78+.44*n1;
+     d*=(.78+.44*n1)*(1.+1.3*dot(b3,mat<1.5?vec3(1.,0.,0.):mat<2.5?vec3(0.,0.,1.):vec3(0.,1.3,0.)));
+     float ici=epais(mat),sol=epais(texture2D(uM,bord+uL.xz*1.5/uE.zw).g*4.05),der=epais(texture2D(uM,bord-uL.xz*.9/uE.zw).g*4.05); d*=1.-.42*max(sol-ici,0.)+.30*max(ici-sol,0.); d*=1.-.12*max(ici-der,0.); // ombre et liseré au bord des cultures hautes
      c=mix(d,c*mix(.72+.56*t.g,.66+.68*t.r,step(c.r,c.g))*(.85+.3*n1),fo); // le fort garde son sol peint, avec du grain
      float r=(v.b+(t.g-.5)*.16)*(1.-fo),ch=smoothstep(.44,.53,r); // chemin : bas-côté usé, ornières, milieu plus clair
      c=mix(c,vec3(.40,.31,.19)*(.5+t.g),smoothstep(.28,.46,r)*.45*(1.-ch));
@@ -194,10 +197,32 @@ class Troupe { // pool d'instances de figurines
 }
 const TR = { inf: new Troupe('inf', 7000, '1.25'), cav: new Troupe('cav', 1100, '1.3'), can: new Troupe('can', 140, '1.35'), canf: new Troupe('canf', 60, '1.25'), gre: new Troupe('gre', 1300, '1.32'), chs: new Troupe('chs', 1000, '1.22'), pieu: new Troupe('pieu', 1500, '1.3'), ech: new Troupe('ech', 240, '1.') };
 
+// ---------- Herbe et blé en volume ----------
+// Un carré de touffes qui suit la vue et se répète ; la hauteur vient de la carte des matières. Coupé de loin (voir placerCam).
+const TAPIS = 150, LOIN_HERBE = [95, 150], herbe = (() => {
+  const r = alea(77), P = [], g = new T3.InstancedBufferGeometry(), n = 44000, A = new Float32Array(n * 4);
+  for (let i = 0; i < 6; i++) { const x = (r() - .5) * .95, z = (r() - .5) * .95, a = r() * 6.3, l = .05 + r() * .035, c = Math.cos(a) * l, s = Math.sin(a) * l, h = .7 + r() * .5; P.push(x - c, 0, z - s, x + c, 0, z + s, x + (r() - .5) * .5, h, z + (r() - .5) * .5); }
+  for (let i = 0; i < n; i++) A.set([r() * TAPIS, r() * TAPIS, r() * 6.3, r()], i * 4);
+  g.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); g.setAttribute('iA', new T3.InstancedBufferAttribute(A, 4)); g.instanceCount = n;
+  const m = new T3.Mesh(g, new T3.ShaderMaterial({ uniforms: U, side: T3.DoubleSide, vertexShader: COMMUN + `uniform sampler2D uSol,uSolF,uM;uniform vec3 uF;uniform vec4 uV;attribute vec4 iA;varying vec3 vC,w;
+    void main(){ gl_Position=vec4(2.,2.,2.,1.); vec2 o=uV.xy+mod(iA.xy-uV.xy,TAPIS)-TAPIS*.5; if(length(o-uV.xy)>TAPIS*.5)return; vec4 e=projectionMatrix*viewMatrix*vec4(o.x,H(o),o.y,1.); if(abs(e.x)>e.w*1.05||abs(e.y)>e.w*1.1)return; // hors de la vue : rien à calculer
+     vec2 p=o+(vec2(texture2D(uN,o/240.).r,texture2D(uN,o.yx/240.+.3).r)-.5)*16.,uv=(p-uE.xy)/uE.zw; vec4 m=texture2D(uM,(floor(uv*2048.)+.5)/2048.); float mat=m.g*4.05;
+     float h=mat<.5?.42:mat<1.5?.50:mat<2.5?uV.w:0.; if(h==0.||max(m.b,m.a)>.40)return; if(uF.z>0.){vec2 q=(o-uF.xy)/uF.z; if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.&&texture2D(uSolF,q).a>.05)return;}
+     vec3 c=texture2D(uSol,uv).rgb; float sec=texture2D(uN,o.yx/150.+.4).r,n1=texture2D(uN,o/37.).r;
+     if(mat<.5)c=mix(c,c*vec3(1.30,1.08,.72),smoothstep(.42,.66,sec)*.8);
+     else if(mat<1.5){ float a=m.r*3.1416; vec2 dir=vec2(-sin(a),cos(a)); float x=dot(o,dir)+(n1-.5)*1.2; o+=dir*((floor(x/1.5)+.25)*1.5-x+(iA.w-.5)*.35); } // en rangs
+     h*=(.7+.6*fract(iA.w*17.3))*uV.z*(1.-smoothstep(TAPIS*.38,TAPIS*.5,length(o-uV.xy))); float y=position.y,cy=cos(iA.z),sy=sin(iA.z);
+     vec2 q=vec2(position.x*cy-position.z*sy,position.x*sy+position.z*cy); q+=vec2(.30,.10)*y*y*h*(.5+sin(uT*1.7-o.x*.16+o.y*.07)+.4*sin(uT*3.1+iA.w*6.3)); // le vent passe en vagues
+     w=vec3(o.x+q.x,texture2D(uH,(o-uE.xy)/uE.zw).g+y*h,o.y+q.y); vC=c*(.78+.44*n1)*mix(.55,mat>1.5?1.50:1.30,min(y,1.))*(.85+.3*iA.w); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`.replaceAll('TAPIS', TAPIS + '.'),
+    fragmentShader: FRAG + `varying vec3 vC,w;void main(){gl_FragColor=vec4(fini(eclaire(vC*1.22,normalize(vec3(-.25,1.,.1))),w),1.);}` }));
+  m.frustumCulled = false; m.renderOrder = .5; scene.add(m); return m; // avant les ombres, qui la couvrent comme le sol
+})();
+
 // ---------- Décor ----------
 let decor = [];
 function construireDecor(B) {
-  for (const m of decor) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } decor = [terrain(B)];
+  for (const m of decor) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } decor = [terrain(B)]; U.uV.value.w = B.automne ? .65 : 1; // blé sur pied l'été, chaume haut l'automne
+ 
   const r = alea(B.graine || 99), A = [], g = new Geo, V = B.automne ? [0x6c7a2e, 0x8b8a33, 0xa99a3c, 0xc9742a, 0xc2512a, 0xb78c35, 0x5c6b2c] : [0x9aa337, 0xb5b23c, 0x7f9236, 0xc4b845, 0x6b8434, 0xa9ab3a];
   const arbre = (x, z, s) => A.push([x, z, r() * 6.3, s, V[r() * V.length | 0]]);
   const libre = (x, z) => !(B.fort && Math.max(Math.abs(x - B.fort.x), Math.abs(z - B.fort.z)) < B.fort.s + 36) && B.villages.every(v => Math.hypot(v[0] - x, v[1] - z) > 11);
@@ -297,6 +322,7 @@ function placerCam(dt) {
   const k = cam.souple ? 1 - Math.exp(-dt * cam.souple) : 1; cam.cx = mix(cam.cx, cam.x, k); cam.cz = mix(cam.cz, cam.z, k); cam.cw = mix(cam.cw, cam.w, k);
   const a = Math.min(cam3.aspect, 1.15), d = cam.cw / (2 * Math.tan(19 * Math.PI / 180) * a), inc = mix(23, 60, liss(28, 120, cam.cw)) * Math.PI / 180, y = haut(cam.cx, cam.cz);
   cam3.position.set(cam.cx, y + d * Math.sin(inc), cam.cz + d * Math.cos(inc)); cam3.lookAt(cam.cx, y, cam.cz); cam3.near = d * .08; cam3.far = d * 9; cam3.updateProjectionMatrix(); cam3.updateMatrixWorld(); U.uD.value = d; U.uC.value.copy(cam3.position);
+  const pres = 1 - liss(...LOIN_HERBE, cam.cw); herbe.visible = pres > .02; U.uV.value.set(cam.cx, cam.cz - cam.cw * .25, pres, U.uV.value.w);
 }
 const _v = new T3.Vector3();
 function ecran(x, z, h = 1.5) { _v.set(x, haut(x, z) + h, z).project(cam3); return [(_v.x + 1) / 2 * LW, (1 - _v.y) / 2 * LH, _v.z < 1]; }

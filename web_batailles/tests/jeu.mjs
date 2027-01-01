@@ -22,6 +22,9 @@ try {
   assert.equal(await page.locator('#choix [data-b]').count(), 5, 'cinq parties au menu');
   await page.evaluate(() => { image = () => {}; window.avancer = t => { const f = T + t; while (T < f && !fini) { pas(.05); FX.pas(.05); figurines(.05); } }; });
 
+  const herbes = await page.evaluate(() => [67, 330].map(v => { cam.w = cam.cw = v; placerCam(0); return herbe.visible; }));
+  assert.deepEqual(herbes, [true, false], "l'herbe en volume de près seulement");
+
   const w = await page.evaluate(() => {
     jouer('waterloo'); enPause = true; T = .001;
     const j = unites.find(u => u.nom === 'Division Jérôme'), P = trouver(j, -84, -30), b = unites.find(u => u.nom === 'Grande batterie – centre'), c = unites.find(u => u.nom === 'Brigade Kempt'), z = b.z, n = c.m.length;
