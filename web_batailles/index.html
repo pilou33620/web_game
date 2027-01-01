@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <title>Batailles en marche</title>
-<meta name="claude:search" content="Jeu de gestion de bataille napoléonienne en 3D vue du ciel : des milliers de figurines en blocs, étiquettes et flèches courbes façon reels d'histoire. On touche un régiment puis le sol ou un ennemi, ou on trace une flèche, on choisit ligne, colonne ou carré, on gère moral, artillerie et réserves. Batailles jouables : Auerstedt 1806, Waterloo 1815 et la défense d’un fort bastionné assiégé. Wargame, RTS, stratégie temps réel.">
+<meta name="claude:search" content="Jeu de gestion de bataille napoléonienne en 3D vue du ciel : des milliers de figurines en blocs, étiquettes et flèches courbes façon reels d'histoire. On touche un régiment puis le sol ou un ennemi, ou on trace une flèche, on choisit ligne, colonne ou carré, on gère moral, artillerie et réserves. Batailles jouables : Auerstedt 1806, Waterloo 1815 la défense d’un fort bastionné assiégé et l’assaut de ce fort, aux échelles ou par la brèche. Wargame, RTS, stratégie temps réel.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baskervville&family=Nunito+Sans:wght@700;800;900&display=swap">
 <style>
@@ -73,16 +73,16 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
  <div id="bas"><button id="dit" aria-live="polite"></button><button id="go">Livrer bataille</button>
   <div id="corps"></div>
   <div id="panneau" class="cache"><header><b id="qui"></b><span id="effectif"></span><button id="fermer" aria-label="Désélectionner"><svg width="22" height="22"><path d="M5 5l12 12M17 5 5 17"/></svg></button></header><div id="jauge">Hommes<p class="barre" id="force"><s></s><i></i></p>Moral<p class="barre" id="fmoral"><i></i></p></div><div id="ordres"></div></div></div>
- <div id="aide" class="cache"><dl><dt>Toucher un régiment</dt><dd>le sélectionner</dd><dt>Puis toucher le sol</dt><dd>y aller par le meilleur chemin, deux fois pour courir</dd><dt>Déployer</dt><dd>tirer une ligne au sol, elle devient le front. Deux doigts pour bouger la vue</dd><dt>Puis toucher un ennemi</dt><dd>l’attaquer</dd><dt>Glisser un régiment</dt><dd>tracer son trajet, le temps ralentit</dd><dt>Revenir au départ</dt><dd>annuler la flèche</dd><dt>Appui long sur le sol</dt><dd>encadrer plusieurs régiments</dd><dt>Appui long sur un régiment</dt><dd>l’ajouter ou le retirer</dd><dt>Double toucher</dt><dd>prendre tout son groupe</dd><dt>Batterie, puis ennemi</dt><dd>viser cette troupe</dd><dt>Mitraille</dt><dd>courte portée, fauche les rangs</dd><dt>Carré</dt><dd>arrêter la cavalerie, à l’arrêt seulement</dd><dt>Pieux</dt><dd>grenadiers et chasseurs, 2 rangées chacun</dd><dt>Auto</dt><dd>confier l’initiative au général</dd></dl><button id="faide">Compris</button></div>
+ <div id="aide" class="cache"><dl><dt>Toucher un régiment</dt><dd>le sélectionner</dd><dt>Puis toucher le sol</dt><dd>y aller par le meilleur chemin, deux fois pour courir</dd><dt>Déployer</dt><dd>tirer une ligne au sol, elle devient le front. Deux doigts pour bouger la vue</dd><dt>Puis toucher un ennemi</dt><dd>l’attaquer</dd><dt>Glisser un régiment</dt><dd>tracer son trajet, le temps ralentit</dd><dt>Revenir au départ</dt><dd>annuler la flèche</dd><dt>Appui long sur le sol</dt><dd>encadrer plusieurs régiments</dd><dt>Appui long sur un régiment</dt><dd>l’ajouter ou le retirer</dd><dt>Double toucher</dt><dd>prendre tout son groupe</dd><dt>Batterie, puis ennemi</dt><dd>viser cette troupe</dd><dt>Canons du rempart</dt><dd>fixes, chacun tire par son embrasure</dd><dt>Mitraille</dt><dd>courte portée, fauche les rangs</dd><dt>Fort : toucher un mur</dt><dd>canons dessus, échelles, haches sur la porte ; chez soi, réparer</dd><dt>Carré</dt><dd>arrêter la cavalerie, à l’arrêt seulement</dd><dt>Pieux</dt><dd>grenadiers et chasseurs, 2 rangées chacun</dd><dt>Auto</dt><dd>confier l’initiative au général</dd></dl><button id="faide">Compris</button></div>
 </div>
 
 <style>
-#acc,#fin{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;text-align:center;padding:9vh 18px 34px;background:linear-gradient(#0a0b0ae0,#0a0b0a40 42%,#0a0b0a30 55%,#0a0b0aee)}
+#acc,#fin{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;text-align:center;padding:7vh 18px 24px;background:linear-gradient(#0a0b0ae0,#0a0b0a40 42%,#0a0b0a30 55%,#0a0b0aee)}
 #fin{justify-content:center;gap:14px;background:#0a0b0acc}
 #acc small,#fin small{display:block;color:var(--or);font-weight:800;font-size:15px;letter-spacing:.14em;text-transform:uppercase}
 h1,h2{font:400 clamp(38px,11vw,58px)/1.05 Baskervville,Baskerville,Georgia,serif;margin:8px 0;text-wrap:balance}
-#acc nav{display:grid;gap:10px;width:100%;max-width:420px;margin:0 auto}
-#acc nav button{background:var(--noir);border:1px solid var(--or);border-left:5px solid var(--or);padding:11px 16px;text-align:left}
+#acc nav{display:grid;gap:8px;width:100%;max-width:420px;margin:0 auto}
+#acc nav button{background:var(--noir);border:1px solid var(--or);border-left:5px solid var(--or);padding:9px 16px;text-align:left}
 #acc nav b{font-weight:800;font-size:18px;letter-spacing:.06em;text-transform:uppercase;display:block}
 #acc nav span{color:#d6cbae}
 #fin p{font:21px/1.4 Baskervville,Georgia,serif;margin:0 auto;max-width:330px}
@@ -96,5 +96,6 @@ h1,h2{font:400 clamp(38px,11vw,58px)/1.05 Baskervville,Baskerville,Georgia,serif
 <script src="js/three.min.js"></script>
 <script src="js/batailles.js"></script>
 <script src="js/rendu.js"></script>
+<script src="js/fort.js"></script>
 <script src="js/jeu.js"></script>
 </body></html>

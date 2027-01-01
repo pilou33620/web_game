@@ -10,7 +10,7 @@ const TENUES = {
 };
 // Enceinte bastionnée : carré de demi-côté s et quatre bastions ; points dans le sens horaire
 function enceinte({ x, z, s }) {
-  const b = 18, coin = [[s - b, -s], [s - b + 3, -s - 11], [s + 13, -s - 13], [s + 11, -s + b - 3], [s, -s + b]], P = [];
+  const b = 20, coin = [[s - b, -s], [s - b + 1, -s - 8.5], [s + 17, -s - 17], [s + 8.5, -s + b - 1], [s, -s + b]], P = [];
   for (let k = 0; k < 4; k++) for (const [a, c] of coin) { let u = a, v = c; for (let i = 0; i < k; i++) [u, v] = [-v, u]; P.push([x + u, z + v]); } return P;
 }
 const BATAILLES = {
@@ -80,7 +80,7 @@ const BATAILLES = {
     menu: [0, -10, 260], depart: [8, 2, 200],
   },
   fort: {
-    nom: 'Le fort', sur: 'Défendez', date: 'Campagne de France, 1814', camps: ['Garnison', 'Assiégeants'], accroche: 'Tenez la cour jusqu’à 17 h, vague après vague.', fort: { x: 0, z: 62, s: 52 },
+    nom: 'Défense du fort', sur: 'Tenez bon', date: 'Campagne de France, 1814', camps: ['Garnison', 'Assiégeants'], accroche: 'Tenez la cour jusqu’à 17 h, vague après vague.', fort: { x: 0, z: 62, s: 52 },
     h0: 600, h1: 1020, duree: 330, automne: true, accent: '#ffd98a',
     relief: (x, z) => 3 * Math.sin(x / 80 + 2) * Math.cos(z / 70) + 2.5 * Math.sin((x + z) / 95),
     routes: [[5, [-14, -420], [-10, -250], [8, -140], [0, -60], [0, 4]], [4, [0, 120], [6, 170], [-10, 330]], [3, [0, -60], [70, -84], [180, -70], [340, -110]], [3, [8, -140], [-90, -130], [-200, -150], [-340, -130]]],
@@ -88,20 +88,46 @@ const BATAILLES = {
     haies: [[-70, -90, -44, -78], [50, -110, 84, -100]], villages: [[-110, -98, 5, 'v'], [112, -76, 4, 'v'], [0, 62, 0, 'caserne']],
     objectifs: [['La cour', 0, 62, 18, 0]],
     unites: [
-      [0, 'inf', 'Garnison', 'Rempart nord', -24, 16, 76, 'hold', 'ligne', 'fr'], [0, 'inf', 'Garnison', 'Rempart nord', 24, 16, 76, 'hold', 'ligne', 'fr'],
-      [0, 'chs', 'Chasseurs', 'Rempart nord', -46, 14, 60, 'hold', 'ligne', 'fch'], [0, 'chs', 'Chasseurs', 'Rempart nord', 47, 14, 60, 'hold', 'ligne', 'fch'],
-      [0, 'art', 'Batterie', 'Artillerie', -53, 2, 2, 'art', 'ligne', 'fr'], [0, 'art', 'Batterie', 'Artillerie', 53, 2, 2, 'art', 'ligne', 'fr'],
+      [0, 'inf', 'Garnison', 'Rempart nord', -23, 18.5, 76, 'hold', 'ligne', 'fr'], [0, 'inf', 'Garnison', 'Rempart nord', 23, 18.5, 76, 'hold', 'ligne', 'fr'],
+      [0, 'chs', 'Chasseurs', 'Rempart nord', -46, 19, 60, 'hold', 'ligne', 'fch'], [0, 'chs', 'Chasseurs', 'Rempart nord', 46, 19, 60, 'hold', 'ligne', 'fch'],
+      [0, 'art', 'Rempart', 'Artillerie', -56, -2, 6, 'fixe', 'ligne', 'fr'], [0, 'art', 'Rempart', 'Artillerie', 56, -2, 6, 'fixe', 'ligne', 'fr'],
+      [0, 'art', 'Rempart', 'Artillerie', -52, 62, 3, 'fixe', 'ligne', 'fr'], [0, 'art', 'Rempart', 'Artillerie', 52, 62, 3, 'fixe', 'ligne', 'fr'], [0, 'art', 'Rempart', 'Artillerie', -56, 126, 4, 'fixe', 'ligne', 'fr'], [0, 'art', 'Rempart', 'Artillerie', 56, 126, 4, 'fixe', 'ligne', 'fr'], [0, 'art', 'Batterie', 'Artillerie', 0, 66, 3, 'art', 'ligne', 'fr'],
       [0, 'inf', 'Garnison', 'Cour', -24, 84, 76, 'hold', 'ligne', 'fr'], [0, 'gre', 'Grenadiers', 'Cour', 22, 84, 80, 'hold', 'ligne', 'frg2'], [0, 'cav', 'Lanciers', 'Cour', 0, 102, 40, 'cav', 'ligne', 'frc'],
       [1, 'art', 'Siège', 'Siège', -40, -92, 5, 'art', 'ligne', 'p15'], [1, 'art', 'Siège', 'Siège', 36, -94, 5, 'art', 'ligne', 'p15'],
       [1, 'inf', 'Assaut', '1re vague', -76, -108, 90, 'att:16', 'ligne', 'p15'], [1, 'inf', 'Assaut', '1re vague', 0, -116, 90, 'att:12', 'ligne', 'p15'], [1, 'inf', 'Assaut', '1re vague', 72, -112, 90, 'att:18', 'ligne', 'p15'], [1, 'chs', 'Éclaireurs', '1re vague', -4, -84, 70, 'att:6', 'ligne', 'pch'],
     ],
     reserve: ['Renfort', 'Une colonne de secours entre par la porte sud.', [[0, 'gar', 'Garde', 'Cour', -8, 178, 84, 'hold', 'colonne', 'frg', -10, 100], [0, 'inf', 'Renfort', 'Cour', 10, 182, 84, 'hold', 'colonne', 'fr', 12, 100]]],
     script: [[.2, 'Le fort est encerclé. Tenez la cour jusqu’à 17 heures.'], [7, 'Vos hommes tirent par-dessus le rempart.'], [22, 'Leurs canons battent la muraille : visez-les !'],
-      [75, 'Deuxième vague ! Les grenadiers visent la porte.', [[1, 'gre', 'Assaut', '2e vague', -12, -180, 84, 'att:0', 'colonne', 'pr'], [1, 'gre', 'Assaut', '2e vague', 20, -184, 84, 'att:3', 'colonne', 'pr'], [1, 'inf', 'Assaut', '2e vague', -60, -178, 90, 'att:6', 'ligne', 'pr'], [1, 'inf', 'Assaut', '2e vague', 66, -180, 90, 'att:6', 'ligne', 'pr']]],
+      [48, 'Un régiment à pied peut réparer un mur abîmé.'], [75, 'Deuxième vague ! Les grenadiers visent la porte.', [[1, 'gre', 'Assaut', '2e vague', -12, -180, 84, 'att:0', 'colonne', 'pr'], [1, 'gre', 'Assaut', '2e vague', 20, -184, 84, 'att:3', 'colonne', 'pr'], [1, 'inf', 'Assaut', '2e vague', -60, -178, 90, 'att:6', 'ligne', 'pr'], [1, 'inf', 'Assaut', '2e vague', 66, -180, 90, 'att:6', 'ligne', 'pr']]],
       [165, 'Troisième vague, avec la cavalerie.', [[1, 'inf', 'Assaut', '3e vague', -90, -180, 90, 'att:0', 'ligne', 'p15'], [1, 'inf', 'Assaut', '3e vague', -20, -184, 90, 'att:4', 'ligne', 'p15'], [1, 'inf', 'Assaut', '3e vague', 50, -182, 90, 'att:2', 'ligne', 'p15'], [1, 'cui', 'Cavalerie', '3e vague', 100, -170, 44, 'cav', 'ligne', 'prc'], [1, 'cav', 'Cavalerie', '3e vague', -130, -165, 44, 'cav', 'ligne', 'prc']]],
       [245, 'La garde ennemie donne l’assaut final !', [[1, 'gar', 'Garde', '4e vague', -16, -184, 90, 'att:0', 'colonne', 'pr'], [1, 'gar', 'Garde', '4e vague', 18, -186, 90, 'att:2', 'colonne', 'pr']]]],
     qualite: [1.15, 1], rupture: [.2, .25], temps: 1, finTemps: 'Le drapeau flotte toujours sur le fort. L’ennemi lève le siège.', perdTemps: 'La cour est prise. Le fort capitule.',
     texte: ['Les assiégeants sont brisés au pied des murs.', 'La garnison est anéantie. Le fort capitule.'],
     menu: [0, 20, 230], depart: [0, 22, 190],
+  },
+  assaut: {
+    nom: 'Assaut du fort', sur: 'Prenez', date: 'Campagne de France, 1814', camps: ['Français', 'Garnison'], accroche: 'Ouvrez une brèche ou dressez les échelles, puis prenez la cour.', fort: { x: 0, z: -62, s: 52, camp: 1 },
+    h0: 540, h1: 1020, duree: 400, automne: false, accent: '#ffd98a',
+    relief: (x, z) => 3 * Math.sin(x / 75 + 1) * Math.cos(z / 80) + 2.5 * Math.sin((x - z) / 90),
+    routes: [[5, [20, 330], [14, 200], [-6, 110], [0, 30], [0, -4]], [4, [0, -120], [-8, -190], [-30, -300], [-44, -420]], [3, [-6, 110], [-80, 96], [-190, 110], [-340, 90]], [3, [14, 200], [90, 170], [220, 180], [340, 150]]],
+    bois: [[-126, 20, 18, 30], [128, 30, 18, 30], [-140, -130, 26, 44], [146, -120, 24, 40], [-70, 196, 26, 44], [70, 206, 24, 40], [0, -210, 30, 44], [-220, -20, 40, 60], [220, -40, 40, 60]],
+    haies: [[-76, 74, -48, 84], [44, 88, 80, 76]], villages: [[-112, 74, 5, 'v'], [108, 92, 5, 'v'], [0, -62, 0, 'caserne']],
+    objectifs: [['La cour', 0, -62, 18, 1]],
+    unites: [
+      [0, 'art', 'Siège', 'Siège', -34, 84, 5, 'art', 'ligne', 'fr'], [0, 'art', 'Siège', 'Siège', 34, 84, 5, 'art', 'ligne', 'fr'], [0, 'art', 'Siège', 'Siège', 0, 92, 3, 'art', 'ligne', 'fr'],
+      [0, 'inf', 'Ligne', 'Gauche', -76, 108, 96, 'att:42', 'ligne', 'fr'], [0, 'inf', 'Ligne', 'Gauche', -40, 112, 96, 'att:46', 'ligne', 'fr'], [0, 'inf', 'Ligne', 'Droite', 40, 112, 96, 'att:44', 'ligne', 'fr'], [0, 'inf', 'Ligne', 'Droite', 76, 108, 96, 'att:50', 'ligne', 'fr'],
+      [0, 'gre', 'Grenadiers', 'Élite', -16, 134, 84, 'att:56', 'ligne', 'frg2'], [0, 'gre', 'Grenadiers', 'Élite', 18, 134, 84, 'att:52', 'ligne', 'frg2'], [0, 'chs', 'Chasseurs', 'Élite', -60, 84, 76, 'att:25', 'ligne', 'fch'], [0, 'chs', 'Chasseurs', 'Élite', 62, 84, 76, 'att:25', 'ligne', 'fch'],
+      [0, 'cav', 'Chasseurs à cheval', 'Cavalerie', -104, 128, 44, 'cav', 'ligne', 'frc'],
+      [1, 'inf', 'Garnison', 'Rempart', -23, -18.5, 76, 'hold', 'ligne', 'p15'], [1, 'inf', 'Garnison', 'Rempart', 23, -18.5, 76, 'hold', 'ligne', 'p15'], [1, 'chs', 'Chasseurs', 'Rempart', -46, -19, 60, 'hold', 'ligne', 'pch'], [1, 'chs', 'Chasseurs', 'Rempart', 46, -19, 60, 'hold', 'ligne', 'pch'],
+      [1, 'art', 'Rempart', 'Rempart', -56, 2, 6, 'fixe', 'ligne', 'p15'], [1, 'art', 'Rempart', 'Rempart', 56, 2, 6, 'fixe', 'ligne', 'p15'],
+      [1, 'art', 'Rempart', 'Rempart', -52, -62, 3, 'fixe', 'ligne', 'p15'], [1, 'art', 'Rempart', 'Rempart', 52, -62, 3, 'fixe', 'ligne', 'p15'], [1, 'art', 'Rempart', 'Rempart', -56, -126, 4, 'fixe', 'ligne', 'p15'], [1, 'art', 'Rempart', 'Rempart', 56, -126, 4, 'fixe', 'ligne', 'p15'],
+      [1, 'gre', 'Grenadiers', 'Cour', -24, -86, 80, 'res', 'ligne', 'pr'], [1, 'inf', 'Garnison', 'Cour', 24, -86, 84, 'res', 'ligne', 'p15'], [1, 'inf', 'Garnison', 'Cour', 0, -100, 84, 'res', 'ligne', 'p15'],
+    ],
+    reserve: ['La Garde', 'La Garde monte à l’assaut !', [[0, 'gar', 'Garde', 'Élite', -14, 178, 90, 'att:0', 'ligne', 'frg', -14, 112], [0, 'gar', 'Garde', 'Élite', 18, 180, 90, 'att:0', 'ligne', 'frg', 18, 112]]],
+    script: [[.2, 'Ce fort barre la route. Prenez-le avant 17 heures.'], [7, 'Touchez une batterie, puis un pan de mur.'], [18, 'Ou un régiment à pied, puis le mur, pour dresser les échelles.'], [60, 'La garnison répare ses brèches : n’attendez pas.'],
+      [220, 'Une colonne de secours approche par le nord !', [[1, 'inf', 'Secours', 'Secours', -20, -196, 90, 'res', 'colonne', 'pr', -14, -94], [1, 'cav', 'Secours', 'Secours', 24, -196, 44, 'cav', 'ligne', 'prc', 16, -150]]]],
+    qualite: [1.1, 1], rupture: [.28, .25], temps: 0, finTemps: '', perdTemps: 'La nuit vient et le fort tient toujours. Il faut lever le siège.',
+    texte: ['Le drapeau tricolore flotte sur le fort.', 'Vos colonnes sont brisées au pied des murs.'],
+    menu: [0, -10, 230], depart: [0, 10, 200],
   },
 };

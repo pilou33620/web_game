@@ -19,7 +19,7 @@ page.setDefaultTimeout(120000); page.on('pageerror', e => erreurs.push(e.stack |
 try {
   await page.goto(`http://127.0.0.1:${serveur.address().port}/`);
   await page.waitForSelector('#choix button');
-  assert.equal(await page.locator('#choix button').count(), 3, 'trois parties au menu');
+  assert.equal(await page.locator('#choix button').count(), 4, 'quatre parties au menu');
   await page.evaluate(() => { image = () => {}; window.avancer = t => { const f = T + t; while (T < f && !fini) { pas(.05); FX.pas(.05); figurines(.05); } }; });
 
   const w = await page.evaluate(() => {
@@ -45,12 +45,23 @@ try {
   assert.ok(pieux < nu / 2 && carre < nu / 2, `pieux et carré protègent (${nu}, ${pieux}, ${carre})`);
 
   const f = await page.evaluate(() => {
-    jouer('fort'); enPause = true; T = .001; const l = unites.find(u => !u.s && u.k === 'cav'), P = trouver(l, -60, -40), b = unites.find(u => !u.s && u.k === 'art'), z = b.z;
-    const traverse = P.some((p, i) => i && coupe(...P[i - 1], ...p, 0)); choisir([b]); viser(unites.find(u => u.s && u.k === 'art')); avancer(12); const bouge = Math.abs(b.z - z); avancer(330);
-    return { traverse, bouge, breches: murs.filter(m => m.pv <= 0).length, fini };
+    jouer('fort'); enPause = true; T = .001; const l = unites.find(u => !u.s && u.k === 'cav'), P = trouver(l, -60, -40), b = unites.find(u => u.fixe), c = unites.find(u => u.s && u.k === 'art'), z = b.z, n = c.m.length;
+    const traverse = P.some((p, i) => i && coupe(...P[i - 1], ...p, l)); choisir([b]); viser(c); avancer(25); const bouge = Math.abs(b.z - z), touches = n - c.m.length; avancer(330);
+    return { traverse, bouge, touches, breches: murs.filter(m => m.pv <= 0).length, fini };
   });
-  assert.ok(!f.traverse, 'on sort du fort par une porte'); assert.ok(f.bouge < 2, 'les canons restent sur le bastion');
+  assert.ok(!f.traverse, 'on sort du fort par une porte'); assert.ok(f.bouge < .01 && f.touches > 0, 'les canons du rempart tirent sans bouger');
   assert.ok(f.breches > 0, 'le siège ouvre une brèche'); assert.ok(f.fini, 'le siège se termine');
+
+  // sans adversaire : réparer une brèche, rejouer sur un mur neuf, puis prendre le fort aux échelles et par la porte
+  const m = await page.evaluate(() => {
+    const seul = id => { jouer(id); enPause = true; T = .001; script = []; for (const u of camp(1)) u.parti = true; bilan = () => {}; }, pan = () => murs.find(m => !m.porte && Math.abs(m.z - murs.zf) < 1 && m.x > 5), jusque = (ok, t) => { for (let i = 0; i < t && !ok(); i++) avancer(1); return ok(); };
+    seul('fort'); let p = pan(); const h = haut(p.x, p.z); frapper(p, 999); const creux = h - haut(p.x, p.z), g = camp(0).find(u => u.k === 'gre'); reparer(g, p); const gabions = jusque(() => p.gab, 90) && p.pv > 0;
+    frapper(p, 999); seul('fort'); p = pan(); const neuf = Math.abs(haut(p.x, p.z) - h) < .01 && p.pv === p.pv0;
+    seul('assaut'); const [a, b] = camp(0).filter(u => u.k === 'gre'), porte = murs.find(m => m.porte && m.z > B.fort.z); surMur([a], pan()); surMur([b], porte);
+    return { creux, gabions, neuf, echelles: jusque(() => dedans(a), 120), porte: jusque(() => porte.pv <= 0 && dedans(b), 150) };
+  });
+  assert.ok(m.creux > 2 && m.gabions, 'une brèche se répare'); assert.ok(m.neuf, 'rejouer remet le rempart à neuf');
+  assert.ok(m.echelles, 'on franchit le mur aux échelles'); assert.ok(m.porte, 'on enfonce la porte');
   assert.deepEqual(erreurs, []);
   console.log('ok');
 } finally { await nav.close(); serveur.close(); }
