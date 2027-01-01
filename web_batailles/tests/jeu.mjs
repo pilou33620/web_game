@@ -58,6 +58,21 @@ try {
   assert.ok(g.entre && g.sorti, 'on entre et on sort'); assert.ok(g.couvert < g.nu * .6, `abrité, on perd moins d'hommes (${g.nu}, ${g.couvert})`); assert.ok(g.mur, 'un mur arrête les balles');
   assert.deepEqual(g.ruine, [true, true, true, true, true], 'les boulets ruinent la maison et chassent la garnison'); assert.ok(g.neuf, 'maisons neuves à la bataille suivante'); assert.ok(g.max < 64, `au plus 63 bâtiments (${g.max})`);
 
+  // projectiles : portée, maison survolée ou touchée, ricochet, file entière fauchée de flanc ; feu ; bouton S'abriter
+  const o = await page.evaluate(() => {
+    const b0 = bilan; bilan = () => {}; const vider = () => { jouer('auerstedt'); enPause = true; T = .001; script = []; objs = []; unites = []; }; vider(); haut = () => 0; const murs_ = batis; batis = [];
+    const vol = v => { vols = [v]; let x = v.x, z = v.z, sol = 0, n = 0; while (vols.length && n++ < 400) { voler(.02); if (!sol && v.bonds) sol = H(v.x - x, v.z - z); } return { sol, fin: H(v.x - x, v.z - z), bonds: v.bonds || 0 }; }, tir = f => { vols = []; f(); return vols[0]; };
+    const r = {}, moy = D => { let s = 0; for (let i = 0; i < 40; i++) s += vol(tir(() => tirerBoulet(0, 0, 150, 0, 150 - D, 0))).sol; return s / 40 / D; }; r.boulet = [40, 80, 130].map(moy); r.bonds = vol(tir(() => tirerBoulet(0, 0, 150, 0, 50))).bonds;
+    r.balle = Math.max(...Array.from({ length: 60 }, () => vol(tir(() => tirerBalle(0, 0, 1.6, 0, 0, -20, 26, 1))).fin));
+    const M = z => ({ x: 0, z, c: 1, s: 0, L: 8, l: 3, h: 6, i: 1, pv: 99, pv0: 99, feu: 0 }), touche = z => { const m = M(z); batis = [m]; for (let i = 0; i < 20; i++) vol(tir(() => tirerBoulet(0, 0, 150, 0, 30))); return 99 - m.pv; }; r.milieu = touche(90); r.pres = touche(130); batis = [];
+    const file = yaw => { let n = 0; for (let i = 0; i < 30; i++) { unites = []; TR.inf.vide(); const v = creer([1, 'inf', '', '', 0, 110, 96, 'fixé', 'ligne', 'pr']); v.T.r = 1e9; v.yaw = yaw; for (const h of v.m) { const p = v.pl[h.s]; h.x = v.x + p[0] * Math.cos(yaw) - p[1] * Math.sin(yaw); h.z = v.z + p[0] * Math.sin(yaw) + p[1] * Math.cos(yaw); } vol(tir(() => tirerBoulet(0, 0, 150, 0, 112))); n += 96 - v.m.length; } return n; }; r.face = file(PI); r.flanc = file(PI / 2);
+    batis = murs_; vider(); const q = batis[2], g = creer([0, 'inf', '', '', q.x, q.z + q.l + q.L + 8, 96, 'hold', 'ligne', 'fr']); g.ia = 1e9; choisir([g]); majUI(); const bt = document.querySelector('[data-o=abri]'); bt.click(); avancer(14); const Q = g.dans; r.bouton = [!!Q, bt.lastChild.textContent = (majUI(), bt.lastChild.textContent)]; Q.feu = .4; avancer(6); r.feu = [!g.dans, !libre(Q)]; avancer(70); r.cendre = Q.pv <= 0; bt.click(); avancer(14); const Q2 = g.dans; bt.click(); avancer(5); r.sorti = !!Q2 && Q2 !== Q && !g.dans;
+    jouer('auerstedt'); bilan = b0; return r;
+  });
+  for (const k of o.boulet) assert.ok(Math.abs(k - 1) < .15, `le boulet tombe à la distance visée (${o.boulet})`); assert.ok(o.bonds > 0, 'le boulet ricoche'); assert.ok(o.balle < 26 * 2.5, `la balle retombe (${o.balle})`);
+  assert.ok(o.milieu < 2 && o.pres > 12, `le boulet survole une maison à mi-chemin, frappe celle qui couvre la cible (${o.milieu}, ${o.pres})`); assert.ok(o.flanc > o.face * 1.5, `de flanc, le boulet prend la file (${o.face}, ${o.flanc})`);
+  assert.deepEqual([o.bouton, o.feu, o.cendre, o.sorti], [[true, 'Sortir'], [true, true], true, true], "bouton S'abriter, garnison chassée par le feu, maison brûlée, sortie");
+
   // une charge de cuirassiers sur des chasseurs : sans défense, derrière des pieux, en carré
   const charge = mode => page.evaluate(mode => {
     charger('waterloo', false); T = .001; enPause = true; unites = []; script = []; objs = []; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }];

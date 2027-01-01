@@ -322,29 +322,26 @@ function majDrapeaux(L, ech) { for (const k in DRAP) DRAP[k].n = 0; for (const [
 
 // ---------- Fumée, éclairs, terre, boulets ----------
 const FX = (() => {
-  const cap = 900, g = new T3.InstancedBufferGeometry().copy(new T3.PlaneGeometry(1, 1)), A = new T3.InstancedBufferAttribute(new Float32Array(cap * 4), 4), C = new T3.InstancedBufferAttribute(new Float32Array(cap * 4), 4); A.setUsage(T3.DynamicDrawUsage); C.setUsage(T3.DynamicDrawUsage); g.setAttribute('iA', A); g.setAttribute('iC', C); g.instanceCount = 0;
+  const cap = 1500, g = new T3.InstancedBufferGeometry().copy(new T3.PlaneGeometry(1, 1)), A = new T3.InstancedBufferAttribute(new Float32Array(cap * 4), 4), C = new T3.InstancedBufferAttribute(new Float32Array(cap * 4), 4); A.setUsage(T3.DynamicDrawUsage); C.setUsage(T3.DynamicDrawUsage); g.setAttribute('iA', A); g.setAttribute('iC', C); g.instanceCount = 0;
   const m = new T3.Mesh(g, new T3.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneMinusSrcAlphaFactor,
     vertexShader: COMMUN + `attribute vec4 iA,iC;varying vec2 u;varying vec4 c;varying float s;void main(){s=fract(iA.x*3.7+iA.w*.01);u=uv-.5;c=iC;vec4 p=viewMatrix*vec4(iA.xyz,1.);p.xy+=position.xy*iA.w;p.z+=iA.w*.25;gl_Position=projectionMatrix*p;}`,
     fragmentShader: COMMUN + `varying vec2 u;varying vec4 c;varying float s;void main(){float n=texture2D(uN,u*.42+c.r*3.).r,r=length(u)*2.;float a=smoothstep(1.,.15,r+(n-.5)*.75);gl_FragColor=vec4(c.rgb*(.72+.5*n)*a,c.a*a);}` }));
   m.frustumCulled = false; m.renderOrder = 9; scene.add(m);
-  const P = [], B = [];
-  const add = (x, y, z, s, ds, L, r, v, b, a, o = {}) => { if (P.length < cap - 60) P.push({ x, y, z, s, ds, L, l: 0, r, g: v, b, a, vx: 1.1, vy: .7, vz: -.3, ...o }); };
+  const P = [];
+  const add = (x, y, z, s, ds, L, r, v, b, a, o = {}) => { if (P.length < 900) P.push({ x, y, z, s, ds, L, l: 0, r, g: v, b, a, vx: 1.1, vy: .7, vz: -.3, ...o }); };
   return {
-    P, B, add,
+    P, add,
     tir(x, z, dx, dz) { const y = haut(x, z) + 2; add(x + dx * 1.5, y, z + dz * 1.5, 1.7, 0, .13, 1.5, 1.1, .5, .2, { vx: 0 }); add(x + dx * 2, y, z + dz * 2, 2 + Math.random() * 1.6, 1.3, 4 + Math.random() * 3.5, .88, .86, .80, .42, { vx: 1 + dx * .8, vz: dz * .8 }); },
     canon(x, z, dx, dz) { const y = haut(x, z) + 1.8; add(x + dx * 3, y, z + dz * 3, 5.5, 0, .16, 1.6, 1.15, .55, .2, { vx: 0 }); for (let i = 0; i < 4; i++) add(x + dx * (2 + i * 1.5), y, z + dz * (2 + i * 1.5), 2.8 + i * .5, 1.9, 5 + Math.random() * 4, .84, .82, .76, .5, { vx: 1 + dx * (3 - i) * .6, vz: dz * (3 - i) * .6 }); },
-    mitraille(x, z, dx, dz, D) { const y = haut(x, z) + 1.8; this.canon(x, z, dx, dz); for (let i = 0; i < 15; i++) { const a = (Math.random() - .5) * .42, c = Math.cos(a), s = Math.sin(a), v = 80 + Math.random() * 30; add(x + dx * 3, y + Math.random() * .6, z + dz * 3, .55 + Math.random() * .3, 0, D / v * (.8 + Math.random() * .4), 1.3, 1.05, .6, .3, { vx: (dx * c - dz * s) * v, vy: -1, vz: (dx * s + dz * c) * v }); } },
-    giclee(x, z) { const y = haut(x, z); for (let i = 0; i < 5; i++) add(x + (Math.random() - .5) * 9, y + .5, z + (Math.random() - .5) * 7, .7, 1.9, .5 + Math.random() * .4, .36, .27, .16, .7, { vy: 2.5 + Math.random() * 2 }); },
     impact(x, z) { traces.trou(x, z); const y = haut(x, z); add(x, y + 1, z, 4.5, 3, .2, 1.5, .8, .3, .1, { vx: 0 }); for (let i = 0; i < 5; i++) add(x + (Math.random() - .5) * 3, y + 1, z + (Math.random() - .5) * 3, 1.8, 2.6, 1.1 + Math.random() * .8, .25, .18, .11, .8, { vx: (Math.random() - .5) * 5, vy: 3 + Math.random() * 3, vz: (Math.random() - .5) * 5 }); add(x, y + 1.5, z, 3.5, 1.6, 4, .45, .41, .36, .4); },
     poudre(x, z) { add(x, haut(x, z) + .6, z, 1.6, 2.2, 1.5, .62, .5, .34, .26); },
-    boulet(x0, z0, x1, z1, fin, grenade) { const d = Math.hypot(x1 - x0, z1 - z0); B.push({ x0, z0, x1, z1, t: 0, T: grenade ? 1.1 : d / 75, h: grenade ? 4 : d * .07, fin }); },
-    pas(dt) { for (let i = P.length; i--;) { const p = P[i]; p.l += dt; if (p.l > p.L) { P[i] = P[P.length - 1]; P.pop(); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.s += p.ds * dt; }
-      for (let i = B.length; i--;) { const b = B[i]; b.t += dt; if (b.t >= b.T) { B.splice(i, 1); b.fin(); } } },
-    envoi() { let n = 0; const a = A.array, c = C.array, w = (x, y, z, s, r, v, b, al) => { if (n >= cap) return; a.set([x, y, z, s], n * 4); c.set([r, v, b, al], n * 4); n++; };
+    pas(dt) { for (let i = P.length; i--;) { const p = P[i]; p.l += dt; if (p.l > p.L) { P[i] = P[P.length - 1]; P.pop(); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.s += p.ds * dt; } },
+    envoi(vols) { let n = 0; const a = A.array, c = C.array, w = (x, y, z, s, r, v, b, al) => { if (n >= cap) return; a.set([x, y, z, s], n * 4); c.set([r, v, b, al], n * 4); n++; };
+      for (const v of vols) if (v.gros) { w(v.x, haut(v.x, v.z) + .15, v.z, 1.3, 0, 0, 0, .4); for (let i = 3; i--;) w(v.x - v.vx * .012 * i, v.y - v.vy * .012 * i, v.z - v.vz * .012 * i, 1.35 - i * .25, .03, .03, .03, 1 - i * .35); } // boulet, son ombre et son sillage
+        else for (let i = 0; i < 5; i++) w(v.x - v.vx * .005 * i, v.y - v.vy * .005 * i, v.z - v.vz * .005 * i, .6 - i * .07, 1.8 - i * .3, 1.35 - i * .25, .8 - i * .15, .5 - i * .1); // balle : un trait clair
       for (const p of P) { const k = (1 - p.l / p.L) * Math.min(1, p.l * 12 + .3), al = p.a * k; if (p.r > 1) w(p.x, p.y, p.z, p.s, p.r * k, p.g * k, p.b * k, al); else w(p.x, p.y, p.z, p.s, p.r * al, p.g * al, p.b * al, al); }
-      for (const b of B) { const t = b.t / b.T, x = mix(b.x0, b.x1, t), z = mix(b.z0, b.z1, t); w(x, haut(x, z) + 1.5 + b.h * 4 * t * (1 - t), z, 1.5, .03, .03, .03, 1); }
       g.instanceCount = n; A.needsUpdate = C.needsUpdate = true; },
-    vide() { P.length = B.length = 0; },
+    vide() { P.length = 0; },
   };
 })();
 

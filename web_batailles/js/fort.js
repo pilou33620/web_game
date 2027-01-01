@@ -94,7 +94,7 @@ class Macon { // ajoute des pans orientés vers « dehors », en coordonnées du
 const repere = (x, z, tx, tz) => ([X, Y, Z]) => [x + X * tx - Z * tz, Y, z + X * tz + Z * tx]; // Z local vers la gauche de la direction (tx, tz)
 // Emprise au sol des bâtiments : rectangles que les troupes ne traversent pas (L, l : demi-côtés)
 let batis = [];
-const emprise = (x, z, a, L, l, h) => batis.push({ x, z, c: Math.cos(a), s: Math.sin(a), L: L / 2, l: l / 2, h, i: batis.length + 1, pv0: borne(12 + L * l * .3, 20, 120) }); // i : rang dans uPv, l'usure lue par le shader
+const emprise = (x, z, a, L, l, h) => batis.push({ x, z, c: Math.cos(a), s: Math.sin(a), L: L / 2, l: l / 2, h, i: batis.length + 1, pv0: borne(18 + L * l * .4, 30, 150) }); // i : rang dans uPv, l'usure lue par le shader
 const dansBati = (x, z, m = 0, L = batis) => L.find(b => Math.abs((x - b.x) * b.c + (z - b.z) * b.s) < b.L + m && Math.abs((z - b.z) * b.c - (x - b.x) * b.s) < b.l + m);
 // Bâtiment : deux niveaux, chaînes d'angle, fenêtres encadrées, toit à croupes, lucarnes, cheminées
 function batiment(M, x, z, a, L, l, h, toit, o = {}) {
