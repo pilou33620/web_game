@@ -52,17 +52,25 @@ function peindreFort(B) {
 
 // ---------- Maçonnerie ----------
 // aP.x : matière (1 brique, 2 pierre de taille, 3 tuile ou ardoise, 4 gazon, 5 gravier ou terre, 6 bois)
-const V_FORT = COMMUN + `uniform float uB;attribute vec3 color;attribute vec4 aP;varying vec3 vC,vN,w;varying float vM;void main(){vec3 q=position;
+// VILLAGE : chaque bâtiment se pose sur le terrain à son origine aO, au lieu du niveau unique du fort
+const V_FORT = COMMUN + `uniform float uB;attribute vec3 color;attribute vec4 aP;attribute vec2 aO;varying vec3 vC,vN,w;varying float vM,vB;void main(){vec3 q=position;vB=uB;
+#ifdef VILLAGE
+ vB=H(aO);
+#endif
 #ifdef OMBRE
- vec2 L=uL.xz/uL.y,s=q.xz-L*max(q.y-4.25,0.);float y=4.3;if(H(s)-uB<3.6||H(q.xz-L*.8*max(q.y-4.25,0.)-L*.6)-uB<3.6){s=q.xz-L*max(q.y,0.);y=.06;}w=vec3(s.x,uB+y,s.y);
+#ifdef VILLAGE
+ vec2 s=q.xz-uL.xz/uL.y*max(q.y,0.);w=vec3(s.x,H(s)+.04,s.y);
 #else
- w=vec3(q.x,uB+q.y,q.z);
+ vec2 L=uL.xz/uL.y,s=q.xz-L*max(q.y-4.25,0.);float y=4.3;if(H(s)-uB<3.6||H(q.xz-L*.8*max(q.y-4.25,0.)-L*.6)-uB<3.6){s=q.xz-L*max(q.y,0.);y=.06;}w=vec3(s.x,uB+y,s.y);
+#endif
+#else
+ w=vec3(q.x,vB+q.y,q.z);
 #endif
  vC=color;vN=normal;vM=aP.x;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`;
-const F_FORT = FRAG + `uniform float uB;varying vec3 vC,vN,w;varying float vM;
+const F_FORT = FRAG + `varying vec3 vC,vN,w;varying float vM,vB;
 float hasard(vec2 p){return fract(sin(dot(floor(p),vec2(127.1,311.7)))*43758.5);}
 vec3 appareil(vec3 c,vec2 p,vec2 t,vec3 joint,float j,float k){p/=t;p.x+=.5*mod(floor(p.y),2.);vec2 f=fract(p);float m=max(step(f.x,j*t.y/t.x),step(f.y,j));c*=mix(1.,.80+.40*hasard(p),k);return mix(c,joint,m*k*.55);}
-void main(){vec3 n=normalize(vN),c=vC;float k=1.-smoothstep(230.,520.,uD),u=dot(w.xz,vec2(-n.z,n.x)),y=w.y-uB;if(abs(n.y)>.9)u=w.x;
+void main(){vec3 n=normalize(vN),c=vC;float k=1.-smoothstep(230.,520.,uD),u=dot(w.xz,vec2(-n.z,n.x)),y=w.y-vB;if(abs(n.y)>.9)u=w.x;
  float g1=texture2D(uN,w.xz*.061).r,g2=texture2D(uN,vec2(u,y)*.043).r;
  if(vM<.5){} else if(vM<1.5){c=appareil(c,vec2(u,y),vec2(1.15,.42),vec3(.80,.69,.54),.15,k);c*=.80+.40*g2;}
  else if(vM<2.5){c=appareil(c,abs(n.y)>.9?w.xz:vec2(u,y),vec2(1.9,.8),vec3(.52,.45,.33),.09,k*.9);c*=.84+.32*g2;}
@@ -72,13 +80,13 @@ void main(){vec3 n=normalize(vN),c=vC;float k=1.-smoothstep(230.,520.,uD),u=dot(
  else {c*=.74+.5*hasard(abs(n.y)>.9?vec2(w.z*1.23,3.):vec2(u*1.9,3.))*k+.2*(1.-k);}
  if(vM>.5&&vM<2.5&&n.y<.7)c*=mix(.55,1.,smoothstep(-3.6,1.6,y))*mix(1.,.86,smoothstep(.55,.75,texture2D(uN,vec2(u*.03,y*.006)).r)); // pied humide, coulures
  gl_FragColor=vec4(fini(eclaire(c,n)*1.12,w),1.);}`;
-const C_ = { brique: '#b05a3b', pierre: '#c3b491', pierre2: '#a39475', ardoise: '#5a6a7a', tuile: '#c15a35', gazon: '#6f7f3d', gravier: '#a08a62', bois: '#6f5334', bois2: '#4b3522', terre: '#7d6440', crepi: '#d9cba9', osier: '#a5834f' }, M_ = { brique: 1, pierre: 2, pierre2: 2, ardoise: 3, tuile: 3, gazon: 4, gravier: 5, terre: 5, osier: 6, bois: 6, bois2: 6, crepi: 0 };
+const C_ = { brique: '#b05a3b', pierre: '#c3b491', pierre2: '#a39475', ardoise: '#5a6a7a', tuile: '#c15a35', tuile2: '#a5482c', tuile3: '#cc7245', gazon: '#6f7f3d', gravier: '#a08a62', bois: '#6f5334', bois2: '#4b3522', terre: '#7d6440', crepi: '#d9cba9', osier: '#a5834f' }, M_ = { brique: 1, pierre: 2, pierre2: 2, ardoise: 3, tuile: 3, tuile2: 3, tuile3: 3, gazon: 4, gravier: 5, terre: 5, osier: 6, bois: 6, bois2: 6, crepi: 0 };
 class Macon { // ajoute des pans orientés vers « dehors », en coordonnées du monde
   g = new Geo;
   pan(a, b, c, d, m, dehors) { const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; if (n[0] * dehors[0] + n[1] * dehors[1] + n[2] * dehors[2] < 0) [a, b, c, d] = d.every((v, i) => Math.abs(v - c[i]) < 1e-4) ? [a, c, b, b] : [d, c, b, a]; this.g.face(a, b, c, d, C_[m] || m, [M_[m] || 0, 0, 0, 0]); }
   bloc(T, x, y0, z, sx, h, sz, m, toit) { const P = (i, j, k) => T([x + i * sx / 2, y0 + j * h, z + k * sz / 2]), o = T([0, 0, 0]), v = a => T(a).map((q, i) => q - o[i]); this.pan(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), toit || m, [0, 1, 0]); for (const s of [-1, 1]) { this.pan(P(-1, 0, s), P(1, 0, s), P(1, 1, s), P(-1, 1, s), m, v([0, 0, s])); this.pan(P(s, 0, -1), P(s, 0, 1), P(s, 1, 1), P(s, 1, -1), m, v([s, 0, 0])); } }
   fut(x, z, y0, y1, r0, r1, n, m) { for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, b = (i + 1) / n * 2 * Math.PI, p = (t, r, y) => [x + Math.cos(t) * r, y, z + Math.sin(t) * r], A = p(a, r0, y0), D = p(b, r0, y0), C = p(b, r1, y1); this.pan(A, D, C, r1 ? p(a, r1, y1) : C, m, [Math.cos((a + b) / 2), .2, Math.sin((a + b) / 2)]); if (r1) this.pan(p(a, r1, y1), C, [x, y1, z], [x, y1, z], m, [0, 1, 0]); } }
-  mesh() { const u = { ...U, uB: { value: FORT.base } }, p = paire(this.g.fin(), V_FORT, {}, F_FORT); for (const m of p) m.material.uniforms = u; return p; }
+  mesh(D = {}) { const u = { ...U, uB: { value: FORT.base } }, p = paire(this.g.fin(), V_FORT, D, F_FORT); for (const m of p) m.material.uniforms = u; return p; }
 }
 const repere = (x, z, tx, tz) => ([X, Y, Z]) => [x + X * tx - Z * tz, Y, z + X * tz + Z * tx]; // Z local vers la gauche de la direction (tx, tz)
 // Bâtiment : deux niveaux, chaînes d'angle, fenêtres encadrées, toit à croupes, lucarnes, cheminées
@@ -89,6 +97,23 @@ function batiment(M, x, z, a, L, l, h, toit, o = {}) {
   const A = [-X - e, h, Z + e], B_ = [X + e, h, Z + e], C = [X + e, h, -Z - e], D = [-X - e, h, -Z - e], G = [-X + r, f, 0], H_ = [X - r, f, 0]; M.pan(T(A), T(B_), T(H_), T(G), toit, dir([0, 1, 1])); M.pan(T(C), T(D), T(G), T(H_), toit, dir([0, 1, -1])); M.pan(T(B_), T(C), T(H_), T(H_), o.pignon ? 'crepi' : toit, dir([1, .6, 0])); M.pan(T(D), T(A), T(G), T(G), o.pignon ? 'crepi' : toit, dir([-1, .6, 0]));
   const n = Math.max(2, Math.round(L / 2.9)); for (const j of [-1, 1]) for (let i = 0; i < n; i++) { const px = (i + .5) / n * L - X; for (const [y, t] of h > 4.6 ? [[1.15, 1.45], [h * .58, 1.3]] : [[1.3, 1.3]]) { const porte = y < 1.2 && i === n >> 1; M.bloc(T, px, porte ? .1 : y, j * Z, porte ? 1.75 : 1.25, porte ? 2.6 : t + .25, .22, 'pierre'); M.bloc(T, px, porte ? .1 : y + .12, j * Z, porte ? 1.25 : .8, porte ? 2.3 : t, .34, porte ? 'bois2' : '#33414c'); } if (!o.pignon && i % 2 && i < n - 1) { const y = h + .5, zz = j * (Z - .7); M.bloc(T, px, y, zz, 1.1, 1.15, 1.3, 'crepi', toit); M.bloc(T, px, y + .2, zz + j * .62, .62, .75, .12, '#33414c'); } }
   for (const i of [-.3, .3]) { M.bloc(T, i * L, f - 1.1, .5, .95, 2.3, .8, 'brique'); M.bloc(T, i * L, f + 1.1, .5, 1.15, .25, 1, 'pierre'); }
+}
+// Maison de village : soubassement, crépi ou colombages, volets, porte, toit débordant à deux pentes, cheminée, parfois un appentis
+function chaumiere(M, x, z, a, L, l, h, toit, mur, r) {
+  const T = repere(x, z, Math.cos(a), Math.sin(a)), dir = v => T(v).map((q, i) => q - T([0, 0, 0])[i]), X = L / 2, Z = l / 2, f = h + l * .5, bois = r() < .4, volet = ['#5f7f86', '#6d7f4d', '#8c4a38', '#7a6a50'][r() * 4 | 0], n = Math.max(2, Math.round(L / 2.3)), po = r() * n | 0;
+  M.bloc(T, 0, -1.2, 0, L + .25, 1.9, l + .25, 'pierre2'); M.bloc(T, 0, .7, 0, L, h - .7, l, mur);
+  for (const s of [-1, 1]) { M.pan(T([s * X, h, Z]), T([s * X, h, -Z]), T([s * X, f, 0]), T([s * X, f, 0]), mur, dir([s, 0, 0])); M.bloc(T, s * X, h + .35, 0, .12, .9, .7, '#2f3a42'); }
+  const e = .55, yb = h - e * .5, p = (i, y, k) => T([i * (X + .45), y, k]); for (const s of [-1, 1]) { const b = s * (Z + e); M.pan(p(-1, yb + .2, b), p(1, yb + .2, b), p(1, f + .2, 0), p(-1, f + .2, 0), toit, dir([0, 1, s])); M.pan(p(-1, yb, b), p(1, yb, b), p(1, yb + .2, b), p(-1, yb + .2, b), 'bois2', dir([0, 0, s])); for (const i of [-1, 1]) M.pan(p(i, yb, b), p(i, yb + .2, b), p(i, f + .2, 0), p(i, f, 0), 'bois2', dir([i, 0, 0])); }
+  M.bloc(T, 0, f + .08, 0, L + .9, .22, .42, toit);
+  if (bois) for (const s of [-1, 1]) { for (let i = 0; i <= n; i++) M.bloc(T, mix(-X + .12, X - .12, i / n), .7, s * Z, .22, h - .7, .14, 'bois2'); for (const y of [.7, h * .55, h - .25]) M.bloc(T, 0, y, s * Z, L, .2, .16, 'bois2'); for (const k of [-1, 0, 1]) M.bloc(T, s * X, .7, k * (Z - .12), .14, h - .7 + (k ? 0 : l * .42), .22, 'bois2'); M.bloc(T, s * X, h - .2, 0, .16, .2, l, 'bois2'); }
+  for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const px = (i + .5) / n * L - X; if (s > 0 && i === po) { M.bloc(T, px, 0, Z, 1.35, 2.2, .2, 'pierre'); M.bloc(T, px, 0, Z, 1, 2, .3, 'bois2'); M.bloc(T, px, -.6, Z + .45, 1.5, .75, .9, 'pierre2'); continue; } const y = Math.min(1.25, h - 1.75); M.bloc(T, px, y, s * Z, .78, 1.15, .2, 'bois'); M.bloc(T, px, y + .1, s * Z, .6, .95, .26, '#2f3a42'); for (const k of [-1, 1]) M.bloc(T, px + k * .62, y, s * Z, .42, 1.15, .24, volet); }
+  const c = (r() < .5 ? -1 : 1) * L * .3; M.bloc(T, c, f - 1, 0, .85, 2, .75, 'brique'); M.bloc(T, c, f + 1, 0, 1.05, .2, .95, 'pierre2');
+  if (L > 6.5 && L < 10 && r() < .55) { const s = r() < .5 ? -1 : 1, w = 2.4, q = (i, y, k) => T([s * (X + i * w), y, k * Z * .8]); M.bloc(T, s * (X + w / 2), -.8, 0, w, 2.5, l * .75, 'bois'); M.pan(q(0, h - .1, -1), q(0, h - .1, 1), q(1.2, 1.6, 1), q(1.2, 1.6, -1), toit, dir([s * .5, 1, 0])); for (const k of [-1, 1]) M.pan(q(0, 1.6, k * .92), q(1, 1.6, k * .92), q(0, h - .2, k * .92), q(0, h - .2, k * .92), 'bois', dir([0, 0, k])); }
+}
+function eglise(M, x, z) { // nef d'ardoise, clocher de pierre, flèche et croix
+  M.g.org = [x, z]; batiment(M, x + 1, z, 0, 11, 5.6, 5.2, 'ardoise', { pignon: true }); const X = x - 6, T = repere(X, z, 1, 0); M.bloc(T, 0, -1.4, 0, 4.6, 2.2, 4.6, 'pierre2'); M.bloc(T, 0, .8, 0, 4, 10.4, 4, 'pierre'); for (const y of [4.6, 7.9, 11]) M.bloc(T, 0, y, 0, 4.4, .35, 4.4, 'pierre2');
+  for (const [w, d] of [[4.12, 1.1], [1.1, 4.12]]) M.bloc(T, 0, 8.6, 0, w, 1.9, d, '#2b2622'); M.bloc(T, 0, 6, 0, 1.3, 1.3, 4.1, '#e9e2cf'); M.bloc(T, 0, 0, 0, 1.5, 2.6, 4.2, 'bois2'); M.g.org = [x, z];
+  const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => [X + i * 2.5, 11.3, z + k * 2.5]); P.forEach((p, i) => { const q = P[(i + 1) % 4]; M.pan(p, q, [X, 19.5, z], [X, 19.5, z], 'ardoise', [(p[0] + q[0]) / 2 - X, .4, (p[2] + q[2]) / 2 - z]); }); M.bloc(T, 0, 19.2, 0, .14, 1.9, .14, '#c9a24a'); M.bloc(T, 0, 20.2, 0, .9, .14, .14, '#c9a24a');
 }
 function porteFort(M, m, ruine) { // façade de pierre, arc, fronton et toit d'ardoise, sur l'épaisseur du rempart
   const T = repere(m.x, m.z, -m.nz, m.nx), dir = v => T(v).map((q, i) => q - T([0, 0, 0])[i]), h = ruine ? 5.4 : 8.2, o = 3.7; // Z local positif : dehors

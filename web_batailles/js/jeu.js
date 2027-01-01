@@ -145,7 +145,7 @@ function deroute(u) { if (u.fixe) { u.moral = 20; return; } // les canonniers du
 
 // ---------- Pas de simulation ----------
 function pas(dt) {
-  T += dt; for (const u of unites) { if (u.parti) continue; if ((u.ia -= dt) < 0) { u.ia = .35 + rnd() * .15; voir(u); reviser(u); if (!u.fuite) { if (u.s || attract || regard || u.auto) ia(u); } } if (u.chantier) chantier(u, dt); if (u.serre && T > u.serre && !u.fuite) serrer(u);
+  T += dt; for (const u of unites) { if (u.parti) continue; if ((u.ia -= dt) < 0) { u.ia = .35 + rnd() * .15; voir(u); reviser(u); if (u.vit || u.g < 1.65 && !u.sep) traces.fouler(u); if (!u.fuite) { if (u.s || attract || regard || u.auto) ia(u); } } if (u.chantier) chantier(u, dt); if (u.serre && T > u.serre && !u.fuite) serrer(u);
     if (!u.fuite && u.moral < 42 && T - u.feu < 5 && u.k !== 'art' && rnd() < dt * .5) { const h = u.m.pop(); if (h) { blesses.push({ h, P: TR[u.T.t], s: u.s, v: monte(u) ? 7 : 3.4 }); stats[1 - u.s].pertes++; noter(u, 1); u.serre ||= T + 7; u.bouge = 1; if (!u.m.length) { u.parti = true; choisis.delete(u); continue; } } } // un régiment ébranlé s'effiloche
     if (u.assaut) assaillir(u, dt); if (u.repare) maconner(u, dt); bouger(u, dt); if (!u.parti && !u.fuite) combattre(u, dt); }
   if (murs.length) rempart(dt);
@@ -429,7 +429,7 @@ function bruitage(k, v) { if (!AC || muet || attract) return; const t = AC.curre
 
 // ---------- Déroulé ----------
 function charger(id, demo) {
-  B = BATAILLES[id]; B.id = id; attract = demo; for (const k in TR) TR[k].vide(); FX.vide(); unites = []; ordres = []; marques = []; mourants = []; file = []; ditT = 0; choisis = new Set; T = 0; fini = false; cible = false; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }]; salves = []; blesses = []; pertes = []; pieux = []; visee = false; B.gren = 0; pouv = { canon: 3, ralli: 2, reserve: 1, tirs: [] }; reserves = B.reserve;
+  B = BATAILLES[id]; B.id = id; attract = demo; for (const k in TR) TR[k].vide(); FX.vide(); traces.vider(); unites = []; ordres = []; marques = []; mourants = []; file = []; ditT = 0; choisis = new Set; T = 0; fini = false; cible = false; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }]; salves = []; blesses = []; pertes = []; pieux = []; visee = false; B.gren = 0; pouv = { canon: 3, ralli: 2, reserve: 1, tirs: [] }; reserves = B.reserve;
   if (charger.decor !== B) { construireDecor(B); charger.decor = B; } scene.background.set(B.automne ? 0x6b6f6c : 0x7b8288); U.uFog.value.set(B.automne ? 0x555c50 : 0x5d6a66);
   murs = []; echLibres = []; carteCouts(); batir(); objs = B.objectifs.map(([n, x, z, r, c], i) => ({ n, x, z, r, camp: c, camp0: c, p: 0, cle: n === 'Mont-Saint-Jean' })); script = B.script.map(e => [...e]); B.unites.forEach(creer); enPause = !demo; rapide = 1; $('vit').textContent = '×1'; geste = null; doigts.clear(); vx = vz = 0;
   for (let i = 0; i < (B.automne ? 16 : 7); i++) FX.add((rnd() - .5) * 320, 9, -60 - rnd() * 130, 60 + rnd() * 40, 1.2, 60 + rnd() * 50, .74, .76, .74, .17, { vx: 1.2, vy: 0 }); // brume matinale
@@ -453,6 +453,6 @@ function image(t) {
   guider(dt);
   if (attract) { cam.x = B.menu[0] + Math.sin(t / 9000) * 18; cam.w = B.menu[2] * (.8 + .18 * Math.cos(t / 11000)); }
   placerCam(dt); const e = mix(.75, 2.1, liss(60, 260, cam.cw)), L = []; for (const u of unites) if (!u.parti && !u.fuite && u.d && u.k !== 'art') { const c = Math.cos(u.yaw), s = Math.sin(u.yaw); L.push([u.d, u.x + u.hd * .4 * s, u.z - u.hd * .4 * c]); } if (murs.length) L.push([objs[0].camp ? 'pr' : 'fr15', ...FORT.mat, 2]); majDrapeaux(L, e);
-  FX.envoi(); R.render(scene, cam3); calque(dt); soustitre(dt); if (t - tui > 250) { tui = t; majUI(); } requestAnimationFrame(image);
+  FX.envoi(); traces.envoi(); R.render(scene, cam3); calque(dt); soustitre(dt); if (t - tui > 250) { tui = t; majUI(); } requestAnimationFrame(image);
 }
 charger('auerstedt', true); requestAnimationFrame(image);

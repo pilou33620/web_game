@@ -22,6 +22,8 @@ try {
   assert.equal(await page.locator('#choix [data-b]').count(), 5, 'cinq parties au menu');
   await page.evaluate(() => { image = () => {}; window.avancer = t => { const f = T + t; while (T < f && !fini) { pas(.05); FX.pas(.05); figurines(.05); } }; });
 
+  const sol = await page.evaluate(() => { const lire = (x, z) => { const p = new Uint8Array(4); R.readRenderTargetPixels(traces.cible, (x + 210) / 420 * 2048 | 0, (z + 218) / 420 * 2048 | 0, 1, 1, p); return [p[0], p[1]]; }; traces.vider(); const a = lire(20, -30); traces.trou(20, -30); traces.fouler({ x: -40, z: 50, yaw: 1, hw: 8, hd: 4 }); traces.envoi(); const b = lire(20, -30), c = lire(-40, 50); traces.vider(); return [a, b[1] > 50, c[0] > 5, lire(20, -30)]; });
+  assert.deepEqual(sol, [[0, 0], true, true, [0, 0]], 'boulets et passages marquent le sol, effacés à la bataille suivante');
   const herbes = await page.evaluate(() => [67, 330].map(v => { cam.w = cam.cw = v; placerCam(0); return herbe.visible; }));
   assert.deepEqual(herbes, [true, false], "l'herbe en volume de près seulement");
 
