@@ -47,6 +47,17 @@ try {
   });
   for (const k in t) assert.deepEqual(t[k], [0, true, true, true], `bâtiments contournés, arrivée, rangs gardés, pas d'empilement : ${k}`);
 
+  // s'abriter : on entre en touchant la maison, on y perd moins d'hommes ; les murs arrêtent les balles, les boulets les abattent
+  const g = await page.evaluate(() => {
+    const scene_ = () => { jouer('auerstedt'); enPause = true; T = .001; script = []; objs = []; unites = []; batis.forEach(b => { b.pv = b.pv0; b.occ = null; }); stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }]; }, b0 = bilan; bilan = () => {};
+    const feu = abrite => { scene_(); const b = batis[2], a = creer([0, 'inf', '', '', b.x, b.z + b.l + b.L + 8, 96, 'hold', 'ligne', 'fr']); if (abrite) { marcher([a], [b.x, b.z], null); avancer(14); } const dedans_ = a.dans === b, v = creer([1, 'inf', '', '', a.x, a.z + 24, 96, 'fixé', 'ligne', 'pr']); v.ia = 1e9; v.yaw = 0; v.e = v.ct = a; v.g = 15; v.vue = 1; const n = a.m.length; avancer(25); return { dedans_, perdus: n - a.m.length, a, b }; };
+    const nu = feu(false).perdus, f = feu(true), couvert = f.perdus, b = f.b; marcher([f.a], [b.x, b.z + 60], null); avancer(4); const sorti = !f.a.dans && libre(b) && !dansBati(f.a.x, f.a.z, .5);
+    scene_(); const q = batis[2], mur = [obstacle(q.x, q.z + 12, q.x, q.z - 12)?.b === q]; const occ = creer([0, 'inf', '', '', q.x, q.z, 96, 'hold', 'ligne', 'fr']); entrer(occ, q); avancer(5); for (let i = 0; i < 200 && q.pv > 0; i++) frapperBati(q, 1, q.x, q.z); avancer(.2);
+    const ruine = [q.pv <= 0, !occ.dans, !libre(q), !obstacle(q.x, q.z + 12, q.x, q.z - 12), U.uPv.value[q.i] === 1]; jouer('auerstedt'); bilan = b0; return { nu, couvert, entre: f.dedans_, sorti, mur: mur[0], ruine, neuf: batis.every(b => b.pv === b.pv0 && !b.occ) && U.uPv.value.every(v => !v), max: Math.max(...Array.from({ length: 30 }, (_, i) => { construireDecor(hasard(i + 1)); return batis.length; }), (charger.decor = null, 0)) };
+  });
+  assert.ok(g.entre && g.sorti, 'on entre et on sort'); assert.ok(g.couvert < g.nu * .6, `abrité, on perd moins d'hommes (${g.nu}, ${g.couvert})`); assert.ok(g.mur, 'un mur arrête les balles');
+  assert.deepEqual(g.ruine, [true, true, true, true, true], 'les boulets ruinent la maison et chassent la garnison'); assert.ok(g.neuf, 'maisons neuves à la bataille suivante'); assert.ok(g.max < 64, `au plus 63 bâtiments (${g.max})`);
+
   // une charge de cuirassiers sur des chasseurs : sans défense, derrière des pieux, en carré
   const charge = mode => page.evaluate(mode => {
     charger('waterloo', false); T = .001; enPause = true; unites = []; script = []; objs = []; stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }];

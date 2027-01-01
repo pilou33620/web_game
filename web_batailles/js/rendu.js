@@ -21,7 +21,7 @@ const bruit = (() => {
   for (let i = 0; i < N * N; i++) { const v = borne((f[i] - .25) * 2, 0, 1) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
   const t = new T3.DataTexture(d, N, N); t.wrapS = t.wrapT = T3.RepeatWrapping; t.magFilter = T3.LinearFilter; t.minFilter = T3.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 })();
-const U = { uH: { value: null }, uN: { value: bruit }, uT: { value: 0 }, uE: { value: new T3.Vector4(...E) }, uL: { value: new T3.Vector3(-.70, .55, .30).normalize() }, uD: { value: 300 }, uFog: { value: new T3.Color(0x59605a) }, uC: { value: new T3.Vector3() }, uSol: { value: null }, uM: { value: null }, uG: { value: null }, uSolF: { value: null }, uV: { value: new T3.Vector4(0, 0, 0, 1) }, uTr: { value: null }, uFe: { value: null }, uF: { value: new T3.Vector3(0, 0, 0) } };
+const U = { uH: { value: null }, uN: { value: bruit }, uT: { value: 0 }, uE: { value: new T3.Vector4(...E) }, uL: { value: new T3.Vector3(-.70, .55, .30).normalize() }, uD: { value: 300 }, uFog: { value: new T3.Color(0x59605a) }, uC: { value: new T3.Vector3() }, uSol: { value: null }, uM: { value: null }, uG: { value: null }, uSolF: { value: null }, uV: { value: new T3.Vector4(0, 0, 0, 1) }, uTr: { value: null }, uPv: { value: new Float32Array(64) }, uFe: { value: null }, uF: { value: new T3.Vector3(0, 0, 0) } };
 const COMMUN = `precision highp float; uniform sampler2D uH,uN; uniform float uT,uD; uniform vec4 uE; uniform vec3 uL,uFog,uC;
 float H(vec2 p){return texture2D(uH,(p-uE.xy)/uE.zw).r;}`;
 const FRAG = COMMUN + `
@@ -150,6 +150,7 @@ const GEO = {
     if (ep) for (const s of [-1, 1]) g.boite(s * .38, 1.42, 0, .28, .1, .32, ep);
     g.boite(.36, 1.55, -.12, .07, 1.5, .08, '#4c3320', [0, 0, 1, 1.1]); g.boite(.36, 2.5, -.12, .04, .5, .04, '#dfe5ea', [0, 0, 1, 1.1]); return g; },
   gre: () => GEO.inf('gre'), chs: () => GEO.inf('chs'),
+  grav() { const g = new Geo, r = alea(17), C = ['#8d8069', '#a3907a', '#8e4a33', '#5b4936', '#b9a88a']; for (let i = 0; i < 11; i++) { const a = r() * 6.3, d = r() * 1.5, t = .25 + r() * .5, c = Math.cos(a * 3), s = Math.sin(a * 3), long = i > 8; g.boite(0, 0, 0, long ? 2.2 : t * 1.5, long ? .18 : t, long ? .2 : t, C[long ? 3 : i % 5], [0, 0, 0, 0], ([x, y, z]) => [Math.cos(a) * d + x * c - z * s, .15 + (1.5 - d) * .35 + y + (long ? x * .3 : 0), Math.sin(a) * d + x * s + z * c]); } return g; },
   pieu() { const g = new Geo; for (const [x, q] of [[-.3, .85], [.3, .6]]) { const c = Math.cos(q), n = Math.sin(q), T = ([X, Y, Z]) => [X + x, Y * c + Z * n, Z * c - Y * n]; g.boite(0, 1.1, 0, .17, 2.6, .17, '#8a6238', undefined, T); g.boite(0, 2.55, 0, .09, .4, .09, '#e9d3a2', undefined, T); } return g; },
   ech() { const g = new Geo, T = ([x, y, z]) => [x, y * .955 - .6, z - y * .3]; for (const s of [-1, 1]) g.boite(s * .62, 4.6, 0, .17, 10, .17, '#a87d49', undefined, T); for (let i = 0; i < 12; i++) g.boite(0, .5 + i * .78, 0, 1.3, .13, .15, '#d9b77c', undefined, T); return g; },
   cav() { const g = new Geo, B = '#5a3a24'; for (const [x, z, s] of [[-.22, -.75, 1], [.22, -.75, -1], [-.22, .75, -1], [.22, .75, 1]]) g.boite(x, .5, z, .17, 1, .2, '#3d2718', [0, s, 0, 1]);
@@ -212,7 +213,7 @@ class Troupe { // pool d'instances de figurines
   envoi() { if (this.sale) { this.A.needsUpdate = this.B.needsUpdate = true; this.sale = false; } }
   vide() { this.n = 0; this.g.instanceCount = 0; }
 }
-const TR = { inf: new Troupe('inf', 7000, '1.25'), cav: new Troupe('cav', 1100, '1.3'), can: new Troupe('can', 140, '1.35'), canf: new Troupe('canf', 60, '1.25'), gre: new Troupe('gre', 1300, '1.32'), chs: new Troupe('chs', 1000, '1.22'), pieu: new Troupe('pieu', 1500, '1.3'), ech: new Troupe('ech', 240, '1.') };
+const TR = { inf: new Troupe('inf', 7000, '1.25'), cav: new Troupe('cav', 1100, '1.3'), can: new Troupe('can', 140, '1.35'), canf: new Troupe('canf', 60, '1.25'), gre: new Troupe('gre', 1300, '1.32'), chs: new Troupe('chs', 1000, '1.22'), pieu: new Troupe('pieu', 1500, '1.3'), ech: new Troupe('ech', 240, '1.'), grav: new Troupe('grav', 700, '1.') };
 
 // ---------- Traces du combat ----------
 // Une image du sol, tamponnée au fil de la bataille. Rouge : piétiné ; vert : creux des boulets ; bleu : terre projetée.
@@ -271,10 +272,11 @@ function construireDecor(B) {
   const mur = (ox, oz, x, z, w, d, m) => { M.g.org = [ox, oz]; const T = repere(ox + x, oz + z, 1, 0); M.bloc(T, 0, -.7, 0, w, 2.9, d, m); M.bloc(T, 0, 2.2, 0, w + .3, .3, d + .3, 'tuile2'); };
   const voies = B.routes.flatMap(([l, ...P]) => courbe(P, 30).map(p => [...ondule(...p), l / 2 + .6])), gene = (x, z, a, w, d) => { const c = Math.cos(a), s = Math.sin(a); for (let i = -3; i <= 3; i++) for (let j = -2; j <= 2; j++) { const u = i / 3 * (w / 2 + 2), v = j / 2 * (d / 2 + 1.5), X = x + u * c - v * s, Z = z + u * s + v * c; if (dansBati(X, Z) || voies.some(p => Math.hypot(p[0] - X, p[1] - Z) < p[2])) return true; } return false; }; // ni sur une autre maison, ni sur la route
   for (const [x, z, n, k] of B.villages) { const n0 = batis.length;
+    if (k == 'hougoumont' || k == 'ferme') M.clos = n0 + 1;
     if (k == 'hougoumont') { const t = 'tuile'; maison(x - 9, z, Math.PI / 2, 21, 5, 4.4, t, x, z); maison(x + 5, z - 1, Math.PI / 2, 17, 5, 4.4, t, x, z); maison(x - 2, z - 9.5, 0, 18, 5, 4.6, t, x, z); maison(x - 2, z + 9, 0, 17, 5, 4, 'tuile2', x, z); maison(x - 2.5, z, 0, 6, 4, 4.5, 'ardoise', x, z);
-      mur(x, z, 17, -11, 20, .9, 'brique'); mur(x, z, 17, 10, 20, .9, 'brique'); mur(x, z, 27, -.5, .9, 21, 'brique'); for (let i = 0; i < 14; i++) arbre(x + 11 + i % 5 * 3.4, z - 7 + (i / 5 | 0) * 5.5, .3); batis.length = n0; emprise(x + 8, z, 0, 40, 24.5); continue; } // domaine clos : un seul bloc, cour et verger compris
+      mur(x, z, 17, -11, 20, .9, 'brique'); mur(x, z, 17, 10, 20, .9, 'brique'); mur(x, z, 27, -.5, .9, 21, 'brique'); for (let i = 0; i < 14; i++) arbre(x + 11 + i % 5 * 3.4, z - 7 + (i / 5 | 0) * 5.5, .3); M.clos = 0; domaine(n0, x + 8, z, 40, 24.5, 4.5); continue; } // domaine clos : un seul bloc, cour et verger compris
     if (k == 'caserne') { for (const [X, Z] of [[-17.5, -19], [-17.5, -11], [17.5, -11], [-17.5, 15], [17.5, 29], [-10, 30]]) arbre(x + X, z + Z, .62 + r() * .2); continue; }
-    if (k == 'ferme') { const t = 'tuile2'; maison(x - 6, z, Math.PI / 2, 18, 4.5, 4, t, x, z); maison(x + 6, z, Math.PI / 2, 18, 4.5, 4, 'ardoise', x, z); maison(x, z - 8, 0, 13, 4.5, 4.2, t, x, z); mur(x, z, 0, 9.5, 12, .8, 'pierre2'); for (let i = 0; i < 12; i++) arbre(x - 6 + i % 4 * 4, z + 14 + (i / 4 | 0) * 4, .3); batis.length = n0; emprise(x, z - .2, 0, 17.2, 20.8); continue; }
+    if (k == 'ferme') { const t = 'tuile2'; maison(x - 6, z, Math.PI / 2, 18, 4.5, 4, t, x, z); maison(x + 6, z, Math.PI / 2, 18, 4.5, 4, 'ardoise', x, z); maison(x, z - 8, 0, 13, 4.5, 4.2, t, x, z); mur(x, z, 0, 9.5, 12, .8, 'pierre2'); for (let i = 0; i < 12; i++) arbre(x - 6 + i % 4 * 4, z + 14 + (i / 4 | 0) * 4, .3); M.clos = 0; domaine(n0, x, z - .2, 17.2, 20.8, 5); continue; }
     if (n > 5) eglise(M, x - 7, z - 3);
     for (let i = 0; i < n; i++) { const t = i * 2.4 + r(), a = r() * .5 - .25 + (i % 3 == 0 ? 1.57 : 0), w = 6 + r() * 3.5, l = 4 + r() * 1.2; let d = i ? 6 + Math.sqrt(i) * 4.6 : 0, X, Z, e = 0; do { X = x + Math.cos(t + e * .7) * d * 1.15 + 6; Z = z + Math.sin(t + e * .7) * d * .85; d += .8; } while (gene(X, Z, a, w, l) && e++ < 24); if (e < 25) maison(X, Z, a, w, l, 2.8 + r()); }
     for (let i = 0; i < n; i++) arbre(x + (r() - .5) * 44, z + (r() - .5) * 36 + 4, .45 + r() * .35);
@@ -284,7 +286,7 @@ function construireDecor(B) {
   const ga = GEO.arbre().fin(new T3.InstancedBufferGeometry), ia = new Float32Array(A.length * 4), ic = new Float32Array(A.length * 3); A.forEach((a, i) => { ia.set(a.slice(0, 4), i * 4); const c = new T3.Color(a[4]); ic.set([c.r, c.g, c.b], i * 3); });
   ga.setAttribute('iA', new T3.InstancedBufferAttribute(ia, 4)); ga.setAttribute('iC', new T3.InstancedBufferAttribute(ic, 3)); ga.instanceCount = A.length;
   const bosquet = paire(ga, V_ARBRE, {}, F_ARBRE, F_OMB_ARBRE); for (const m of bosquet) { m.material.extensions.derivatives = true; m.material.side = T3.DoubleSide; } bosquet[0].material.alphaToCoverage = true;
-  decor.push(...bosquet, ...M.mesh({ VILLAGE: 1 })); scene.add(...decor);
+  decor.push(...bosquet, ...M.mesh({ VILLAGE: 1, USURE: 1 })); scene.add(...decor);
 }
 
 // ---------- Drapeaux ----------
@@ -299,7 +301,7 @@ const DRAP = {}; (() => {
   for (const k in D) {
     const g = new T3.InstancedBufferGeometry().copy(new T3.PlaneGeometry(1, 1, 8, 2)); g.instanceCount = 0; const a = new T3.InstancedBufferAttribute(new Float32Array(60 * 4), 4); g.setAttribute('iA', a);
     const mk = (pole) => { const gg = pole ? new T3.InstancedBufferGeometry().copy(new T3.PlaneGeometry(1, 1)) : g; gg.setAttribute('iA', a); const m = new T3.Mesh(gg, new T3.ShaderMaterial({ uniforms: { ...U, uF: { value: toile(D[k]) } }, side: T3.DoubleSide, defines: pole ? { POLE: 1 } : {},
-      vertexShader: COMMUN + `attribute vec4 iA;varying vec2 u;varying vec3 w;varying float o;void main(){u=uv;float s=iA.w,x=position.x+.5,y=position.y+.5,h=H(iA.xy);
+      vertexShader: COMMUN + `attribute vec4 iA;varying vec2 u;varying vec3 w;varying float o;void main(){u=uv;float s=iA.w,x=position.x+.5,y=position.y+.5,h=H(iA.xy)+iA.z;
 #ifdef POLE
  vec3 q=vec3((x-.5)*.13*s,y*(3.+2.9*s),0.);o=1.;
 #else
@@ -316,7 +318,7 @@ const DRAP = {}; (() => {
     DRAP[k] = { a, n: 0, gs: [mk(0), mk(1)] };
   }
 })();
-function majDrapeaux(L, ech) { for (const k in DRAP) DRAP[k].n = 0; for (const [k, x, z, e] of L) { const d = DRAP[k]; d.a.setXYZW(d.n++, x, z, 0, e || ech); } for (const k in DRAP) { const d = DRAP[k]; d.a.needsUpdate = true; for (const g of d.gs) g.instanceCount = d.n; } }
+function majDrapeaux(L, ech) { for (const k in DRAP) DRAP[k].n = 0; for (const [k, x, z, e, y] of L) { const d = DRAP[k]; d.a.setXYZW(d.n++, x, z, y || 0, e || ech); } for (const k in DRAP) { const d = DRAP[k]; d.a.needsUpdate = true; for (const g of d.gs) g.instanceCount = d.n; } }
 
 // ---------- Fumée, éclairs, terre, boulets ----------
 const FX = (() => {
