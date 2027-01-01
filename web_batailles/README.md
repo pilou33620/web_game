@@ -25,6 +25,6 @@ La partie n'est pas sauvegardée.
 - `js/batailles.js` : les données (relief, routes, villages, unités, vagues, difficulté). Une bataille de plus = une entrée de `BATAILLES`. `hasard(graine)` fabrique une carte ; même graine, même carte.
 - `js/rendu.js` : terrain peint (couleurs, plus une carte des matières lue par le shader : herbe, rangs, blé, labour, chemins, rivière), herbe et blé en volume vus de près, traces du combat (`traces` : blé couché, trous de boulets), arbres, figurines instanciées, ombres projetées, fumée, caméra (`ZOOM_PRES`, `ZOOM_LOIN`).
 - `js/fort.js` : le fort (relief, sol peint, maçonnerie, brèches, bâtiments) et les maisons, églises et ponts des villages (`chaumiere`, `eglise`).
-- `js/jeu.js` : simulation, recherche de chemin (A*), bâtiments (`batis` : contournement, visibilité par `obstacle`, usure par `frapperBati`, feu par `incendie`, garnison par `occuper` et `sortir`), IA, siège, gestes et interface.
+- `js/jeu.js` : simulation, recherche de chemin (A*), bâtiments (`batis` : contournement, visibilité par `obstacle`, usure par `frapperBati`, feu par `incendie`, garnison par `occuper` et `sortir`), projectiles (`voler`), collisions entre hommes et corps à corps (`ranger`, `ecarter`, `adversaire`), IA, siège, gestes et interface.
 
 Test : `npm install --no-save --no-package-lock playwright && npx playwright install chromium`, puis `node tests/jeu.mjs`

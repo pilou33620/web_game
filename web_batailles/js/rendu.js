@@ -182,7 +182,8 @@ void main(){ vec3 q=position,n=normal; vec2 o; vec3 c=color; ${corps}
 #endif
  vC=c; vN=n; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`;
 const V_HOMME = VERT(`float ph=iB.x,a=aP.y*sin(ph)*iB.y*.75, ca=cos(a),sa=sin(a); if(aP.y!=0.){float y=q.y-aP.w; q.yz=vec2(aP.w+y*ca-q.z*sa, q.z*ca+y*sa);}
- if(aP.z>0.){float g=iB.w*1.45,y=q.y-aP.w,cg=cos(g),sg=sin(g); q.yz=vec2(aP.w+y*cg+q.z*sg, q.z*cg-y*sg);}
+ float fe=max(iB.w-1.,0.); q.z-=fe*.28*clamp(q.y,0.,1.5);
+ if(aP.z>0.){q.z-=fe*.55; float g=min(iB.w,1.)*1.45,y=q.y-aP.w,cg=cos(g),sg=sin(g); q.yz=vec2(aP.w+y*cg+q.z*sg, q.z*cg-y*sg);}
  q.y+=abs(sin(ph))*iB.y*.12; float f=iB.z*1.5,cf=cos(f),sf=sin(f); q.xy=vec2(q.x*cf+q.y*sf,abs(q.y*cf-q.x*sf)); n.xy=vec2(n.x*cf+n.y*sf,n.y*cf-n.x*sf);
  q*=ECH; float cy=cos(iA.z),sy=sin(iA.z); q.xz=vec2(q.x*cy-q.z*sy,q.x*sy+q.z*cy); n.xz=vec2(n.x*cy-n.z*sy,n.x*sy+n.z*cy); o=iA.xy;
  c=mix(c,iC*(.86+.14*c),aP.x); float vif=1.-abs(iB.z); c=mix(c,iC*1.12,(aP.x>0.?.5:.62)*smoothstep(190.,420.,uD)*vif*(1.-aP.z)); c*=(.96+.2*fract(iA.w*7.3))*(.55+.62*vif);`, `attribute vec4 iA,iB; attribute vec3 iC;`);

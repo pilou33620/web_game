@@ -42,7 +42,7 @@ try {
   // personne ne traverse les bâtiments, même si le tracé du joueur passe en plein milieu
   const t = await page.evaluate(() => {
     jouer('auerstedt'); enPause = true; T = .001; script = []; for (const u of camp(1)) u.parti = true; const b0 = bilan; bilan = () => {}; const [x, z] = B.villages[0], L = camp(0).filter(vif), r = {};
-    const essai = (u, ...P) => { u.x = P[0][0]; u.z = P[0][1]; serrer(u); figurines(9); ordre(u, P); u.trace = true; const f = P.at(-1); let dans = 0; for (let i = 0; i < 300 && (u.chemin || i < 20); i++) { avancer(.25); dans += !!dansBati(u.x, u.z, .5) + u.m.filter(h => dansBati(h.x, h.z, .2)).length; } avancer(8); const o = [dans, H(u.x - f[0], u.z - f[1]) < 4, u.m.every(h => H(h.x - u.x, h.z - u.z) < u.hw + u.hd + 16), new Set(u.m.map(h => `${h.x.toFixed(1)} ${h.z.toFixed(1)}`)).size > u.m.length * (u.canons.length ? .5 : .9)]; u.x = 170; u.z = 170; return o; };
+    const essai = (u, ...P) => { u.x = P[0][0]; u.z = P[0][1]; serrer(u); for (const h of u.m) { const p = u.pl[h.s]; [h.x, h.z] = dehors(u.x + p[0] * Math.cos(u.yaw) - p[1] * Math.sin(u.yaw), u.z + p[0] * Math.sin(u.yaw) + p[1] * Math.cos(u.yaw), .5); } figurines(9); ordre(u, P); u.trace = true; const f = P.at(-1); let dans = 0; for (let i = 0; i < 300 && (u.chemin || i < 20); i++) { avancer(.25); dans += !!dansBati(u.x, u.z, .5) + u.m.filter(h => dansBati(h.x, h.z, .2)).length; } avancer(8); const o = [dans, H(u.x - f[0], u.z - f[1]) < 4, u.m.every(h => H(h.x - u.x, h.z - u.z) < u.hw + u.hd + 16), new Set(u.m.map(h => `${h.x.toFixed(1)} ${h.z.toFixed(1)}`)).size > u.m.length * (u.canons.length ? .5 : .9)]; u.x = 170; u.z = 170; return o; };
     for (const k of ['inf', 'art', 'cui']) { const u = L.find(u => u.k === k) || L.find(u => u.k === 'cav'); r[k] = essai(u, [x, z + 50], [x, z - 50]); } const m = batis[2]; r.maison = essai(L.find(u => u.k === 'inf'), [m.x, m.z + 30], [m.x, m.z + m.l + m.L + 3]); bilan = b0; return r;
   });
   for (const k in t) assert.deepEqual(t[k], [0, true, true, true], `bâtiments contournés, arrivée, rangs gardés, pas d'empilement : ${k}`);
@@ -51,7 +51,7 @@ try {
   const g = await page.evaluate(() => {
     const scene_ = () => { jouer('auerstedt'); enPause = true; T = .001; script = []; objs = []; unites = []; batis.forEach(b => { b.pv = b.pv0; b.occ = null; }); stats = [{ n0: 0, pertes: 0 }, { n0: 0, pertes: 0 }]; }, b0 = bilan; bilan = () => {};
     const feu = abrite => { scene_(); const b = batis[2], a = creer([0, 'inf', '', '', b.x, b.z + b.l + b.L + 8, 96, 'hold', 'ligne', 'fr']); if (abrite) { marcher([a], [b.x, b.z], null); avancer(14); } const dedans_ = a.dans === b, v = creer([1, 'inf', '', '', a.x, a.z + 24, 96, 'fixé', 'ligne', 'pr']); v.ia = 1e9; v.yaw = 0; v.e = v.ct = a; v.g = 15; v.vue = 1; const n = a.m.length; avancer(25); return { dedans_, perdus: n - a.m.length, a, b }; };
-    const nu = feu(false).perdus, f = feu(true), couvert = f.perdus, b = f.b; marcher([f.a], [b.x, b.z + 60], null); avancer(4); const sorti = !f.a.dans && libre(b) && !dansBati(f.a.x, f.a.z, .5);
+    let nu = 0, couvert = 0, f; for (let i = 0; i < 4; i++) { nu += feu(false).perdus; f = feu(true); couvert += f.perdus; } const b = f.b; marcher([f.a], [b.x, b.z + 60], null); avancer(4); const sorti = !f.a.dans && libre(b) && !dansBati(f.a.x, f.a.z, .5);
     scene_(); const q = batis[2], mur = [obstacle(q.x, q.z + 12, q.x, q.z - 12)?.b === q]; const occ = creer([0, 'inf', '', '', q.x, q.z, 96, 'hold', 'ligne', 'fr']); entrer(occ, q); avancer(5); for (let i = 0; i < 200 && q.pv > 0; i++) frapperBati(q, 1, q.x, q.z); avancer(.2);
     const ruine = [q.pv <= 0, !occ.dans, !libre(q), !obstacle(q.x, q.z + 12, q.x, q.z - 12), U.uPv.value[q.i] === 1]; jouer('auerstedt'); bilan = b0; return { nu, couvert, entre: f.dedans_, sorti, mur: mur[0], ruine, neuf: batis.every(b => b.pv === b.pv0 && !b.occ) && U.uPv.value.every(v => !v), max: Math.max(...Array.from({ length: 30 }, (_, i) => { construireDecor(hasard(i + 1)); return batis.length; }), (charger.decor = null, 0)) };
   });
@@ -72,6 +72,16 @@ try {
   for (const k of o.boulet) assert.ok(Math.abs(k - 1) < .15, `le boulet tombe à la distance visée (${o.boulet})`); assert.ok(o.bonds > 0, 'le boulet ricoche'); assert.ok(o.balle < 26 * 2.5, `la balle retombe (${o.balle})`);
   assert.ok(o.milieu < 2 && o.pres > 12, `le boulet survole une maison à mi-chemin, frappe celle qui couvre la cible (${o.milieu}, ${o.pres})`); assert.ok(o.flanc > o.face * 1.5, `de flanc, le boulet prend la file (${o.face}, ${o.flanc})`);
   assert.deepEqual([o.bouton, o.feu, o.cendre, o.sorti], [[true, 'Sortir'], [true, true], true, true], "bouton S'abriter, garnison chassée par le feu, maison brûlée, sortie");
+
+  // collisions et corps à corps : pas deux hommes au même endroit, on contourne les amis, la baïonnette se croise d'homme à homme
+  const d = await page.evaluate(() => {
+    const b0 = bilan; bilan = () => {}; const scene_ = () => { jouer('waterloo'); enPause = true; T = .001; script = []; objs = []; unites = []; for (const k in TR) TR[k].vide(); }, colles = () => { const A = unites.flatMap(u => u.m); return A.filter((h, i) => A.some((o, j) => i !== j && H(h.x - o.x, h.z - o.z) < .6)).length; }, inf = (s, x, z) => { const u = creer([s, 'inf', '', '', x, z, 96, 'x', 'ligne', s ? 'pr' : 'fr']); u.ia = 1e9; return u; };
+    const r = {}, suivre = (t, f) => { const fin_ = T + t; while (T < fin_) { unites.forEach(voir); avancer(.05); f?.(); } };
+    scene_(); let a = inf(0, 20, 165), v = inf(0, 20, 130), pire = 9; v.vit = 0; route(a, 20, 90); let max = 0; suivre(22, () => { pire = Math.min(pire, ecart(a, v)); max = Math.max(max, colles()); }); r.ami = [pire > -2.5, H(a.x - 20, a.z - 90) < 8, max < 12]; r.detail = [pire, a.x, a.z, max];
+    scene_(); a = inf(0, 20, 165); v = inf(1, 20, 138); v.yaw = PI; v.T.p = a.T.p = 0; choisir([a]); majUI(); const bt = document.querySelector('[data-o=charge]'); r.nom = bt.lastChild.textContent; bt.click(); suivre(9); const D = a.m.filter(h => h.duel); r.duels = D.length; r.face = D.filter(h => h.adv.u === v && ecartAngle(h.y, cap(h, h.adv)) < .6).length / D.length; r.colles = colles() / (a.m.length + v.m.length); r.pertes = 192 - a.m.length - v.m.length;
+    jouer('auerstedt'); bilan = b0; return r;
+  });
+  assert.deepEqual(d.ami, [true, true, true], `un régiment contourne un ami (${d.detail})`); assert.equal(d.nom, 'Baïonnette'); assert.ok(d.duels > 20 && d.face > .8 && d.pertes > 3, `corps à corps d'homme à homme (${d.duels}, ${d.face}, ${d.pertes})`); assert.ok(d.colles < .1, `les hommes ne se recouvrent pas (${d.colles})`);
 
   // une charge de cuirassiers sur des chasseurs : sans défense, derrière des pieux, en carré
   const charge = mode => page.evaluate(mode => {
