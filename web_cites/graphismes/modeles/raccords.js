@@ -239,6 +239,15 @@ export function creerRaccords(e, monde) {
   }, version: 0,
     /** Les rues et les chemins du quartier de la case c : [{ pts: [[x, z]…], demi }], depuis son centre. */
     rues: (c) => plantes.get(c)?.voies || [],
+    /** Les façades le long des rues du quartier de la case c, pour les décorer : { murs: [[x, z, l'angle vers la rue]…], paires: [[[x, z, façade ?], [x, z, façade ?]]…] (les deux côtés de la rue, face à face : une façade, ou le bord du trottoir) }, depuis son centre. */
+    facades(c) {
+      const q = plantes.get(c); if (!q) return null; if (q.facades) return q.facades; const murs = [], paires = [], PAS = 0.11;
+      for (const { pts, demi, nu } of q.voies) if (!nu) { let reste = PAS / 2, n = 0; for (let i = 1; i < pts.length; i++) {
+        const [a, b] = pts[i - 1], u = pts[i][0] - a, w = pts[i][1] - b, l = Math.hypot(u, w) || 1e-6; for (; reste < l; reste += PAS, n++) {
+          const bouts = [1, -1].map(s => { const nx = -w / l * s, nz = u / l * s; for (let e = demi + 0.004; e < demi + 0.1; e += 0.005) { const x = a + u * reste / l + nx * e, z = b + w * reste / l + nz * e; if (q.haut(x, z)) return [x - nx * 0.006, z - nz * 0.006, Math.atan2(-nx, -nz)]; } return null; }), bord = (s) => [a + u * reste / l - w / l * s * (demi + 0.008), b + w * reste / l + u / l * s * (demi + 0.008)];
+          for (const p of bouts) if (p && murs.every(m => Math.hypot(m[0] - p[0], m[1] - p[1]) > 0.07)) murs.push(p); if (n % 2 === 0) { const P = [1, -1].map((s, k) => bouts[k] ? [bouts[k][0], bouts[k][1], true] : [...bord(s), false]); if (paires.every(([p, r]) => Math.hypot(p[0] + r[0] - P[0][0] - P[1][0], p[1] + r[1] - P[0][1] - P[1][1]) > 0.3)) paires.push(P); } } reste -= l; } }
+      return q.facades = { murs, paires };
+    },
     /** Une place au pied d'un mur du quartier, près d'une rue : [x, z, l'angle vers le mur], ou null. */
     mur(c) {
       const q = plantes.get(c); if (!q) return null; if (q.mur !== undefined) return q.mur; let h = c.i + 3, mieux = null; const r = () => (h = (h * 16807 + 11) % 2147483647) / 2147483647, P = q.voies.flatMap(v => v.pts), loinDesRues = (x, z, e) => q.voies.every(v => loin([x, z], v.pts) > v.demi + e);

@@ -16,6 +16,7 @@ const TYPES = {
   bounce: { sys: 0, life: [0.3, 0.5], size: [0.07, 0.05], rise: 1.6, spread: 1.2, alpha: 0.95, col: 5, drift: 0 },
   leaf:   { sys: 0, life: [2.5, 4.5], size: [0.17, 0.13], rise: 0.6, spread: 0.6, alpha: 1, col: 6, drift: 4.5, alt: 7 },
   feuille: { sys: 0, life: [3.5, 5.5], size: [0.014, 0.013], rise: -0.012, spread: 0.05, alpha: 1, col: 7, drift: 0.12, alt: 8, gravity: 0.018 }, // une feuille d'automne qui tombe en flottant (Saisons.js)
+  petale: { sys: 0, life: [4, 6.5], size: [0.0085, 0.008], rise: -0.008, spread: 0.06, alpha: 1, col: 11, drift: 0.16, alt: 5, gravity: 0.012 }, // un pétale de cerisier, au printemps (Saisons.js)
   foam:   { sys: 0, life: [1.6, 2.6], size: [0.1, 0.42], rise: 0, spread: 0.12, alpha: 0.55, col: 5, drift: 0 },
   dust:   { sys: 0, life: [3, 5], size: [1.5, 4.5], rise: 0.15, spread: 0.5, alpha: 0.38, col: 8, drift: 3.5 },
   exhaust: { sys: 0, life: [1.8, 2.8], size: [0.06, 0.45], rise: 0.45, spread: 0.05, alpha: 0.42, col: 1, drift: 1 },
@@ -85,7 +86,7 @@ export class Particles {
     this.systems = [makeSystem(3600, false), makeSystem(1600, true)];
     for (const s of this.systems) engine.scene.add(s.pts);
     this.cols = [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color(4, 1.5, 0.35), new THREE.Color(5, 2.4, 0.7),
-      new THREE.Color(0.95, 0.97, 1), new THREE.Color(0x6aa83e), new THREE.Color(0xe8893a), new THREE.Color(0xd9a066), new THREE.Color(0x2a2628), new THREE.Color()];
+      new THREE.Color(0.95, 0.97, 1), new THREE.Color(0x6aa83e), new THREE.Color(0xe8893a), new THREE.Color(0xd9a066), new THREE.Color(0x2a2628), new THREE.Color(), new THREE.Color(0xf29cbc)];
     this.base = this.cols.map(c => c.clone());
     this.enabled = true;
   }
@@ -114,7 +115,7 @@ export class Particles {
       this.cols[2].copy(lit).multiplyScalar(0.28);
       this.cols[10].copy(lit).multiplyScalar(0.2).lerp(new THREE.Color(0.9, 0.32, 0.1), 0.25 + A.night * 0.35); // panache : base rougeoyante
       const light = 0.3 + 0.7 * (1 - A.night);
-      for (let k = 5; k <= 9; k++) this.cols[k].copy(this.base[k]).multiplyScalar(light);
+      for (let k = 5; k <= 11; k++) if (k !== 10) this.cols[k].copy(this.base[k]).multiplyScalar(light);
     }
     const wind = W ? W.wind : 0.4, wa = W ? W.windDir : 0.6;
     const PV = this.e.pollution; // vent de la pollution (Pollution.vent), nul tant que le jeu ne le règle pas

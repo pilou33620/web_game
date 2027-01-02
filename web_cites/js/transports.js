@@ -51,7 +51,7 @@ const passage = (l) => { const x = S.LIGNES[l.genre].minutes[l.freq]; return x <
 const choix = (attr, options, actuel, aide) => `<div class="tr-choix" role="group" aria-label="${aide}">${options.map(([k, n]) => `<button data-${attr}="${k}" class="${k === actuel ? 'on' : ''}" aria-pressed="${k === actuel}">${n}</button>`).join('')}</div>`;
 function ligne(l) {
   const p = Math.round(l.taux * 100), ici = l.cle === suivie, F = S.FREQUENCES[l.freq];
-  return `<div class="carte tr-ligne${ici ? ' on' : ''}"><button data-tr-ligne="${l.cle}" aria-expanded="${ici}"><span><b>${S.LIGNES[l.genre].icone} ${esc(nomLigne(l))}</b><small>${passage(l)}${ici && suit ? ' · 🎥 suivie' : ''}</small></span>
+  return `<div class="carte tr-ligne${ici ? ' on' : ''}"><button data-tr-ligne="${l.cle}" aria-expanded="${ici}"${l.genre === 'bus' || l.genre === 'tram' ? ` style="box-shadow:inset 5px 0 #${S.LIVREES[S.livree(j)[l.genre]][1].toString(16).padStart(6, '0')}"` : ''}><span><b>${S.LIGNES[l.genre].icone} ${esc(nomLigne(l))}</b><small>${passage(l)}${ici && suit ? ' · 🎥 suivie' : ''}</small></span>
     <span class="tr-jauge ${l.plein ? 'mal' : p < 15 ? 'vide' : ''}" title="${fmt(l.voyageurs)} voyageurs pour ${fmt(l.places)} places"><i style="width:${p}%"></i></span><span class="tr-nb"><b class="${l.solde < 0 ? 'mal' : 'bon'}">${signe(l.solde)} €</b><small>${l.plein ? 'pleine' : p + ' %'}</small></span></button>
     ${ici ? choix('tr-freq', Object.entries(S.FREQUENCES).map(([k, x]) => [k, x.nom]), l.freq, 'Fréquence de la ligne') + `<small>${fmt(l.voyageurs)} voyageurs par mois pour ${fmt(l.places)} places · recettes ${fmt(l.recettes)} €, frais ${fmt(l.frais)} €${F.places !== 1 ? ` · places ×${String(F.places).replace('.', ',')}, frais ×${String(F.frais).replace('.', ',')}` : ''}</small>` : ''}</div>`;
 }
@@ -91,6 +91,15 @@ function ficheFeux(c) {
 }
 /** Calque « Circulation » : vert, ça roule ; rouge, c'est bouché ; clair, un carrefour qui a ses feux. */
 function peindreTrafic(c, col) { const f = j._t.rues?.flux.get(c); if (!f) return col.setRGB(0.22, 0.24, 0.3); const x = Math.min(1, f.part / 1.2); col.setRGB(x < 0.5 ? 0.3 + x * 1.4 : 1, x < 0.5 ? 1 : 2 - 1.8 * x, 0.2); return f.feux ? col.setRGB((col.r + 1) / 2, (col.g + 1) / 2, (col.b + 1) / 2) : col; }
+/** Les couleurs des bus et des trams de chaque île, case par case, pour e.vehicles.livrer. */
+const livreesVues = () => new Map(m.iles.flatMap(i => { const L = S.livree(i), x = { bus: S.LIVREES[L.bus][1], tram: S.LIVREES[L.tram][1] }; return [...i.routes, ...i.quartiers.map(q => q.c)].map(c => [c, x]); }));
+/** Calque « Lignes de bus et de tram » : chaque ligne à sa couleur ; les trams, moins nombreux, par-dessus. */
+function peindreLignes(c, col) { const L = S.livree(j), g = ['tram', 'bus'].find(g => j._t[g].some(l => l.cases.includes(c))); return g ? col.setHex(S.LIVREES[L[g]][1]) : col.setRGB(0.22, 0.24, 0.3); }
+/** Le choix des couleurs du réseau. */
+function couleurs() {
+  const L = S.livree(j), P = (g, nom) => `<div class="tr-livree" role="group" aria-label="Couleur des ${nom}"><span>${S.LIGNES[g].icone} ${nom}</span>${Object.entries(S.LIVREES).map(([k, [n, x]]) => `<button data-tr-livree="${g}:${k}" class="${L[g] === k ? 'on' : ''}" aria-pressed="${L[g] === k}" aria-label="${n}" title="${n}" style="--teinte:#${x.toString(16).padStart(6, '0')}"></button>`).join('')}</div>`;
+  return `<h3>🎨 Les couleurs du réseau</h3>${P('bus', 'Bus')}${P('tram', 'Trams')}<div class="ligne"><small>Les arrêts et les lignes sur la carte suivent.</small><button data-tr-lignes>🗺️ Voir les lignes</button></div>`;
+}
 /** Les feux et les radars posés, dans toutes les îles. */
 const vuesRues = () => { e.carrefours.set(m.iles.flatMap(i => S.feux(i))); e.accidents.radars(m.iles.flatMap(i => S.radars(i))); };
 function transports() {
@@ -99,7 +108,7 @@ function transports() {
   ${circulation()}<h3>🎫 Prix du billet</h3>${choix('tr-billet', Object.entries(S.BILLETS).map(([k, x]) => [k, x.nom]), T.billet, 'Prix du billet')}
   <small>${T.billet === 'normal' ? 'Bas : moins de voitures, mais moins de recettes. Haut : plus d’argent, mais des habitants fâchés.' : `Voyageurs ${bon(Math.round((B.voyageurs - 1) * 100))} %, bonheur ${bon(Math.round(B.bonheur * t.lignes.desserte * 10) / 10)}${B.prix ? '' : ', aucune recette'}.`} ${Math.round(t.lignes.desserte * 100)} % des logements sont desservis.</small>
   <h3>🚋 Vos lignes${L.length ? ` (${L.length})` : ''}</h3>${L.length ? '<small>Touchez une ligne : la caméra la suit, et vous réglez sa fréquence.</small>' : '<small>Aucune ligne. Ouvrez la fiche de deux quartiers et posez-y un arrêt de bus ou une station de tram : la ligne se trace toute seule. Une gare ouvre des trains, un port des ferries.</small>'}
-  ${L.map(ligne).join('')}
+  ${L.map(ligne).join('')}${L.some(l => l.genre === 'bus' || l.genre === 'tram') ? couleurs() : ''}
   <h3>🚚 L’heure des camions</h3>${choix('tr-camions', Object.entries(S.CAMIONS).map(([k, x]) => [k, x.nom]), T.camions, 'L’heure des camions')}<small>${S.CAMIONS[T.camions].desc}</small>
   ${voirie()}<h3>↔️ Avenues${S.avenues(j).length ? ` (${S.avenues(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue bouchée devient une avenue : ${fmt(S.AVENUE.cout)} € la case, +${fmt(S.AVENUE.transport)} de capacité, ${S.AVENUE.entretien} €/mois de plus et du bruit pour ses voisins.</small><button data-tr-avenue class="${outil.mode === 'avenue' ? 'on' : ''}">${outil.mode === 'avenue' ? 'Touchez une rue' : '↔️ Élargir'}</button></div>
   <h3>🚶 Rues piétonnes${S.pietonnes(j).length ? ` (${S.pietonnes(j).length})` : ''}</h3><div class="carte ligne"><small>Une rue à côté du centre, de commerces ou de loisirs, rendue aux passants : ${fmt(S.PIETONNE.cout)} €, +${Math.round(S.PIETONNE.ventes * 100)} % de recettes pour les commerces voisins, du calme et des visiteurs ; plus de voitures un peu plus loin.</small><button data-tr-pietonne class="${outil.mode === 'pietonne' ? 'on' : ''}">${outil.mode === 'pietonne' ? 'Touchez une rue…' : '🚶 Choisir une rue'}</button></div>
@@ -136,6 +145,8 @@ function toucher(ev) {
   else if (d.trSansfeux) agir(() => S.retirerFeux(m, j, Number(d.trSansfeux)), 'Les feux sont retirés');
   else if (d.trRadar) agir(depense(() => S.poserRadar(m, j, Number(d.trRadar)), 'Un radar'), 'Le radar est posé : on lève le pied');
   else if (d.trSansradar) agir(() => S.retirerRadar(m, j, Number(d.trSansradar)), 'Le radar est retiré');
+  else if (d.trLivree) { const [g, k] = d.trLivree.split(':'); agir(() => S.reglerLivree(j, g, k), `${g === 'bus' ? 'Les bus' : 'Les trams'} passent en ${S.LIVREES[k]?.[0].toLowerCase()}`); }
+  else if (d.trLignes != null) basculerCalque('lignes');
   else if (d.trVoir) voirCase(Number(d.trVoir)); else if (d.trCalque != null) basculerCalque('trafic');
   else if (d.trAvenue != null) { choisirOutil(outil.mode === 'avenue' ? 'inspecter' : 'avenue'); majCote(); }
   else if (d.trPietonne != null) { choisirOutil(outil.mode === 'pietonne' ? 'inspecter' : 'pietonne'); majCote(); }
@@ -149,4 +160,4 @@ function toucher(ev) {
   else if (d.trSans && confirm('Retirer le parking relais ? Il n’est pas remboursé.')) agir(() => S.retirerRelais(m, j, Number(d.trSans)));
 }
 for (const s of ['#contenu', '#fiche']) $(s).addEventListener('click', toucher);
-export { ficheFeux, ficheRadar, peindreTrafic, vuesRues, nomQuartier, pietonne, camionsVus, cyclable, elargir, ficheAvenue, ficheCyclable, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };
+export { livreesVues, peindreLignes, ficheFeux, ficheRadar, peindreTrafic, vuesRues, nomQuartier, pietonne, camionsVus, cyclable, elargir, ficheAvenue, ficheCyclable, fichePietonne, ficheRelais, installerSuivi, oublierSuivi, transports, vueFerry, vueLigne };

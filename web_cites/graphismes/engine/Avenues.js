@@ -45,7 +45,7 @@ function croisements(P, Q) {
 const polyligne = (P) => { const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + long(P[i - 1], P[i])); return { L: s.at(-1), at(d) { d = Math.max(0, Math.min(s.at(-1), d)); let i = 1; while (i < s.length - 1 && s[i] < d) i++; const a = P[i - 1], b = P[i], l = s[i] - s[i - 1] || 1, u = (d - s[i - 1]) / l; return { x: mix(a[0], b[0], u), z: mix(a[1], b[1], u), y: mix(a[2], b[2], u), tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }; } }; };
 
 /** Ce qui change le dessin sans que les routes changent : la saison, les lignes de tram et de train (Roads le compare pour savoir s'il faut redessiner). */
-export const signatureVoies = (e) => [e.rails, e.trams].map(R => (R?.lines || []).map(l => l.cells.map(c => c.i).join()).join(';')).join('|') + '|' + SAISON.v;
+export const signatureVoies = (e) => [e.rails, e.trams].map(R => (R?.lines || []).map(l => l.cells.map(c => c.i).join()).join(';')).join('|') + '|' + SAISON.v + '|' + (e.vehicles?.livrees?.cle || '');
 
 export function tracerAvenues(roads) {
   const e = roads.e, grid = e.grid, W = demiLargeurRoute(), K = BORDURE_ROUTE, geo = new Geo(), lum = new Geo(), traces = roads.traces, passages = [], gares = [], HERBE = PELOUSE[SAISON.v], FEUILLE = FEUILLES[SAISON.v];
@@ -150,7 +150,7 @@ export function tracerAvenues(roads) {
       porter(c, P, t, pont, S.tronçons.filter(q => q !== o)); bande(P, moins(t), t, o.rue ? Y0 - 0.0004 : Y0, TROTTOIR); bande(P, moins(l), l, o.rue ? Y1 - 0.0008 : Y1, c.pieton ? DALLE : CHAUSSEE);
       if (o.tram) {
         const g = (x) => (f) => Math.max(0, mix(-0.02, x, f)); bande(P, moins(g(PLAT + BORD)), g(PLAT + BORD), Y2 - 0.0006, TROTTOIR); bande(P, moins(g(PLAT)), g(PLAT), Y2, pont ? PAVE : c.pieton ? DALLE : HERBE);
-        if (!S.tram.length && !pont) semer(P, 0.17, (x, z, tx, tz, y, f) => { if (f < 0.95 || !ici(x, z)) return; geo.cyl(0.0045, 0.006, 0.05, 5, 0x7a5236, { x, y: y + Y2, z }); geo.ball(0.036, FEUILLE, { x, y: y + Y2 + 0.07, z }); }); // (pas de tram : des arbres au milieu)
+        if (!S.tram.length && !pont) semer(P, 0.17, (x, z, tx, tz, y, f) => { if (f < 0.95 || !ici(x, z)) return; geo.cyl(0.0045, 0.006, 0.05, 5, 0x7a5236, { x, y: y + Y2, z }); geo.ball(0.036, SAISON.v === 1 ? 0xf3b4cc : FEUILLE, { x, y: y + Y2 + 0.07, z }); }); // (pas de tram : des arbres au milieu)
         for (const s of [-1, 1]) semer(P, 0.075, (x, z, tx, tz, y, f) => { const o2 = s * (DEMI - 0.0045); if (f > 0.98 && ici(x, z) && [...S.sorties.values()].every(q => q === o || long(q.P.at(-1), [x - tz * o2, z + tx * o2]) > 0.06)) bande([[x - tx * 0.016, z - tz * 0.016, y], [x + tx * 0.016, z + tz * 0.016, y]], o2 - 0.0012, o2 + 0.0012, Y1 + 0.001, BLANC); });
       } else semer(P, o.rue ? 0.06 : 0.075, (x, z, tx, tz, y) => { const h = o.rue ? 0.013 : 0.016; if (ici(x, z)) bande([[x - tx * h, z - tz * h, y], [x + tx * h, z + tz * h, y]], -0.002, 0.002, Y1 + 0.001, LIGNE); }, 0.05);
       if (o.piste) pister(c, S, o, l, ici);
@@ -226,7 +226,7 @@ export function tracerAvenues(roads) {
     for (const s of [-1, 1]) {
       const nx = -tz * s, nz = tx * s, ry = Math.atan2(-tz, tx), px = x + nx * (PLAT + 0.003), pz = z + nz * (PLAT + 0.003), h = y + Y2 - 0.002; geo.box(0.3, 0.008, 0.018, 0xf2ede2, { x: px, y: h, z: pz, ry }); geo.box(0.3, 0.0085, 0.003, LIGNE, { x: px - nx * 0.0075, y: h, z: pz - nz * 0.0075, ry });
       for (const u of [-0.05, 0.05]) geo.box(0.003, 0.045, 0.003, SOMBRE, { x: px + tx * u + nx * 0.006, y: h + 0.008, z: pz + tz * u + nz * 0.006, ry });
-      geo.box(0.12, 0.004, 0.02, 0x2f8fd0, { x: px, y: h + 0.052, z: pz, ry }); lum.box(0.1, 0.002, 0.004, 0xffe2a8, { x: px, y: h + 0.05, z: pz, ry }); geo.box(0.06, 0.004, 0.008, BOIS, { x: px + nx * 0.003, y: h + 0.017, z: pz + nz * 0.003, ry });
+      geo.box(0.12, 0.004, 0.02, roads.e.vehicles?.livrees?.get(S.c.i)?.tram ?? 0x2f8fd0, { x: px, y: h + 0.052, z: pz, ry }); lum.box(0.1, 0.002, 0.004, 0xffe2a8, { x: px, y: h + 0.05, z: pz, ry }); geo.box(0.06, 0.004, 0.008, BOIS, { x: px + nx * 0.003, y: h + 0.017, z: pz + nz * 0.003, ry });
       for (const dx of [-0.19, 0.19]) for (let i = 1; i <= 4; i++) { const o = s * (PLAT + BORD + i * 0.0095 - 0.003); bande([[x + tx * dx - tx * 0.014, z + tz * dx - tz * 0.014, y], [x + tx * dx + tx * 0.014, z + tz * dx + tz * 0.014, y]], o - 0.0028, o + 0.0028, Y1 + 0.0014, BLANC); }
     }
   }

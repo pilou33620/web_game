@@ -144,6 +144,7 @@ export const U = {
   uCloudOff: { value: new THREE.Vector2() }, // décalage des ombres (vent)
   uDry: { value: 0 },           // 0 → 1 : sécheresse (canicule)
   uFeuilles: { value: 0 },      // 0 → 1 : feuilles mortes au sol (Saisons.js)
+  uPetales: { value: 0 },       // 1 : ce sont des pétales de cerisier (le printemps)
   uFrost: { value: 0 },         // 0 → 1 : givre
   uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.3) }, // direction du soleil (monde)
   uHFog: { value: 0.12 },       // densité du brouillard de vallée
@@ -257,12 +258,12 @@ const TEX_PARS = `
   float texPx(){ return max(length(dFdx(vWP)), length(dFdy(vWP))); }
   float texVis(float sz, float px){ return smoothstep(1.5, 4.0, sz / px); }`;
 
-/** Les feuilles mortes de l'automne sur un sol (jamais un toit) : sol, ce qu'il en garde, de 0 à 1 ; de près, des feuilles une à une, de loin leur teinte. En nappes : elles s'amassent là où le vent les pousse. */
+/** Les feuilles mortes de l'automne (au printemps, des pétales : uPetales) sur un sol (jamais un toit) : sol, ce qu'il en garde, de 0 à 1 ; de près, des feuilles une à une, de loin leur teinte. En nappes : elles s'amassent là où le vent les pousse. */
 const FEUILLES_SOL = (sol) => `if (uFeuilles > 0.0 && upF > 0.0) { float gF = ${sol};
         if (gF > 0.0) { float nF = vnoise(vWP.xz * 1.9 + 11.0) * 0.6 + vnoise(vWP.xz * 7.5) * 0.4, dF = uFeuilles * upF * gF * smoothstep(0.3, 0.8, nF), vF = texVis(0.011, texPx());
-          vec3 cF = mix(vec3(0.5, 0.2, 0.035), vec3(0.42, 0.12, 0.028), vnoise(vWP.xz * 3.1 + 5.0)); vec3 loin = mix(diffuseColor.rgb, cF, dF * 0.5);
+          vec3 cF = mix(mix(vec3(0.5, 0.2, 0.035), vec3(0.42, 0.12, 0.028), vnoise(vWP.xz * 3.1 + 5.0)), vec3(0.86, 0.5, 0.62), uPetales); vec3 loin = mix(diffuseColor.rgb, cF, dF * 0.5);
           if (vF > 0.0) { vec3 pres = diffuseColor.rgb; for (int k = 0; k < 2; k++) { vec2 q = vWP.xz / 0.013 + float(k) * vec2(7.37, 3.71), i = floor(q); float h = h21(i + float(k) * 17.0), a = h * 40.0; vec2 f = fract(q) - 0.5 - 0.28 * (vec2(h21(i + 4.3), h21(i + 9.1)) - 0.5); f = vec2(f.x * cos(a) - f.y * sin(a), f.x * sin(a) + f.y * cos(a));
-              float b = length(f * vec2(1.0, 1.9 + 1.3 * f.x)), m = (1.0 - smoothstep(0.3, 0.36, b)) * step(h21(i + 2.7), dF * 1.15); vec3 c = h < 0.3 ? vec3(0.62, 0.36, 0.05) : h < 0.62 ? vec3(0.62, 0.2, 0.03) : h < 0.85 ? vec3(0.4, 0.09, 0.025) : vec3(0.27, 0.13, 0.05);
+              float b = length(f * vec2(1.0, 1.9 + 1.3 * f.x)), m = (1.0 - smoothstep(0.3, 0.36, b)) * step(h21(i + 2.7), dF * 1.15); vec3 c = h < 0.3 ? vec3(0.62, 0.36, 0.05) : h < 0.62 ? vec3(0.62, 0.2, 0.03) : h < 0.85 ? vec3(0.4, 0.09, 0.025) : vec3(0.27, 0.13, 0.05); c = mix(c, h < 0.5 ? vec3(0.9, 0.5, 0.64) : vec3(0.95, 0.72, 0.8), uPetales);
               pres = mix(pres, c * (0.8 + 0.35 * smoothstep(0.02, 0.05, abs(f.y))), m); } loin = mix(loin, pres, vF); }
           diffuseColor.rgb = loin; } }`;
 
@@ -399,7 +400,7 @@ export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, sway
           wp4 = instanceMatrix * wp4;
         #endif
         vWP = (modelMatrix * wp4).xyz;`);
-    sh.fragmentShader = `uniform vec2 uCreux;\nuniform float uSnow, uWet, uCloudShadow, uDry, uFrost, uTime, uNight, uFeuilles, uFeuillage;
+    sh.fragmentShader = `uniform vec2 uCreux;\nuniform float uSnow, uWet, uCloudShadow, uDry, uFrost, uTime, uNight, uFeuilles, uPetales, uFeuillage;
       ${flaques ? 'uniform vec2 uFlaque; uniform vec3 uSkyHor, uSkyZen;' : ''}
       uniform vec2 uCloudOff; uniform vec3 uSunDir;
       varying vec3 vWN; varying vec3 vWP;
@@ -426,7 +427,7 @@ export function patchSurface(mat, { snow = true, fenetre = false, sway = 0, sway
         diffuseColor.rgb *= mix(vec3(0.6, 0.76, 0.84), vec3(1.0), smoothstep(0.15, 0.6, sunF));` : ''}
         if (uDry > 0.0) { float green = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 4.0, 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.45, 0.45, 0.1))) * vec3(1.35, 1.12, 0.55), uDry * green * 0.85); }
-        ${snow && soil ? FEUILLES_SOL('step(0.5, vSoil) * step(vSoil, 1.5)') : tex === 'route' || feuilles ? FEUILLES_SOL('dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) < 0.12 ? 0.3 : 0.8') : tex === 'bati' ? FEUILLES_SOL('vLY < 0.045 ? 0.8 : 0.0') : ''}
+        ${snow && soil ? FEUILLES_SOL('step(0.5, vSoil) * step(vSoil, 1.5) * (1.0 - 0.92 * uPetales)') : tex === 'route' || feuilles ? FEUILLES_SOL('(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) < 0.12 ? 0.3 : 0.8) * (1.0 - 0.6 * uPetales)') : tex === 'bati' ? FEUILLES_SOL('vLY < 0.045 ? 0.8 : 0.0') : ''}
         ${snow ? `float frostM = 0.0; // (ni neige ni givre : rien à calculer)
         if (uSnow > 0.0) { float snowM = upF * uSnow * (0.85 + 0.15 * vnoise(vWP.xz * 3.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snowM); }

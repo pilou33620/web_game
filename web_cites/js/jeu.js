@@ -42,7 +42,7 @@ import { oublierForces } from './militaire.js';
 import { avionsVus } from './vols.js';
 import { preparerMessages, suivreMessages } from './messages.js';
 import { majPourquoi, fermerPourquoi } from './pourquoi.js';
-import { camionsVus, peindreTrafic, vuesRues, cyclable, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
+import { camionsVus, livreesVues, peindreLignes, peindreTrafic, vuesRues, cyclable, elargir, pietonne, installerSuivi, oublierSuivi, vueFerry, vueLigne } from './transports.js'; // transports
 import { typeVu } from './littoral.js';
 import { effetTxt, fermerAvant, majAvant, motifPause, proposer } from './aides.js'; // (l'effet avant de bâtir, la pause automatique)
 import { montrerPrevoyance, pastillePrevoir } from './prevoir.js';
@@ -158,6 +158,7 @@ function synchroniser() {
     e.littoral.set({ inondes: cases(q => q.inonde && q.type !== 'marais'), sureleves: cases(q => q.sureleve), digues: cases(q => q.digue), plages: m.iles.flatMap(i => S.plages(m, i)), regates: m.iles.filter(i => S.regate(m, i)).map(i => i.quartiers.find(q => ['tourisme', 'port'].includes(q.type) && q.etat === 'actif' && !q.inonde).c), peche: m.iles.filter(i => !i.tempete && !i.abri?.includes('bateaux')).flatMap(i => i.quartiers.filter(q => q.bateaux && q.etat === 'actif' && !q.inonde).map(q => [q.c, Math.min(q.bateaux, S.placesPeche(q)), Math.round(S.poisson(i) * 10) / 10])), mines: m.iles.flatMap(i => S.plateforme(i)?.c ?? []) }); }
   if (m.vie) { const N = m.iles.flatMap(i => i.quartiers.filter(q => q.enneige).map(q => q.c)), gel = S.gele(m), chasse = gel ? m.iles.flatMap(i => { const R = i.routes.filter(r => grid.cells[r].n.some(v => v?.road)), n = Math.min(S.equipesNeige(i), R.length); return Array.from({ length: n }, (_, k) => R[Math.floor((k + 0.5) * R.length / n)]); }) : []; // (les chasse-neige, répartis dans les rues)
     e.hiver.set(meteoVue() ? { enneiges: N, chasse } : { enneiges: [], chasse: [] }); montrerPrevoyance(e); e.reseaux.set({ tuyaux: m.iles.flatMap(i => S.tuyaux(m, i)), lignes: montrerSousSol(e) }); } // (et les mines, les machines à vagues, les rues en travaux, les pylônes : soussol.js)
+  { const f = P.FETES[m.mois % 12]?.[0], F = new Set(m.iles.filter(i => i.evts?.[f]).map(i => i.id)); e.fetes.set(F.size ? f : '', c => F.has(carte.cases[c.i].ile)); } // (les rues décorées des îles en fête)
   montrerPluie(e); // (les rues inondées, la boue, les citernes, les arbres qui grandissent)
   // les voitures, à l'heure de pointe : la foule dans l'île du joueur (240 au plus : moins d'une milliseconde), quelques-unes dans les autres
   for (const mien of [true, false]) {
@@ -174,7 +175,7 @@ function synchroniser() {
   if (k !== ferriesPoses) { ferriesPoses = k; e.ferries.set(f); }
   const tr = m.iles.flatMap(i => (i.trains || []).map(l => ({ ...l, genre: genreLigne(i, l) }))), trams = m.iles.flatMap(i => [...i._t.tram.map(l => l.cases), ...lignesDeTram(e, i)]), busVus = m.iles.map(i => lignesDeBus(e, i)), bus = m.iles.flatMap((i, k) => [...i._t.bus.map(l => l.cases), ...busVus[k]]);
   const vues = (g, L) => m.iles.map(i => L(i).map(l => vueLigne(i, g, l))), vT = vues('train', i => i.trains || []).flat(), vB = vues('bus', i => i._t.bus).flatMap((L, k) => [...L, ...busVus[k].map(() => ({ n: 2 }))]), vR = m.iles.flatMap(i => [...i._t.tram.map(l => vueLigne(i, 'tram', l)), ...lignesDeTram(e, i).map(() => null)]); // transports (dans l'ordre de tr, bus et trams)
-  const kt = JSON.stringify([vT, vB, vR, tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
+  Ve.livrer(livreesVues()); const kt = JSON.stringify([m.iles.map(S.livree), vT, vB, vR, tr.map(l => [l.cases, l.genre]), trams, bus, trams.flat().map(c => [grid.cells[c].building?.variant, grid.cells[c].building?.liens])]); // (les rues des quartiers traversés par un tram changent avec leur modèle)
   if (kt !== trainsPoses) { trainsPoses = kt; poserTrains(tr, trams, bus, vT, vR, vB); }
   Vi.refaire(); // (après les lignes : elles changent le dessin des routes, qu'on ne refait ainsi qu'une fois)
   synchroniserMilitaire();
@@ -595,7 +596,7 @@ $('#pAlertes').onclick = (ev) => { if (ev.target.closest('#pEpidemie')) { montre
 
 // ── La carte du voisinage (et de l'environnement) ────────────
 const CALQUES = { '': '🗺️ Calques', cadre: '🏠 Cadre de vie', ...Object.fromEntries(Object.entries(VOISINAGE).map(([k, g]) => [k, `${g.icone} ${g.nom}`])), education: '🎓 Éducation (écoles, campus)', defenses: '🛡️ Défenses (portée)', sante: '⚕️ Santé (hôpitaux)', fertile: '🌾 Fertilité (quartiers agricoles)', opinion: '🗳️ Opinion des quartiers', eau: '💧 Eau polluée', sol: '🟫 Sol pollué' };
-CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; CALQUES.usure = '🏚️ État des bâtiments'; CALQUES.chaleur = '🌡️ Chaleur'; CALQUES.soussol = '⛏️ Sous-sol'; CALQUES.trafic = '🚦 Circulation'; const VIE = ['delits', 'loyers', 'usure', 'chaleur', 'soussol', 'trafic'];
+CALQUES.risques = '🚨 Risques et secours'; CALQUES.delits = '🚓 Délinquance'; CALQUES.loyers = '🏷️ Loyers'; CALQUES.usure = '🏚️ État des bâtiments'; CALQUES.chaleur = '🌡️ Chaleur'; CALQUES.soussol = '⛏️ Sous-sol'; CALQUES.trafic = '🚦 Circulation'; CALQUES.lignes = '🚋 Lignes de bus et de tram'; const VIE = ['delits', 'loyers', 'usure', 'chaleur', 'soussol', 'trafic', 'lignes'];
 $('#sCalque').innerHTML = Object.entries(CALQUES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
 function dessinerCalque() {
   if (calque) { e.scene.remove(calque); calque.dispose?.(); }
@@ -610,7 +611,7 @@ function dessinerCalque() {
     else if (modeCalque === 'opinion') { const q = S.quartierEn(m, c)?.q, o = j._t.actifs.includes(q) ? q._opinion : null, x = o == null ? 0 : Math.max(-1, Math.min(1, (o - 50) / 30)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); } // (rouge : mécontent, vert : content ; politique)
     else if (modeCalque === 'defenses') { const p = S.porteeDefense(j), x = Math.min(1, (j.armee?.defenses || []).filter(d => S.dist(carte.cases[d.c], carte.cases[c]) <= p).length / 3); col.setRGB(1 - x, 1 - x * 0.4, 1); } // (militaire : couvert par 1, 2, 3 défenses)
     else if (modeCalque === 'soussol') peindreSousSol(c, col);
-    else if (modeCalque === 'trafic') peindreTrafic(c, col); // transports
+    else if (modeCalque === 'trafic') peindreTrafic(c, col); else if (modeCalque === 'lignes') peindreLignes(c, col); // transports
     else if (VIE.includes(modeCalque)) peindreVie(modeCalque, S.quartierEn(m, c)?.q, col);
     else if (modeCalque === 'risques') peindreRisque(c, col); // (danger et portée des secours : secours.js)
     else if (modeCalque === 'cadre') { const x = Math.max(-1, Math.min(1, S.cadreEn(m, j, c, 'residentiel') / 10)); col.setRGB(x < 0 ? 1 : 1 - x, x < 0 ? 1 + x : 1, x < 0 ? 1 + x : 1 - x * 0.5); }
@@ -619,7 +620,7 @@ function dessinerCalque() {
       const x = env ? Math.min(1, modeCalque === 'eau' ? env.eau / 6 : env.sol) : Math.min(1, (S.voisinageEn(m, j, c)[modeCalque] || 0) / 4);
       col.setRGB(...(mal ? [1, 1 - x * 0.8, 1 - x] : [1 - x, 1, 1 - x * 0.6]));
     }
-    calque.setColorAt(k, carte.cases[c].sol || modeCalque === 'eau' || modeCalque === 'trafic' ? col : col.setRGB(0.4, 0.4, 0.45));
+    calque.setColorAt(k, carte.cases[c].sol || modeCalque === 'eau' || modeCalque === 'trafic' || modeCalque === 'lignes' ? col : col.setRGB(0.4, 0.4, 0.45));
   });
   calque.renderOrder = 15; e.scene.add(calque);
 }

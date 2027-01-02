@@ -103,7 +103,8 @@ function peindreVie(mode, q, col) {
 const LEGENDES = { trafic: [['#4dff40', 'Ça roule'], ['#ffe020', 'Chargé'], ['#ff2a26', 'Bouché à l’heure de pointe'], ['#ffffff', 'Feux intelligents']], soussol: Object.values(S.MATIERES).map(X => ['#' + X.couleur.toString(16).padStart(6, '0'), X.nom]), chaleur: [['#59bfff', 'Frais'], ['#ffe633', 'Chaud'], ['#ff1a33', 'On étouffe'], ['#40d973', 'Arbres']], delits: [['#4dff40', 'Calme'], ['#ffff40', 'Quelques vols'], ['#ff2a26', 'Délinquance forte']], loyers: [['#2a70ff', 'Bon marché'], ['#ffffff', 'Ordinaire'], ['#ff4ccc', 'Très cher']], usure: [['#4dff40', 'Bon état'], ['#ffc040', 'Plus de 25 ans'], ['#ff2640', 'Plus de 40 ans']] };
 function legendeVie(mode) {
   let l = $('#legendeVie'); if (!l) { l = document.createElement('div'); l.id = 'legendeVie'; l.className = 'panneau legende'; document.body.append(l); }
-  l.hidden = !LEGENDES[mode]; l.innerHTML = (LEGENDES[mode] || []).map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+  const L = mode === 'lignes' ? Object.entries({ bus: 'Bus', tram: 'Tram' }).map(([g, n]) => ['#' + S.LIVREES[S.livree(j)[g]][1].toString(16).padStart(6, '0'), n]) : LEGENDES[mode];
+  l.hidden = !L; l.innerHTML = (L || []).map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
 }
 $('#contenu').addEventListener('click', (ev) => {
   const d = ev.target.closest('button')?.dataset; if (!d) return;

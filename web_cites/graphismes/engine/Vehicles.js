@@ -55,6 +55,11 @@ function convertir(g, A) {
   geo.computeBoundingSphere(); return geo;
 }
 
+/** La rame g repeinte à la couleur hex : ses parties colorées, gardées claires ou foncées comme elles l'étaient ; les vitres, le gris et le blanc ne changent pas. */
+function repeindre(g, hex) {
+  const r = g.clone(), A = r.attributes.color, c = new THREE.Color(), T = new THREE.Color(hex).getHSL({}), h = {};
+  for (let i = 0; i < A.count; i++) { c.fromBufferAttribute(A, i).getHSL(h); if (h.s < 0.45 || (h.h > 0.45 && h.h < 0.9)) continue; c.setHSL(T.h, T.s, Math.min(0.8, T.l * (0.55 + h.l))); A.setXYZ(i, c.r, c.g, c.b); } return r;
+}
 /** Le pantographe d'une rame qui n'en a pas : un socle, deux bras pliés, l'archet au ras du fil. */
 const pantographe = () => { const g = new Geo(), N = 0x3a3d44, y = 0.11, h = HAUT_FIL - 0.002; g.box(0.03, 0.006, 0.05, N, { y }); for (const s of [-1, 1]) { g.seg([s * 0.011, y + 0.004, 0.02], [s * 0.011, y + 0.022, -0.022], 0.0018, N); g.seg([s * 0.011, y + 0.022, -0.022], [s * 0.011, h - 0.002, 0.004], 0.0018, N); } g.box(0.056, 0.003, 0.007, N, { y: h - 0.003, z: 0.004 }); return g.build(); };
 
@@ -67,6 +72,7 @@ export class Vehicles {
     this.charge = null; // la circulation, posée par le jeu : Map (indice de case → 0 vide … 2 bouchée) ; les voitures y vont plus et y roulent moins vite
     this.camions = null; // l'heure des camions, posée par le jeu : Map (indice de case → 1 la nuit seulement, 2 jamais) ; ailleurs, ils roulent à toute heure
     this.presence = 1; // la part des voitures dehors à cette heure, posée par le jeu (les heures de pointe) ; les autres s'effacent, et reviennent
+    this.livrees = null; // les couleurs du réseau, posées par le jeu (livrer) : Map (indice de case → { bus, tram }), pour les bus, les rames, les abribus et les stations
     this.geos = {};
     for (const k of ['loco', 'wagon', 'vapeur', 'voiture', 'van', 'cargo', 'voilier', 'ballon']) this.geos[k] = vehicleGeo(k);
     this.clear();
@@ -80,6 +86,12 @@ export class Vehicles {
   }
 
   variante(kind, rngSeed) { const v = rngSeed % 16; return rngSeed != null ? (this.geos[kind + ':' + v] ||= vehicleGeo(kind, makeRng(kind + v))) : this.geos[kind]; } // (16 variantes partagées : rien à libérer quand un véhicule s'en va)
+
+  /** Les couleurs des bus et des trams, case par case (à poser avant addTrain et setBus) ; les arrêts se repeignent. */
+  livrer(L) { L.cle = JSON.stringify([...L]); if (L.cle === this.livrees?.cle) return; this.livrees = L; const R = this.e.roads; if (R) { R.voiesSales = R.decorSale = true; } }
+
+  /** Un bus, à la couleur du réseau de la case c (sinon, de toutes les couleurs). */
+  bus(c) { const t = this.livrees?.get(c.i)?.bus; return t ? (this.geos['bus:' + t] ||= vehicleGeo('bus', undefined, t)) : this.variante('bus', this.cars.length); }
 
   /** Le véhicule spécial qui (ambulance, police…), fait une seule fois. */
   modele(qui) { return this.geos[qui] ||= vehicleGeo(qui); }
@@ -106,7 +118,7 @@ export class Vehicles {
     if (vap) return tr; // (pas de rame du kit : elles sont modernes)
     chargerRames().then(G => {
       if (!this.trains.includes(tr)) return;
-      parts.forEach((g, i) => { g.scale.setScalar(k); for (const o of [...g.children]) g.remove(o); const b = new THREE.Mesh(G[noms[i]], this.bodyMat); b.castShadow = true; b.receiveShadow = true; g.add(b); });
+      parts.forEach((g, i) => { g.scale.setScalar(k); for (const o of [...g.children]) g.remove(o); const t = genre === 'tram' && line.cells && this.livrees?.get(line.cells[0].i)?.tram, b = new THREE.Mesh(t ? G[noms[i] + t] ||= repeindre(G[noms[i]], t) : G[noms[i]], this.bodyMat); b.castShadow = true; b.receiveShadow = true; g.add(b); });
       if (genre === 'tram' && noms.length < 3) { const b = new THREE.Mesh(this.geos.pantographe ||= pantographe(), this.bodyMat); b.castShadow = true; parts.at(-1).add(b); } // (la rame courte n'a pas la voiture du kit qui porte le sien)
       tr.fumee = genre === 'fret'; // (une rame électrique ne fume pas ; le diesel, un peu)
     }).catch(() => {});
@@ -130,7 +142,7 @@ export class Vehicles {
    *  regles[i], si donné : { cle (pour le retrouver), n bus, v (vitesse, 1 : normale), debut (où il part sur sa ligne, de 0 à 1), modele (un autre véhicule : 'benne'…) } de la ligne i. */
   setBus(lignes, regles = []) {
     this.cars = this.cars.filter(c => !c.ligne || void c.g.userData.lots.forEach(L => L.k--));
-    lignes.forEach((l, i) => { const { cle, n = 1, v = 1, debut = 0, modele } = regles[i] || {}, k = 1 + Math.floor(debut * Math.max(0, l.length - 2)); for (let j = 0; j < n && l.length > 1; j++) { const cells = j % 2 ? [...l].reverse() : l; this.cars.push({ a: cells[k - 1], b: cells[k], k, dir: 1, ligne: cells, bus: !modele, cle, t: Math.random(), speed: 0.55 * v, g: this.voiture(modele ? this.modele(modele) : this.variante('bus', this.cars.length)) }); } }); // (deux bus : un de chaque bout)
+    lignes.forEach((l, i) => { const { cle, n = 1, v = 1, debut = 0, modele } = regles[i] || {}, k = 1 + Math.floor(debut * Math.max(0, l.length - 2)); for (let j = 0; j < n && l.length > 1; j++) { const cells = j % 2 ? [...l].reverse() : l; this.cars.push({ a: cells[k - 1], b: cells[k], k, dir: 1, ligne: cells, bus: !modele, cle, t: Math.random(), speed: 0.55 * v, g: this.voiture(modele ? this.modele(modele) : this.bus(l[0])) }); } }); // (deux bus : un de chaque bout)
     this.e.emit?.('bus'); // (les quartiers où ils passent : une rue de plus, src/modeles/raccords.js)
   }
 

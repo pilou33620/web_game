@@ -2,7 +2,7 @@
 //  La gestion des transports d'une île : ses lignes (bus, tram, train, ferry : celles que la simulation trace déjà) avec leur remplissage et leur solde,
 //  la fréquence de chacune, le prix du billet, les routes élargies en avenues, l'heure des camions et les parkings relais.
 //  Tout « normal » (l'état de départ, ou une vieille sauvegarde), chaque facteur vaut 1 : l'île vit exactement comme sans ce module.
-//  État : ile.transports = { billet, camions, freq: { cle de ligne: 'rare' | 'renforcee' } }, ile.avenues, ile.pietonnes et ile.cyclables = [cases], q.relais (parking relais).
+//  État : ile.transports = { billet, camions, livree: { bus, tram }, freq: { cle de ligne: 'rare' | 'renforcee' } }, ile.avenues, ile.pietonnes et ile.cyclables = [cases], q.relais (parking relais).
 // ─────────────────────────────────────────────────────────────
 import { RADAR, dangers, poserRadar, refusRadar } from './accidents.js';
 import { TYPES, ARRETS, ROUTE } from './donnees.js';
@@ -42,6 +42,11 @@ export const LIGNES = {
   train: { nom: 'Train', icone: '🚆', places: 3000, part: 3, minutes: { rare: 60, normale: 30, renforcee: 15 } },
   ferry: { nom: 'Ferry', icone: '⛴️', places: 700, part: 0, minutes: { rare: 240, normale: 120, renforcee: 60 } },
 };
+/** Les couleurs du réseau : les bus, les trams, leurs arrêts et leurs lignes sur la carte. */
+export const LIVREES = { bleu: ['Bleu', 0x2f6fd0], vert: ['Vert', 0x2f9e5b], rouge: ['Rouge', 0xd8382e], jaune: ['Jaune', 0xf0b428], violet: ['Violet', 0x7d54b8], orange: ['Orange', 0xee7a2a] };
+/** Les couleurs d'une île : { bus, tram } (des clés de LIVREES) ; celles qu'on a choisies, sinon deux différentes d'une île à l'autre. */
+export function livree(ile) { const K = Object.keys(LIVREES), L = ile.transports?.livree || {}; return { bus: LIVREES[L.bus] ? L.bus : K[(ile.id + 1) % 6], tram: LIVREES[L.tram] ? L.tram : K[(ile.id * 5 + 3) % 6 === (ile.id + 1) % 6 ? (ile.id + 2) % 6 : (ile.id * 5 + 3) % 6] }; }
+export function reglerLivree(ile, genre, k) { if (!LIVREES[k] || !['bus', 'tram'].includes(genre)) return 'Couleur inconnue'; ile.transports.livree = { ...ile.transports.livree, [genre]: k }; return ''; }
 const PRIX = 0.25, USAGE = 0.22; // € par voyageur au billet normal ; part des habitants et des emplois qui prennent les transports
 
 export function normaliser(ile) {

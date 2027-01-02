@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  Les saisons au sol. L'automne : les feuilles tombent des arbres, couvrent peu à peu les pelouses et les trottoirs (U.uFeuilles, dessiné par shared.js) et s'entassent au bord des rues. Sous la neige : les
+//  Les saisons au sol. L'automne : les feuilles tombent des arbres, couvrent peu à peu les pelouses et les trottoirs (U.uFeuilles, dessiné par shared.js) et s'entassent au bord des rues. Au printemps : les pétales des cerisiers, de la même façon (U.uPetales). Sous la neige : les
 //  ornières des voitures dans les rues, les pas des passants sur les trottoirs. Les traces suivent la neige (U.uSnow), pas la saison : elles fondent avec elle ; les feuilles s'effacent dessous.
 //  Tout est fait autour du point visé seulement (PORTEE), et rien de loin. e.saisons = e.add(new Saisons(e)), après e.roads, e.vehicles et e.particles.
 // ─────────────────────────────────────────────────────────────
@@ -12,9 +12,9 @@ import { demiLargeurRoute } from './Buildings.js';
 const PORTEE = 9, PRES = 16, TAS = 420, PAS_TAS = 0.55, CHUTE = 14; // cases autour du point visé ; distance de la caméra au-delà de laquelle rien n'est dessiné ; tas au plus ; un tas tous les… ; feuilles par seconde
 const hasard = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** Un tas de feuilles : un petit dôme irrégulier, et des feuilles à plat autour et dessus. */
-function tas(k) {
-  const g = new Geo(), C = [0xd9822b, 0xc99a34, 0xb5562a, 0x8f5a2a, 0xe0a83c], r = (n) => hasard(n + k * 31, k + 3);
-  g.ball(1, 0xa8602a, { y: -0.003, sx: 0.024, sy: 0.0085, sz: 0.0125 }, 2);
+function tas(k, petales) {
+  const g = new Geo(), C = petales ? [0xf0a8c4, 0xf8d0de, 0xe990b2, 0xfbe4ea, 0xf3b6cc] : [0xd9822b, 0xc99a34, 0xb5562a, 0x8f5a2a, 0xe0a83c], r = (n) => hasard(n + k * 31, k + 3);
+  g.ball(1, petales ? 0xf0b4c8 : 0xa8602a, { y: -0.003, sx: 0.024, sy: 0.0085, sz: 0.0125 }, 2);
   for (let i = 0; i < 90; i++) { const a = r(i) * 6.2832, d = Math.sqrt(r(i + 60)) * 1.3, x = Math.cos(a) * d * 0.024, z = Math.sin(a) * d * 0.0125, h = Math.max(0, 1 - d * d), t = r(i + 120) * 6.2832; g.cyl(0.0031, 0.0031, 0.0005, 5, C[i % 5], { x, y: 0.0002 + Math.sqrt(h) * 0.0055, z, ry: t, rx: (r(i + 180) - 0.5) * 0.9, rz: (r(i + 240) - 0.5) * 0.9, sz: 0.62 }); }
   return g.build();
 }
@@ -37,11 +37,11 @@ export class Saisons {
     if (this.bords !== R.traces) { this.bords = R.traces; this.trottoirs = trottoirs(R); }
     const L = this.trottoirs.filter(x => pres(x.c)), W = demiLargeurRoute();
     // les tas : contre la bordure, là où le vent les pousse
-    if (!this.tas) { this.tas = [0, 1].map(k => { const m = new THREE.InstancedMesh(tas(k), R.decorMat, TAS); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = 'feuilles-mortes'; m.count = 0; e.scene.add(m); return m; }); }
+    if (!this.tas) { this.tas = [0, 1].map(k => { const m = new THREE.InstancedMesh(tas(k), R.decorMat, TAS); m.userData.g = [m.geometry, tas(k, true)]; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = 'feuilles-mortes'; m.count = 0; e.scene.add(m); return m; }); }
     const O = new THREE.Object3D(), n = [0, 0]; this.lieux = [];
     if (feuilles) for (const x of L) { let s = 0, reste = hasard(x.P[0][0], x.P[0][1]) * PAS_TAS; for (let i = 1; i < x.P.length; i++) { const a = x.P[i - 1], b = x.P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6; s += l; if (s < reste) continue; s = 0; const h = hasard(b[0] * 3, b[1] * 7); reste = PAS_TAS * (0.6 + h * 0.9); if (h < 0.35 || !pres({ x: b[0], z: b[1] }) || R.traces.get(e.grid.at(b[0], b[1]))?.tronçons?.some(o => o.P.some(p => Math.hypot(p[0] - b[0], p[1] - b[1]) < o.demi + 0.003))) continue; // (jamais au milieu d'une rue qu'on traverse)
       const k = h > 0.68 ? 1 : 0, bord = (x.pieton ? 0 : 0.006) * (h > 0.5 ? 1 : -1); this.lieux.push([b[0], b[2], b[1]]); if (n[k] >= TAS) continue; O.position.set(b[0] - (b[1] - a[1]) / l * bord, b[2], b[1] + (b[0] - a[0]) / l * bord); O.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2 + (h - 0.5) * 0.7; O.scale.setScalar(0.6 + h * 0.5); O.updateMatrix(); this.tas[k].setMatrixAt(n[k]++, O.matrix); } }
-    this.tas.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
+    this.tas.forEach((m, k) => { m.geometry = m.userData.g[U.uPetales.value]; m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
     // les traces : des rubans le long des trajets (deux sens) et des trottoirs
     const P = [], A = [], ruban = (pts, large, genre, dy) => { let s = 0, av = null; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, nx = -(r[1] - q[1]) / l * large, nz = (r[0] - q[0]) / l * large; if (i) s += Math.hypot(p[0] - q[0], p[1] - q[1]); const c = [[p[0] + nx, p[2] + dy, p[1] + nz, s, 1], [p[0] - nx, p[2] + dy, p[1] - nz, s, -1]]; if (av) for (const v of [av[0], c[0], av[1], av[1], c[0], c[1]]) { P.push(v[0], v[1], v[2]); A.push(v[3], v[4], genre); } av = c; } };
     if (traces) {
@@ -52,16 +52,17 @@ export class Saisons {
     this.rubans.geometry.dispose(); const g = this.rubans.geometry = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(A, 3)); this.rubans.userData.n = P.length;
   }
   update(dt) {
-    const e = this.e, R = e.roads, T = e.rig?.target, neige = U.uSnow.value, automne = SAISON.v === 3; if (!T) return;
-    U.uFeuilles.value = automne ? Math.min(1, U.uFeuilles.value + dt * 0.04) : Math.max(0, U.uFeuilles.value - dt * 0.15); // (elles tombent en une demi-minute, disparaissent en quelques secondes)
+    const e = this.e, R = e.roads, T = e.rig?.target, neige = U.uSnow.value, printemps = SAISON.v === 1, tombe = printemps || SAISON.v === 3, F = U.uFeuilles; if (!T) return;
+    if (!F.value) U.uPetales.value = printemps ? 1 : 0; const max = !tombe || U.uPetales.value !== (printemps ? 1 : 0) ? 0 : printemps ? 0.6 : 1; // (les feuilles s'en vont d'abord, les pétales viennent ensuite ; moins de pétales que de feuilles)
+    F.value = F.value < max ? Math.min(max, F.value + dt * 0.04) : Math.max(max, F.value - dt * 0.15); // (elles tombent en une demi-minute, disparaissent en quelques secondes)
     const pres = R?.style === 'avenues' && R.traces && e.rig.dist < PRES, traces = pres && neige > 0.25, feuilles = pres && U.uFeuilles.value > 0.25 && neige < 0.6;
     if ((traces || feuilles) && (this.vu !== R.traces || this.avecTraces !== traces || this.avecTas !== feuilles || Math.hypot(T.x - this.ou.x, T.z - this.ou.z) > 2.5)) this.semer(traces, feuilles);
     if (this.rubans) this.rubans.visible = traces && this.rubans.userData.n > 0; if (this.tas) for (const m of this.tas) m.visible = feuilles && m.count > 0;
     // les feuilles qui tombent, des arbres des rues, des parcs et des bois
-    if (!automne || neige > 0.2 || !e.particles || !(e.rig.dist < PRES)) return; this.reste += dt * CHUTE;
+    if (!tombe || neige > 0.2 || !e.particles || !(e.rig.dist < PRES)) return; this.reste += dt * CHUTE;
     for (; this.reste >= 1; this.reste--) {
       const r = Math.min(6, 1 + e.rig.dist * 0.5), a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * r, l = Math.random() < 0.6 && this.lieux.length ? this.lieux[Math.floor(Math.random() * this.lieux.length)] : null, x = l ? l[0] + (Math.random() - 0.5) * 0.1 : T.x + Math.cos(a) * d, z = l ? l[2] + (Math.random() - 0.5) * 0.1 : T.z + Math.sin(a) * d; if (Math.hypot(x - T.x, z - T.z) > r) continue;
-      const c = e.grid?.at(x, z); if (!c || c.h < 0 || (!l && !(c.biome === 'forest' || /parc|reserve|residentiel/.test(c.building?.type || '')))) continue; e.particles.emit('feuille', x, (l ? l[1] : c.h + 0.03) + 0.1 + Math.random() * 0.12, z);
+      const c = e.grid?.at(x, z); if (!c || c.h < 0 || (!l && !((!printemps && c.biome === 'forest') || (printemps ? /parc|campus|residentiel/ : /parc|reserve|residentiel/).test(c.building?.type || '')))) continue; e.particles.emit(printemps ? 'petale' : 'feuille', x, (l ? l[1] : c.h + 0.03) + 0.1 + Math.random() * 0.12, z);
     }
   }
 }

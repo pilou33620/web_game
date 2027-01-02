@@ -112,7 +112,7 @@ export function installerModeles(e, iles = [], { graine = 'archipel', tousLesMod
     /** Les arbres du quartier de la case grandissent : t de 0 (jeunes plants) à 1 (trente ans) ; undefined : des arbres moyens. */
     grandir(cell, t) { t = t == null ? undefined : Math.round(t * 12) / 12; if (ages.get(cell.i) === t) return; ages.set(cell.i, t); for (const a of alignes.values()) if (a.q.c === cell.i) { a.p.m = placeArbre(a.q); for (const [b, id] of a.p.parts) b.setMatrixAt(id, a.p.m); } },
     /** Les rues d'un quartier, et une place au pied d'un de ses murs (raccords.js) ; versionRues change quand elles sont retracées. */
-    rues: (cell) => raccords.rues(cell), mur: (cell) => raccords.mur(cell), get versionRues() { return raccords.version; },
+    rues: (cell) => raccords.rues(cell), facades: (cell) => raccords.facades(cell), mur: (cell) => raccords.mur(cell), get versionRues() { return raccords.version; },
     /** Le quartier de la case n'a plus de courant ou plus d'eau, ou en a de nouveau (it.eteint, it.sec), ou ses toits changent de couleur (it.blanc). */
     eteindre(cell) { const q = quartiers.get(cell.i); if (q) teinter(q.p, usures.get(cell.i) || 0, q.it); },
     /** Le quartier de la case s'efface (k de 0, tel quel, à 1, noir) : un jeu met ainsi en avant les autres. */

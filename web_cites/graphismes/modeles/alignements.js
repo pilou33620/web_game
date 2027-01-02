@@ -5,12 +5,12 @@ import { geoDe } from '../engine/models.js';
 import { SAISON, feuillage } from '../engine/shared.js';
 
 const N = 128, PAS = 2 / N, TOUJOURS = 1 << 30, TRONC = 0x7a5236;
-const boule = (r, h, cols, d = 0, fleurs = false) => (g, v) => { g.cyl(r * 0.16, r * 0.24, h, 5, TRONC); const [c, k] = fleurs && SAISON.v === 1 ? [cols[v], 1] : feuillage(cols[v], v * 0.37, v * 0.61); /* (en fleurs au printemps) */ g.ball(r * Math.max(k, 0.55), c, { y: h + r * 0.62 }, 1); if (d) g.ball(r * 0.62 * Math.max(k, 0.55), c, { x: r * 0.55, y: h + r * 0.3, z: r * 0.2 }); };
+const boule = (r, h, cols, d = 0, fleurs = false) => (g, v) => { g.cyl(r * 0.16, r * 0.24, h, 5, TRONC); const [c, k] = fleurs && SAISON.v === 1 ? [[0xf0a8c4, 0xf6c0d4, 0xfbdde6][v], 1] : feuillage(cols[v], v * 0.37, v * 0.61); /* (en fleurs au printemps) */ g.ball(r * Math.max(k, 0.55), c, { y: h + r * 0.62 }, 1); if (d) g.ball(r * 0.62 * Math.max(k, 0.55), c, { x: r * 0.55, y: h + r * 0.3, z: r * 0.2 }); };
 /** Les essences : leur écart le long de la rue, leur dessin (v : la variante, 0 à 2). */
 const ESSENCES = {
   platane: { pas: 0.135, f: boule(0.036, 0.04, [0x6fa442, 0x7fb04a, 0x5f9438], 1) },
   tilleul: { pas: 0.16, f: boule(0.031, 0.034, [0x7fb04a, 0x8fbf4a, 0x6aa548]) },
-  cerisier: { pas: 0.15, f: boule(0.031, 0.032, [0xf0a8c4, 0xf6c0d4, 0x8fbf4a], 1, true) },
+  cerisier: { pas: 0.15, f: boule(0.031, 0.032, [0x7fb04a, 0x6aa548, 0x8fbf4a], 1, true) },
   fruitier: { pas: 0.13, f: (g, v) => { boule(0.03, 0.026, [0x6fa040, 0x7fae4a, 0x86b04a])(g, v); for (const a of [0.4, 2.5, 4.6]) g.ball(0.0055, [0xd8433a, 0xf2a03a, 0xd8433a][v], { x: Math.cos(a) * 0.026, y: 0.046, z: Math.sin(a) * 0.026 }); } },
   peuplier: { pas: 0.12, f: (g, v) => { g.cyl(0.005, 0.007, 0.03, 5, TRONC); const [c, k] = feuillage([0x6fa040, 0x7fae4a, 0x5f9438][v], v * 0.37, 0.2), r = 0.025 * Math.max(k, 0.55); g.cyl(r, r * 0.55, 0.05, 7, c, { y: 0.018 }); g.cone(r, 0.085, 7, c, { y: 0.068 }); } },
   cypres: { pas: 0.12, f: (g, v) => { g.cyl(0.005, 0.006, 0.016, 5, TRONC); g.cone(0.021, 0.13, 7, [0x3e6a34, 0x4a7a3c, 0x44703a][v], { y: 0.012 }); } },

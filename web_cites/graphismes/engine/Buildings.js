@@ -578,9 +578,9 @@ export const quartierVoisin = (c, nb) => !!nb?.building && CATALOG[nb.building.t
 const dSeg = (x, z, [x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - x0 - dx * t, z - z0 - dz * t); };
 /** Liaisons.banlieues pose-t-il sa banlieue sur la case c (voisine de plain-pied d'un quartier de niveau 2 ou 3) ? Le décor des routes la lui laisse. */
 const BOCAGE = new Set(['grass', 'meadow', 'savanna', 'swamp']); // les sols où la campagne fait des champs
-/** Les cultures des champs, par saison (0 hiver : labours ; 1 printemps : pousses ; 2 été : blés mûrs, prairies, lavande ; 3 automne : chaumes) :
+/** Les cultures des champs, par saison (0 hiver : labours ; 1 printemps : pousses, colza et lavande en fleurs ; 2 été : blés mûrs, prairies, lavande ; 3 automne : chaumes) :
  *  des paires de couleurs (lanières alternées), pour le bocage du décor des routes et le quartier agricole (Agricole.js). */
-export const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xe8e04a, 0x9fd35a], [0x8a6a3a, 0x9fd35a]],
+export const CULTURES = [[[0x8a6a3a, 0x7a5a3a], [0x9a7a4a, 0x8a6a3a]], [[0x9fd35a, 0x7fbf4a], [0xf6d832, 0xe6c022], [0x8a6a3a, 0x9fd35a], [0x8f6cc0, 0xa98ad6], [0xf6d832, 0x9fd35a]],
   [[0xe8c95a, 0xd9b84a], [0x8fbf4a, 0x6aa548], [0xe8c95a, 0x8fbf4a], [0xa58ad6, 0x6a9a44], [0xd8d24a, 0x9fbf3a]], [[0xc9a13a, 0xb5862a], [0x8a6a3a, 0xc9a13a], [0xd9822b, 0x6a8a3a]]];
 /** Une ferme moderne : la campagne, pas de lotissement contre ses champs. */
 export const champs = (c) => { const d = CATALOG[c.building?.type]; return d?.quartier === 'agricole' && d.epoque === 'moderne'; };
@@ -592,6 +592,8 @@ export const rueDeBanlieue = (c, v) => quartierVoisin(c, v) && !champs(v) && !!C
 export const rive = (e, c, k) => (e.reseaux?.bords.get(c.i)?.has(k) ? 0.075 : 0);
 
 const RAYON_ROND = 0.115; // l'îlot des ronds-points (style 'centre')
+const CERISES = [0xf0a8c4, 0xf6c0d4]; // les cerisiers en fleurs ; fleuri : le hasard d'un arbre, de −1 à 1, tiré de sa place (au printemps, un arbre des jardins sur trois est un cerisier)
+const fleuri = (x, z) => Math.sin(x * 127.1 + z * 311.7) * 43758.5 % 1;
 const LAMPE = 0.5; // l'échelle des lampadaires (poteau de 17 cm, bras de 5,5 cm) : à la mesure des rues fines, la tête au-dessus de la voie
 
 export class Roads {
@@ -647,7 +649,7 @@ export class Roads {
     // d'un mois à l'autre, peu de cases changent : leur décor est gardé sous la signature de ce qu'il lit (comme la banlieue, Liaisons) ; si rien n'a changé, on ne refait rien
     const cases = []; for (const [c, T] of this.traces) {
       if (c.building || c.river || c.reserve || c.lava || c.h < 0 || (this.e.liaisons && banlieue(c))) continue;
-      cases.push([c, T, `${V}${dirt}${c.h}|${c.arbres ?? ''}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}|${[...(this.e.reseaux?.bords.get(c.i) || [])]}|${c.ligne || ''}`]);
+      cases.push([c, T, `${V}${dirt}${c.h}|${c.arbres ?? ''}|${T.cle ||= JSON.stringify(T.pieces) + T.ferme + (T.large ?? '')}|${T.tram?.length || 0}|${c.n.map(v => (v?.building ? (quartierVoisin(c, v) ? 2 : 1) : 0))}|${c.rail || c.tram || c.n.some(v => v && (v.rail || v.tram)) ? sigVoies : ''}|${[...(this.e.reseaux?.bords.get(c.i) || [])]}|${c.ligne || ''}|${this.e.vehicles?.livrees?.get(c.i)?.bus || ''}`]);
     }
     const cle = cases.map(([c, , s]) => c.i + s).join('\n'); if (cle === this.decorCle && this.decor.children.length) return; this.decorCle = cle; vider();
     for (const [c, T, sig] of cases) {
@@ -668,7 +670,7 @@ export class Roads {
       // l'angle (ry de Geo) qui tourne le z local vers la chaussée la plus proche (façades, bandes des champs le long de la route)
       const versRoute = (x, z) => { let best = Infinity, ry = 0; for (const [x0, z0, x1, z1] of routes) { const dx = x1 - x0, dz = z1 - z0, t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = x0 + dx * t - x, pz = z0 + dz * t - z, d = Math.hypot(px, pz); if (d < best) { best = d; ry = Math.atan2(px, pz); } } return ry; };
       const loc = (x, z, ry, lx, lz) => { const o = rot(lx, lz, ry); return { x: x + o.x, y, z: z + o.z, ry }; };
-      const age = c.arbres == null ? 1 : 0.55 + 0.75 * c.arbres, arbre = (x, z, s = 1, col = 0x6aa548) => { s *= age; /* (c.arbres : leur âge, de 0 à 1, dans une ville qui le compte ; relu à chaque saison) */ g.cyl(0.005 * s, 0.008 * s, 0.05 * s, 4, 0x7a5236, { x, y, z }); const [cf, k] = feuillage(col, x, z); g.ball(0.036 * s * k, cf, { x, y: y + 0.065 * s, z }); };
+      const age = c.arbres == null ? 1 : 0.55 + 0.75 * c.arbres, arbre = (x, z, s = 1, col = 0x6aa548) => { s *= age; /* (c.arbres : leur âge, de 0 à 1, dans une ville qui le compte ; relu à chaque saison) */ g.cyl(0.005 * s, 0.008 * s, 0.05 * s, 4, 0x7a5236, { x, y, z }); if (V === 1 && fleuri(x, z) > 0.4) col = CERISES[0]; const [cf, k] = V === 1 && CERISES.includes(col) ? [col, 1] : feuillage(col, x, z); g.ball(0.036 * s * k, cf, { x, y: y + 0.065 * s, z }); };
       // au bord de la chaussée, côté intérieur de la case (z local vers la route), au premier des points (part de la longueur du tracé) qui est libre
       const auBord = (r, parts, rangs = [0.004]) => { // rangs : les écarts au trottoir essayés tour à tour (seconde rangée, derrière une voie ferrée)
         for (const e of rangs) for (const f of parts) {
@@ -694,7 +696,7 @@ export class Roads {
           const L = (lx, lz) => loc(b.x, b.z, b.ry, lx, lz);
           g.box(0.1, 0.004, 0.04, 0xd2cfc8, L(0, 0)); g.box(0.09, 0.05, 0.003, PAL.glass, L(0, -0.016));
           for (const lx of [-0.045, 0.045]) g.box(0.004, 0.056, 0.004, PAL.dark, L(lx, -0.016));
-          g.box(0.104, 0.005, 0.044, PAL.blue, { ...L(0, -0.002), y: y + 0.056 }); bench(m, L(0, -0.006).x, L(0, -0.006).z, y, b.ry);
+          g.box(0.104, 0.005, 0.044, this.e.vehicles?.livrees?.get(c.i)?.bus ?? PAL.blue, { ...L(0, -0.002), y: y + 0.056 }); bench(m, L(0, -0.006).x, L(0, -0.006).z, y, b.ry);
           g.box(0.003, 0.07, 0.003, PAL.dark, L(0.065, 0.012)); win.box(0.014, 0.014, 0.004, 0xffe0a8, { ...L(0.065, 0.012), y: y + 0.06 });
         }
         const lots = Array.from({ length: 17 }, (_, i) => 0.05 + i * 0.055).sort(() => rng() - 0.5);
@@ -781,8 +783,9 @@ export class Roads {
 
   /** Style 'avenues' : ce qui borde les routes de la case c. Le long d'une avenue, des plates-bandes : grands arbres de la même essence (une par île), massifs
    *  de fleurs, haies basses, bancs ; entre l'avenue et le train, une promenade plantée ; le long d'une rue sans tram, un arbre de loin en loin. */
-  planter(c, T, { g, V, y, libre, poser, arbre, m }) {
-    const ile = makeRng('avenue:' + (c.owner?.nom || '')), essence = ile.pick([0x5f9e3a, 0x8fbf4a, 0xe79ab4, 0x6aa548]), rng = makeRng('plate-bande:' + c.i), FLEURS = [0xe2504a, 0xf2c94c, 0xe878b0, 0xf4f0e8, 0xb57ae0], herbe = [0xa8a878, 0x84bd4c, 0x7cb04a, 0x97a04a][V];
+  planter(c, T, { g, V, y, libre, poser, arbre: pousse, m }) {
+    const arbre = (x, z, s, col) => { const h = fleuri(x, z); pousse(x, z, s, V === 1 && h > -0.3 ? CERISES[h > 0.3 ? 1 : 0] : col); }; // (au printemps, deux arbres de rue sur trois sont des cerisiers en fleurs)
+    const ile = makeRng('avenue:' + (c.owner?.nom || '')), essence = ile.pick([0x5f9e3a, 0x8fbf4a, 0x7fb24a, 0x6aa548]), rng = makeRng('plate-bande:' + c.i), FLEURS = [0xe2504a, 0xf2c94c, 0xe878b0, 0xf4f0e8, 0xb57ae0], herbe = [0xa8a878, 0x84bd4c, 0x7cb04a, 0x97a04a][V]; // (le rose, c’est au printemps)
     const fleurs = (x, z, ry) => { g.box(0.06, 0.007, 0.03, 0x7a5a3a, { x, y, z, ry }); const co = Math.cos(ry), si = Math.sin(ry), a = rng.pick(FLEURS), b = rng.pick(FLEURS); if (V) for (let i = 0; i < 4; i++) { const u = (i - 1.5) * 0.014, w = i % 2 ? 0.006 : -0.006; g.box(0.012, 0.01, 0.012, i % 2 ? a : b, { x: x + u * co + w * si, y: y + 0.006, z: z - u * si + w * co, ry }); } };
     const haie = (x, z, ry) => g.box(0.07, 0.02, 0.018, 0x4f7a32, { x, y, z, ry });
     if (!T.main?.tram) { // une rue : un arbre tous les 30 cm, d'un côté puis de l'autre

@@ -1015,6 +1015,23 @@ ok(ide.graphes === 10 && ide.compare === 15 && ide.lues === 5 && ide.releve === 
 ok(/Tempête.*Évacuer/.test(ide.evac) && /Jeux · vote dans 6 mois/.test(ide.pastille) && ide.onglet === 'archipel' && ide.bouton >= 42 && ide.candidat && ide.pret && ide.fete && ide.billets, 'grand événement : ' + JSON.stringify(ide));
 ok(ide.libre && ide.replie && ide.choix >= 42 && ide.maire === 'batisseur' && ide.max === 1250 && ide.parti, 'maire de quartier : ' + JSON.stringify(ide));
 
+// l'équipe d'adjoints (facultative), les couleurs du réseau et les rues décorées des fêtes
+const adj = await p.evaluate(async () => {
+  const M = () => window.cites.monde, j = () => M().iles[M().joueur], $ = (s) => document.querySelector(s), { S } = window.cites, r = {}, haut = (s) => Math.round($(s)?.getBoundingClientRect().height || 0), attendre = (t = 30) => new Promise(ok => setTimeout(ok, t));
+  document.querySelector('#barre [data-v="0"]')?.click(); const avant = S.sauver(M()); j().tresor = 60000; const q = j().quartiers.find(q => q.type !== 'centre' && q.etat === 'actif' && !S.MERVEILLES[q.type]); q.etat = 'ruine'; S.calculer(M(), j()); window.cites.rafraichir();
+  $('#onglets [data-onglet="ville"]').click(); r.personne = !j().adjoints && !$('[data-adjoints-max]'); r.haut = haut('[data-adjoint="travaux"]'); $('[data-adjoint="travaux"]').click(); $('[data-adjoints-max="1"]').click(); r.max = j().adjoints.max; r.plus = haut('[data-adjoints-max="1"]');
+  window.cites.moisSuivant(); await attendre(); r.releve = j().quartiers.find(x => x.c === q.c).etat !== 'ruine' && /reconstruire/.test($('#adjoints')?.textContent); $('[data-adjoint="travaux"]').click(); r.parti = !j().adjoints;
+  // les couleurs : deux arrêts de bus, le choix, le calque
+  $('#onglets [data-onglet="transports"]').click(); r.pastille = haut('[data-tr-livree="bus:violet"]'); $('[data-tr-livree="bus:violet"]')?.click(); $('[data-tr-livree="tram:orange"]')?.click(); r.livree = S.livree(j()); r.vue = hexa.vehicles.livrees.get(j().quartiers[0].c); r.bus = hexa.vehicles.cars.some(c => c.bus && c.g.userData.lots.some(L => L.m.geometry === hexa.vehicles.geos['bus:' + S.LIVREES.violet[1]]?.body));
+  $('[data-tr-lignes]')?.click(); r.calque = $('#sCalque').value === 'lignes' && /Bus.*Tram/.test($('#legendeVie').textContent); $('#sCalque').value = ''; $('#sCalque').dispatchEvent(new Event('change', { bubbles: true }));
+  // les fêtes : les guirlandes de décembre, rangées en janvier
+  const c = hexa.grid.cells[j().quartiers[0].c]; hexa.rig.focus(c.x, c.z, 8); while (M().mois % 12 !== 11) M().mois++; M().mois--; window.cites.moisSuivant(); r.noel = hexa.fetes.genre; hexa.fetes.poser(); r.guirlandes = hexa.fetes.lots['fil-noel']?.count; window.cites.moisSuivant(); r.janvier = hexa.fetes.genre;
+  window.cites.demarrer(S.charger(avant, M().carte)); document.querySelector('#barre [data-v="0"]')?.click(); return r;
+});
+ok(adj.personne && adj.haut >= 42 && adj.plus >= 42 && adj.max === 2500 && adj.releve && adj.parti, 'adjoints : ' + JSON.stringify(adj));
+ok(adj.pastille >= 42 && adj.livree.bus === 'violet' && adj.livree.tram === 'orange' && adj.vue?.bus === 0x7d54b8 && adj.bus && adj.calque, 'couleurs du réseau : ' + JSON.stringify(adj));
+ok(adj.noel === 'noel' && adj.guirlandes > 3 && adj.janvier === '', 'rues décorées : ' + JSON.stringify(adj));
+
 // le menu Graphismes : un préréglage s'applique tout de suite (ce qui le peut) et s'enregistre ; une option à part donne « Personnalisé »
 const graph = await p.evaluate(() => {
   const $ = (s) => document.querySelector(s), r = {}, G = () => JSON.parse(localStorage.getItem('web_cites:graphismes'));

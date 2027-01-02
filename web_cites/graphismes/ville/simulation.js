@@ -12,6 +12,7 @@ import * as Epi from './epidemies.js';
 import * as Gd from './grands_evenements.js'; // idees
 import { relever } from './historique.js'; // idees
 import { mois as moisMaires } from './maires.js'; // idees
+import { mois as moisAdjoints } from './adjoints.js';
 import * as Sec from './secours.js';
 import * as Tr from './transports.js'; // transports
 import * as P from './politique.js'; // politique
@@ -72,7 +73,7 @@ import * as Dip from './ia/diplomate.js'; // ia
 export { coutDepollution, pollutionCases, environnementEn, etat as environnement, engrais } from './environnement.js';
 export { fixerBudget, emprunter, rembourser, offreEmprunt, plafondEmprunt, coutRemboursement, coutReparation, detteDe, serviceDe, efficacite, SERVICES, DIFFICULTES, CATASTROPHES } from './gestion.js';
 export { EXERCICE, aEvacuer, amisSinistres, couverture, coutExercice, danger, entraine, equipes, evacue, evacuer, menaces, raisonAide } from './secours.js';
-export { FREQUENCES, BILLETS, CAMIONS, AVENUE, PIETONNE, pietonnes, peutPietonniser, pietonniser, rouvrir, CYCLABLE, cyclables, peutCycler, cycler, decycler, velos, RELAIS, LIGNES, cleLigne, frequenceDe, avenues, coutAvenue, peutElargir, elargir, camionsEn, peutRelais, poserRelais, retirerRelais, reglerBillet, reglerCamions, reglerFrequence } from './transports.js'; // transports
+export { LIVREES, livree, reglerLivree, FREQUENCES, BILLETS, CAMIONS, AVENUE, PIETONNE, pietonnes, peutPietonniser, pietonniser, rouvrir, CYCLABLE, cyclables, peutCycler, cycler, decycler, velos, RELAIS, LIGNES, cleLigne, frequenceDe, avenues, coutAvenue, peutElargir, elargir, camionsEn, peutRelais, poserRelais, retirerRelais, reglerBillet, reglerCamions, reglerFrequence } from './transports.js'; // transports
 export { MERVEILLES, ETAPES, MOIS_ETAPE, coutEtape, merveilleDe, possibles, avancement, course, refus as refusMerveille, peutPoursuivre, poursuivre, manqueTxt, viaducRelie } from './merveilles.js'; // merveilles
 export { STADES, stadeDe, verrou, verrouNiveau } from './stades.js';
 export { AGES, LOYER, DELITS, USURE, SUJETS, DEMANDES, causes as causesDelits, alertes as alertesVie, usure, coutRenovation } from './vie.js';
@@ -834,7 +835,7 @@ export function* moisParEtapes(m) {
   }
   for (const ile of m.iles) { yield; moisIle(m, ile); }
   if (m.vie) Dec.mois(m);
-  moisMaires(m); // idees (les quartiers confiés à un maire)
+  moisMaires(m); moisAdjoints(m); // idees (les quartiers confiés à un maire, l'équipe d'adjoints)
   yield* IA.mois(m); // (ia/index.js : les IA des îles, puis le commerce et la diplomatie)
   Mer.mois(m); // merveilles (les chantiers, la course, celles des IA)
   if (m.militaire) { Mil.mois(m, ctxMil(m)); changer(m); } // militaire (missions, combats, menaces, armées des IA, guerres)

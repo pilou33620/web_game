@@ -1617,7 +1617,7 @@ for (const k of Object.keys(ANIM)) {
 }
 
 // ── Véhicules (géométries simples, à instancier) ─────────────
-export function vehicleGeo(kind, rng = makeRng(kind)) {
+export function vehicleGeo(kind, rng = makeRng(kind), teinte = null) { // (teinte : la couleur des bus du réseau)
   const g = new Geo(), win = new Geo(); let camion = false;
   const D = 0x2a2730, DK = 0x1e1c22, YEL = 0xf2c94c, GLASS = 0xcfe6f2, HEAD = 0xfff2c0, TAIL = 0xff3030, SILVER = 0xb8bcc6;
   const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
@@ -1760,7 +1760,7 @@ export function vehicleGeo(kind, rng = makeRng(kind)) {
     g.box(0.088, 0.036, 0.006, JD, { y: 0.041, z: 0.052 }); g.cyl(0.0085, 0.0085, 0.03, 10, SILVER, { x: 0.015, y: 0.05, z: 0.045, rz: Math.PI / 2 }); g.box(0.008, 0.018, 0.01, D, { x: -0.021, y: 0.041, z: 0.045 }); g.box(0.008, 0.018, 0.01, D, { x: 0.021, y: 0.041, z: 0.045 }); // protège-cabine, treuil
     for (const x of [-0.03, 0.03]) { g.box(0.022, 0.004, 0.034, PL, { x, y: 0.024, z: -0.139, rx: -0.5 }); win.box(0.014, 0.008, 0.004, TAIL, { x: x * 1.3, y: 0.027, z: -0.128 }); }
   } else if (kind === 'bus') { // autobus : caisse longue, bandeau vitré tout du long, toit clair
-    const col = rng.pick([0x3a6fd8, 0xe0503a, 0x3fa86b, 0xf2b033]);
+    const col = teinte ?? rng.pick([0x3a6fd8, 0xe0503a, 0x3fa86b, 0xf2b033]);
     for (const x of [-0.046, 0.046]) for (const z of [-0.11, 0.11]) { g.cyl(0.018, 0.018, 0.014, 8, DK, { x, y: 0.018, z, rz: Math.PI / 2 }); g.cyl(0.008, 0.008, 0.016, 6, SILVER, { x, y: 0.018, z, rz: Math.PI / 2 }); }
     g.box(0.092, 0.085, 0.3, col, { y: 0.016 }); g.box(0.086, 0.008, 0.28, 0xe8e4dc, { y: 0.101 });
     win.box(0.094, 0.028, 0.26, GLASS, { y: 0.068, z: -0.01 }); win.box(0.08, 0.034, 0.004, GLASS, { y: 0.064, z: 0.151 });
